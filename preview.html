@@ -22,15 +22,16 @@
     <button type="button" data-tab="walk" class="on">走路</button>
     <button type="button" data-tab="crit">暴擊</button>
     <button type="button" data-tab="status">屬性</button>
+    <button type="button" data-tab="freeze">冰凍</button>
     <button type="button" data-tab="base">基地</button>
   </div>
   <canvas id="cv"></canvas>
   <div class="row" id="vars"></div>
 </div>
-<script src="js/data.js?v=20261207a"></script>
-<script src="js/draw.js?v=20261207a"></script>
-<script src="js/art.js?v=20261207a"></script>
-<script src="js/fx.js?v=20261207a"></script>
+<script src="js/data.js?v=20261207b"></script>
+<script src="js/draw.js?v=20261207b"></script>
+<script src="js/art.js?v=20261207b"></script>
+<script src="js/fx.js?v=20261207b"></script>
 <script>
 // 《金字塔駭客》戰場預覽頁（原創；動作和特效全用程式做，不加新圖）
 'use strict';
@@ -44,9 +45,10 @@ const VARS = {
   walk: [['A', 'A'], ['B', 'B'], ['C', 'C']],
   crit: [[1, '1'], [2, '2'], [3, '3']],
   status: [[1, '款1'], [2, '款2']],
+  freeze: [[1, '款1'], [2, '款2']],
   base: [['m', '小怪'], ['b', '首領']],
 };
-const DEF = { walk: 'C', crit: 1, status: 1, base: 'm' };
+const DEF = { walk: 'C', crit: 2, status: 1, freeze: 1, base: 'm' };
 
 function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -73,15 +75,17 @@ function setTab(tb, vv) {
     box.appendChild(b);
   }
   FX.WALK = tab === 'walk' ? v : 'C';
-  FX.CRIT_STYLE = tab === 'crit' ? v : 1;
+  FX.CRIT_STYLE = tab === 'crit' ? v : 2;
+  FX.FREEZE_STYLE = tab === 'freeze' ? v : 1;
   for (const k in FX.STATUS_STYLE) FX.STATUS_STYLE[k] = tab === 'status' ? v : 1;
   S = { texts: [], parts: [], corpses: [], puddles: [], arcs: [], shake: 0 };
   if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'anubis'].map(ty => mon(ty, 0, 0));
   if (tab === 'crit') { S.m = mon('mummy', 0, 0, { attacking: true }); S.n = 0; S.next = 0.3; }
   if (tab === 'status') {
     S.rows = ['poison', 'curse', 'fire', 'ice', 'bolt'].map((k, i) => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
-    S.rows[3].b.frozenT = 99; // 冰：右邊那隻冰住（整隻變冰藍）
+    S.rows[3].b.frozenT = 99; // 冰：右邊那隻冰住（款式在「冰凍」那一頁挑）
   }
+  if (tab === 'freeze') S.ms = ['jackal', 'mummy', 'scarab'].map(ty => mon(ty, 0, 0, { attacking: true }));
   if (tab === 'base') {
     S.life = 30; S.hurt = 0; S.bshake = 0; S.next = 0.6;
     S.ms = v === 'b' ? [mon('anubis', 0, 0, { attacking: true })] : [mon('jackal', 0, 0, { attacking: true }), mon('scarab', 0, 0, { attacking: true }), mon('mummy', 0, 0, { attacking: true })];
@@ -116,7 +120,11 @@ function drawTexts(list) {
 function drawParts(dt) {
   for (const p of S.parts) { p.life -= dt; p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; } }
   S.parts = S.parts.filter(p => p.life > 0);
-  for (const p of S.parts) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 3, 3); }
+  for (const p of S.parts) {
+    ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color;
+    if (p.ice) { ctx.beginPath(); ctx.moveTo(p.x, p.y - 4); ctx.lineTo(p.x + 2.5, p.y); ctx.lineTo(p.x, p.y + 4); ctx.lineTo(p.x - 2.5, p.y); ctx.closePath(); ctx.fill(); }
+    else ctx.fillRect(p.x, p.y, 3, 3);
+  }
   ctx.globalAlpha = 1;
 }
 
@@ -191,6 +199,31 @@ function sceneStatus(t, dt, vw, vh) {
   });
 }
 
+/* ---- 冰凍（工單08b）：三排怪，每輪 走 → 冰住 2.4 秒（本體看得到、蓋一層霜、腳下冰柱、冒寒氣）→ 解凍冰晶碎掉 ---- */
+function sceneFreeze(t, dt, vw, vh) {
+  const lane = vh / 3, LOOP = 3.6;
+  S.ms.forEach((m, i) => {
+    const foot = i * lane + lane * 0.82;
+    ground(foot, vw, 0);
+    const k = Math.min(2.2, lane / (MONSTERS[m.type].size * 2.9));
+    const lt = (t + i * 0.3) % LOOP, cyc = Math.floor((t + i * 0.3) / LOOP);
+    decay(m, dt);
+    const frozen = lt > 0.6 && lt < 3.0;
+    m.frozenT = frozen ? 1 : 0; m.slowT = frozen ? 1 : 0;
+    m.attacking = frozen;
+    ctx.save(); ctx.translate(vw * 0.5, foot); ctx.scale(k, k);
+    const fy = -MONSTERS[m.type].size * MONSTER_FIT[m.type].foot;
+    m.x = 0; m.y = fy; m.hp = m.maxHp * 0.7;
+    if (lt >= 3.0 && m.cThaw !== cyc) { // 解凍：冰晶碎掉往外噴
+      m.cThaw = cyc;
+      const b = monsterBox(m);
+      for (let j = 0; j < 14; j++) S.parts.push({ x: vw * 0.5 + (b.x + rand(-b.w * 0.5, b.w * 0.5)) * k, y: foot + (b.bottom - rand(0, b.dh * 0.8)) * k, vx: rand(-130, 130), vy: rand(-220, -60), life: rand(0.4, 0.8), color: pick(['#e6fbff', '#bfefff', '#ffffff', '#8fe3ff']), floor: foot + 2, ice: true });
+    }
+    drawMonsterArt(ctx, m, 0, fy, t);
+    ctx.restore();
+  });
+  drawParts(dt);
+}
 /* ---- 基地被打：怪輪流撞基地；血條變短、三成以下變紅會閃；首領打到畫面震 ---- */
 function sceneBase(t, dt, vw, vh) {
   const k = Math.min(2, vw / 230), foot = vh * 0.72;
@@ -242,6 +275,7 @@ function frame(now) {
     if (tab === 'walk') sceneWalk(t, dt, W, H);
     else if (tab === 'crit') sceneCrit(t, dt, W, H);
     else if (tab === 'status') sceneStatus(t, dt, W, H);
+    else if (tab === 'freeze') sceneFreeze(t, dt, W, H);
     else sceneBase(t, dt, W, H);
   }
   requestAnimationFrame(frame);

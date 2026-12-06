@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261207a'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261207b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -43,7 +43,9 @@ function artImg(name) {
   for (const n of new Set(Object.values(ITEM_ART))) artLoad(n, `${n}.png`);
   for (const n of Object.values(MONSTER_ART)) artLoad(n, `${n}.png`);
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
-    'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse']) artLoad(n, `${n}.png`);
+    'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
+    // 天賦樹用的（A01、A35 切出來的）
+    'ic_weapon', 'ic_shop', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal']) artLoad(n, `${n}.png`);
   // 背景：第一張先載，其他的晚一點再載（手機省流量、開得快）
   artLoad('bg1', 'bg1.jpg');
   setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); }, 1500);
@@ -186,7 +188,7 @@ function drawMonsterArt(ctx, m, x, y, t) {
     if (!tc || a <= 0) return;
     ctx.globalAlpha = a; ctx.drawImage(tc, L, T, b.dw, b.dh); ctx.globalAlpha = 1;
   };
-  if (m.frozenT > 0) over('#a0e6ff', 0.62); // 冰住：整隻變冰藍
+  if (m.frozenT > 0) { over('#eaf8ff', 0.42); over('#8fd6ff', 0.14); } // 冰住：本體看得到，蓋一層淡藍白的霜
   else if (m.slowT > 0) over('#7fd8ff', 0.3);
   else if (m.poison && m.poison.length) over('#7dff5a', 0.22);
   else if (m.curseT > 0) over('#9b4dff', 0.2);

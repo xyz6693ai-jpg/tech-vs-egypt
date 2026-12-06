@@ -23,8 +23,8 @@ const ITEMS = {
   },
   dog: {
     kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'single',
-    dmg: tierVals(14), every: 1.1, elem: { fire: 0.29 },
-    style: '重咬＋燒灼', note: '咬最前面的怪，自帶一點火（之後 3 秒每秒再燒一次）',
+    dmg: tierVals(14), every: 1.1, elem: { fire: 0.29 }, run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒
+    style: '撲咬＋燒灼', note: '從基地前跑出去撲咬最前面的怪，被咬到的怪停一下，自帶一點火（之後 3 秒每秒再燒一次）',
   },
   laser: {
     kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
@@ -59,8 +59,8 @@ const ITEMS = {
   },
   drill: {
     kind: 'atk', name: '電漿鑽頭', short: '鑽頭', fire: 'drill', shape: ['X', 'X', 'X'], price: 9, color: '#4a7bd9', range: 'melee', area: 'single', from: 6,
-    dmg: tierVals(3), every: 0.3, ramp: 0.2, rampMax: 3,
-    style: '越鑽越痛', note: '鑽住最前面一隻，一直鑽傷害越來越高（最多 3 倍），換目標重算',
+    dmg: tierVals(3), every: 0.3, ramp: 0.2, rampMax: 3, band: 22, boltSpd: 460, rampReset: 1, // band：鑽多寬；boltSpd：鑽飛多快；rampReset：幾秒沒被鑽到就重算
+    style: '穿透', note: '射出一根電漿鑽直直往前衝，一路穿過整排怪、每隻都打到；同一隻一直被鑽，傷害越來越高（最多 3 倍）',
   },
   sat: {
     kind: 'atk', name: '衛星光炮', short: '衛星', fire: 'sky', shape: ['XXX', '.X.'], price: 11, color: '#2b5fa8', range: 'ranged', area: 'area', from: 6,
@@ -246,17 +246,140 @@ function cellPrice(k) { return Math.round(CELL_PRICE.base * Math.pow(CELL_PRICE.
 // 古文明碎片：打死怪拿到
 const SHARDS = { scarab: 0, jackal: 1, mummy: 1 };
 function bossShards(w) { return 10 + w; } // 打死第 w 波的首領
-// 永久升級：每級效果 per，最多 max 級；第 lv 級（從 0 算）的價錢＝base × ratio^lv
-const UPGRADES = {
-  gold:  { icon: '🪙', art: 'ic_gold', name: '起始金幣', per: 5, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
-  life:  { icon: '❤️', art: 'ic_life', name: '起始生命', per: 4, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
-  pack:  { icon: '🎒', art: 'ic_pack', name: '起始背包', per: 2, max: 4, base: 80, ratio: 1.7, txt: v => `+${v}格` },
-  slot:  { icon: '🛒', art: 'ic_shop', name: '商店多一格', per: 1, max: 2, base: 600, ratio: 3, txt: v => `+${v}格` },
-  luck:  { icon: '🍀', name: '機率增加', per: 0.15, max: 5, base: 100, ratio: 1.7, txt: v => `高階×${(1 + v).toFixed(1)}` },
+// 舊的永久升級（工單08b 換成天賦樹，拿掉了）：只留價錢表，舊存檔花掉的碎片照這個全部退回
+const LEGACY_UPGRADES = {
+  gold: { max: 5, base: 60, ratio: 1.6 }, life: { max: 5, base: 60, ratio: 1.6 }, pack: { max: 4, base: 80, ratio: 1.7 },
+  slot: { max: 2, base: 600, ratio: 3 }, luck: { max: 5, base: 100, ratio: 1.7 },
 };
-const UPG_KEYS = Object.keys(UPGRADES);
-function upgCost(key, lv) { const u = UPGRADES[key]; return Math.round(u.base * Math.pow(u.ratio, lv)); }
-function upgVal(key, lv) { return Math.round(UPGRADES[key].per * lv * 100) / 100; }
+function legacyRefund(upg) {
+  let n = 0;
+  for (const [k, u] of Object.entries(LEGACY_UPGRADES)) {
+    const lv = Math.max(0, Math.min(u.max, Math.floor(Number(upg && upg[k]) || 0)));
+    for (let i = 0; i < lv; i++) n += Math.round(u.base * Math.pow(u.ratio, i));
+  }
+  return n;
+}
+
+/* =====================================================================
+ * 天賦樹（工單08b，照「天賦樹設計稿 v1」；數字都是暫定，Antigravity 調完只改這裡）
+ * 盤面：正中間 1 格起點，外面 6、12、18、24 格四圈，共 61 格
+ * 切成 6 塊（從正上方順時針）：火、冰、毒、雷、詛咒、商人
+ * 每塊的格子：第 1 圈 1 格、第 2 圈 1 格、第 3 圈 3 格（中、左、右）、第 4 圈 2 格（左、右）、最外面的頂點 1 顆大天賦
+ * 塊和塊的交界：第 2 圈 6 格、第 4 圈 6 格放「通用」；商人兩邊第 4 圈的交界放商人的東西
+ * eff：點亮後加什麼（同一個 key 會加在一起）；icon：用 A01、A35 切出來的圖示
+ * ===================================================================== */
+const TALENT_COST = [0, 1, 3, 6, 10]; // 第 0～4 圈每格幾碎片
+const TALENT_BIG_COST = 20;           // 大天賦
+const TALENT_RESET_FREE = 1;          // 每天免費重置幾次（之後要看廣告）
+const TALENT_SECTORS = ['fire', 'ice', 'poison', 'bolt', 'curse', 'gold'];
+const TALENT_SECTOR_NAME = { fire: '火（拉神）', ice: '冰（孔蘇）', poison: '毒（眼鏡蛇）', bolt: '雷（賽特）', curse: '詛咒（法老）', gold: '商人', core: '起點', edge: '通用' };
+const TALENT_CORE = { id: 'core', name: '駭客核心', say: '一切從這裡開始（免費，一開始就點好）', icon: 'ic_weapon', eff: {} };
+// 每塊 8 格，順序：第1圈、第2圈、第3圈中、第3圈左、第3圈右、第4圈左、第4圈右、大天賦
+const TALENT_SECTOR_CELLS = {
+  fire: [
+    { id: 'fire1', name: '火苗', say: '火屬性傷害 +10%', eff: { fireDmg: 0.10 } },
+    { id: 'fire2', name: '久燒', say: '燃燒時間 +1 秒', eff: { burnTime: 1 } },
+    { id: 'fire3', name: '烈焰', say: '火屬性傷害 +10%', eff: { fireDmg: 0.10 } },
+    { id: 'fire4', name: '野火', say: '燃燒會傳給旁邊 1 隻怪', eff: { burnSpread: 1 } },
+    { id: 'fire5', name: '灼熱', say: '燃燒傷害 +15%', eff: { burnDmg: 0.15 } },
+    { id: 'fire6', name: '業火', say: '火屬性傷害 +15%', eff: { fireDmg: 0.15 } },
+    { id: 'fire7', name: '焚爆', say: '燒死的怪會小爆炸', eff: { burnBoom: 1 } },
+    { id: 'fireBig', name: '太陽之怒', say: '燃燒中的怪死掉時炸出火圈，點燃周圍所有怪', eff: { sunWrath: 1 }, big: true },
+  ],
+  ice: [
+    { id: 'ice1', name: '寒氣', say: '冰屬性傷害 +10%', eff: { iceDmg: 0.10 } },
+    { id: 'ice2', name: '霜步', say: '減速效果 +10%', eff: { slowUp: 0.10 } },
+    { id: 'ice3', name: '長凍', say: '冰凍時間 +0.3 秒', eff: { freezeTime: 0.3 } },
+    { id: 'ice4', name: '碎冰拳', say: '打冰凍中的怪傷害 +20%', eff: { frozenDmg: 0.20 } },
+    { id: 'ice5', name: '霜寒', say: '冰屬性傷害 +10%', eff: { iceDmg: 0.10 } },
+    { id: 'ice6', name: '極寒', say: '冰屬性傷害 +15%', eff: { iceDmg: 0.15 } },
+    { id: 'ice7', name: '冰片', say: '冰凍的怪被打碎時濺出冰片，打到旁邊的怪', eff: { iceShatter: 1 } },
+    { id: 'iceBig', name: '月之寒夜', say: '每波開始時，全場怪物冰凍 1.5 秒', eff: {}, big: true, soon: true },
+  ],
+  poison: [
+    { id: 'poison1', name: '毒牙', say: '毒屬性傷害 +10%', eff: { poisonDmg: 0.10 } },
+    { id: 'poison2', name: '疊毒', say: '中毒可以疊的層數上限 +1', eff: { poisonStack: 1 } },
+    { id: 'poison3', name: '黏液', say: '地上的毒液多留 1 秒', eff: { puddleTime: 1 } },
+    { id: 'poison4', name: '蝕骨', say: '中毒的怪受到的所有傷害 +10%', eff: { poisonVuln: 0.10 } },
+    { id: 'poison5', name: '蛇涎', say: '毒屬性傷害 +10%', eff: { poisonDmg: 0.10 } },
+    { id: 'poison6', name: '劇毒', say: '毒屬性傷害 +15%', eff: { poisonDmg: 0.15 } },
+    { id: 'poison7', name: '毒沼', say: '毒死的怪留下一灘毒液，走過的怪會中毒', eff: { poisonPuddle: 1 } },
+    { id: 'poisonBig', name: '蛇王之吻', say: '中毒疊到最高層時，一次引爆剩下的毒傷', eff: {}, big: true, soon: true },
+  ],
+  bolt: [
+    { id: 'bolt1', name: '靜電', say: '雷屬性傷害 +10%', eff: { boltDmg: 0.10 } },
+    { id: 'bolt2', name: '連閃', say: '電跳多跳 1 隻', eff: { boltJump: 1 } },
+    { id: 'bolt3', name: '長弧', say: '電跳的距離變遠 40%', eff: { boltRange: 0.4 } },
+    { id: 'bolt4', name: '雷鳴', say: '雷屬性傷害 +10%', eff: { boltDmg: 0.10 } },
+    { id: 'bolt5', name: '電漿', say: '雷屬性傷害 +10%', eff: { boltDmg: 0.10 } },
+    { id: 'bolt6', name: '狂雷', say: '雷屬性傷害 +15%', eff: { boltDmg: 0.15 } },
+    { id: 'bolt7', name: '雷網', say: '電跳再多跳 1 隻', eff: { boltJump: 1 } },
+    { id: 'boltBig', name: '沙暴雷霆', say: '每 10 秒一道落雷，打全場最多血的怪', eff: { sandStorm: 1 }, big: true },
+  ],
+  curse: [
+    { id: 'curse1', name: '咒印', say: '詛咒傷害 +10%', eff: { curseDmg: 0.10 } },
+    { id: 'curse2', name: '沉重', say: '被詛咒的怪移動變慢 10%', eff: { curseSlow: 0.10 } },
+    { id: 'curse3', name: '傳咒', say: '被詛咒的怪死掉時，把詛咒傳給旁邊 1 隻', eff: { curseSpread: 1 } },
+    { id: 'curse4', name: '惡咒', say: '詛咒傷害 +10%', eff: { curseDmg: 0.10 } },
+    { id: 'curse5', name: '深咒', say: '詛咒傷害 +10%', eff: { curseDmg: 0.10 } },
+    { id: 'curse6', name: '王咒', say: '詛咒傷害 +15%', eff: { curseDmg: 0.15 } },
+    { id: 'curse7', name: '弒王', say: '被詛咒的首領受到的傷害 +10%', eff: { curseBoss: 0.10 } },
+    { id: 'curseBig', name: '法老審判', say: '被詛咒的怪血量低於 10% 時直接死掉（首領除外）', eff: {}, big: true, soon: true, icon: 'ic_jackal' },
+  ],
+  gold: [
+    { id: 'gold1', name: '零錢', say: '每波開始多拿 1 金幣', eff: { waveGold: 1 }, icon: 'ic_gold' },
+    { id: 'gold2', name: '擴攤', say: '商店多 1 格', eff: { shopSlot: 1 }, icon: 'ic_shop' },
+    { id: 'gold3', name: '商店鎖定', say: '商店每格角落多一個鎖頭：鎖住的那格刷新時不換、下一波還在（鎖一次要花金幣）', eff: { shopLock: 1 }, icon: 'ic_lock' },
+    { id: 'gold4', name: '殺價', say: '刷新便宜 1 金', eff: { rerollCut: 1 }, icon: 'ic_moneybag' },
+    { id: 'gold5', name: '老主顧', say: '二階以上的道具在商店便宜 10%', eff: { tierCut: 0.10 }, icon: 'ic_moneybag' },
+    { id: 'gold6', name: '大攤位', say: '商店再多 1 格', eff: { shopSlot: 1 }, icon: 'ic_shop' },
+    { id: 'gold7', name: '大背包', say: '開局背包多開 1 格', eff: { startPack: 1 }, icon: 'ic_pack' },
+    { id: 'goldBig', name: '黃金沙漏', say: '每局第一次死掉時，基地回 50% 血復活一次', eff: { hourglass: 1 }, big: true, icon: 'ic_hourglass' },
+  ],
+};
+// 商人兩邊第 4 圈的交界（左：詛咒｜商人，右：商人｜火）
+const TALENT_GOLD_EDGE = [
+  { id: 'gold8', name: '熟客價', say: '商店鎖定便宜（鎖一次少花 2 金）', eff: { lockCheap: 2 }, icon: 'ic_lock' },
+  { id: 'gold9', name: '挑形狀', say: '商店比較常出現你選的那一種形狀（點亮後可以選：直條、轉角、T 形、方塊）', eff: { shapePick: 1 }, icon: 'ic_blocks' },
+];
+// 通用格：第 2 圈 6 格、第 4 圈 4 格（越外圈加越多）；順序＝火｜冰、冰｜毒、毒｜雷、雷｜詛咒、詛咒｜商人、商人｜火
+const TALENT_EDGE_R2 = [
+  { id: 'gen1', name: '鋒利', say: '所有武器攻擊 +5%', eff: { atk: 0.05 }, icon: 'ic_weapon' },
+  { id: 'gen2', name: '快手', say: '所有武器攻速 +5%', eff: { rate: 0.05 }, icon: 'ic_gear' },
+  { id: 'gen3', name: '瞄準', say: '暴擊率 +3%', eff: { crit: 0.03 }, icon: 'ic_weapon' },
+  { id: 'gen4', name: '重擊', say: '暴擊傷害 +15%', eff: { critDmg: 0.15 }, icon: 'ic_weapon' },
+  { id: 'gen5', name: '加固', say: '基地血量 +10%', eff: { lifePct: 0.10 }, icon: 'ic_life' },
+  { id: 'gen6', name: '吸取', say: '殺一隻怪回 0.1 滴血（也有每秒上限）', eff: { killHeal: 0.1 }, icon: 'ic_life' },
+];
+const TALENT_EDGE_R4 = [
+  { id: 'gen7', name: '精鋼', say: '所有武器攻擊 +8%', eff: { atk: 0.08 }, icon: 'ic_weapon' },
+  { id: 'gen8', name: '超頻', say: '所有武器攻速 +8%', eff: { rate: 0.08 }, icon: 'ic_gear' },
+  { id: 'gen9', name: '鷹眼', say: '暴擊率 +5%', eff: { crit: 0.05 }, icon: 'ic_weapon' },
+  { id: 'gen10', name: '城牆', say: '基地血量 +15%', eff: { lifePct: 0.15 }, icon: 'ic_life' },
+];
+// 天賦效果的規則數字
+const TALENT_RULE = {
+  burnSpreadR: 70,                 // 燃燒傳給多遠以內的怪
+  burnBoom: { r: 40, mul: 2 },     // 燒死小爆炸：半徑、傷害＝燃燒每秒傷害 ×2
+  sunWrath: { r: 90 },             // 太陽之怒：火圈半徑，點燃圈內所有怪（同樣的燃燒）
+  iceShatter: { r: 50, part: 0.25, n: 3 }, // 冰片：半徑、傷害＝碎掉那隻最大血量 ×0.25、最多打 3 隻
+  puddle: { r: 20, t: 3, part: 0.5 },      // 毒沼：半徑、留幾秒、走過去疊一層毒（每秒＝原本毒傷 ×0.5）
+  sandStorm: { every: 10, mul: 2 },        // 沙暴雷霆：每 10 秒、傷害＝總戰力（每秒傷害）×2
+  hourglass: 0.5,                  // 黃金沙漏：復活回幾成血
+  curseSpreadR: 70,                // 詛咒傳給多遠以內的怪
+  lockPrice: 3,                    // 商店鎖定：鎖一次幾金（熟客價少 2，最少 1）
+  shapeBoost: 2,                   // 挑形狀：選的那種形狀在商店的權重 ×2
+};
+// 挑形狀可以選的四種（直條＝一直線 2 格以上、轉角＝3 格的 L、T 形、方塊＝2×2）
+const SHAPE_KINDS = { line: '直條', corner: '轉角', t: 'T 形', square: '方塊' };
+function shapeKind(id) {
+  const d = ITEMS[id];
+  if (d.isRect && (d.w === 1 || d.h === 1) && d.cells.length >= 2) return 'line';
+  if (d.isRect && d.w === 2 && d.h === 2) return 'square';
+  if (d.cells.length === 3) return 'corner';
+  if (d.cells.length === 4 && !d.isRect) return 't';
+  return null; // 單格
+}
 
 // 首領起點跳關：打過第 N 波的首領，下次可以從第 N 波開始，送這麼多起始金幣（另外加永久升級的起始金幣）
 function jumpGold(w) { return w <= 1 ? 0 : Math.round(20 + 9 * w + w * w); }
@@ -300,15 +423,16 @@ function itemWeight(id, w) {
   return k < 7 ? 0.15 * k : Math.min(1.6, 1 + 0.03 * (k - 7));
 }
 // 第 w 波商店，每一格出現某件道具的機率
-function itemOdds(id, w) {
+// wf：權重怎麼算（天賦「挑形狀」會改）
+function itemOdds(id, w, wf = itemWeight) {
   const ids = ITEMS[id].kind === 'atk' ? ATK_IDS : BUF_IDS;
-  const tot = ids.reduce((a, k) => a + itemWeight(k, w), 0);
-  return (ITEMS[id].kind === 'atk' ? SHOP_ODDS.atkShare : 1 - SHOP_ODDS.atkShare) * itemWeight(id, w) / tot;
+  const tot = ids.reduce((a, k) => a + wf(k, w), 0);
+  return (ITEMS[id].kind === 'atk' ? SHOP_ODDS.atkShare : 1 - SHOP_ODDS.atkShare) * wf(id, w) / tot;
 }
-function pickWeighted(ids, w) {
-  const tot = ids.reduce((a, k) => a + itemWeight(k, w), 0);
+function pickWeighted(ids, w, wf = itemWeight) {
+  const tot = ids.reduce((a, k) => a + wf(k, w), 0);
   let r = Math.random() * tot;
-  for (const k of ids) { r -= itemWeight(k, w); if (r < 0) return k; }
+  for (const k of ids) { r -= wf(k, w); if (r < 0) return k; }
   return ids[0];
 }
 // luck：永久升級「機率增加」，二階以上的機率 ×(1＋luck)
@@ -340,4 +464,4 @@ function rewardGold(w) { return Math.round(2.5 * (6 + w * 0.6)); }
 function relicTier(w) { return w >= 26 ? 4 : w >= 13 ? 3 : w >= 6 ? 2 : 1; }
 
 // 存檔版本（格式改了就加一）
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4; // 第 4 版：多了商店鎖定 locks、黃金沙漏 revived

@@ -4,8 +4,9 @@
 
 const FX = {
   WALK: 'C',       // 走路：預覽頁的 C（彈跳＋輕微搖擺）
-  CRIT_STYLE: 1,   // 暴擊數字用哪一款（預覽頁有 1、2、3）
+  CRIT_STYLE: 2,   // 暴擊數字用哪一款（預覽頁有 1、2、3）；工單08b 定用 2（拿掉「暴擊」字，後面炸一團紅色爆炸）
   STATUS_STYLE: { poison: 1, curse: 1, fire: 1, ice: 1, bolt: 1 }, // 屬性特效用哪一款（預覽頁有 1、2）
+  FREEZE_STYLE: 1, // 冰凍用哪一款（預覽頁「冰凍」有 1、2；工單08b 遊戲裡先用 1）
 };
 
 /* ---------------- 怪物走路／攻擊／受擊（預覽頁 C：彈跳＋輕微搖擺） ---------------- */
@@ -104,7 +105,7 @@ function fxHpBar(ctx, m, x, top) {
   ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   ctx.fillRect(x - w / 2, y, w * m.hpShow, h);
-  ctx.fillStyle = boss ? '#ff2e4d' : pct > 0.5 ? '#7dff5a' : pct > 0.25 ? '#ffd34d' : '#ff5a4d';
+  ctx.fillStyle = boss ? '#ff2e4d' : '#ff3b4a'; // 怪物的血條一律紅色
   ctx.fillRect(x - w / 2, y, w * pct, h);
   if (boss) { ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.5; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2); }
   return { x: x - w / 2, y, w, h };
@@ -115,7 +116,7 @@ function fxBaseBar(ctx, x, y, life, maxLife, t) {
   const w = 54, h = 6, pct = Math.max(0, life / maxLife);
   const low = pct < 0.3;
   ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
-  let col = low ? '#ff3b3b' : pct < 0.6 ? '#ffd34d' : '#4dffa0';
+  let col = low ? '#ff3b3b' : '#4dffa0'; // 基地：綠色，剩不到 30% 才變紅、閃
   if (low && Math.sin(t * 14) > 0) col = '#ffb0b0'; // 血少：會閃
   ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * pct, h);
   ctx.strokeStyle = low ? '#ff6b6b' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
@@ -169,6 +170,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   h *= pop; w *= pop;
   const bob = p.fly ? Math.sin(t * 2.4 + p.it.uid) * 3 : 0;
   const x = p.x - (kick || 0) * 3, y = p.y + bob;
+  if (p.it.id === 'drill') return fxDrawDrillWeapon(ctx, im, p, t, w, h, kick); // 電漿鑽頭：橫過來朝右，轉起來
   // 影子
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.beginPath(); ctx.ellipse(p.x, p.fly ? y + h * 0.8 : y, w * 0.35, 2.5, 0, 0, Math.PI * 2); ctx.fill();
@@ -185,11 +187,64 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
       ctx.restore();
     }
   }
+  if (p.flip || p.bite) { // 機械狗：跑回來時轉頭；咬下去時往前撲
+    ctx.save();
+    ctx.translate(x, y);
+    if (p.flip) ctx.scale(-1, 1);
+    if (p.bite) ctx.rotate(-0.25 * Math.sin((p.bite / 0.22) * Math.PI));
+    ctx.drawImage(im, -w / 2, top - y, w, h);
+    ctx.restore();
+    return;
+  }
   ctx.drawImage(im, x - w / 2, top, w, h);
   if (kick > 0) { // 開火：槍口閃一下
     ctx.fillStyle = `rgba(255,255,220,${kick})`;
     ctx.beginPath(); ctx.arc(x + w * 0.45, top + h * 0.45, 2 + 4 * kick, 0, Math.PI * 2); ctx.fill();
   }
+}
+
+// 電漿鑽頭（圖是鑽尖朝上）：轉 90 度朝右，一直轉（開火時轉更快、往後頓一下）
+function fxDrawDrillWeapon(ctx, im, p, t, w, h, kick) {
+  const len = h, thick = w; // 橫過來之後：長度＝原本的高、粗細＝原本的寬
+  const cx = p.x - (kick || 0) * 4, cy = p.y - thick / 2 - 2;
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(cx, p.y, len * 0.4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  const spin = Math.cos(t * (12 + (kick || 0) * 30) + p.it.uid);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.PI / 2);
+  ctx.scale(0.78 + 0.22 * Math.abs(spin), 1); // 繞著自己轉：一下寬一下窄
+  ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  // 轉動的亮紋
+  ctx.strokeStyle = `rgba(170,210,255,${0.35 + 0.3 * (kick || 0)})`; ctx.lineWidth = 1.5;
+  for (let i = 0; i < 3; i++) {
+    const f = ((t * 6 + i / 3) % 1);
+    const xx = cx - len * 0.3 + f * len * 0.7;
+    ctx.beginPath(); ctx.moveTo(xx, cy - thick * 0.3 * (1 - f * 0.6)); ctx.lineTo(xx + 3, cy + thick * 0.3 * (1 - f * 0.6)); ctx.stroke();
+  }
+  if (kick > 0) { ctx.fillStyle = `rgba(150,200,255,${kick})`; ctx.beginPath(); ctx.arc(cx + len * 0.5, cy, 3 + 5 * kick, 0, Math.PI * 2); ctx.fill(); }
+}
+// 射出去的電漿鑽：一根發光的鑽，鑽尖朝右，邊轉邊衝，後面拖一條光
+function fxDrawDrill(ctx, x, y, t, heat = 0) {
+  const L = 30, R = 8;
+  const col = heat > 0.6 ? '#ff7ad9' : '#8fc8ff';
+  ctx.save();
+  const g = ctx.createLinearGradient(x - L - 46, 0, x - L, 0);
+  g.addColorStop(0, 'rgba(120,180,255,0)'); g.addColorStop(1, 'rgba(150,210,255,.55)');
+  ctx.fillStyle = g; ctx.fillRect(x - L - 46, y - R * 0.55, 46, R * 1.1); // 尾巴
+  ctx.shadowColor = col; ctx.shadowBlur = 14;
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - L, y - R); ctx.lineTo(x - L, y + R); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0;
+  // 螺旋紋（轉起來）
+  ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const f = ((t * 9 + i / 4) % 1), xx = x - L + f * L, hh = R * (1 - f);
+    ctx.beginPath(); ctx.moveTo(xx, y - hh); ctx.lineTo(xx + 5, y + hh); ctx.stroke();
+  }
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - 2, y, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 
 /* ---------------- 傷害數字 ---------------- */
@@ -213,6 +268,7 @@ function fxCritText(ctx, style, txt, x, y, age, size = 24) {
       fxStar(ctx, Math.cos(an) * d * 1.3, -size * 0.35 + Math.sin(an) * d * 0.7, sz, '#fff6b0');
     }
   }
+  if (style === 2) fxCritBurst(ctx, age, size); // 數字後面炸開一團紅色爆炸（紅色爆裂星形＋碎片往外飛）
   ctx.scale(k, k);
   if (style === 2) ctx.rotate(-0.08);
   ctx.font = `900 ${size}px -apple-system, "PingFang TC", sans-serif`;
@@ -222,13 +278,39 @@ function fxCritText(ctx, style, txt, x, y, age, size = 24) {
   const g = ctx.createLinearGradient(0, -size * 0.85, 0, 0);
   g.addColorStop(0, '#fff6b0'); g.addColorStop(0.5, '#ffd34d'); g.addColorStop(1, '#ff9a1f');
   ctx.fillStyle = g; ctx.fillText(txt, 0, 0);
-  if (style === 2) { // 「暴擊！」小牌
-    ctx.font = `900 ${size * 0.48}px -apple-system, "PingFang TC", sans-serif`;
-    const tw = ctx.measureText('暴擊！').width;
-    ctx.fillStyle = '#d4143c'; roundRect(ctx, -tw / 2 - 4, -size * 1.42, tw + 8, size * 0.62, 4); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.fillText('暴擊！', 0, -size * 0.95);
-  }
   ctx.restore();
+}
+// 暴擊款 2 的紅色爆炸：先炸大再縮、碎片往外飛（每個暴擊數字自己算，不放進粒子）
+function fxCritBurst(ctx, age, size) {
+  const cy = -size * 0.36;
+  const grow = age < 0.1 ? age / 0.1 : 1;
+  const fade = Math.max(0, 1 - Math.max(0, age - 0.25) / 0.45);
+  if (fade <= 0) return;
+  const R = size * (0.75 + 0.35 * grow) * (1 + age * 0.4);
+  const a0 = ctx.globalAlpha;
+  ctx.globalAlpha = a0 * fade;
+  // 外圈深紅、內圈橘紅的爆裂星
+  const spikes = 11;
+  for (const [rr, col] of [[1, '#b3001e'], [0.72, '#ff2e2e'], [0.42, '#ff8a3d']]) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const an = (i * Math.PI) / spikes + 0.2;
+      const r = (i % 2 ? R * 0.5 : R * (0.85 + 0.15 * Math.sin(i * 2.7))) * rr;
+      ctx.lineTo(Math.cos(an) * r * 1.25, cy + Math.sin(an) * r * 0.9);
+    }
+    ctx.closePath(); ctx.fill();
+  }
+  // 碎片往外飛
+  ctx.fillStyle = '#ff4d3a';
+  for (let i = 0; i < 9; i++) {
+    const an = i * 0.7 + 0.35, d = R * (0.9 + age * 3.2), sz = Math.max(0, size * 0.16 * (1 - age / 0.7));
+    const px = Math.cos(an) * d * 1.3, py = cy + Math.sin(an) * d * 0.85 + age * age * 60;
+    ctx.save(); ctx.translate(px, py); ctx.rotate(an + age * 8);
+    ctx.fillRect(-sz, -sz * 0.5, sz * 2, sz);
+    ctx.restore();
+  }
+  ctx.globalAlpha = a0;
 }
 function fxStar(ctx, x, y, r, col) {
   if (r <= 0.3) return;
@@ -332,12 +414,36 @@ function fxStatusFront(ctx, kind, v, b, t, seed, extra = {}) {
       ctx.shadowBlur = 0;
     }
   } else if (kind === 'fire') {
-    if (v === 1) { // 身上幾簇小火苗，閃爍
-      for (let i = 0; i < 4; i++) {
-        const fl = 0.75 + 0.25 * Math.sin(t * 18 + i * 2 + seed * 9);
-        const xx = b.x + Math.sin(i * 1.9 + seed * 7) * W * 0.32, yy = b.top + H * (0.35 + 0.15 * (i % 3));
-        fxFlame(ctx, xx, yy, (6 + (i % 2) * 3) * fl, '#ff7a2e', '#ffe08a');
+    if (v === 1) { // 工單08b：整隻怪身上都冒火、火苗往上竄、飄火星
+      // 身上一層橘紅火光
+      const g = ctx.createRadialGradient(b.x, b.top + H * 0.6, 2, b.x, b.top + H * 0.55, H * 0.75);
+      g.addColorStop(0, 'rgba(255,150,40,.42)'); g.addColorStop(1, 'rgba(255,60,0,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.top + H * 0.55, W * 0.75, H * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+      // 一排一排的火苗從腳到頭蓋滿全身，每根一直往上竄
+      const cols = Math.max(4, Math.round(W / 7));
+      for (let i = 0; i < cols; i++) {
+        const fx0 = (i + 0.5) / cols;
+        const xx = b.x - W * 0.5 + fx0 * W + Math.sin(t * 7 + i * 1.7 + seed) * 1.5;
+        const bodyH = H * (0.55 + 0.35 * Math.sin(fx0 * Math.PI)); // 中間高、兩邊低（跟著身體）
+        for (let j = 0; j < 2; j++) {
+          const f = (t * 1.8 + i * 0.37 + j * 0.5 + seed) % 1; // 往上竄：從身上冒出來、越往上越小
+          const base = b.bottom - bodyH * (0.15 + 0.85 * f) + 4;
+          const hgt = (10 + (i % 3) * 3) * (1 - f * 0.6) * (0.85 + 0.15 * Math.sin(t * 20 + i));
+          ctx.globalAlpha = 0.95 - f * 0.55;
+          fxFlame(ctx, xx, base, hgt, f < 0.5 ? '#ff6a1f' : '#ff9a3c', '#ffe08a');
+        }
       }
+      // 頭頂的大火舌
+      ctx.globalAlpha = 0.9;
+      fxFlame(ctx, b.x + Math.sin(t * 9 + seed) * 2, b.top + 6, 15 + Math.sin(t * 17 + seed) * 3, '#ff5a14', '#ffd27a');
+      // 火星往上飄
+      for (let i = 0; i < 6; i++) {
+        const f = (t * 0.9 + i / 6 + seed) % 1;
+        ctx.globalAlpha = 1 - f;
+        ctx.fillStyle = i % 2 ? '#ffd34d' : '#ff7a2e';
+        ctx.fillRect(b.x + Math.sin(i * 2.1 + seed * 5 + f * 4) * W * 0.55, b.top + H * 0.3 - f * H * 0.9, 2.5, 2.5);
+      }
+      ctx.globalAlpha = 1;
     } else { // 火星往上飄
       for (let i = 0; i < 7; i++) {
         const f = (t * 1.3 + i / 7 + seed) % 1;
@@ -349,12 +455,7 @@ function fxStatusFront(ctx, kind, v, b, t, seed, extra = {}) {
       fxFlame(ctx, b.x - W * 0.15, b.bottom - 2, 9 + Math.sin(t * 20) * 2, 'rgba(255,122,46,.8)', 'rgba(255,224,138,.9)');
     }
   } else if (kind === 'ice') {
-    if (extra.frozen) { // 冰住：外面一塊冰
-      ctx.fillStyle = 'rgba(190,240,255,.28)'; ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 1.5;
-      roundRect(ctx, b.x - W * 0.55, b.top - 2, W * 1.1, H + 4, 4); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,255,255,.7)';
-      ctx.beginPath(); ctx.moveTo(b.x - W * 0.4, b.top + 6); ctx.lineTo(b.x - W * 0.25, b.top + H * 0.35); ctx.stroke();
-    }
+    if (extra.frozen) { fxFrozen(ctx, FX.FREEZE_STYLE, b, t, seed); ctx.restore(); return; } // 冰住：本體看得到，只蓋一層霜＋腳下冰柱＋寒氣
     if (v === 1) { // 冰晶
       ctx.fillStyle = 'rgba(220,250,255,.9)'; ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 1;
       for (let i = 0; i < 4; i++) {
@@ -390,6 +491,69 @@ function fxStatusFront(ctx, kind, v, b, t, seed, extra = {}) {
   }
   ctx.restore();
 }
+// 冰凍（工單08b）：怪物本體看得到，身上一層淡藍白的霜（art.js 疊的），腳下長冰柱把牠凍住，身上冒寒氣
+// 款 1：腳下幾根尖冰柱往上長＋白色寒氣往上飄
+// 款 2：腳下一圈冰晶堆（有稜有角）＋身上一閃一閃的霜花＋頭上冒冷煙
+function fxIcicle(ctx, x, y, w, h) {
+  const g = ctx.createLinearGradient(0, y - h, 0, y);
+  g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(140,210,255,.85)');
+  ctx.fillStyle = g; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w * 0.12, y - h); ctx.lineTo(x + w / 2, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(90,170,230,.6)'; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - w * 0.1, y - h * 0.8); ctx.stroke();
+}
+// 一團寒氣：中間白、邊緣淡掉
+function fxPuff(ctx, x, y, r) {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, 'rgba(245,252,255,.75)'); g.addColorStop(1, 'rgba(225,245,255,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+}
+function fxFrozen(ctx, v, b, t, seed) {
+  const H = b.bottom - b.top, W = b.w;
+  if (v === 2) {
+    // 腳下的冰晶堆
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const f = i / (n - 1), xx = b.x - W * 0.6 + f * W * 1.2;
+      const hh = H * (0.22 + 0.2 * Math.abs(Math.sin(i * 2.3 + seed))) * (1 - Math.abs(f - 0.5) * 0.8);
+      const ww = W * 0.26;
+      ctx.save(); ctx.translate(xx, b.bottom + 2); ctx.rotate((f - 0.5) * 0.7);
+      fxIcicle(ctx, 0, 0, ww, hh);
+      ctx.restore();
+    }
+    ctx.fillStyle = 'rgba(220,245,255,.75)';
+    ctx.beginPath(); ctx.ellipse(b.x, b.bottom, W * 0.7, 5, 0, 0, Math.PI * 2); ctx.fill();
+    // 霜花一閃一閃
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2;
+    for (let i = 0; i < 4; i++) {
+      const a = Math.max(0, Math.sin(t * 3 + i * 1.7 + seed * 3));
+      if (a <= 0.05) continue;
+      ctx.globalAlpha = a;
+      const xx = b.x + Math.sin(i * 2.4 + seed * 4) * W * 0.35, yy = b.top + H * (0.2 + 0.18 * i), r = 3.5;
+      for (let k = 0; k < 4; k++) { const an = (k * Math.PI) / 4; ctx.beginPath(); ctx.moveTo(xx - Math.cos(an) * r, yy - Math.sin(an) * r); ctx.lineTo(xx + Math.cos(an) * r, yy + Math.sin(an) * r); ctx.stroke(); }
+    }
+    // 頭上冷煙
+    for (let i = 0; i < 3; i++) {
+      const f = (t * 0.6 + i / 3 + seed) % 1;
+      ctx.globalAlpha = (1 - f) * 0.5;
+      fxPuff(ctx, b.x + Math.sin(f * 5 + i) * 5, b.top + 4 - f * 16, 2.5 + f * 5);
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  // 款 1：腳下幾根尖冰柱往上長（把腳凍住）
+  const spikes = [[-0.42, 0.42, 0.2], [-0.18, 0.6, 0.24], [0.08, 0.5, 0.22], [0.32, 0.66, 0.26], [0.5, 0.36, 0.18]];
+  for (const [ox, hk, wk] of spikes) fxIcicle(ctx, b.x + ox * W, b.bottom + 2, W * wk, H * hk * 0.55);
+  ctx.fillStyle = 'rgba(225,247,255,.8)';
+  ctx.beginPath(); ctx.ellipse(b.x, b.bottom + 1, W * 0.62, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  // 寒氣：白色霧一團一團從身上往上飄
+  for (let i = 0; i < 5; i++) {
+    const f = (t * 0.55 + i / 5 + seed) % 1;
+    ctx.globalAlpha = Math.sin(f * Math.PI) * 0.5;
+    fxPuff(ctx, b.x + Math.sin(i * 2.2 + seed * 3) * W * 0.5 + f * 5, b.bottom - H * 0.15 - f * H * 0.7, 2 + f * 4);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // 地上的毒液（一灘一灘，慢慢消失）
 function fxDrawPuddles(ctx, list, v) {
   for (const p of list) {
