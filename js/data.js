@@ -189,6 +189,8 @@ let MELEE_X = 200;
 
 // 戰場規則
 const BAL = {
+  monSlow: 30, monFast: 55,
+  monCardShopTop: 150,           // 怪物小卡片：買東西時放在畫面上方第幾點（下一波預告的下面）      // 怪物小卡片：走路速度低於 monSlow 寫「慢」、到 monFast 以上寫「快」（只是顯示，不影響遊戲）
   rangeX: 320,          // 遠程武器：怪走進這條線以內才打得到
   stopX: 74,            // 怪物停下來打基地的位置
   gate: 5,              // 基地前面同時能打基地的怪物數（工單07 是 2）
@@ -460,8 +462,18 @@ const REWARDS = {
   life:  { icon: '❤️', art: 'ic_life', name: '基地補強', say: '基地血量上限變高，再補血', val: 5, heal: 15, apply: G => { G.maxLife += 5; G.life = Math.min(G.maxLife, G.life + 15); } },
   gold:  { icon: '🪙', art: 'ic_gold', name: '一袋金幣', say: '馬上拿到金幣', apply: G => { G.gold += rewardGold(G.wave); } },
 };
+// 工單09：三選一的「屬性特別選項」（比較少見；可以重複拿，效果疊加）。效果的寫法跟天賦一樣（同一套效果名稱）
+const ELEM_PICK_CHANCE = 0.25;   // 每次三選一，有多少機率其中一張換成屬性特別選項
+const ELEM_PICK_HAVE = 3;        // 背包裡已經有這個屬性的武器或遺物：被抽到的機會是別的屬性的幾倍
+const ELEM_PICKS = {
+  fire:   { name: '火焰之心', say: '火傷害 +25%，燃燒多 1 秒', eff: { fireDmg: 0.25, burnTime: 1 }, art: 'ic_fire' },
+  ice:    { name: '寒冰之息', say: '冰凍多 0.3 秒，減速再強 15%', eff: { freezeTime: 0.3, slowUp: 0.15 }, art: 'ic_ice' },
+  poison: { name: '毒蛇之牙', say: '中毒可以多疊 1 層', eff: { poisonStack: 1 }, art: 'ic_poison' },
+  bolt:   { name: '雷霆之觸', say: '電弧多跳 1 隻', eff: { boltJump: 1 }, art: 'ic_bolt' },
+  curse:  { name: '法老之咒', say: '詛咒傷害 +30%', eff: { curseDmg: 0.30 }, art: 'ic_curse' },
+};
 function rewardGold(w) { return Math.round(2.5 * (6 + w * 0.6)); }
 function relicTier(w) { return w >= 26 ? 4 : w >= 13 ? 3 : w >= 6 ? 2 : 1; }
 
 // 存檔版本（格式改了就加一）
-const SAVE_VERSION = 4; // 第 4 版：多了商店鎖定 locks、黃金沙漏 revived
+const SAVE_VERSION = 5; // 第 4 版：多了商店鎖定 locks、黃金沙漏 revived；第 5 版：多了屬性特別選項 elemPicks

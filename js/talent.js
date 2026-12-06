@@ -57,7 +57,9 @@ function talState() {
 }
 let talCacheKey = '', talCache = {};
 // 天賦效果：同一種加在一起，例如 tal('fireDmg') → 0.35
-function tal(key) {
+function tal(key) { return talOnly(key) + runPickEff(key); }
+// 只算天賦（不含這局的屬性特別選項）
+function talOnly(key) {
   if (typeof META === 'undefined' || !META) return 0;
   const lit = talState().lit;
   const k = lit.join(',');
@@ -66,6 +68,13 @@ function tal(key) {
     for (const id of lit) for (const [e, v] of Object.entries(TALENT_BOARD.byId.get(id).def.eff || {})) talCache[e] = (talCache[e] || 0) + v;
   }
   return talCache[key] || 0;
+}
+// 這一局三選一拿到的屬性特別選項（工單09），效果跟天賦疊在一起算
+function runPickEff(key) {
+  if (typeof G === 'undefined' || !G || !G.elemPicks) return 0;
+  let v = 0;
+  for (const [el, n] of Object.entries(G.elemPicks)) { const e = ELEM_PICKS[el] && ELEM_PICKS[el].eff[key]; if (e) v += e * n; }
+  return v;
 }
 function isLit(id) { return talState().lit.includes(id); }
 // 點得到：還沒點、不是「即將開放」、旁邊有已點亮的格子

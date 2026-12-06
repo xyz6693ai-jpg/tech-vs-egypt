@@ -24,14 +24,15 @@
     <button type="button" data-tab="status">屬性</button>
     <button type="button" data-tab="freeze">冰凍</button>
     <button type="button" data-tab="base">基地</button>
+    <button type="button" data-tab="merge">合成</button>
   </div>
   <canvas id="cv"></canvas>
   <div class="row" id="vars"></div>
 </div>
-<script src="js/data.js?v=20261207b"></script>
-<script src="js/draw.js?v=20261207b"></script>
-<script src="js/art.js?v=20261207b"></script>
-<script src="js/fx.js?v=20261207b"></script>
+<script src="js/data.js?v=20261207c"></script>
+<script src="js/draw.js?v=20261207c"></script>
+<script src="js/art.js?v=20261207c"></script>
+<script src="js/fx.js?v=20261207c"></script>
 <script>
 // 《金字塔駭客》戰場預覽頁（原創；動作和特效全用程式做，不加新圖）
 'use strict';
@@ -47,8 +48,9 @@ const VARS = {
   status: [[1, '款1'], [2, '款2']],
   freeze: [[1, '款1'], [2, '款2']],
   base: [['m', '小怪'], ['b', '首領']],
+  merge: [[1, '款1'], [2, '款2']],
 };
-const DEF = { walk: 'C', crit: 2, status: 1, freeze: 1, base: 'm' };
+const DEF = { walk: 'C', crit: 2, status: 1, freeze: 1, base: 'm', merge: 1 };
 
 function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -77,6 +79,7 @@ function setTab(tb, vv) {
   FX.WALK = tab === 'walk' ? v : 'C';
   FX.CRIT_STYLE = tab === 'crit' ? v : 2;
   FX.FREEZE_STYLE = tab === 'freeze' ? v : 1;
+  FX.MERGE_STYLE = tab === 'merge' ? v : 1;
   for (const k in FX.STATUS_STYLE) FX.STATUS_STYLE[k] = tab === 'status' ? v : 1;
   S = { texts: [], parts: [], corpses: [], puddles: [], arcs: [], shake: 0 };
   if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'anubis'].map(ty => mon(ty, 0, 0));
@@ -85,6 +88,7 @@ function setTab(tb, vv) {
     S.rows = ['poison', 'curse', 'fire', 'ice', 'bolt'].map((k, i) => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
     S.rows[3].b.frozenT = 99; // 冰：右邊那隻冰住（款式在「冰凍」那一頁挑）
   }
+  if (tab === 'merge') { S.fx = []; S.flash = 0; S.cyc = -1; }
   if (tab === 'freeze') S.ms = ['jackal', 'mummy', 'scarab'].map(ty => mon(ty, 0, 0, { attacking: true }));
   if (tab === 'base') {
     S.life = 30; S.hurt = 0; S.bshake = 0; S.next = 0.6;
@@ -224,6 +228,39 @@ function sceneFreeze(t, dt, vw, vh) {
   });
   drawParts(dt);
 }
+/* ---- 合成（工單09）：二階到五階各一排，輪流合成升階；階數越高特效越大，五階整個畫面亮一下 ---- */
+function sceneMerge(t, dt, vw, vh) {
+  const LOOP = 1.6, rows = [2, 3, 4, 5], ids = ['drone', 'tesla', 'laser', 'sun'];
+  const lane = vh / rows.length;
+  const cyc = Math.floor(t / LOOP);
+  if (cyc !== S.cyc) { // 這一輪輪到哪一排合成
+    S.cyc = cyc;
+    const i = cyc % rows.length, tier = rows[i];
+    const tm = fxMergeTime(tier);
+    S.fx.push({ row: i, tier, t: tm, max: tm, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
+    if (tier >= 5) S.flash = 0.9;
+  }
+  for (const e of S.fx) e.t -= dt;
+  S.fx = S.fx.filter(e => e.t > 0);
+  const unit = Math.min(54, lane * 0.42);
+  rows.forEach((tier, i) => {
+    const d = ITEMS[ids[i]];
+    const cy = i * lane + lane / 2;
+    const w = d.w * unit, h = d.h * unit, x = vw * 0.5 - w / 2, y = cy - h / 2;
+    const e = S.fx.find(f => f.row === i);
+    drawItem(ctx, { id: ids[i], tier: e || (S.cyc % rows.length) >= i ? tier : tier - 1, rot: 0, cells: ITEMS[ids[i]].cells }, x, y, unit);
+    ctx.font = '900 15px -apple-system, sans-serif'; ctx.fillStyle = '#f3ead7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(`→ ${['', '一', '二', '三', '四', '五'][tier]}階`, x + w + 14, cy);
+    if (e) fxDrawMerge(ctx, Object.assign({ x, y, w, h }, e));
+  });
+  if (S.flash > 0) { // 五階：整個畫面亮一下
+    S.flash -= dt;
+    const a = Math.max(0, S.flash / 0.9);
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.6, 0, vw / 2, vh * 0.6, Math.max(vw, vh) * 0.8);
+    g.addColorStop(0, `rgba(255,240,200,${0.9 * a})`); g.addColorStop(0.55, `rgba(255,61,216,${0.5 * a})`); g.addColorStop(1, 'rgba(255,61,216,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, vw, vh);
+  }
+}
 /* ---- 基地被打：怪輪流撞基地；血條變短、三成以下變紅會閃；首領打到畫面震 ---- */
 function sceneBase(t, dt, vw, vh) {
   const k = Math.min(2, vw / 230), foot = vh * 0.72;
@@ -276,6 +313,7 @@ function frame(now) {
     else if (tab === 'crit') sceneCrit(t, dt, W, H);
     else if (tab === 'status') sceneStatus(t, dt, W, H);
     else if (tab === 'freeze') sceneFreeze(t, dt, W, H);
+    else if (tab === 'merge') sceneMerge(t, dt, W, H);
     else sceneBase(t, dt, W, H);
   }
   requestAnimationFrame(frame);

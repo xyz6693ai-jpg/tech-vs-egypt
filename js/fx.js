@@ -7,6 +7,7 @@ const FX = {
   CRIT_STYLE: 2,   // 暴擊數字用哪一款（預覽頁有 1、2、3）；工單08b 定用 2（拿掉「暴擊」字，後面炸一團紅色爆炸）
   STATUS_STYLE: { poison: 1, curse: 1, fire: 1, ice: 1, bolt: 1 }, // 屬性特效用哪一款（預覽頁有 1、2）
   FREEZE_STYLE: 1, // 冰凍用哪一款（預覽頁「冰凍」有 1、2；工單08b 遊戲裡先用 1）
+  MERGE_STYLE: 1,  // 合成升階特效用哪一款（預覽頁「合成」有 1、2；工單09 遊戲裡先用 1）
 };
 
 /* ---------------- 怪物走路／攻擊／受擊（預覽頁 C：彈跳＋輕微搖擺） ---------------- */
@@ -571,4 +572,73 @@ function fxDrawArc(ctx, x1, y1, x2, y2, a, col) {
   fxBolt(ctx, x1, y1, x2, y2, 6, 5, '#ffffff', 2);
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x2, y2, 3.5 * a + 1, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
+}
+
+
+/* ---------------- 合成升階特效（工單09） ----------------
+ * e = { x, y, w, h（道具在畫布上的位置大小）, tier（合成後是第幾階）, t（剩下幾秒）, max, style, seed }
+ * 款1「光圈」：道具整個閃白，往外爆出一圈（階數越高圈越多越大）＋放射狀火花
+ * 款2「光柱」：道具上面衝起一道光柱＋星形爆光＋往上飄的亮點
+ * 階數越高越大；合到 5 階另外整個畫面亮一下（game.js 的 mergeFlash）
+ */
+const MERGE_FX = { time: [0, 0, 0.7, 0.85, 1.0, 1.3], size: [0, 0, 1, 1.25, 1.55, 2.0], rings: [0, 0, 1, 1, 2, 3], sparks: [0, 0, 10, 14, 20, 30] };
+function fxMergeColor(tier) { return (typeof TIER_COLORS !== 'undefined' && TIER_COLORS[tier - 1]) || '#ffffff'; }
+function fxMergeTime(tier) { return MERGE_FX.time[Math.min(5, tier)] || 0.7; }
+function fxDrawMerge(c, e) {
+  const p = 1 - e.t / e.max; // 0 → 1
+  const T = Math.min(5, e.tier), k = MERGE_FX.size[T] || 1, col = fxMergeColor(T);
+  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, R = Math.max(e.w, e.h) * 0.5;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  // 道具閃白（前 30%）
+  const fl = Math.max(0, 1 - p / 0.3);
+  if (fl > 0) { c.globalAlpha = fl * 0.85; c.fillStyle = '#ffffff'; c.fillRect(e.x, e.y, e.w, e.h); }
+  if ((e.style || 1) === 1) {
+    // 光圈：一圈一圈往外推
+    for (let i = 0; i < MERGE_FX.rings[T]; i++) {
+      const q = Math.max(0, Math.min(1, (p - i * 0.12) / 0.75));
+      if (q <= 0 || q >= 1) continue;
+      const r = R * (0.6 + q * 1.6 * k);
+      c.globalAlpha = (1 - q) * 0.95;
+      c.strokeStyle = col; c.lineWidth = (6 - i * 1.5) * (1 - q) * k + 1;
+      c.shadowColor = col; c.shadowBlur = 14 * k;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke();
+    }
+    c.shadowBlur = 0;
+    // 放射狀火花
+    const n = MERGE_FX.sparks[T];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + (e.seed || 0);
+      const d0 = R * (0.4 + p * 1.9 * k), d1 = d0 - 10 * k * (1 - p);
+      c.globalAlpha = Math.max(0, 1 - p * 1.1);
+      c.strokeStyle = i % 2 ? '#ffffff' : col; c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(cx + Math.cos(a) * d1, cy + Math.sin(a) * d1); c.lineTo(cx + Math.cos(a) * d0, cy + Math.sin(a) * d0); c.stroke();
+    }
+  } else {
+    // 光柱：從道具往上衝
+    const up = Math.min(1, p / 0.35), fade = Math.max(0, 1 - Math.max(0, p - 0.35) / 0.65);
+    const bw = e.w * (0.55 + 0.15 * k) * (1 - p * 0.4), top = cy - (e.h * 0.5 + 120 * k) * up;
+    const g = c.createLinearGradient(0, cy, 0, top);
+    g.addColorStop(0, col); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalAlpha = 0.75 * fade; c.fillStyle = g;
+    c.fillRect(cx - bw / 2, top, bw, cy - top);
+    // 星形爆光
+    const sr = R * (0.5 + 1.3 * k) * Math.sin(Math.min(1, p / 0.5) * Math.PI / 2);
+    c.globalAlpha = 0.9 * fade; c.fillStyle = col;
+    c.beginPath();
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 + p; const r = i % 2 ? sr * 0.28 : sr; c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); }
+    c.closePath(); c.fill();
+    c.globalAlpha = fade; c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(cx, cy, sr * 0.22, 0, Math.PI * 2); c.fill();
+    // 往上飄的亮點
+    const n = MERGE_FX.sparks[T];
+    for (let i = 0; i < n; i++) {
+      const rx = ((i * 37 + (e.seed || 0) * 50) % 100) / 100 - 0.5;
+      const sp = 0.6 + ((i * 53) % 40) / 100;
+      const yy = cy - p * sp * 90 * k - (i % 5) * 4, xx = cx + rx * e.w * 1.3 * k;
+      c.globalAlpha = Math.max(0, 1 - p) * 0.9; c.fillStyle = i % 3 ? col : '#ffffff';
+      c.beginPath(); c.arc(xx, yy, 2 + (i % 3), 0, Math.PI * 2); c.fill();
+    }
+  }
+  c.restore();
 }

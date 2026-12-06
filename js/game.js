@@ -118,6 +118,7 @@ function newGame(startWave = 1) {
     paused: false,
     kills: 0,
     bonus: { dmg: 0, rate: 0, crit: 0 }, // 三選一拿到的本局加成
+    elemPicks: {}, // 三選一拿到的屬性特別選項：{ fire: 1, bolt: 2 … }（工單09）
     gains: {}, // 這局拿到的加成（三選一、首領獎勵），同類合併：{ atk: 0.6, life: 10, gold: 80, relic: 2 … }
     healAcc: 0,
     waveStartLife: 0,
@@ -147,18 +148,18 @@ function saveGame() {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
     open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
     rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
-    bonus: G.bonus, gains: G.gains, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, revived: G.revived,
+    bonus: G.bonus, gains: G.gains, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot })),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* 存不了就算了 */ }
 }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無 */ } }
 const num = (v, def) => (typeof v === 'number' && isFinite(v) ? v : def);
-// 讀存檔：認得第 1、2、3 版；讀不懂或資料壞掉就安全地當作沒存過（開新的一局），不會卡住
+// 讀存檔：認得第 1～5 版；讀不懂或資料壞掉就安全地當作沒存過（開新的一局），不會卡住
 function loadGame() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { d = null; }
-  if (!d || typeof d !== 'object' || !Array.isArray(d.items) || ![1, 2, 3, 4].includes(d.v)) { if (d) clearSave(); return false; }
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items) || ![1, 2, 3, 4, 5].includes(d.v)) { if (d) clearSave(); return false; }
   try {
     if (d.v === 1) {
       // 工單03 的舊存檔：舊背包大小換成「左上角那一塊已開」
@@ -181,11 +182,13 @@ function loadGame() {
     while (G.shop.length < G.slots) G.shop.push(null);
     G.locks = Array.isArray(d.locks) ? G.shop.map((o, i) => !!(o && d.locks[i])) : [];
     G.revived = !!d.revived;
+    G.elemPicks = {};
+    if (d.elemPicks && typeof d.elemPicks === 'object') for (const el of Object.keys(ELEM_PICKS)) { const n = num(d.elemPicks[el], 0) | 0; if (n > 0) G.elemPicks[el] = n; }
     // 工單04 以前的存檔記的是寬高：寬高跟原本相反＝轉過
     G.items = d.items.filter(i => i && ITEMS[i.id]).map(i => makeItem(i.id, Math.min(TIER_MAX, Math.max(1, i.tier | 0)), i.x | 0, i.y | 0, i.rot != null ? i.rot : (i.w != null && i.w !== ITEMS[i.id].w ? 1 : 0)));
     if (!G.items.length) G.items.push(makeItem('drone', 1, START_OPEN.x, START_OPEN.y + 1));
     if (d.next && Array.isArray(d.next.queue) && d.next.wave === G.wave && d.next.queue.every(k => MONSTERS[k])) G.next = d.next; else planWave();
-    if (d.phase === 'pick' && Array.isArray(d.picks) && d.picks.length) { G.phase = 'pick'; G.picks = d.picks; G.pickKind = d.pickKind || 'pick'; } else G.phase = 'shop';
+    if (d.phase === 'pick' && Array.isArray(d.picks) && d.picks.length && d.picks.every(o => o && (o.k === 'elem' ? ELEM_PICKS[o.el] : o.k === 'relic' ? ITEMS[o.id] : REWARDS[o.k]))) { G.phase = 'pick'; G.picks = d.picks; G.pickKind = d.pickKind || 'pick'; } else G.phase = 'shop';
     fitRows();
     renderUI();
     return true;
@@ -443,6 +446,7 @@ function buy(i) {
     G.gold -= cost;
     twin.tier++;
     twin.flash = 1.5;
+    mergeFx(twin);
     it = twin;
     toast(`買來直接合成！${d.name} ${tierTxt(twin.tier)}`);
   } else {
@@ -519,7 +523,7 @@ function autoMerge() {
     for (const a of G.items) {
       if (a.tier >= TIER_MAX) continue;
       const b = G.items.find(c => c !== a && c.id === a.id && c.tier === a.tier);
-      if (b) { a.tier++; a.flash = 1.5; G.items = G.items.filter(i => i !== b); n++; found = true; break; }
+      if (b) { a.tier++; a.flash = 1.5; mergeFx(a); G.items = G.items.filter(i => i !== b); n++; found = true; break; }
     }
   }
   G.selected = null;
@@ -529,11 +533,27 @@ function autoMerge() {
   return n;
 }
 
+// 合成升階特效（工單09）：背包上畫閃光＋光圈；合到 5 階整個畫面亮一下
+function mergeFx(it) {
+  if (!G.mergeFx) G.mergeFx = [];
+  const t = fxMergeTime(it.tier);
+  G.mergeFx.push({ uid: it.uid, tier: it.tier, t, max: t, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
+  if (it.tier >= TIER_MAX) {
+    const f = $('mergeFlash');
+    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+  }
+}
+function tickMergeFx(dt) {
+  if (!G.mergeFx || !G.mergeFx.length) return;
+  for (const e of G.mergeFx) e.t -= dt;
+  G.mergeFx = G.mergeFx.filter(e => e.t > 0);
+}
 function tryMerge(src, dst) {
   if (src === dst || src.id !== dst.id || src.tier !== dst.tier) return false;
   if (dst.tier >= TIER_MAX) { toast('已經是最高階'); return false; }
   dst.tier++;
   dst.flash = 1.5;
+  mergeFx(dst);
   G.items = G.items.filter(i => i !== src);
   G.selected = dst.uid;
   toast(`合成！${ITEMS[dst.id].name} ${tierTxt(dst.tier)}`);
@@ -1259,11 +1279,7 @@ function winWave() {
   // 三選一：每三波一次；打完第 10、20、30…波的首領有首領獎勵；其他波直接進買東西
   const kind = pickAfter(done);
   if (kind) {
-    const keys = Object.keys(REWARDS);
-    const picks = [];
-    while (picks.length < 3) { const k = pick(keys); if (!picks.includes(k)) picks.push(k); }
-    const boss = kind === 'boss';
-    G.picks = picks.map(k => (k === 'relic' ? { k, id: pickWeighted(BUF_IDS, G.wave), tier: Math.min(TIER_MAX, relicTier(G.wave) + (boss ? 1 : 0)) } : { k, boss }));
+    G.picks = rollPicks(kind);
     G.pickKind = kind;
     G.phase = 'pick';
     showPick();
@@ -1273,6 +1289,30 @@ function winWave() {
   renderUI();
 }
 
+// 三選一的三張：三種不一樣的；有 ELEM_PICK_CHANCE 的機率其中一張換成屬性特別選項（工單09）
+function rollPicks(kind) {
+  const keys = Object.keys(REWARDS);
+  const picks = [];
+  while (picks.length < 3) { const k = pick(keys); if (!picks.includes(k)) picks.push(k); }
+  const boss = kind === 'boss';
+  const out = picks.map(k => (k === 'relic' ? { k, id: pickWeighted(BUF_IDS, G.wave), tier: Math.min(TIER_MAX, relicTier(G.wave) + (boss ? 1 : 0)) } : { k, boss }));
+  if (Math.random() < ELEM_PICK_CHANCE) out[Math.floor(Math.random() * 3)] = { k: 'elem', el: rollElemPick(), boss };
+  return out;
+}
+// 屬性特別選項抽哪一個屬性：背包裡已經有這個屬性（武器自帶或屬性遺物）的，機會變 ELEM_PICK_HAVE 倍
+function buildElems() {
+  const have = new Set();
+  for (const it of G.items) { const d = ITEMS[it.id]; if (d.elemOf) have.add(d.elemOf); if (d.elem) for (const e of Object.keys(d.elem)) have.add(e); }
+  return have;
+}
+function rollElemPick() {
+  const have = buildElems();
+  const els = Object.keys(ELEM_PICKS);
+  const w = els.map(e => (have.has(e) ? ELEM_PICK_HAVE : 1));
+  let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < els.length; i++) { r -= w[i]; if (r < 0) return els[i]; }
+  return els[0];
+}
 // 三選一每一張卡的數字：boss（首領獎勵）多給一半
 function rewardAmt(o) {
   const R = REWARDS[o.k];
@@ -1299,9 +1339,12 @@ function choosePick(i) {
     const spot = findSpot(o.id);
     const twin = G.items.find(x => x.id === o.id && x.tier === o.tier && x.tier < TIER_MAX);
     if (spot) { const it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot); it.flash = 1.5; G.items.push(it); G.selected = it.uid; }
-    else if (twin) { twin.tier++; twin.flash = 1.5; toast(`直接合成！${d.name} ${tierTxt(twin.tier)}`); }
+    else if (twin) { twin.tier++; twin.flash = 1.5; mergeFx(twin); toast(`直接合成！${d.name} ${tierTxt(twin.tier)}`); }
     else { const g = itemPrice(o.id, o.tier); G.gold += g; toast(`背包滿了，換成 ${g} 金`); }
     G.gains.relic = (G.gains.relic || 0) + 1;
+  } else if (o.k === 'elem' && ELEM_PICKS[o.el]) {
+    G.elemPicks[o.el] = (G.elemPicks[o.el] || 0) + 1;
+    G.gains.elem = (G.gains.elem || 0) + 1;
   } else if (REWARDS[o.k]) applyReward(o);
   G.picks = null;
   G.pickKind = null;
@@ -1314,6 +1357,15 @@ function choosePick(i) {
 function pickInfo(o) {
   const R = REWARDS[o.k];
   const pw = Math.round(totalPower());
+  if (o.k === 'elem') {
+    const E = ELEM_PICKS[o.el];
+    const n = G.elemPicks[o.el] || 0;
+    G.elemPicks[o.el] = n + 1; // 先假裝拿了，算選了之後的總戰力
+    const after = Math.round(totalPower());
+    if (n) G.elemPicks[o.el] = n; else delete G.elemPicks[o.el];
+    const has = buildElems().has(o.el);
+    return { name: E.name, say: E.say, now: n ? `已拿 ${n} 次，再疊` : has ? `${ELEMS[o.el].name}屬性變強` : `還沒有${ELEMS[o.el].name}屬性`, pw: after !== pw ? `${pw} → <b class="up">${after}</b>` : `${pw}`, kind: `elem el-${o.el}`, el: o.el };
+  }
   const up = (a, b) => `${a} → <b class="up">${b}</b>`;
   if (o.k === 'relic') {
     const d = ITEMS[o.id];
@@ -1353,6 +1405,7 @@ function showPick() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = `pick-card ${info.kind}`;
+    if (info.el) { b.style.setProperty('--el', ELEMS[info.el].color); b.insertAdjacentHTML('beforeend', '<div class="pick-tag">特別</div>'); }
     const art = document.createElement('div');
     art.className = 'pick-art';
     const sz = 56;
@@ -1365,7 +1418,8 @@ function showPick() {
       const d = ITEMS[o.id];
       const unit = Math.min(28, sz / d.w, sz / d.h);
       drawItem(cx, { id: o.id, tier: o.tier }, (sz - d.w * unit) / 2, (sz - d.h * unit) / 2, unit);
-    } else drawPickIcon(cx, o.k, sz);
+    } else if (o.k === 'elem') drawElemPickIcon(cx, o.el, sz);
+    else drawPickIcon(cx, o.k, sz);
     art.appendChild(cv);
     b.appendChild(art);
     b.insertAdjacentHTML('beforeend', `<div class="pick-name">${info.name}</div><div class="pick-say">${info.say}</div><div class="pick-now">${info.now}</div><div class="pick-pw">總戰力 ${info.pw}</div>`);
@@ -1390,6 +1444,13 @@ function drawPickIcon(cx, k, sz) {
     cx.font = `${sz * 0.75}px sans-serif`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
     cx.fillText(R.icon, sz / 2, sz / 2 + 2);
   }
+}
+
+// 屬性特別選項的圖示：用 A01 的屬性圖示（本來就有六角框，整張畫）
+function drawElemPickIcon(cx, el, sz) {
+  const im = artImg(ELEM_PICKS[el].art);
+  if (im) { const h = sz, w = h * im.naturalWidth / im.naturalHeight; cx.drawImage(im, (sz - w) / 2, 0, w, h); }
+  else { cx.fillStyle = ELEMS[el].color; cx.beginPath(); cx.arc(sz / 2, sz / 2, sz * 0.4, 0, Math.PI * 2); cx.fill(); }
 }
 
 // 破紀錄：戰場上噴彩色紙片＋大字
@@ -1654,9 +1715,11 @@ function drawNextWave(c) {
   c.fillStyle = boss ? '#ff4d6a' : '#ffd34d';
   c.fillText(boss ? `第 ${G.wave} 波　首領來襲！` : `下一波：第 ${G.wave} 波`, x0 + 8, y0 + 13);
   const kg = ECON.killGold(G.wave);
+  G.nextHits = []; // 點得到的位置（點了跳怪物小卡片）
   types.forEach((k, i) => {
     const d = MONSTERS[k];
     const cx = x0 + 8 + i * colW + colW / 2 - 4;
+    G.nextHits.push({ k, x0: x0 + 4 + i * colW, x1: x0 + 4 + (i + 1) * colW, y0: y0 + 20, y1: y0 + h });
     const im = artImg(MONSTER_ART[k]);
     const ih = d.boss ? 34 : 28;
     if (im) {
@@ -1782,6 +1845,11 @@ function drawPack() {
       flash: Math.max(it.flash > 0 ? Math.min(0.6, it.flash) : 0, rfl * 0.55),
       glow: linked.has(it.uid) ? (ITEMS[it.id].kind === 'buf' ? '#ffe680' : '#8ff4ff') : null,
     });
+  }
+  // 合成升階特效（畫在道具上面）
+  if (G.mergeFx) for (const e of G.mergeFx) {
+    const it = G.items.find(i => i.uid === e.uid);
+    if (it) fxDrawMerge(c, Object.assign({ x: gx + it.x * CELL, y: gy + it.y * CELL, w: it.w * CELL, h: it.h * CELL }, e));
   }
   // 加成線（遺物 → 武器）：細細的半透明黃線，光點沿著線慢慢流向被加成的武器；遺物發揮作用時線亮一下
   for (const [b, a] of lk) {
@@ -1916,6 +1984,7 @@ packCanvas.addEventListener('pointercancel', ev => { packPtrs.delete(ev.pointerI
 
 /* ---------------- 說明小框 ---------------- */
 const tipEl = $('tip');
+tipEl.addEventListener('click', toggleTipDetail);
 function pct(v) { return `${Math.round(v * 100)}%`; }
 function tierTxt(t) { return ['一', '二', '三', '四', '五'][t - 1] + '階'; }
 
@@ -1992,50 +2061,83 @@ function relicNum(id, tier) {
 }
 const RELIC_WORD = { dmg: '傷害', rate: '攻速', crit: '暴擊率', heal: '殺一隻回血', gold: '殺一隻多拿', area: '射程範圍', rateDown: '攻速', obelisk: '必暴擊', elem: '' };
 // 道具說明卡：最上面大字（名字＋階＋每秒傷害／主要效果）、一句白話、加成來源、合成之後
-function itemTipHTML(id, tier, it) {
+// 道具說明卡（工單09 分兩層）：簡單卡＝名字、第幾階、大字每秒傷害（遺物寫主要效果）、一句白話；
+// 「詳細」按了才展開＝攻速、單發傷害、暴擊、加成從哪裡來、合成到下一階、賣多少錢。記住上次有沒有打開。
+function itemTipHTML(id, tier, it, sell) {
   const d = ITEMS[id];
   const lk = it ? links() : [];
   const fake = it || { uid: -1, id, tier };
+  let simple, more = '';
   if (d.kind === 'atk') {
     const s = weaponStats(fake, lk, tier);
     const dps = weaponDps(fake, s);
-    let h = `<div class="tt-head"><b class="k-atk">${d.name}</b> <span class="tt-tier">${tierTxt(tier)}</span><span class="tt-big">每秒傷害 <b>${fmtNum(dps)}</b></span></div>`;
-    h += `<div class="tt-say">${weaponSay(id, s)}</div>`;
+    simple = `<div class="tt-head"><b class="k-atk">${d.name}</b> <span class="tt-tier">${tierTxt(tier)}</span></div>`;
+    simple += `<div class="tt-dps">每秒傷害 <b>${fmtNum(dps)}</b></div>`;
+    simple += `<div class="tt-say">${weaponSay(id, s)}</div>`;
+    const speedUp = s.rateUp + G.bonus.rate + s.talRate;
+    more += `<div class="tt-row"><span>攻速</span><span>每 <b>${Math.round(s.every * 100) / 100}</b> 秒一下${speedUp ? `（${speedUp > 0 ? UP(`快 ${pct(speedUp)}`) : DOWN(`慢 ${pct(-speedUp)}`)}）` : ''}</span></div>`;
+    const dmgTxt = fmtNum(Math.round(s.dmg * 10) / 10);
+    more += `<div class="tt-row"><span>單發</span><span><b>${s.dmg > s.base ? UP(dmgTxt) : s.dmg < s.base ? DOWN(dmgTxt) : dmgTxt}</b>（原本 ${fmtNum(s.base)}）</span></div>`;
+    more += `<div class="tt-row"><span>暴擊</span><span><b>${pct(s.crit)}</b> 機率，打 ×${Math.round(s.critMult * 10) / 10}</span></div>`;
+    const src = [];
     const rl = [];
     if (s.dmgUp) rl.push(UP(`傷害 +${pct(s.dmgUp)}`));
     if (s.rateUp) rl.push(UP(`攻速 +${pct(s.rateUp)}`));
     if (s.dmgDown) rl.push(DOWN(`傷害 −${pct(s.dmgDown)}`));
-    if (s.relicCrit) rl.push(UP(`暴擊 +${pct(s.relicCrit)}（×${s.critMult}）`));
+    if (s.relicCrit) rl.push(UP(`暴擊 +${pct(s.relicCrit)}`));
     if (s.obMult) rl.push(UP(`每 5 發必暴擊 ×${s.obMult}`));
-    if (s.heal) rl.push(UP(`殺一隻回 ${s.heal} 血`));
+    if (s.heal) rl.push(UP(`殺一隻回 ${Math.round(s.heal * 100) / 100} 血`));
     if (s.gold) rl.push(UP(`殺一隻多 ${Math.round(s.gold * ECON.killGold(G.wave) * 100) / 100} 金`));
     if (s.areaUp) rl.push(UP(`射程範圍 +${pct(s.areaUp)}`));
-    if (rl.length) h += `<div>遺物加成：${rl.join('、')}</div>`;
+    if (rl.length) src.push(`遺物：${rl.join('、')}`);
     const bo = G.bonus, bl = [];
     if (bo.dmg) bl.push(UP(`傷害 +${pct(bo.dmg)}`));
     if (bo.rate) bl.push(UP(`攻速 +${pct(bo.rate)}`));
     if (bo.crit) bl.push(UP(`暴擊 +${pct(bo.crit)}`));
-    if (bl.length) h += `<div>三選一加成：${bl.join('、')}</div>`;
+    if (bl.length) src.push(`三選一：${bl.join('、')}`);
+    const tl = [];
+    if (s.talDmg) tl.push(UP(`傷害 +${pct(s.talDmg)}`));
+    if (s.talRate) tl.push(UP(`攻速 +${pct(s.talRate)}`));
+    if (s.talCrit) tl.push(UP(`暴擊 +${pct(s.talCrit)}`));
+    if (tl.length) src.push(`天賦：${tl.join('、')}`);
     const el = elemLines(s);
-    if (el.length) h += `<div>${el.join('<br>')}</div>`;
-    if (tier >= TIER_MAX) h += `<div class="tt-next">已滿階</div>`;
+    if (el.length) src.push(el.join('<br>'));
+    more += `<div class="tt-src">${src.length ? src.join('<br>') : '<span class="dim">沒有加成（放遺物在旁邊會變強）</span>'}</div>`;
+    if (tier >= TIER_MAX) more += `<div class="tt-next">已滿階</div>`;
     else {
       const s2 = weaponStats(fake, lk, tier + 1);
-      h += `<div class="tt-next">合成到${tierTxt(tier + 1)}：每秒傷害 ${fmtNum(dps)} → ${UP(`<b>${fmtNum(weaponDps(fake, s2))}</b>`)}</div>`;
+      more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：每秒傷害 ${fmtNum(dps)} → ${UP(`<b>${fmtNum(weaponDps(fake, s2))}</b>`)}</div>`;
     }
-    return h;
+  } else {
+    simple = `<div class="tt-head"><b class="k-buf">${d.name}</b> <span class="tt-tier">${tierTxt(tier)}</span></div><div class="tt-big2">${relicMain(id, tier)}</div>`;
+    if (it) {
+      const n = lk.filter(([b]) => b === it).length;
+      simple += `<div class="tt-say">${n ? `現在貼著 <b>${n}</b> 把武器` : '還沒貼著武器：放到武器旁邊才有用'}</div>`;
+    } else simple += `<div class="tt-say">放在武器旁邊（貼著）才有用</div>`;
+    if (tier >= TIER_MAX) more += `<div class="tt-next">已滿階</div>`;
+    else more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：${RELIC_WORD[d.buff]}${d.buff === 'elem' ? ELEM_SPAN(d.elemOf, ELEMS[d.elemOf].name) + ' ' : ' '}${relicNum(id, tier)} → ${UP(`<b>${relicNum(id, tier + 1)}</b>`)}</div>`;
   }
-  let h = `<div class="tt-head"><b class="k-buf">${d.name}</b> <span class="tt-tier">${tierTxt(tier)}</span></div><div class="tt-big2">${relicMain(id, tier)}</div>`;
-  if (it) {
-    const n = lk.filter(([b]) => b === it).length;
-    h += `<div class="tt-say">${n ? `現在貼著 <b>${n}</b> 把武器` : '還沒貼著武器：放到武器旁邊才有用'}</div>`;
-  } else h += `<div class="tt-say">放在武器旁邊（貼著）才有用</div>`;
-  if (tier >= TIER_MAX) h += `<div class="tt-next">已滿階</div>`;
-  else h += `<div class="tt-next">合成到${tierTxt(tier + 1)}：${RELIC_WORD[d.buff]}${d.buff === 'elem' ? ELEM_SPAN(d.elemOf, ELEMS[d.elemOf].name) + ' ' : ' '}${relicNum(id, tier)} → ${UP(`<b>${relicNum(id, tier + 1)}</b>`)}</div>`;
-  return h;
+  if (sell) more += `<div class="tt-sell">出售拿回 ${sellPrice(id, tier)} 金</div>`;
+  const open = !!SETTINGS.tipDetail;
+  return `${simple}<button type="button" class="tt-more-btn${open ? ' on' : ''}" data-more>${open ? '收起 ▴' : '詳細 ▾'}</button><div class="tt-more${open ? '' : ' hidden'}">${more}</div>`;
+}
+// 「詳細」按鈕：展開／收起，並記住（下次打開說明卡照樣）
+function toggleTipDetail(ev) {
+  const btn = ev.target.closest('[data-more]');
+  if (!btn) return;
+  ev.stopPropagation();
+  SETTINGS.tipDetail = !SETTINGS.tipDetail;
+  saveSettings();
+  btn.classList.toggle('on', SETTINGS.tipDetail);
+  btn.textContent = SETTINGS.tipDetail ? '收起 ▴' : '詳細 ▾';
+  const box = btn.parentElement.querySelector('.tt-more');
+  if (box) box.classList.toggle('hidden', !SETTINGS.tipDetail);
+  if (tipPlace) placeTip(tipPlace.x, tipPlace.y, tipPlace.below); // 變高了：重新擺位置，不要超出畫面
 }
 
+let tipPlace = null;
 function placeTip(stageX, stageY, below) {
+  tipPlace = { x: stageX, y: stageY, below };
   tipEl.classList.remove('hidden');
   const w = tipEl.offsetWidth, hgt = tipEl.offsetHeight;
   let x = Math.max(6, Math.min(STAGE_W - w - 6, stageX - w / 2));
@@ -2051,7 +2153,7 @@ function toStage(clientX, clientY) {
 }
 
 function showItemTip(it) {
-  tipEl.innerHTML = `${itemTipHTML(it.id, it.tier, it)}<div class="tt-sell">出售拿回 ${sellPrice(it.id, it.tier)} 金</div>`;
+  tipEl.innerHTML = itemTipHTML(it.id, it.tier, it, true);
   const r = packCanvas.getBoundingClientRect();
   const { gx, gy } = gridOrigin();
   const sx = r.width / PACK_W;
@@ -2065,7 +2167,7 @@ function showShopTip(i, cardEl) {
   const o = G.shop[i];
   if (!o) return;
   const cost = shopPrice(o);
-  tipEl.innerHTML = `${itemTipHTML(o.id, o.tier, null)}<button type="button" id="tipBuy" class="go" ${G.gold < cost ? 'disabled' : ''}>${G.gold < cost ? '金幣不夠' : `買　${cost} 金`}</button>`;
+  tipEl.innerHTML = `${itemTipHTML(o.id, o.tier, null, true)}<button type="button" id="tipBuy" class="go" ${G.gold < cost ? 'disabled' : ''}>${G.gold < cost ? '金幣不夠' : `買　${cost} 金`}</button>`;
   const r = cardEl.getBoundingClientRect();
   const p = toStage(r.left + r.width / 2, r.top);
   placeTip(p.x, p.y, false);
@@ -2360,10 +2462,11 @@ function statsHTML() {
   if (g.life) gl.push(UP(`基地血量 +${g.life}`));
   if (g.gold) gl.push(UP(`金幣 +${fmtNum(g.gold)}`));
   if (g.relic) gl.push(UP(`免費遺物 ×${g.relic}`));
+  for (const [el, n] of Object.entries(G.elemPicks || {})) gl.push(`<span style="color:${ELEMS[el].color}">${ELEM_PICKS[el].name}${n > 1 ? ` ×${n}` : ''}</span>`);
   h += `<div class="st-sub">三選一、首領獎勵</div><div class="st-list">${gl.length ? gl.join('、') : '<span class="dim">還沒有</span>'}</div>`;
   // 天賦（同一種合併）
   const tl = [], P = v => `+${pct(v)}`;
-  const T = (k, f) => { const v = tal(k); if (v) tl.push(UP(f(v))); };
+  const T = (k, f) => { const v = talOnly(k); if (v) tl.push(UP(f(v))); };
   T('atk', v => `攻擊 ${P(v)}`); T('rate', v => `攻速 ${P(v)}`); T('crit', v => `暴擊率 ${P(v)}`); T('critDmg', v => `暴擊傷害 ${P(v)}`);
   T('lifePct', v => `基地血量 ${P(v)}`); T('killHeal', v => `殺一隻回 ${v}`);
   for (const el of ELEM_KEYS) T(`${el}Dmg`, v => `${ELEMS[el].name}傷害 ${P(v)}`);
@@ -2386,13 +2489,79 @@ function hideStats() {
   if (statsPaused) { G.paused = false; statsPaused = false; }
 }
 $('statsPanel').addEventListener('click', hideStats);
-// 點戰場上的基地（A28）打開數值面板
+// 點戰場上的基地（A28）打開數值面板；點下一波預告的怪物圖、或戰鬥中點戰場上的怪：跳怪物小卡片（工單09）
 fieldCanvas.addEventListener('pointerdown', ev => {
   if (document.body.classList.contains('layout-on')) return;
   const r = fieldCanvas.getBoundingClientRect();
   const x = (ev.clientX - r.left) * (FIELD_W / r.width), y = (ev.clientY - r.top) * (FIELD_HMAX / r.height);
-  if (x > PLAYER_X - 36 && x < PLAYER_X + 40 && y > PLAYER_Y - 76 && y < PLAYER_Y + 28) { ev.stopPropagation(); showStats(); }
+  if (x > PLAYER_X - 36 && x < PLAYER_X + 40 && y > PLAYER_Y - 76 && y < PLAYER_Y + 28) { ev.stopPropagation(); hideMonCard(); showStats(); return; }
+  if ((G.phase === 'shop' || G.phase === 'pick') && G.nextHits && fieldK < 0.05) {
+    const h = G.nextHits.find(o => x >= o.x0 && x <= o.x1 && y >= o.y0 && y <= o.y1);
+    if (h) { ev.stopPropagation(); showMonCard({ type: h.k }, ev.clientX); return; }
+  }
+  if (G.phase === 'fight') {
+    let best = null, bd = MON_TAP_R;
+    for (const m of G.monsters) {
+      if (m.hp <= 0) continue;
+      const b = monsterBox(m);
+      const cy = (b.top + b.bottom) / 2;
+      const d = Math.hypot((x - m.x) / Math.max(1, b.w / 2 + 8), (y - cy) / Math.max(1, b.dh / 2 + 8)); // 1 以內＝點在身上（外面多 8 點容錯）
+      if (d < bd) { bd = d; best = m; }
+    }
+    if (best) { ev.stopPropagation(); showMonCard(best, ev.clientX); }
+  }
 });
+
+/* ---------------- 怪物小卡片（工單09）：名字、血量、攻擊、走路速度、抗性、金幣；首領多一行招式。遊戲不暫停 ---------------- */
+const MON_TAP_R = 1.0;
+const monCard = $('monCard');
+let monCardOf = null; // { m: 戰場上那一隻（或 null）, type }
+function monSpeedWord(v) { return v < BAL.monSlow ? '慢' : v < BAL.monFast ? '普通' : '快'; }
+function monCardHTML(o) {
+  const d = MONSTERS[o.type], w = G.wave;
+  const live = o.m && G.monsters.includes(o.m);
+  const maxHp = live ? o.m.maxHp : Math.round(d.hp * hpScale(w));
+  const hp = live ? Math.max(0, Math.ceil(o.m.hp)) : maxHp;
+  const atk = live ? o.m.atk : d.atk + atkBonus(w);
+  const spd = live ? o.m.spd : d.spd * spdScale(w);
+  const gv = Math.round(d.gold * ECON.killGold(w) * 10) / 10;
+  const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
+  const rk = d.resist;
+  let h = `<div class="mc-head">${im}<div><b>${d.name.replace('（首領）', '')}</b>${d.boss ? '<span class="mc-boss">首領</span>' : ''}</div></div>`;
+  const pct = maxHp ? hp / maxHp : 0;
+  h += `<div class="mc-row"><span>血量</span><span><b>${fmtNum(hp)}</b> / ${fmtNum(maxHp)}</span></div>`;
+  h += `<div class="mc-bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`;
+  h += `<div class="mc-row"><span>攻擊</span><span>打到基地一下扣 <b>${fmtNum(atk)}</b> 血（每 ${d.hit} 秒一下）</span></div>`;
+  h += `<div class="mc-row"><span>走路</span><span><b>${monSpeedWord(spd)}</b></span></div>`;
+  h += `<div class="mc-row"><span>抗性</span><span>${rk ? `${iconHTML(`ic_${rk}`, ELEMS[rk].name)}<b style="color:${ELEMS[rk].color}">抗${ELEMS[rk].name}</b>：${ELEMS[rk].name}屬性效果只剩 ${Math.round(ELEM_RULE.resist * 100)}%` : '沒有'}</span></div>`;
+  h += `<div class="mc-row"><span>金幣</span><span>打一隻給 ${iconHTML('ic_gold', '金')} <b>${gv}</b></span></div>`;
+  if (d.boss) h += `<div class="mc-row"><span>招式</span><span>${d.moves || '普通攻擊'}</span></div>`;
+  if (o.m && !live) h += `<div class="mc-dead">已經打倒了</div>`;
+  return h;
+}
+function showMonCard(m, clientX) {
+  hideTip();
+  monCardOf = m.hp != null ? { m, type: m.type } : { m: null, type: m.type };
+  monCard.innerHTML = monCardHTML(monCardOf);
+  // 放在點的那一邊的另一邊，不要蓋住那隻怪；上下放在戰場上方
+  const sr = $('stage').getBoundingClientRect(), k = sr.width / STAGE_W;
+  const left = (clientX - sr.left) / k < STAGE_W / 2;
+  monCard.style.left = left ? '' : '8px';
+  monCard.style.right = left ? '8px' : '';
+  monCard.style.top = G.phase === 'fight' ? '' : `${BAL.monCardShopTop}px`; // 買東西時放在預告下面，預告的其他怪還點得到
+  monCard.classList.remove('hidden');
+}
+function hideMonCard() { monCard.classList.add('hidden'); monCardOf = null; }
+// 卡片開著的時候，血量跟著更新（每 0.2 秒）
+let monCardT = 0;
+function tickMonCard(dt) {
+  if (!monCardOf || !monCardOf.m) return;
+  monCardT -= dt; if (monCardT > 0) return;
+  monCardT = 0.2;
+  monCard.innerHTML = monCardHTML(monCardOf);
+}
+// 點外面就關（點卡片本身不關）
+document.addEventListener('pointerdown', ev => { if (monCardOf && !monCard.contains(ev.target)) hideMonCard(); });
 
 /* ---------------- 鎖住整頁縮放（iPhone Safari 不聽 user-scalable=no） ---------------- */
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
@@ -2455,6 +2624,8 @@ function loop(now) {
     if (G.phase === 'lost') update(0); // 讓沙粒等停住
   }
   animField(dt);
+  tickMonCard(dt);
+  tickMergeFx(dt);
   drawField();
   drawPack();
   const life = $('sLife');
@@ -2478,4 +2649,4 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; } };
+window.PHK = { get G() { return G; }, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; } };
