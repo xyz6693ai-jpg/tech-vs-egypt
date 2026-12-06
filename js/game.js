@@ -42,6 +42,7 @@ function newGame() {
     rerolls: 0,
     monsters: [],
     shots: [],
+    shells: [],
     beams: [],
     particles: [],
     texts: [],
@@ -135,6 +136,7 @@ function weaponStats(w) {
   s.every = d.every / (1 + s.rateUp);
   s.crit = Math.min(0.9, s.crit);
   s.chain = d.chain ? d.chain[w.tier - 1] : 1;
+  s.burn = d.burn ? d.burn[w.tier - 1] * (1 + s.dmgUp) : 0;
   return s;
 }
 
@@ -276,16 +278,18 @@ function aliveTargets() {
   return G.monsters.filter(m => m.hp > 0 && m.x < RANGE_X).sort((a, b) => a.x - b.x);
 }
 
-function damage(m, dmg, crit, src) {
+function damage(m, dmg, crit, src, dot = false) {
   if (m.hp <= 0) return;
-  dmg = Math.round(dmg);
+  dmg = Math.max(1, Math.round(dmg));
   m.hp -= dmg;
-  m.flash = 0.16;
   const def = MONSTERS[m.type];
-  const kb = def.boss ? 2 : Math.min(16, 4 + (dmg / m.maxHp) * 22);
-  m.x = Math.min(FIELD_W + 10, m.x + kb);
-  m.attacking = false;
-  G.texts.push({ x: m.x + rand(-6, 6), y: m.y - def.size - 10, txt: crit ? `${dmg}!` : `${dmg}`, color: crit ? '#ffd34d' : '#fff', size: crit ? 22 : 16, t: 0.8 });
+  if (!dot) {
+    m.flash = 0.16;
+    const kb = def.boss ? 2 : Math.min(16, 4 + (dmg / m.maxHp) * 22);
+    m.x = Math.min(FIELD_W + 10, m.x + kb);
+    m.attacking = false;
+  }
+  if (G.texts.length < 40) G.texts.push({ x: m.x + rand(-6, 6), y: m.y - def.size - 10, txt: crit ? `${dmg}!` : `${dmg}`, color: dot ? '#ff9a3c' : crit ? '#ffd34d' : '#fff', size: crit ? 22 : dot ? 13 : 16, t: 0.8 });
   if (m.hp <= 0) kill(m, src);
 }
 
@@ -293,9 +297,9 @@ function kill(m, src) {
   const def = MONSTERS[m.type];
   G.gold += def.gold;
   G.kills++;
-  G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, coin: true });
+  if (def.gold > 0) G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, coin: true });
   // 碎成沙粒
-  const n = def.boss ? 70 : 22;
+  const n = def.boss ? 70 : (G.particles.length > 500 ? 8 : 18);
   for (let i = 0; i < n; i++) {
     G.particles.push({
       x: m.x + rand(-def.size, def.size), y: m.y + rand(-def.size * 1.2, def.size * 0.6),
@@ -322,19 +326,33 @@ function fire(w) {
   const fromY = PLAYER_Y - 40;
   w.flash = 0.6;
   switch (w.id) {
-    case 'drone':
+    case 'drone': // 單體連射
       G.shots.push({ x: PLAYER_X + 18, y: fromY + rand(-8, 8), target: t, dmg, crit, src: w, spd: 620 });
       break;
-    case 'laser':
-      G.beams.push({ kind: 'laser', x1: PLAYER_X + 18, y1: fromY, x2: t.x, y2: t.y, t: 0.14, max: 0.14 });
+    case 'dog': // 重咬＋燒灼
+      G.beams.push({ kind: 'bite', x1: t.x, y1: t.y, x2: t.x, y2: t.y, t: 0.25, max: 0.25 });
       damage(t, dmg, crit, w);
+      if (t.hp > 0) { t.burnDps = Math.max(t.burnDps || 0, s.burn); t.burnT = ITEMS.dog.burnTime; t.burnSrc = w; }
       break;
-    case 'tesla': {
+    case 'laser': { // 貫穿整排
+      const band = ITEMS.laser.band;
+      G.beams.push({ kind: 'laser', x1: PLAYER_X + 18, y1: t.y, x2: FIELD_W, y2: t.y, t: 0.2, max: 0.2 });
+      for (const m of targets) if (Math.abs(m.y - t.y) <= band) damage(m, dmg, crit, w);
+      break;
+    }
+    case 'tesla': { // 連鎖
       let last = { x: PLAYER_X + 10, y: fromY };
       const hit = [t];
-      for (const m of targets) {
-        if (hit.length >= s.chain) break;
-        if (!hit.includes(m)) hit.push(m);
+      let cur = t;
+      while (hit.length < s.chain) {
+        let best = null, bd = 1e9;
+        for (const m of targets) {
+          if (hit.includes(m)) continue;
+          const d = Math.hypot(m.x - cur.x, m.y - cur.y);
+          if (d < bd) { bd = d; best = m; }
+        }
+        if (!best) break;
+        hit.push(best); cur = best;
       }
       for (const m of hit) {
         G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y, t: 0.18, max: 0.18 });
@@ -343,9 +361,8 @@ function fire(w) {
       }
       break;
     }
-    case 'rail':
-      G.beams.push({ kind: 'rail', x1: PLAYER_X + 18, y1: t.y, x2: FIELD_W, y2: t.y, t: 0.2, max: 0.2 });
-      for (const m of targets) damage(m, dmg, crit, w);
+    case 'mortar': // 範圍爆炸：砲彈飛過去落地才炸
+      G.shells.push({ x0: PLAYER_X, y0: fromY - 10, x1: t.x - 10, y1: t.y, f: 0, dmg, crit, src: w });
       break;
   }
   return true;
@@ -378,6 +395,11 @@ function update(dt) {
       if (m.hp <= 0) continue;
       const def = MONSTERS[m.type];
       m.flash = Math.max(0, m.flash - dt);
+      if (m.burnT > 0) {
+        m.burnT -= dt;
+        m.burnTick = (m.burnTick || 0) + dt;
+        if (m.burnTick >= 1) { m.burnTick -= 1; damage(m, m.burnDps, false, m.burnSrc, true); if (m.hp <= 0) continue; }
+      }
       if (m.x > m.stopX) {
         m.x -= m.spd * dt;
         m.attacking = false;
@@ -409,6 +431,16 @@ function update(dt) {
     } else { s.x += (dx / d) * step; s.y += (dy / d) * step; }
   }
   G.shots = G.shots.filter(s => !s.done);
+  for (const sh of G.shells) {
+    sh.f += dt / 0.55;
+    if (sh.f >= 1) {
+      sh.done = true;
+      const r = ITEMS.mortar.radius;
+      G.beams.push({ kind: 'boom', x1: sh.x1, y1: sh.y1, x2: sh.x1, y2: sh.y1, r, t: 0.3, max: 0.3 });
+      for (const m of G.monsters) if (m.hp > 0 && Math.hypot(m.x - sh.x1, m.y - sh.y1) <= r) damage(m, sh.dmg, sh.crit, sh.src);
+    }
+  }
+  G.shells = G.shells.filter(s => !s.done);
   for (const b of G.beams) b.t -= dt;
   G.beams = G.beams.filter(b => b.t > 0);
   for (const p of G.particles) {
@@ -430,6 +462,7 @@ function winWave() {
   G.phase = 'shop';
   G.rerolls = 0;
   G.shots = [];
+  G.shells = [];
   rollShop();
   renderUI();
 }
@@ -476,12 +509,19 @@ function drawField() {
     c.save();
     c.globalAlpha = a;
     if (b.kind === 'laser') {
-      c.strokeStyle = '#7ff6ff'; c.lineWidth = 6; c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
+      c.strokeStyle = '#7ff6ff'; c.lineWidth = 4 + 10 * a; c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
-    } else if (b.kind === 'rail') {
-      c.strokeStyle = '#9fb4ff'; c.lineWidth = 10 * a + 2; c.shadowColor = '#3d64ff'; c.shadowBlur = 18;
-      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
+    } else if (b.kind === 'bite') {
+      c.strokeStyle = '#ff9a3c'; c.lineWidth = 3; c.shadowColor = '#ff6a00'; c.shadowBlur = 10;
+      for (let i = -1; i <= 1; i++) {
+        c.beginPath(); c.moveTo(b.x1 - 12 + i * 6, b.y1 - 14); c.lineTo(b.x1 + 6 + i * 6, b.y1 + 12); c.stroke();
+      }
+    } else if (b.kind === 'boom') {
+      const rr = b.r * (1.2 - a * 0.5);
+      c.fillStyle = `rgba(255,170,60,${0.45 * a})`;
+      c.beginPath(); c.arc(b.x1, b.y1, rr, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#ffe08a'; c.lineWidth = 3; c.stroke();
     } else {
       c.strokeStyle = '#c9b8ff'; c.lineWidth = 3; c.shadowColor = '#7d6bff'; c.shadowBlur = 12;
       c.beginPath(); c.moveTo(b.x1, b.y1);
@@ -497,6 +537,13 @@ function drawField() {
   // 無人機子彈
   c.fillStyle = '#bfe6ff';
   for (const s of G.shots) { c.beginPath(); c.arc(s.x, s.y, 3.5, 0, Math.PI * 2); c.fill(); }
+  c.fillStyle = '#2b2b2b';
+  for (const sh of G.shells) {
+    const x = sh.x0 + (sh.x1 - sh.x0) * sh.f;
+    const y = sh.y0 + (sh.y1 - sh.y0) * sh.f - Math.sin(sh.f * Math.PI) * 90;
+    c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = '#ffd34d'; c.lineWidth = 1.5; c.stroke();
+  }
   // 沙粒
   for (const p of G.particles) {
     c.globalAlpha = Math.min(1, p.life * 1.5);
@@ -683,9 +730,10 @@ function itemTipHTML(id, tier, it) {
   const d = ITEMS[id];
   let h = `<b class="${d.kind === 'atk' ? 'k-atk' : 'k-buf'}">${d.name}</b> ${tierTxt(tier)}　${d.w}×${d.h}格<br>`;
   if (d.kind === 'atk') {
-    const s = it ? weaponStats(it) : { dmg: d.dmg[tier - 1], every: d.every, chain: d.chain ? d.chain[tier - 1] : 1, crit: 0, heal: 0, dmgUp: 0, rateUp: 0 };
-    h += `每 ${s.every.toFixed(2)} 秒打 ${Math.round(s.dmg)}`;
+    const s = it ? weaponStats(it) : { dmg: d.dmg[tier - 1], every: d.every, chain: d.chain ? d.chain[tier - 1] : 1, burn: d.burn ? d.burn[tier - 1] : 0, crit: 0, heal: 0, dmgUp: 0, rateUp: 0 };
+    h += `${d.style}：每 ${s.every.toFixed(2)} 秒打 ${Math.round(s.dmg)}`;
     if (d.chain) h += `，連 ${s.chain} 隻`;
+    if (d.burn) h += `，再燒 ${Math.round(s.burn)}×${d.burnTime} 秒`;
     h += `<br>${d.note}`;
     const extra = [];
     if (s.dmgUp) extra.push(`傷害+${pct(s.dmgUp)}`);

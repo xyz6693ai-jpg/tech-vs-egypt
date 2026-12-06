@@ -46,11 +46,26 @@ function drawSymbol(ctx, id, cx, cy, s) {
       ctx.fill();
       break;
     }
-    case 'rail': { // 長軌道＋彈頭
-      ctx.beginPath(); ctx.moveTo(-r, -r * 0.35); ctx.lineTo(r * 0.5, -r * 0.35);
-      ctx.moveTo(-r, r * 0.35); ctx.lineTo(r * 0.5, r * 0.35); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.15); ctx.lineTo(r * 0.7, -r * 0.15); ctx.lineTo(r, 0);
-      ctx.lineTo(r * 0.7, r * 0.15); ctx.lineTo(-r * 0.4, r * 0.15); ctx.closePath(); ctx.fill();
+    case 'dog': { // 機械狗頭
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.7, -r * 0.2); ctx.lineTo(-r * 0.45, -r * 0.95); ctx.lineTo(-r * 0.15, -r * 0.35);
+      ctx.lineTo(r * 0.15, -r * 0.35); ctx.lineTo(r * 0.45, -r * 0.95); ctx.lineTo(r * 0.7, -r * 0.2);
+      ctx.lineTo(r * 0.7, r * 0.35); ctx.lineTo(r * 0.25, r * 0.8); ctx.lineTo(-r * 0.25, r * 0.8); ctx.lineTo(-r * 0.7, r * 0.35);
+      ctx.closePath(); ctx.stroke();
+      ctx.fillRect(-r * 0.4, -r * 0.05, r * 0.22, r * 0.22);
+      ctx.fillRect(r * 0.18, -r * 0.05, r * 0.22, r * 0.22);
+      ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.5); ctx.lineTo(0, r * 0.62); ctx.lineTo(r * 0.2, r * 0.5); ctx.stroke();
+      break;
+    }
+    case 'mortar': { // 斜砲管＋砲彈弧線
+      ctx.save(); ctx.rotate(-Math.PI / 4);
+      ctx.fillRect(-r * 0.25, -r * 0.2, r * 0.5, r * 1.0);
+      ctx.restore();
+      ctx.fillRect(-r * 0.8, r * 0.55, r * 1.1, r * 0.3);
+      ctx.setLineDash([r * 0.15, r * 0.15]);
+      ctx.beginPath(); ctx.moveTo(r * 0.1, -r * 0.4); ctx.quadraticCurveTo(r * 0.5, -r * 1.1, r * 0.9, -r * 0.2); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(r * 0.9, -r * 0.2, r * 0.14, 0, Math.PI * 2); ctx.fill();
       break;
     }
     case 'sun': { // 圓盤＋光芒
