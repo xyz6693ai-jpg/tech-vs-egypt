@@ -464,13 +464,61 @@ function spawn(type) {
     spd: d.spd * spdScale(G.wave) * rand(0.92, 1.08),
     atk: d.atk + atkBonus(G.wave),
     hitT: 0.15, // 一到門口馬上打第一下
-    flash: 0, attacking: false, seed: Math.random() * 10,
+    flash: 0, attacking: false, seed: Math.random() * 10, lungeT: 0, shakeT: 0, zapT: 0,
     stopX: STOP_X + d.size + rand(0, 26),
   });
 }
 
 function aliveTargets(rangeX = RANGE_X) {
   return G.monsters.filter(m => m.hp > 0 && m.x < rangeX).sort((a, b) => a.x - b.x);
+}
+
+/* ---------------- 打擊感（只管畫面，不動數字） ---------------- */
+function ensureFx() {
+  if (!G.corpses) G.corpses = [];
+  if (!G.puddles) G.puddles = [];
+  if (!G.wfx) G.wfx = new Map();
+  if (G.screenShake == null) { G.screenShake = 0; G.baseShake = 0; }
+}
+// 傷害數字：同一隻怪 0.3 秒內同顏色的數字合在一起（畫面不會被數字蓋滿）
+function fxDamageText(m, dmg, crit, color) {
+  const b = monsterBox(m);
+  if (crit) {
+    const near = G.texts.filter(t => t.crit && Math.abs(t.x - m.x) < 46);
+    if (near.length >= 2 || G.texts.filter(t => t.crit).length >= 4) return; // 暴擊數字最多 4 個，同一個地方最多 2 個（錯開，不疊在一起）
+    G.texts.push({ x: Math.min(FIELD_W - 30, m.x + (near.length ? 22 : rand(-4, 4))), y: b.top - 24 - near.length * 22, txt: `${dmg}`, color: '#ffd34d', size: MONSTERS[m.type].boss ? 28 : 24, t: 0.9, max: 0.9, crit: true });
+    return;
+  }
+  const old = G.texts.find(t => t.mon === m && t.color === color && t.max - t.t < 0.3);
+  if (old) { old.val += dmg; old.txt = `${old.val}`; old.pop = 0.12; return; }
+  if (G.texts.length >= 40) return;
+  G.texts.push({ x: Math.min(FIELD_W - 14, m.x + rand(-7, 7)), y: b.top - 13, txt: `${dmg}`, val: dmg, mon: m, color, size: 14, t: 0.7, max: 0.7 });
+}
+// 武器在戰場上的位置（背包換了才重排）
+let wspotKey = '', wspotMap = new Map();
+function weaponSpots() {
+  const key = G.items.filter(i => ITEMS[i.id].kind === 'atk').map(i => i.uid + i.id).join(',');
+  if (key !== wspotKey) {
+    wspotKey = key; wspotMap = new Map();
+    for (const p of fxWeaponLayout(G.items, PLAYER_X, PLAYER_Y + 24)) wspotMap.set(p.it.uid, p);
+  }
+  return wspotMap;
+}
+// 子彈從武器身上射出去
+function muzzle(w) {
+  const p = weaponSpots().get(w.uid);
+  if (!p) return { x: PLAYER_X + 18, y: PLAYER_Y - 40 };
+  ensureFx();
+  const f = G.wfx.get(w.uid); if (f) f.kick = 1;
+  return p.fly ? { x: p.x + p.size * 0.35, y: p.y + Math.sin(G.time * 2.4 + w.uid) * 3 } : { x: p.x + p.size * 0.35, y: p.y - p.size * 0.55 };
+}
+// 基地被打：抖一下＋閃紅＋小火花；首領打到整個畫面輕輕震
+function fxBaseHit(m, blocked) {
+  ensureFx();
+  G.baseShake = 0.22;
+  m.lungeT = 0.4;
+  fxSparks(G.particles, PLAYER_X + 14, PLAYER_Y - 30, blocked ? 4 : 7, blocked ? ['#8ff4ff', '#fff'] : ['#ffd34d', '#ff7a2e', '#fff']);
+  if (MONSTERS[m.type].boss) G.screenShake = 0.25;
 }
 
 // 直接扣血（詛咒會放大）；dot＝燒、毒這種持續傷害（不會擊退、不會再觸發屬性）
@@ -481,18 +529,12 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   m.hp -= dmg;
   const def = MONSTERS[m.type];
   if (!dot) {
-    m.flash = 0.16;
+    m.flash = 0.16; m.shakeT = 0.18;
     const kb = def.boss ? 1.5 : Math.min(14, (dmg / m.maxHp) * 26); // 打得越痛退越多；小傷害幾乎不退（避免怪被一直推回去）
     m.x = Math.min(FIELD_W + 10, m.x + kb);
     m.attacking = false;
   }
-  const quiet = !crit && src && src.id === 'drill' && src.shotN % 3; // 鑽頭打很快，數字少跳一點
-  if (crit && !dot && G.texts.filter(t => t.box).length < 5) {
-    // 暴擊框：大字、紅底金框，一眼看得出來
-    G.texts.push({ x: m.x + rand(-4, 4), y: m.y - def.size - 16, txt: `暴擊 ${dmg}`, color: '#fff', size: 22, t: 0.9, box: true });
-  } else if (!quiet && G.texts.length < 40) {
-    G.texts.push({ x: m.x + rand(-6, 6), y: m.y - def.size - 10, txt: crit ? `${dmg}!` : `${dmg}`, color: color || (dot ? '#ff9a3c' : crit ? '#ffd34d' : '#fff'), size: crit ? 22 : dot ? 13 : 16, t: 0.8 });
-  }
+  fxDamageText(m, dmg, crit && !dot, color || (src && ITEMS[src.id].kind === 'atk' ? DMG_COLOR[fxMainElem(wstats(src).elem)] : '#fff'));
   if (m.hp <= 0) kill(m, src);
 }
 
@@ -516,7 +558,8 @@ function hit(m, dmg, crit, w, s, noJump = false) {
   damage(m, dmg, crit, w);
   let last = m;
   for (const j of jumps) {
-    G.beams.push({ kind: 'zap', x1: last.x, y1: last.y - 6, x2: j.x, y2: j.y - 6, t: 0.16, max: 0.16 });
+    G.beams.push({ kind: 'zap', x1: last.x, y1: last.y - 10, x2: j.x, y2: j.y - 10, t: 0.24, max: 0.24 });
+    m.zapT = 0.5; j.zapT = 0.5;
     last = j;
     damage(j, dmg * elemP(j, s, 'bolt'), false, w, true, ELEMS.bolt.color);
   }
@@ -546,11 +589,22 @@ function kill(m, src) {
   const sh = def.boss ? bossShards(G.wave) : (SHARDS[m.type] || 0);
   if (sh > 0) {
     G.runShards += sh; META.shards += sh;
-    if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}`, icon: 'ic_shard', emoji: '💎', color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
+    const os = !def.boss && G.texts.find(t => t.shardSum && t.t > 0.6);
+    if (os) { os.val += sh; os.txt = `+${os.val}`; os.pop = 0.1; }
+    else if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}`, val: sh, shardSum: !def.boss, icon: 'ic_shard', emoji: '💎', color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
   }
-  if (def.gold > 0) G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, icon: 'ic_gold' });
-  // 碎成沙粒
-  const n = def.boss ? 70 : (G.particles.length > 500 ? 8 : 18);
+  if (def.gold > 0) { // 金幣：短時間內打死很多隻，合成一個數字（不擋畫面）
+    const og = G.texts.find(t => t.goldSum && t.t > 0.5);
+    if (og) { og.val += def.gold; og.txt = `+${og.val}`; og.pop = 0.1; }
+    else G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, val: def.gold, goldSum: true, color: '#ffd34d', size: 14, t: 0.9, icon: 'ic_gold' });
+  }
+  // 散成沙（照預覽頁）：有圖就整隻一層一層變沙，太多同時死就用簡單的沙粒
+  ensureFx();
+  if (artImg(MONSTER_ART[m.type]) && G.corpses.length < 14) {
+    const b = monsterBox(m);
+    G.corpses.push({ type: m.type, x: b.x, top: b.top, bottom: b.bottom, dw: b.dw, dh: b.dh, y: m.y, t: CORPSE_T });
+  }
+  const n = def.boss ? 40 : (G.particles.length > 500 || G.corpses.length < 14 ? 4 : 14);
   for (let i = 0; i < n; i++) {
     G.particles.push({
       x: m.x + rand(-def.size, def.size), y: m.y + rand(-def.size * 1.2, def.size * 0.6),
@@ -575,7 +629,9 @@ function kill(m, src) {
       const g = Math.floor(G.goldAcc);
       if (g > 0) {
         G.goldAcc -= g; G.gold += g;
-        if (G.texts.length < 36) G.texts.push({ x: m.x + 10, y: m.y - 22, txt: `+${g}`, icon: 'ic_gold', emoji: '🪲', color: '#ffd34d', size: 13, t: 0.9 });
+        const og = G.texts.find(t => t.goldSum && t.t > 0.5);
+        if (og) { og.val += g; og.txt = `+${og.val}`; og.pop = 0.1; }
+        else if (G.texts.length < 36) G.texts.push({ x: m.x + 10, y: m.y - 22, txt: `+${g}`, val: g, goldSum: true, icon: 'ic_gold', emoji: '🪲', color: '#ffd34d', size: 13, t: 0.9 });
       }
     }
   }
@@ -592,19 +648,19 @@ function fire(w) {
   const crit = ob || Math.random() < s.crit;
   const dmg = s.dmg * (crit ? Math.max(s.critMult, ob ? s.obMult : 0) : 1);
   const t = targets[0];
-  const fromY = PLAYER_Y - 40;
+  const mz = muzzle(w), fromY = mz.y;
   w.flash = 0.6;
   switch (w.id) {
     case 'drone': // 單體連射
-      G.shots.push({ x: PLAYER_X + 18, y: fromY + rand(-8, 8), target: t, dmg, crit, src: w, st: s, spd: 620 });
+      G.shots.push({ x: mz.x, y: fromY + rand(-2, 2), target: t, dmg, crit, src: w, st: s, spd: 620 });
       break;
     case 'frost': // 冰彈
-      G.shots.push({ x: PLAYER_X + 18, y: fromY + rand(-8, 8), target: t, dmg, crit, src: w, st: s, spd: 520, kind: 'ice' });
+      G.shots.push({ x: mz.x, y: fromY + rand(-2, 2), target: t, dmg, crit, src: w, st: s, spd: 520, kind: 'ice' });
       break;
     case 'swarm': { // 三架小無人機各追一隻
       for (let i = 0; i < d.count; i++) {
         const tg = targets[i % targets.length];
-        G.shots.push({ x: PLAYER_X + 10, y: fromY - 14 + i * 12, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6) });
+        G.shots.push({ x: mz.x - 4, y: fromY - 6 + i * 6, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6) });
       }
       break;
     }
@@ -614,12 +670,12 @@ function fire(w) {
       break;
     case 'laser': { // 貫穿整排
       const band = d.band * s.area;
-      G.beams.push({ kind: 'laser', x1: PLAYER_X + 18, y1: t.y, x2: FIELD_W, y2: t.y, w: band, t: 0.2, max: 0.2 });
+      G.beams.push({ kind: 'laser', x1: mz.x, y1: t.y, y0: mz.y, x2: FIELD_W, y2: t.y, w: band, t: 0.2, max: 0.2 });
       for (const m of targets) if (Math.abs(m.y - t.y) <= band) hit(m, dmg, crit, w, s);
       break;
     }
     case 'tesla': { // 連鎖
-      let last = { x: PLAYER_X + 10, y: fromY };
+      let last = { x: mz.x, y: fromY };
       const hitList = [t];
       let cur = t;
       while (hitList.length < s.chain) {
@@ -633,18 +689,19 @@ function fire(w) {
         hitList.push(best); cur = best;
       }
       for (const m of hitList) {
-        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y, t: 0.18, max: 0.18 });
+        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y - 8, t: 0.24, max: 0.24 });
+        m.zapT = 0.5;
         last = m;
         hit(m, dmg, crit, w, s);
       }
       break;
     }
     case 'mortar': // 範圍爆炸：砲彈飛過去落地才炸
-      G.shells.push({ x0: PLAYER_X, y0: fromY - 10, x1: t.x - 10, y1: t.y, f: 0, dmg, crit, src: w, st: s, r: s.radius });
+      G.shells.push({ x0: mz.x, y0: fromY - 4, x1: t.x - 10, y1: t.y, f: 0, dmg, crit, src: w, st: s, r: s.radius });
       break;
     case 'sonic': { // 震一圈，前排往後推
       const r = (t.x - PLAYER_X) + d.reach * s.area;
-      G.beams.push({ kind: 'ring', x1: PLAYER_X + 10, y1: PLAYER_Y - 20, x2: 0, y2: 0, r, t: 0.45, max: 0.45 });
+      G.beams.push({ kind: 'ring', x1: mz.x, y1: mz.y, x2: 0, y2: 0, r: Math.max(20, r - (mz.x - PLAYER_X)), t: 0.45, max: 0.45 });
       for (const m of [...G.monsters]) {
         if (m.hp <= 0 || m.x - PLAYER_X > r) continue;
         hit(m, dmg, crit, w, s);
@@ -657,7 +714,7 @@ function fire(w) {
     case 'drill': { // 鑽住同一隻越鑽越痛
       if (w.drillT === t) w.drillN++; else { w.drillT = t; w.drillN = 0; }
       const mul = Math.min(d.rampMax, 1 + d.ramp * w.drillN);
-      G.beams.push({ kind: 'drill', x1: PLAYER_X + 18, y1: fromY, x2: t.x, y2: t.y, heat: mul / d.rampMax, t: 0.28, max: 0.28 });
+      G.beams.push({ kind: 'drill', x1: mz.x, y1: fromY, x2: t.x, y2: t.y, heat: mul / d.rampMax, t: 0.28, max: 0.28 });
       hit(t, dmg * mul, crit, w, s);
       break;
     }
@@ -676,6 +733,23 @@ function fire(w) {
 
 function update(dt) {
   G.time += dt;
+  ensureFx();
+  G.screenShake = Math.max(0, G.screenShake - dt); G.baseShake = Math.max(0, G.baseShake - dt);
+  for (const f of G.wfx.values()) f.kick = Math.max(0, f.kick - dt * 6);
+  for (const c of G.corpses) c.t -= dt;
+  G.corpses = G.corpses.filter(c => c.t > 0);
+  for (const p of G.puddles) p.t -= dt;
+  G.puddles = G.puddles.filter(p => p.t > 0);
+  for (const m of G.monsters) {
+    if (m.lungeT > 0) m.lungeT -= dt;
+    if (m.shakeT > 0) m.shakeT -= dt;
+    if (m.zapT > 0) m.zapT -= dt;
+    // 中毒：腳下留一灘毒液
+    if (m.poison && m.poison.length && m.hp > 0) {
+      m.puddleT = (m.puddleT || 0) - dt;
+      if (m.puddleT <= 0 && G.puddles.length < 30) { m.puddleT = 0.6; G.puddles.push({ x: m.x + rand(-3, 3), y: m.y + MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - 1, r: MONSTERS[m.type].size * rand(0.6, 0.9), t: 2.4 }); }
+    }
+  }
   for (const it of G.items) it.flash = Math.max(0, it.flash - dt * 2.5);
   G.hurt = Math.max(0, G.hurt - dt);
   G.shield = Math.max(0, (G.shield || 0) - dt);
@@ -740,11 +814,13 @@ function update(dt) {
           if (G.waveStartLife - G.life >= cap) {
             // 緊急護盾擋下
             G.shield = 0.4;
+            fxBaseHit(m, true);
             if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 56, txt: '擋', color: '#8ff4ff', size: 16, t: 0.6 });
           } else {
             G.life -= m.atk;
             G.hurt = 0.25;
-            G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 56, txt: `-${m.atk}`, color: '#ff4d6a', size: 18, t: 0.8 });
+            fxBaseHit(m, false);
+            G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${m.atk}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
             if (G.life <= 0) { lose(); return; }
           }
         }
@@ -786,7 +862,7 @@ function update(dt) {
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
   }
   G.particles = G.particles.filter(p => p.life > 0);
-  for (const t of G.texts) { t.t -= dt; t.y -= 34 * dt; }
+  for (const t of G.texts) { t.t -= dt; t.y -= (t.crit ? 18 : 34) * dt; if (t.pop > 0) t.pop -= dt; }
   G.texts = G.texts.filter(t => t.t > 0);
 }
 
@@ -900,21 +976,33 @@ function lose() {
 }
 
 /* ---------------- 畫戰場 ---------------- */
+let bgCache = { key: '', cv: null };
+function fieldBg(bg, k) {
+  const key = bg.src + '|' + k;
+  if (bgCache.key === key) return bgCache.cv;
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(FIELD_W * k); cv.height = Math.round(FIELD_H * k);
+  const c = cv.getContext('2d'); c.scale(k, k);
+  // 正式背景：整張蓋滿，地板那條線對到 y≈118（下面三分之一是地面，怪走在地上）；調暗讓怪和子彈顯眼
+  const kk = FIELD_W / bg.naturalWidth, dh = bg.naturalHeight * kk;
+  c.drawImage(bg, 0, 118 - 0.645 * dh, FIELD_W, dh);
+  c.save(); c.globalCompositeOperation = 'saturation'; c.fillStyle = 'rgba(128,128,128,.35)'; c.fillRect(0, 0, FIELD_W, FIELD_H); c.restore(); // 顏色淡一點，金色的怪才不會跟金色牆混在一起
+  c.fillStyle = `rgba(6,4,10,${BG_DIM})`; c.fillRect(0, 0, FIELD_W, FIELD_H);
+  const fade = c.createLinearGradient(0, 0, 0, 60);
+  fade.addColorStop(0, 'rgba(6,4,10,.35)'); fade.addColorStop(1, 'rgba(6,4,10,0)');
+  c.fillStyle = fade; c.fillRect(0, 0, FIELD_W, 60);
+  bgCache = { key, cv };
+  return cv;
+}
 function drawField() {
   const c = fctx;
+  ensureFx();
   c.clearRect(0, 0, FIELD_W, FIELD_H);
+  c.save();
+  if (G.screenShake > 0) { const k = G.screenShake / 0.25; c.translate(rand(-2.2, 2.2) * k, rand(-1.6, 1.6) * k); } // 首領打到基地：畫面輕輕震
   const bg = artImg(bgForWave(G.wave)) || artImg('bg1');
-  if (bg) {
-    // 正式背景：整張蓋滿，地板那條線對到 y≈118（下面三分之一是地面，怪走在地上）；調暗讓怪和子彈顯眼
-    const k = FIELD_W / bg.naturalWidth, dh = bg.naturalHeight * k;
-    const floor = 0.645 * dh;
-    c.drawImage(bg, 0, 118 - floor, FIELD_W, dh);
-    c.save(); c.globalCompositeOperation = 'saturation'; c.fillStyle = 'rgba(128,128,128,.35)'; c.fillRect(0, 0, FIELD_W, FIELD_H); c.restore(); // 顏色淡一點，金色的怪才不會跟金色牆混在一起
-    c.fillStyle = `rgba(6,4,10,${BG_DIM})`; c.fillRect(0, 0, FIELD_W, FIELD_H);
-    const fade = c.createLinearGradient(0, 0, 0, 60);
-    fade.addColorStop(0, 'rgba(6,4,10,.35)'); fade.addColorStop(1, 'rgba(6,4,10,0)');
-    c.fillStyle = fade; c.fillRect(0, 0, FIELD_W, 60);
-  } else {
+  if (bg) c.drawImage(fieldBg(bg, c.getTransform().a), 0, 0, FIELD_W, FIELD_H); // 背景先調暗、調淡畫好一張存起來（每一格不用重算，手機比較順）
+  if (!bg) {
   // 夜空
   const sky = c.createLinearGradient(0, 0, 0, 115);
   sky.addColorStop(0, '#1a1030'); sky.addColorStop(1, '#4a2a3a');
@@ -935,7 +1023,9 @@ function drawField() {
   c.strokeStyle = 'rgba(108,199,255,.35)'; c.setLineDash([6, 6]); c.lineWidth = 2;
   c.beginPath(); c.moveTo(STOP_X, 120); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
 
-  drawPlayer(c, PLAYER_X, PLAYER_Y, G.time, G.hurt);
+  fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison);
+  drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * 3 * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
+  if (artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - 84 - 10, G.life, G.maxLife, G.time);
   // 緊急護盾（這一波已經扣到上限）
   if (G.phase === 'fight' && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
     c.save();
@@ -946,8 +1036,25 @@ function drawField() {
     c.restore();
   }
   if (G.flashSky > 0) { c.fillStyle = `rgba(200,240,255,${G.flashSky})`; c.fillRect(0, 0, FIELD_W, FIELD_H); }
-  const ms = [...G.monsters].sort((a, b) => a.y - b.y);
-  for (const m of ms) drawMonster(c, m, G.time);
+  // 戰場上的武器：飛的在上面；地上的和怪、變沙的屍體一起照腳的高低排（前面的蓋後面的）
+  const spots = weaponSpots();
+  for (const uid of [...G.wfx.keys()]) if (!spots.has(uid)) G.wfx.delete(uid);
+  for (const [uid] of spots) if (!G.wfx.has(uid)) G.wfx.set(uid, { born: G.wfxReady ? G.time : -9, kick: 0 });
+  G.wfxReady = true;
+  const ents = [];
+  for (const p of spots.values()) {
+    if (!artImg(ITEM_ART[p.it.id])) continue;
+    if (p.fly) fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick);
+    else ents.push({ y: p.y, w: p });
+  }
+  for (const m of G.monsters) { const d = MONSTERS[m.type]; ents.push({ y: m.y + d.size * (MONSTER_FIT[m.type] ? MONSTER_FIT[m.type].foot : 1), m }); }
+  for (const cp of G.corpses) ents.push({ y: cp.bottom, cp });
+  ents.sort((a, b) => a.y - b.y);
+  for (const e of ents) {
+    if (e.m) { e.m.statusList = null; drawMonster(c, e.m, G.time); }
+    else if (e.w) fxDrawWeapon(c, e.w, G.time, G.wfx.get(e.w.it.uid).born, G.wfx.get(e.w.it.uid).kick);
+    else fxDrawCorpse(c, e.cp);
+  }
 
   // 光束、電弧
   for (const b of G.beams) {
@@ -956,7 +1063,7 @@ function drawField() {
     c.globalAlpha = a;
     if (b.kind === 'laser') {
       c.strokeStyle = '#7ff6ff'; c.lineWidth = (4 + 10 * a) * Math.min(2, (b.w || 26) / 26); c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
-      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
+      c.beginPath(); if (b.y0 != null) { c.moveTo(b.x1, b.y0); c.lineTo(b.x1 + 24, b.y1); } else c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
     } else if (b.kind === 'bite') {
       c.strokeStyle = '#ff9a3c'; c.lineWidth = 3; c.shadowColor = '#ff6a00'; c.shadowBlur = 10;
@@ -983,20 +1090,10 @@ function drawField() {
       grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(1, 'rgba(180,240,255,.95)');
       c.fillStyle = grd; c.fillRect(b.x1 - 7 * a, 0, 14 * a, b.y1 + 6);
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x1, b.y1, 10 * a, 0, Math.PI * 2); c.fill();
-    } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）
-      c.strokeStyle = ELEMS.bolt.color; c.lineWidth = 2.5; c.shadowColor = '#ffd000'; c.shadowBlur = 10;
-      c.beginPath(); c.moveTo(b.x1, b.y1);
-      for (let i = 1; i < 5; i++) { const f = i / 5; c.lineTo(b.x1 + (b.x2 - b.x1) * f + rand(-5, 5), b.y1 + (b.y2 - b.y1) * f + rand(-7, 7)); }
-      c.lineTo(b.x2, b.y2); c.stroke();
-    } else {
-      c.strokeStyle = '#c9b8ff'; c.lineWidth = 3; c.shadowColor = '#7d6bff'; c.shadowBlur = 12;
-      c.beginPath(); c.moveTo(b.x1, b.y1);
-      const segs = 6;
-      for (let i = 1; i < segs; i++) {
-        const f = i / segs;
-        c.lineTo(b.x1 + (b.x2 - b.x1) * f + rand(-6, 6), b.y1 + (b.y2 - b.y1) * f + rand(-10, 10));
-      }
-      c.lineTo(b.x2, b.y2); c.stroke();
+    } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）：白芯＋黃光，看得清楚
+      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color);
+    } else { // 特斯拉電弧（紫）
+      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, '#b9a6ff');
     }
     c.restore();
   }
@@ -1028,17 +1125,8 @@ function drawField() {
   for (const t of G.texts) {
     c.globalAlpha = Math.min(1, t.t * 2);
     c.font = `900 ${t.size}px -apple-system, sans-serif`;
-    if (t.box) { // 暴擊框：紅底金框，剛跳出來時放大一下
-      const k = 1 + Math.max(0, t.t - 0.7) * 2.5;
-      const tw = c.measureText(t.txt).width;
-      c.save(); c.translate(t.x, t.y - t.size * 0.35); c.scale(k, k);
-      roundRect(c, -tw / 2 - 7, -t.size * 0.75, tw + 14, t.size * 1.35, 7);
-      c.fillStyle = '#d4143c'; c.shadowColor = '#ff2e63'; c.shadowBlur = 14; c.fill(); c.shadowBlur = 0;
-      c.lineWidth = 3; c.strokeStyle = '#ffd34d'; c.stroke();
-      c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(t.txt, 0, 0); c.textBaseline = 'alphabetic';
-      c.restore();
-      continue;
-    }
+    if (t.crit) { fxCritText(c, FX.CRIT_STYLE, t.txt, t.x, t.y, t.max - t.t, t.size); continue; } // 暴擊：金色大字（樣式在 js/fx.js 的 CRIT_STYLE）
+    if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * 3)}px -apple-system, sans-serif`; // 合併／基地扣血：跳一下
     const ic = t.icon ? artImg(t.icon) : null;
     const txt = t.icon && !ic && t.emoji ? t.txt + t.emoji : t.txt;
     const tx = ic ? t.x - t.size * 0.45 : t.x;
@@ -1062,6 +1150,7 @@ function drawField() {
     c.fillText(bannerText, FIELD_W / 2 + 20, 70);
     c.restore();
   }
+  c.restore();
 }
 
 /* ---------------- 畫背包 ---------------- */

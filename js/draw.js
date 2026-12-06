@@ -349,13 +349,14 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
 
 // 怪物
 function drawMonster(ctx, m, t) {
+  if (typeof drawMonsterArt === 'function' && drawMonsterArt(ctx, m, m.x, m.y, t)) return; // 正式圖＋動作
   const def = MONSTERS[m.type];
   const s = def.size;
   const bob = Math.sin(t * 8 + m.seed) * (m.attacking ? 0 : 2);
   const x = m.x, y = m.y + bob;
   ctx.save();
   // 正式美術圖（臉朝左，不翻轉）；圖還沒載好就用下面的色塊
-  const artTop = typeof drawMonsterArt === 'function' ? drawMonsterArt(ctx, m, x, y) : null;
+  const artTop = null;
   if (artTop == null) {
   ctx.fillStyle = def.color;
   switch (m.type) {
@@ -481,7 +482,7 @@ function drawPlayer(ctx, x, y, t, hurt) {
     ctx.drawImage(im, left, top, dw, dh);
     if (hurt > 0) {
       const tt = tinted('base', '#ff2e4d');
-      if (tt) { ctx.save(); ctx.globalAlpha = Math.min(0.4, hurt * 1.6); ctx.drawImage(tt, left, top, dw, dh); ctx.restore(); }
+      if (tt) { ctx.save(); ctx.globalAlpha = Math.min(0.32, hurt * 1.3); ctx.drawImage(tt, left, top, dw, dh); ctx.restore(); }
     }
     return;
   }

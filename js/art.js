@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261206f'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261206g'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -144,28 +144,62 @@ function tinted(name, color) {
   return cv;
 }
 
-// 畫一隻怪的圖，回傳圖的上緣（給血條用）；沒有圖回傳 null
-function drawMonsterArt(ctx, m, x, y) {
+// 怪物圖畫在哪：回傳 { x 中心, top, bottom, dw, dh }（給血條、數字、變沙用）
+function monsterBox(m, x = m.x, y = m.y) {
+  const im = artImg(MONSTER_ART[m.type]);
+  const def = MONSTERS[m.type], s = def.size, f = MONSTER_FIT[m.type];
+  const dh = s * f.h, dw = im ? (im.naturalWidth / im.naturalHeight) * dh : s * 2;
+  const bottom = y + s * f.foot;
+  return { x, top: bottom - dh, bottom, dw, dh, w: dw * 0.8 };
+}
+const STATUS_ORDER = ['curse', 'poison', 'fire', 'ice', 'bolt'];
+function monsterStatuses(m) {
+  const out = [];
+  if (m.curseT > 0) out.push('curse');
+  if (m.poison && m.poison.length) out.push('poison');
+  if (m.burnT > 0) out.push('fire');
+  if (m.slowT > 0 || m.frozenT > 0) out.push('ice');
+  if (m.zapT > 0) out.push('bolt');
+  return out;
+}
+// 畫一隻怪（走路彈跳＋搖擺、攻擊往前撞、被打閃白抖動、屬性特效、血條）；沒有圖回傳 false
+function drawMonsterArt(ctx, m, x, y, t) {
   const name = MONSTER_ART[m.type];
   const im = artImg(name);
-  if (!im) return null;
-  const def = MONSTERS[m.type], s = def.size, f = MONSTER_FIT[m.type];
-  const dh = s * f.h, dw = (im.naturalWidth / im.naturalHeight) * dh;
-  const bottom = y + s * f.foot, top = bottom - dh;
-  // 腳下一團影子：讓怪站在地上、跟背景分開
+  if (!im) return false;
+  const def = MONSTERS[m.type];
+  const b = monsterBox(m, x, y);
+  const st = m.statusList || monsterStatuses(m);
+  const pose = typeof fxPose === 'function' ? fxPose(m, t) : { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
+  const bx = { x: b.x + pose.dx, top: b.top + pose.dy, bottom: b.bottom, w: b.w };
+  for (const k of st) fxStatusBack(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed);
+  // 腳下影子
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';
-  ctx.beginPath(); ctx.ellipse(x, bottom - 1, dw * 0.38, Math.max(2.5, s * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  ctx.drawImage(im, x - dw / 2, top, dw, dh);
+  ctx.beginPath(); ctx.ellipse(b.x + pose.dx, b.bottom - 1, b.dw * 0.38 * (1 + pose.dy / b.dh), Math.max(2.5, def.size * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save();
+  ctx.translate(b.x + pose.dx, b.bottom + pose.dy);
+  ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy);
+  const L = -b.dw / 2, T = -b.dh;
+  ctx.drawImage(im, L, T, b.dw, b.dh);
   const over = (color, a) => {
-    const t = tinted(name, color);
-    if (!t || a <= 0) return;
-    ctx.save(); ctx.globalAlpha = a; ctx.drawImage(t, x - dw / 2, top, dw, dh); ctx.restore();
+    const tc = tinted(name, color);
+    if (!tc || a <= 0) return;
+    ctx.globalAlpha = a; ctx.drawImage(tc, L, T, b.dw, b.dh); ctx.globalAlpha = 1;
   };
-  if (m.frozenT > 0) over('#a0e6ff', 0.55);
-  else if (m.slowT > 0) over('#7fd8ff', 0.35);
-  else if (m.poison && m.poison.length) over('#7dff5a', 0.3);
-  if (m.flash > 0) over('#ffffff', Math.min(0.9, m.flash * 6));
-  return top;
+  if (m.frozenT > 0) over('#a0e6ff', 0.62); // 冰住：整隻變冰藍
+  else if (m.slowT > 0) over('#7fd8ff', 0.3);
+  else if (m.poison && m.poison.length) over('#7dff5a', 0.22);
+  else if (m.curseT > 0) over('#9b4dff', 0.2);
+  if (m.flash > 0) over('#ffffff', Math.min(0.92, m.flash * 7));
+  ctx.restore();
+  for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0 });
+  // 血條＋抗性小圖示
+  const bar = fxHpBar(ctx, m, b.x, b.top - (st.includes('curse') ? 18 : 0));
+  if (def.resist) {
+    const ic = artImg(`ic_${def.resist}`);
+    if (ic) { const ih = def.boss ? 16 : 12, iw = ih * ic.naturalWidth / ic.naturalHeight; ctx.drawImage(ic, bar.x - iw - 1, bar.y + bar.h / 2 - ih / 2, iw, ih); }
+  }
+  return true;
 }
 
 // 背景：1～10 波 A29、11～20 A30、21～30 A31、31～40 A32、41 以後 A33

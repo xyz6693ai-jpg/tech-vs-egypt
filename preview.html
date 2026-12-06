@@ -3,159 +3,251 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<title>怪物動態預覽</title>
+<title>戰場預覽</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0d0b14; color: #fff; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
   #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
   canvas { flex: 1; width: 100%; min-height: 0; display: block; }
-  #btns { display: flex; gap: 10px; padding: 12px; }
-  #btns button { flex: 1; height: 76px; border: 0; border-radius: 18px; background: #262236; color: #cfc6e6; font-size: 34px; font-weight: 800; }
-  #btns button small { display: block; font-size: 13px; font-weight: 600; opacity: .8; margin-top: 2px; }
-  #btns button.on { background: linear-gradient(#ffcf4d, #e09a14); color: #2a1a00; }
+  .row { display: flex; gap: 8px; padding: 8px 10px; }
+  .row button { flex: 1; border: 0; border-radius: 16px; background: #262236; color: #cfc6e6; font-weight: 800; }
+  #tabs button { height: 52px; font-size: 19px; }
+  #vars button { height: 76px; font-size: 32px; }
+  .row button.on { background: linear-gradient(#ffcf4d, #e09a14); color: #2a1a00; }
+  #tabs button.on { background: #f2ecff; color: #241a3a; }
 </style>
 </head>
 <body>
 <div id="wrap">
-  <canvas id="cv"></canvas>
-  <div id="btns">
-    <button type="button" data-s="A" class="on">A<small>彈跳</small></button>
-    <button type="button" data-s="B">B<small>搖擺</small></button>
-    <button type="button" data-s="C">C<small>彈跳＋搖擺</small></button>
+  <div class="row" id="tabs">
+    <button type="button" data-tab="walk" class="on">走路</button>
+    <button type="button" data-tab="crit">暴擊</button>
+    <button type="button" data-tab="status">屬性</button>
+    <button type="button" data-tab="base">基地</button>
   </div>
+  <canvas id="cv"></canvas>
+  <div class="row" id="vars"></div>
 </div>
+<script src="js/data.js?v=20261206g"></script>
+<script src="js/draw.js?v=20261206g"></script>
+<script src="js/art.js?v=20261206g"></script>
+<script src="js/fx.js?v=20261206g"></script>
 <script>
-// 《金字塔駭客》怪物動態預覽（原創；只用程式做動作，不加新圖）
+// 《金字塔駭客》戰場預覽頁（原創；動作和特效全用程式做，不加新圖）
 'use strict';
-const V = '20261206f';
-const MON = [ // 圖、大小、走路快慢
-  { img: 'm_scarab', h: 0.55, step: 9.0 },
-  { img: 'm_jackal', h: 0.92, step: 6.0 },
-  { img: 'm_mummy', h: 0.88, step: 4.2 },
-  { img: 'm_anubis', h: 1.0, step: 3.6 },
-];
-const LOOP = 6.4; // 一輪：走 → 受擊 → 走 → 攻擊 → 走 → 死亡 → 重生
+function rand(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-let style = 'A', W = 0, H = 0, dpr = 1, t0 = performance.now();
-
-for (const m of MON) { m.im = new Image(); m.im.src = `img/${m.img}.png?v=${V}`; m.im.onload = () => prep(m); m.dust = []; m.lastCycle = -1; }
-
-// 白色剪影（受擊閃白用）、像素表（變沙用）
-function prep(m) {
-  const c = document.createElement('canvas'); c.width = m.im.naturalWidth; c.height = m.im.naturalHeight;
-  const g = c.getContext('2d'); g.drawImage(m.im, 0, 0);
-  try { m.px = g.getImageData(0, 0, c.width, c.height); } catch (e) { m.px = null; }
-  g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
-  m.white = c;
-}
+let W = 0, H = 0, dpr = 1, tab = 'walk', v = 'C', t0 = performance.now(), last = t0;
+// 每一區的按鈕（字越少越好）
+const VARS = {
+  walk: [['A', 'A'], ['B', 'B'], ['C', 'C']],
+  crit: [[1, '1'], [2, '2'], [3, '3']],
+  status: [[1, '款1'], [2, '款2']],
+  base: [['m', '小怪'], ['b', '首領']],
+};
+const DEF = { walk: 'C', crit: 1, status: 1, base: 'm' };
 
 function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1);
   W = cv.clientWidth; H = cv.clientHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
 }
-window.addEventListener('resize', resize); resize();
+window.addEventListener('resize', resize);
 
-document.getElementById('btns').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return;
-  style = b.dataset.s; t0 = performance.now();
-  for (const m of MON) { m.dust = []; m.lastCycle = -1; }
-  for (const x of document.querySelectorAll('#btns button')) x.classList.toggle('on', x === b);
-});
-
-// 走路姿勢：A 上下彈跳、B 左右搖擺、C 彈跳＋輕微搖擺
-function walkPose(m, t, i, amp) {
-  const ph = t * m.step + i * 1.3;
-  const s = Math.sin(ph);
-  if (style === 'A') { const up = Math.abs(s); return { dy: -up * amp, rot: 0, sx: 1 + (1 - up) * 0.05, sy: 1 - (1 - up) * 0.06 }; }
-  if (style === 'B') return { dy: 0, rot: s * 0.11, sx: 1, sy: 1 };
-  const up = Math.abs(s);
-  return { dy: -up * amp * 0.7, rot: Math.sin(ph / 2) * 0.06, sx: 1 + (1 - up) * 0.03, sy: 1 - (1 - up) * 0.04 };
+function mon(type, x, y, extra) {
+  const m = { type, x, y, seed: Math.random() * 10, hp: 10, maxHp: 10, flash: 0, lungeT: 0, shakeT: 0, zapT: 0, attacking: false, waiting: false };
+  return Object.assign(m, extra || {});
 }
+let S = {}; // 這一區的狀態
 
-// 把怪拆成沙粒
-function crumble(m, x, foot, dw, dh) {
-  if (!m.px) return;
-  const { width: iw, height: ih, data } = m.px, step = Math.max(2, Math.round(iw / 70));
-  const k = dw / iw;
-  for (let y = 0; y < ih; y += step) for (let xx = 0; xx < iw; xx += step) {
-    const i = (y * iw + xx) * 4;
-    if (data[i + 3] < 120) continue;
-    // 顏色往沙子的米黃色靠
-    const r = data[i] * 0.45 + 214 * 0.55, g = data[i + 1] * 0.45 + 178 * 0.55, b = data[i + 2] * 0.45 + 118 * 0.55;
-    const fy = y / ih;
-    m.dust.push({ x: x - dw / 2 + xx * k, y: foot - dh + y * k, vx: 8 + Math.random() * 26, vy: -Math.random() * 18, top: fy + Math.random() * 0.05, s: step * k * (0.8 + Math.random() * 0.5), c: `rgb(${r | 0},${g | 0},${b | 0})`, floor: foot + Math.random() * 6 });
+function setTab(tb, vv) {
+  tab = tb; v = vv == null ? DEF[tb] : vv;
+  t0 = performance.now();
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  const box = document.getElementById('vars'); box.innerHTML = '';
+  for (const [val, label] of VARS[tab]) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    if (val === v) b.classList.add('on');
+    b.onclick = () => setTab(tab, val);
+    box.appendChild(b);
+  }
+  FX.WALK = tab === 'walk' ? v : 'C';
+  FX.CRIT_STYLE = tab === 'crit' ? v : 1;
+  for (const k in FX.STATUS_STYLE) FX.STATUS_STYLE[k] = tab === 'status' ? v : 1;
+  S = { texts: [], parts: [], corpses: [], puddles: [], arcs: [], shake: 0 };
+  if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'anubis'].map(ty => mon(ty, 0, 0));
+  if (tab === 'crit') { S.m = mon('mummy', 0, 0, { attacking: true }); S.n = 0; S.next = 0.3; }
+  if (tab === 'status') {
+    S.rows = ['poison', 'curse', 'fire', 'ice', 'bolt'].map((k, i) => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
+    S.rows[3].b.frozenT = 99; // 冰：右邊那隻冰住（整隻變冰藍）
+  }
+  if (tab === 'base') {
+    S.life = 30; S.hurt = 0; S.bshake = 0; S.next = 0.6;
+    S.ms = v === 'b' ? [mon('anubis', 0, 0, { attacking: true })] : [mon('jackal', 0, 0, { attacking: true }), mon('scarab', 0, 0, { attacking: true }), mon('mummy', 0, 0, { attacking: true })];
   }
 }
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });
 
-function draw(now) {
+function ground(y, w, scroll) {
+  const g = ctx.createLinearGradient(0, y - 6, 0, y + 40);
+  g.addColorStop(0, '#3a2c1c'); g.addColorStop(1, '#1d160f');
+  ctx.fillStyle = g; ctx.fillRect(0, y - 6, w, 46);
+  ctx.strokeStyle = 'rgba(255,214,140,.12)'; ctx.lineWidth = 2;
+  const off = scroll % 48;
+  for (let x = -48 + off; x < w + 48; x += 48) { ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.lineTo(x + 18, y + 6); ctx.stroke(); }
+}
+function tick(list, dt) { for (const o of list) o.t -= dt; return list.filter(o => o.t > 0); }
+function decay(m, dt) { for (const k of ['flash', 'lungeT', 'shakeT', 'zapT']) if (m[k] > 0) m[k] -= dt; }
+function corpseOf(m) { const b = monsterBox(m); return { type: m.type, x: b.x, top: b.top, bottom: b.bottom, dw: b.dw, dh: b.dh, t: CORPSE_T }; }
+function drawTexts(list) {
+  ctx.textAlign = 'center';
+  for (const x of list) {
+    ctx.globalAlpha = Math.min(1, x.t * 2.5);
+    if (x.crit) fxCritText(ctx, FX.CRIT_STYLE, x.txt, x.x, x.y - (x.max - x.t) * 18, x.max - x.t, x.size);
+    else {
+      ctx.font = `900 ${x.size}px -apple-system, sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)';
+      const yy = x.y - (x.max - x.t) * 34;
+      ctx.strokeText(x.txt, x.x, yy); ctx.fillStyle = x.color; ctx.fillText(x.txt, x.x, yy);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawParts(dt) {
+  for (const p of S.parts) { p.life -= dt; p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; } }
+  S.parts = S.parts.filter(p => p.life > 0);
+  for (const p of S.parts) { ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 3, 3); }
+  ctx.globalAlpha = 1;
+}
+
+/* ---- 走路：四排，每輪 走 → 受擊 → 攻擊 → 變沙 → 重生 ---- */
+function sceneWalk(t, dt, vw, vh) {
+  const lane = vh / 4, LOOP = 6.4;
+  S.ms.forEach((m, i) => {
+    const top = i * lane, foot = top + lane * 0.84;
+    ground(foot, vw, t * 40);
+    const k = MONSTERS[m.type].boss ? 1.25 : m.type === 'scarab' ? 2.2 : 1.7; // 放大一點看清楚
+    const lt = (t + i * 0.25) % LOOP, cyc = Math.floor((t + i * 0.25) / LOOP);
+    decay(m, dt);
+    if (lt > 1.4 && m.cHit !== cyc) { m.cHit = cyc; m.flash = 0.16; m.shakeT = 0.18; }
+    if (lt > 2.8 && m.cAtk !== cyc) { m.cAtk = cyc; m.lungeT = 0.4; }
+    ctx.save(); ctx.translate(vw * 0.55, foot); ctx.scale(k, k);
+    const fy = -MONSTERS[m.type].size * MONSTER_FIT[m.type].foot;
+    m.x = 0; m.y = fy; m.hp = m.maxHp;
+    if (lt > 4.4 && m.cDie !== cyc) { m.cDie = cyc; m.corpse = corpseOf(m); }
+    if (m.corpse) { m.corpse.t -= dt; if (m.corpse.t > 0) fxDrawCorpse(ctx, m.corpse); else m.corpse = null; }
+    if (lt < 4.4 || lt > 5.9) { ctx.globalAlpha = lt > 5.9 ? Math.min(1, (lt - 5.9) / 0.35) : 1; drawMonsterArt(ctx, m, 0, fy, t); ctx.globalAlpha = 1; }
+    ctx.restore();
+  });
+}
+
+/* ---- 暴擊：一直打一隻木乃伊，每第 3 下暴擊 ---- */
+function sceneCrit(t, dt, vw, vh) {
+  const k = 2.2, foot = vh * 0.78;
+  ground(foot, vw, 0);
+  const m = S.m; decay(m, dt);
+  S.next -= dt;
+  if (S.next <= 0) {
+    S.next = 0.45; S.n++;
+    m.flash = 0.16; m.shakeT = 0.18;
+    const crit = S.n % 3 === 0;
+    const els = ['none', 'fire', 'ice', 'poison', 'bolt', 'curse'];
+    const x = vw * 0.55 + rand(-20, 20), y = foot - MONSTERS.mummy.size * 2.75 * k - 26;
+    if (crit) S.texts.push({ crit: true, txt: `${Math.round(rand(90, 160))}`, x, y: y - 10, size: 34, t: 1, max: 1 });
+    else S.texts.push({ txt: `${Math.round(rand(18, 40))}`, x, y, size: 20, color: DMG_COLOR[els[S.n % els.length]], t: 0.7, max: 0.7 });
+  }
+  ctx.save(); ctx.translate(vw * 0.55, foot); ctx.scale(k, k);
+  const fy = -MONSTERS.mummy.size; m.x = 0; m.y = fy; m.hp = m.maxHp;
+  drawMonsterArt(ctx, m, 0, fy, t);
+  ctx.restore();
+  S.texts = tick(S.texts, dt);
+  drawTexts(S.texts);
+}
+
+/* ---- 屬性：五排（毒、詛咒、火、冰、雷），每排兩隻 ---- */
+function sceneStatus(t, dt, vw, vh) {
+  const lane = vh / 5, k = Math.min(1.5, lane / 62);
+  S.puddles = tick(S.puddles, dt);
+  S.rows.forEach((r, i) => {
+    const foot = i * lane + lane * 0.86;
+    ground(foot, vw, 0);
+    const ic = artImg(`ic_${r.k}`);
+    if (ic) ctx.drawImage(ic, 10, foot - lane * 0.62, lane * 0.42, lane * 0.42);
+    ctx.save(); ctx.translate(0, foot); ctx.scale(k, k);
+    const fy = -18;
+    const xs = [vw * 0.42 / k, vw * 0.78 / k];
+    [r.a, r.b].forEach((m, j) => {
+      m.x = xs[j]; m.y = fy; m.hp = m.maxHp * (0.4 + 0.3 * j);
+      if (r.k === 'poison') { m.poison = [{ dps: 0, t: 9 }]; m.pT = (m.pT || 0) - dt; if (m.pT <= 0) { m.pT = 0.6; S.puddles.push({ x: m.x + rand(-3, 3), y: 0, r: 13 * rand(0.7, 1), t: 2.4, row: i }); } }
+      if (r.k === 'curse') m.curseT = 9;
+      if (r.k === 'fire') m.burnT = 9;
+      if (r.k === 'ice') m.slowT = 9;
+      if (r.k === 'bolt') { if ((t % 1.2) < dt * 1.5 || m.zapT <= 0) m.zapT = 0.6; m.zapT -= dt; }
+    });
+    if (r.k === 'poison') fxDrawPuddles(ctx, S.puddles.filter(p => p.row === i), FX.STATUS_STYLE.poison);
+    for (const m of [r.a, r.b]) drawMonsterArt(ctx, m, m.x, m.y, t);
+    if (r.k === 'bolt' && (t % 1.2) < 0.3) fxDrawArc(ctx, r.a.x, -28, r.b.x, -30, 1 - (t % 1.2) / 0.3, ELEMS.bolt.color); // 電弧在兩隻之間跳
+    ctx.restore();
+  });
+}
+
+/* ---- 基地被打：怪輪流撞基地；血條變短、三成以下變紅會閃；首領打到畫面震 ---- */
+function sceneBase(t, dt, vw, vh) {
+  const k = Math.min(2, vw / 230), foot = vh * 0.72;
+  S.hurt = Math.max(0, S.hurt - dt); S.bshake = Math.max(0, S.bshake - dt); S.shake = Math.max(0, S.shake - dt);
+  ctx.save();
+  if (S.shake > 0) { const a = S.shake / 0.25; ctx.translate(rand(-2.2, 2.2) * a * k, rand(-1.6, 1.6) * a * k); }
+  ground(foot, vw, 0);
+  ctx.save(); ctx.translate(0, foot); ctx.scale(k, k);
+  const bx = 46 + Math.sin(t * 70) * 3 * (S.bshake / 0.22);
+  const im = artImg('base');
+  if (im) {
+    const dh = 84, dw = dh * im.naturalWidth / im.naturalHeight;
+    ctx.drawImage(im, bx - dw / 2, -dh, dw, dh);
+    if (S.hurt > 0) { const tt = tinted('base', '#ff2e4d'); ctx.globalAlpha = Math.min(0.55, S.hurt * 2.2); ctx.drawImage(tt, bx - dw / 2, -dh, dw, dh); ctx.globalAlpha = 1; }
+  }
+  fxBaseBar(ctx, 46, -98, S.life, 30, t);
+  S.next -= dt;
+  const boss = v === 'b';
+  S.ms.forEach((m, i) => {
+    decay(m, dt);
+    m.x = boss ? 120 : 100 + i * 34; m.y = -MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - (boss ? 0 : i * 6);
+  });
+  if (S.next <= 0) {
+    const m = pick(S.ms);
+    S.next = boss ? 1.1 : 0.7;
+    m.lungeT = 0.4;
+    setTimeout(() => { // 撞到的那一下
+      const dmg = boss ? 3 : 1;
+      S.life -= dmg; if (S.life <= 0) S.life = 30;
+      S.hurt = 0.25; S.bshake = 0.22; if (boss) S.shake = 0.25;
+      fxSparks(S.parts, 60, -44, 7, ['#ffd34d', '#ff7a2e', '#fff']);
+      S.texts.push({ txt: `-${dmg}`, x: 46 + rand(-6, 6), y: -104, size: 20, color: '#ff4d6a', t: 0.8, max: 0.8 });
+    }, 160);
+  }
+  for (const m of [...S.ms].sort((a, b) => a.y - b.y)) drawMonsterArt(ctx, m, m.x, m.y, t);
+  drawParts(dt);
+  S.texts = tick(S.texts, dt);
+  drawTexts(S.texts);
+  ctx.restore();
+  ctx.restore();
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
   const t = (now - t0) / 1000;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // 地面：深色沙地，往右捲動表示在走
   ctx.fillStyle = '#0d0b14'; ctx.fillRect(0, 0, W, H);
-  const lanes = MON.length, laneH = H / lanes;
-  for (let i = 0; i < lanes; i++) {
-    const m = MON[i], top = i * laneH, foot = top + laneH * 0.86;
-    const g = ctx.createLinearGradient(0, foot - 6, 0, top + laneH);
-    g.addColorStop(0, '#3a2c1c'); g.addColorStop(1, '#1d160f');
-    ctx.fillStyle = g; ctx.fillRect(0, foot - 6, W, top + laneH - foot + 6);
-    ctx.strokeStyle = 'rgba(255,214,140,.12)'; ctx.lineWidth = 2;
-    const off = (t * 40) % 48;
-    for (let x = -48 + off; x < W + 48; x += 48) { ctx.beginPath(); ctx.moveTo(x, foot + 6); ctx.lineTo(x + 18, foot + 6); ctx.stroke(); }
-    if (!m.im.complete || !m.im.naturalWidth) continue;
-    drawMon(m, i, t, W * 0.55, foot, laneH);
+  if (ART.loaded >= ART.total) {
+    if (tab === 'walk') sceneWalk(t, dt, W, H);
+    else if (tab === 'crit') sceneCrit(t, dt, W, H);
+    else if (tab === 'status') sceneStatus(t, dt, W, H);
+    else sceneBase(t, dt, W, H);
   }
-  requestAnimationFrame(draw);
+  requestAnimationFrame(frame);
 }
-
-function drawMon(m, i, t, cx, foot, laneH) {
-  const dh = laneH * 0.78 * m.h, dw = dh * m.im.naturalWidth / m.im.naturalHeight;
-  const lt = (t + i * 0.25) % LOOP, cyc = Math.floor((t + i * 0.25) / LOOP);
-  const pose = walkPose(m, t, i, dh * 0.07);
-  let x = cx, flash = 0, shake = 0, alpha = 1, rot = pose.rot, dy = pose.dy, sx = pose.sx, sy = pose.sy;
-  // 受擊：1.4 秒；閃白＋抖動，往後退一點
-  if (lt > 1.4 && lt < 1.75) { const k = (lt - 1.4) / 0.35; flash = 1 - k; shake = (1 - k) * 6; x += Math.sin(k * Math.PI) * 10; }
-  // 攻擊：2.8 秒；先往後縮，再往前（左）撲，彈回來
-  if (lt > 2.8 && lt < 3.5) {
-    const k = (lt - 2.8) / 0.7;
-    const lunge = k < 0.25 ? (k / 0.25) * 10 : k < 0.45 ? 10 - ((k - 0.25) / 0.2) * 46 : -36 * Math.pow(1 - (k - 0.45) / 0.55, 2) * Math.cos((k - 0.45) * 9);
-    x += lunge; rot += k > 0.25 && k < 0.6 ? -0.12 : 0;
-  }
-  // 死亡：4.4 秒變沙、5.9 秒重生
-  const dieT = 4.4;
-  if (lt >= dieT && m.lastCycle !== cyc) { m.lastCycle = cyc; m.dust = []; crumble(m, x, foot, dw, dh); }
-  let dissolve = 0;
-  if (lt >= dieT) dissolve = Math.min(1, (lt - dieT) / 0.7);
-  if (lt > 5.9) { dissolve = 0; alpha = Math.min(1, (lt - 5.9) / 0.35); }
-  // 影子
-  if (dissolve < 1) {
-    ctx.save(); ctx.globalAlpha = (1 - dissolve) * alpha * 0.5; ctx.fillStyle = '#000';
-    ctx.beginPath(); ctx.ellipse(x, foot, dw * 0.36 * (1 + dy / dh), Math.max(3, dh * 0.05), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-  }
-  if (dissolve < 1) {
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(x + (shake ? (Math.random() - 0.5) * shake * 2 : 0), foot + dy);
-    ctx.rotate(rot); ctx.scale(sx, sy);
-    // 變沙：從頭往下一層一層消失
-    if (dissolve > 0) { ctx.beginPath(); ctx.rect(-dw, -dh + dh * dissolve, dw * 2, dh * 2); ctx.clip(); }
-    ctx.drawImage(m.im, -dw / 2, -dh, dw, dh);
-    if (flash > 0 && m.white) { ctx.globalAlpha = alpha * flash * 0.9; ctx.drawImage(m.white, -dw / 2, -dh, dw, dh); }
-    ctx.restore();
-  }
-  // 沙粒：從上面開始一粒一粒被風吹走、掉到地上堆起來
-  if (m.dust.length && lt >= dieT) {
-    const e = lt - dieT;
-    for (const p of m.dust) {
-      const st = e - p.top * 0.7; // 上面的先散
-      if (st < 0 || p.top > dissolve + 0.02) continue;
-      const px = p.x + p.vx * st, py = Math.min(p.floor, p.y + p.vy * st + 160 * st * st);
-      ctx.globalAlpha = Math.max(0, 1 - Math.max(0, e - 1.1) / 0.4);
-      ctx.fillStyle = p.c; ctx.fillRect(px, py, p.s, p.s);
-    }
-    ctx.globalAlpha = 1;
-  }
-}
-requestAnimationFrame(draw);
+resize(); setTab('walk');
+requestAnimationFrame(frame);
 </script>
 </body>
 </html>

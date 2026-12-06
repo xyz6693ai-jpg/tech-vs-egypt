@@ -1,0 +1,410 @@
+// 《金字塔駭客》戰場打擊感：怪物動作、變沙、血條、基地被打、戰場上的武器、傷害數字、屬性特效（原創）
+// 只管「看起來」：不改任何玩法數字。遊戲（game.js）和預覽頁（preview.html）共用。
+'use strict';
+
+const FX = {
+  WALK: 'C',       // 走路：預覽頁的 C（彈跳＋輕微搖擺）
+  CRIT_STYLE: 1,   // 暴擊數字用哪一款（預覽頁有 1、2、3）
+  STATUS_STYLE: { poison: 1, curse: 1, fire: 1, ice: 1, bolt: 1 }, // 屬性特效用哪一款（預覽頁有 1、2）
+};
+
+/* ---------------- 怪物走路／攻擊／受擊（預覽頁 C：彈跳＋輕微搖擺） ---------------- */
+// 回傳：dx、dy 位移，rot 轉角，sx、sy 壓扁
+function fxPose(m, t, style = FX.WALK) {
+  const def = MONSTERS[m.type];
+  const s = def.size, H = s * (typeof MONSTER_FIT !== 'undefined' && MONSTER_FIT[m.type] ? MONSTER_FIT[m.type].h : 2.4);
+  const step = def.boss ? 3.6 : m.type === 'scarab' ? 9 : m.type === 'jackal' ? 6.5 : 4.4;
+  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1;
+  const moving = !m.frozenT && !m.attacking && !m.waiting;
+  const ph = t * step + (m.seed || 0) * 3;
+  if (moving) {
+    const up = Math.abs(Math.sin(ph)), amp = H * 0.07;
+    if (style === 'A') { dy = -up * amp; sx = 1 + (1 - up) * 0.05; sy = 1 - (1 - up) * 0.06; }
+    else if (style === 'B') rot = Math.sin(ph) * 0.11;
+    else { dy = -up * amp * 0.7; rot = Math.sin(ph / 2) * 0.06; sx = 1 + (1 - up) * 0.03; sy = 1 - (1 - up) * 0.04; }
+  } else if (!m.frozenT) { // 站著：輕輕呼吸
+    sy = 1 + Math.sin(t * 3 + (m.seed || 0)) * 0.015;
+  }
+  // 攻擊：先往後縮、再往前（左）撞、彈回來
+  if (m.lungeT > 0) {
+    const k = 1 - m.lungeT / 0.4;
+    dx += k < 0.25 ? (k / 0.25) * s * 0.35 : k < 0.45 ? s * 0.35 - ((k - 0.25) / 0.2) * s * 1.4 : -s * 1.05 * Math.pow(1 - (k - 0.45) / 0.55, 2);
+    if (k > 0.25 && k < 0.6) rot -= 0.12;
+  }
+  // 受擊：抖一下
+  if (m.shakeT > 0) { const a = m.shakeT / 0.18; dx += Math.sin(t * 90 + (m.seed || 0)) * 3.2 * a; }
+  return { dx, dy, rot, sx, sy };
+}
+
+/* ---------------- 變沙：先把怪物圖拆成沙粒表（每種怪只算一次） ---------------- */
+const grainCache = new Map();
+function fxGrains(name, cols = 34) {
+  if (grainCache.has(name)) return grainCache.get(name);
+  const im = typeof artImg === 'function' ? artImg(name) : null;
+  if (!im) return null;
+  let out = null;
+  try {
+    const iw = im.naturalWidth, ih = im.naturalHeight;
+    const w = cols, h = Math.max(4, Math.round(cols * ih / iw));
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'); g.drawImage(im, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    out = { w, h, list: [] };
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] < 110) continue;
+      // 顏色往沙子的米黃色靠
+      const r = d[i] * 0.45 + 214 * 0.55, gg = d[i + 1] * 0.45 + 178 * 0.55, b = d[i + 2] * 0.45 + 118 * 0.55;
+      out.list.push({ fx: (x + 0.5) / w, fy: (y + 0.5) / h, c: `rgb(${r | 0},${gg | 0},${b | 0})`, vx: 10 + Math.random() * 30, vy: -Math.random() * 22, j: Math.random() });
+    }
+  } catch (e) { out = null; } // 讀不到像素（檔案不是同一個網站）就用舊的沙粒
+  grainCache.set(name, out);
+  return out;
+}
+
+// 一隻死掉的怪：從頭往下一層一層散成沙，沙被風吹一點、掉到地上
+const CORPSE_T = 1.0;
+function fxDrawCorpse(ctx, c) {
+  const name = MONSTER_ART[c.type];
+  const im = artImg(name), gr = fxGrains(name, MONSTERS[c.type].boss ? 48 : 30);
+  if (!im || !gr) return false;
+  const { x, top, bottom, dw, dh } = c;
+  const e = CORPSE_T - c.t; // 死了幾秒
+  const dissolve = Math.min(1, e / 0.55);
+  if (dissolve < 1) {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x - dw, top + dh * dissolve, dw * 2, dh * 2); ctx.clip();
+    ctx.globalAlpha = 0.95; ctx.drawImage(im, x - dw / 2, top, dw, dh);
+    ctx.restore();
+  }
+  const sz = Math.max(1.6, dw / gr.w);
+  const fade = Math.max(0, 1 - Math.max(0, e - 0.65) / 0.35);
+  ctx.globalAlpha = fade;
+  for (const p of gr.list) {
+    if (p.fy > dissolve + 0.02) continue;
+    const st = e - p.fy * 0.55 * 0.9 - p.j * 0.05;
+    if (st < 0) continue;
+    const px = x - dw / 2 + p.fx * dw + p.vx * st;
+    const py = Math.min(bottom + p.j * 4, top + p.fy * dh + p.vy * st + 170 * st * st);
+    ctx.fillStyle = p.c; ctx.fillRect(px, py, sz, sz);
+  }
+  ctx.globalAlpha = 1;
+  return true;
+}
+
+/* ---------------- 血條 ---------------- */
+// 小怪：細細一條；首領：大一點、粗一點、有框；被扣的那段先變白再慢慢縮（看得出被打掉多少）
+function fxHpBar(ctx, m, x, top) {
+  const def = MONSTERS[m.type], boss = !!def.boss;
+  const w = boss ? 78 : Math.max(24, def.size * 2.1), h = boss ? 8 : 4;
+  const y = top - (boss ? 12 : 7);
+  const pct = Math.max(0, m.hp / m.maxHp);
+  m.hpShow = m.hpShow == null ? pct : Math.max(pct, m.hpShow - 0.012);
+  ctx.fillStyle = 'rgba(0,0,0,.7)';
+  ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.fillRect(x - w / 2, y, w * m.hpShow, h);
+  ctx.fillStyle = boss ? '#ff2e4d' : pct > 0.5 ? '#7dff5a' : pct > 0.25 ? '#ffd34d' : '#ff5a4d';
+  ctx.fillRect(x - w / 2, y, w * pct, h);
+  if (boss) { ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.5; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2); }
+  return { x: x - w / 2, y, w, h };
+}
+
+/* ---------------- 基地：血條、被打抖動＋閃紅＋火花 ---------------- */
+function fxBaseBar(ctx, x, y, life, maxLife, t) {
+  const w = 54, h = 6, pct = Math.max(0, life / maxLife);
+  const low = pct < 0.3;
+  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+  let col = low ? '#ff3b3b' : pct < 0.6 ? '#ffd34d' : '#4dffa0';
+  if (low && Math.sin(t * 14) > 0) col = '#ffb0b0'; // 血少：會閃
+  ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * pct, h);
+  ctx.strokeStyle = low ? '#ff6b6b' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+}
+function fxSparks(list, x, y, n, colors) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(-Math.PI * 0.95, -Math.PI * 0.05);
+    const v = rand(60, 170);
+    list.push({ x, y, vx: Math.cos(a) * v - 30, vy: Math.sin(a) * v, life: rand(0.25, 0.5), color: pick(colors), floor: y + 40, spark: true });
+  }
+}
+
+/* ---------------- 戰場上的武器 ---------------- */
+const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']);
+// 依背包裡的科技武器排位置：飛的在基地上方、地上的在基地前面；太多就縮小、排兩排
+function fxWeaponLayout(items, baseX, groundY) {
+  const fly = [], ground = [];
+  for (const it of items) {
+    if (ITEMS[it.id].kind !== 'atk') continue;
+    (FLY_WEAPONS.has(it.id) ? fly : ground).push(it);
+  }
+  const out = [];
+  // 飛的：基地上方，從左邊排過去；一排放不下就兩排、再多就縮小
+  const fSize = fly.length > 8 ? 19 : fly.length > 4 ? 23 : 28;
+  const fPer = Math.max(1, Math.floor(100 / (fSize * 1.12)));
+  fly.forEach((it, i) => {
+    const row = Math.floor(i / fPer), col = i % fPer;
+    out.push({ it, fly: true, size: fSize, maxW: fSize * 1.12, x: 4 + fSize * 0.56 + col * fSize * 1.12 + (row % 2) * fSize * 0.5, y: 66 - row * fSize * 0.9 });
+  });
+  // 地上的：站在基地前面的地上（畫面最下面那條），平均分格子；一排放不下就排第二、三排（後排高一點）
+  const gRows = ground.length > 10 ? 3 : ground.length > 4 ? 2 : 1;
+  const gPer = Math.max(1, Math.ceil(ground.length / gRows));
+  const slotW = Math.min(36, 96 / gPer);
+  const gSize = Math.min(32, slotW * 1.1);
+  ground.forEach((it, i) => {
+    const row = Math.floor(i / gPer), col = i % gPer;
+    const back = gRows - 1 - row; // 後排先排（畫在後面）
+    out.push({ it, fly: false, size: gSize, maxW: slotW * 1.15, x: 6 + slotW * (col + 0.5) + (back % 2) * slotW * 0.3, y: groundY + 14 - back * gSize * 0.45 });
+  });
+  return out;
+}
+const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
+function fxDrawWeapon(ctx, p, t, born, kick) {
+  const im = artImg(ITEM_ART[p.it.id]);
+  if (!im) return;
+  const age = t - born;
+  const pop = age < 0.35 ? 0.4 + 0.6 * Math.sin((age / 0.35) * Math.PI / 2) * 1.08 : 1; // 剛放進來：跳出來
+  const ar = im.naturalWidth / im.naturalHeight;
+  let h = p.size, w = h * ar;
+  if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; } // 太寬的（雷射砲塔）縮到格子裡
+  h *= pop; w *= pop;
+  const bob = p.fly ? Math.sin(t * 2.4 + p.it.uid) * 3 : 0;
+  const x = p.x - (kick || 0) * 3, y = p.y + bob;
+  // 影子
+  ctx.fillStyle = 'rgba(0,0,0,.35)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.fly ? y + h * 0.8 : y, w * 0.35, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  const top = p.fly ? y - h / 2 : y - h;
+  // 高階：身上發光（越高階越亮）
+  const tier = p.it.tier || 1;
+  if (tier >= 2) {
+    const col = tierGlow[tier];
+    const glow = tinted(ITEM_ART[p.it.id], col);
+    if (glow) {
+      ctx.save(); ctx.globalAlpha = (0.08 + 0.07 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid));
+      const g = 1.08 + 0.04 * tier;
+      ctx.drawImage(glow, x - (w * g) / 2, top - (h * (g - 1)) / 2, w * g, h * g);
+      ctx.restore();
+    }
+  }
+  ctx.drawImage(im, x - w / 2, top, w, h);
+  if (kick > 0) { // 開火：槍口閃一下
+    ctx.fillStyle = `rgba(255,255,220,${kick})`;
+    ctx.beginPath(); ctx.arc(x + w * 0.45, top + h * 0.45, 2 + 4 * kick, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+/* ---------------- 傷害數字 ---------------- */
+// 暴擊三款：1 金色大字＋星光、2 金字＋紅色「暴擊！」小牌、3 金字＋一圈光環碎片
+function fxCritText(ctx, style, txt, x, y, age, size = 24) {
+  const k = age < 0.12 ? 0.6 + (age / 0.12) * 1.1 : age < 0.26 ? 1.7 - ((age - 0.12) / 0.14) * 0.7 : 1; // 先放大再縮回
+  ctx.save();
+  ctx.translate(x, y);
+  if (style === 3) { // 光環
+    const r = 10 + age * 70, a = Math.max(0, 1 - age / 0.45);
+    ctx.globalAlpha *= a; ctx.strokeStyle = '#ffe27a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, -size * 0.35, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#fff6c2';
+    for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4 + 0.3; ctx.fillRect(Math.cos(an) * r * 1.15 - 1.5, -size * 0.35 + Math.sin(an) * r * 1.15 - 1.5, 3, 3); }
+    ctx.globalAlpha /= Math.max(0.001, a);
+  }
+  if (style === 1 || style === 3) { // 星光
+    const n = style === 1 ? 4 : 0;
+    for (let i = 0; i < n; i++) {
+      const an = i * 1.7 + 0.4, d = size * (0.7 + age * 2.2), sz = Math.max(0, size * 0.32 * (1 - age / 0.6));
+      fxStar(ctx, Math.cos(an) * d * 1.3, -size * 0.35 + Math.sin(an) * d * 0.7, sz, '#fff6b0');
+    }
+  }
+  ctx.scale(k, k);
+  if (style === 2) ctx.rotate(-0.08);
+  ctx.font = `900 ${size}px -apple-system, "PingFang TC", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 6; ctx.strokeStyle = '#1a0d00'; ctx.strokeText(txt, 0, 0);
+  const g = ctx.createLinearGradient(0, -size * 0.85, 0, 0);
+  g.addColorStop(0, '#fff6b0'); g.addColorStop(0.5, '#ffd34d'); g.addColorStop(1, '#ff9a1f');
+  ctx.fillStyle = g; ctx.fillText(txt, 0, 0);
+  if (style === 2) { // 「暴擊！」小牌
+    ctx.font = `900 ${size * 0.48}px -apple-system, "PingFang TC", sans-serif`;
+    const tw = ctx.measureText('暴擊！').width;
+    ctx.fillStyle = '#d4143c'; roundRect(ctx, -tw / 2 - 4, -size * 1.42, tw + 8, size * 0.62, 4); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.fillText('暴擊！', 0, -size * 0.95);
+  }
+  ctx.restore();
+}
+function fxStar(ctx, x, y, r, col) {
+  if (r <= 0.3) return;
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? r * 0.28 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.closePath(); ctx.fill();
+}
+// 一般數字：顏色＝屬性（火橘、冰藍、毒綠、雷黃、詛咒紫、一般白）
+const DMG_COLOR = { fire: '#ff9a3c', ice: '#8fe3ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#d08bff', none: '#ffffff' };
+function fxMainElem(elem) {
+  let best = 'none', bp = 0;
+  for (const [k, p] of Object.entries(elem || {})) if (p > bp) { bp = p; best = k; }
+  return best;
+}
+
+/* ---------------- 屬性狀態特效（每種 2 款） ---------------- */
+// b：怪的框 { x 中心, top, bottom, w }；seed：每隻怪不一樣
+function fxSkull(ctx, x, y, r, col, eyes) {
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(x, y, r, Math.PI * 0.95, Math.PI * 0.05); ctx.lineTo(x + r * 0.62, y + r * 0.75); ctx.lineTo(x - r * 0.62, y + r * 0.75); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = eyes;
+  ctx.beginPath(); ctx.arc(x - r * 0.38, y + r * 0.05, r * 0.27, 0, Math.PI * 2); ctx.arc(x + r * 0.38, y + r * 0.05, r * 0.27, 0, Math.PI * 2); ctx.fill();
+  ctx.fillRect(x - r * 0.08, y + r * 0.35, r * 0.16, r * 0.2);
+}
+function fxFlame(ctx, x, y, h, col, inner) {
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.moveTo(x, y - h); ctx.quadraticCurveTo(x + h * 0.55, y - h * 0.3, x, y); ctx.quadraticCurveTo(x - h * 0.55, y - h * 0.3, x, y - h); ctx.fill();
+  ctx.fillStyle = inner;
+  ctx.beginPath(); ctx.moveTo(x, y - h * 0.55); ctx.quadraticCurveTo(x + h * 0.25, y - h * 0.15, x, y); ctx.quadraticCurveTo(x - h * 0.25, y - h * 0.15, x, y - h * 0.55); ctx.fill();
+}
+function fxBolt(ctx, x1, y1, x2, y2, segs, jit, col, wd) {
+  ctx.strokeStyle = col; ctx.lineWidth = wd;
+  ctx.beginPath(); ctx.moveTo(x1, y1);
+  for (let i = 1; i < segs; i++) { const f = i / segs; ctx.lineTo(x1 + (x2 - x1) * f + rand(-jit, jit), y1 + (y2 - y1) * f + rand(-jit, jit)); }
+  ctx.lineTo(x2, y2); ctx.stroke();
+}
+
+// 畫在怪「後面」的（地上的毒液、詛咒的黑氣）
+function fxStatusBack(ctx, kind, v, b, t, seed) {
+  const H = b.bottom - b.top;
+  if (kind === 'curse') {
+    ctx.save();
+    const a = 0.55 + 0.15 * Math.sin(t * 5 + seed);
+    if (v === 1) { // 纏繞的紫黑氣
+      ctx.lineWidth = 3; ctx.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const ph = t * 2.2 + i * 2.1 + seed;
+        ctx.strokeStyle = i % 2 ? `rgba(40,0,60,${a})` : `rgba(192,107,255,${a})`;
+        ctx.beginPath();
+        for (let k = 0; k <= 12; k++) {
+          const f = k / 12, yy = b.bottom - f * H * 0.95;
+          const xx = b.x + Math.sin(ph + f * 6) * b.w * 0.48;
+          k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy);
+        }
+        ctx.stroke();
+      }
+    } else { // 一團紫黑光暈
+      const g = ctx.createRadialGradient(b.x, b.top + H * 0.55, 2, b.x, b.top + H * 0.55, H * 0.75);
+      g.addColorStop(0, `rgba(120,30,170,${a})`); g.addColorStop(0.6, `rgba(50,0,70,${a * 0.6})`); g.addColorStop(1, 'rgba(20,0,30,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.top + H * 0.55, H * 0.75, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  } else if (kind === 'fire' && v === 2) { // 腳下一圈火光
+    const g = ctx.createRadialGradient(b.x, b.bottom, 1, b.x, b.bottom, b.w * 0.8);
+    g.addColorStop(0, 'rgba(255,140,40,.55)'); g.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.bottom - 2, b.w * 0.8, b.w * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+  }
+}
+// 畫在怪「前面」的
+function fxStatusFront(ctx, kind, v, b, t, seed, extra = {}) {
+  const H = b.bottom - b.top, W = b.w;
+  ctx.save();
+  if (kind === 'poison') {
+    ctx.fillStyle = ELEMS.poison.color;
+    const n = v === 1 ? 5 : 3;
+    for (let i = 0; i < n; i++) { // 毒泡泡往上冒
+      const f = (t * (v === 1 ? 1.1 : 0.8) + i / n + seed) % 1;
+      ctx.globalAlpha = (1 - f) * 0.95;
+      const r = v === 1 ? 2 + (i % 3) : 1.8 + (i % 2);
+      const xx = b.x + Math.sin(i * 2.3 + seed * 5) * W * 0.35, yy = b.top + H * 0.75 - f * H * 0.9;
+      ctx.beginPath(); ctx.arc(xx, yy, r, 0, Math.PI * 2);
+      if (v === 1) { ctx.strokeStyle = '#c8ffb0'; ctx.lineWidth = 1; ctx.fill(); ctx.stroke(); } else ctx.fill();
+    }
+    if (v === 2) { // 身上往下滴
+      for (let i = 0; i < 3; i++) {
+        const f = (t * 1.4 + i * 0.33 + seed) % 1;
+        ctx.globalAlpha = 1 - f * 0.6;
+        const xx = b.x + (i - 1) * W * 0.25;
+        ctx.beginPath(); ctx.ellipse(xx, b.top + H * 0.45 + f * H * 0.5, 2, 3, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 0.28; // 綠色毒霧
+      ctx.beginPath(); ctx.ellipse(b.x, b.top + H * 0.6, W * 0.55, H * 0.35, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'curse') {
+    const fy = b.top - 12 + Math.sin(t * 3 + seed) * 3;
+    if (v === 1) fxSkull(ctx, b.x, fy, 6.5, '#d8a6ff', '#2a0a3a');
+    else {
+      ctx.shadowColor = '#c06bff'; ctx.shadowBlur = 8;
+      fxSkull(ctx, b.x, fy, 7, '#efe0ff', Math.sin(t * 8) > 0 ? '#ff4dff' : '#7a1fb0');
+      ctx.shadowBlur = 0;
+    }
+  } else if (kind === 'fire') {
+    if (v === 1) { // 身上幾簇小火苗，閃爍
+      for (let i = 0; i < 4; i++) {
+        const fl = 0.75 + 0.25 * Math.sin(t * 18 + i * 2 + seed * 9);
+        const xx = b.x + Math.sin(i * 1.9 + seed * 7) * W * 0.32, yy = b.top + H * (0.35 + 0.15 * (i % 3));
+        fxFlame(ctx, xx, yy, (6 + (i % 2) * 3) * fl, '#ff7a2e', '#ffe08a');
+      }
+    } else { // 火星往上飄
+      for (let i = 0; i < 7; i++) {
+        const f = (t * 1.3 + i / 7 + seed) % 1;
+        ctx.globalAlpha = 1 - f;
+        ctx.fillStyle = i % 2 ? '#ffd34d' : '#ff6a1f';
+        ctx.fillRect(b.x + Math.sin(i * 2.7 + seed * 3 + f * 3) * W * 0.4, b.bottom - f * H * 1.1, 2.5, 2.5);
+      }
+      ctx.globalAlpha = 1;
+      fxFlame(ctx, b.x - W * 0.15, b.bottom - 2, 9 + Math.sin(t * 20) * 2, 'rgba(255,122,46,.8)', 'rgba(255,224,138,.9)');
+    }
+  } else if (kind === 'ice') {
+    if (extra.frozen) { // 冰住：外面一塊冰
+      ctx.fillStyle = 'rgba(190,240,255,.28)'; ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 1.5;
+      roundRect(ctx, b.x - W * 0.55, b.top - 2, W * 1.1, H + 4, 4); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.7)';
+      ctx.beginPath(); ctx.moveTo(b.x - W * 0.4, b.top + 6); ctx.lineTo(b.x - W * 0.25, b.top + H * 0.35); ctx.stroke();
+    }
+    if (v === 1) { // 冰晶
+      ctx.fillStyle = 'rgba(220,250,255,.9)'; ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i++) {
+        const xx = b.x + Math.sin(i * 2.4 + seed * 4) * W * 0.33, yy = b.top + H * (0.3 + 0.17 * i);
+        const r = 3 + (i % 2) * 1.5;
+        ctx.beginPath(); ctx.moveTo(xx, yy - r * 1.6); ctx.lineTo(xx + r, yy); ctx.lineTo(xx, yy + r * 1.2); ctx.lineTo(xx - r, yy); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    } else { // 雪花
+      ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 1.2;
+      for (let i = 0; i < 3; i++) {
+        const f = (t * 0.6 + i / 3 + seed) % 1;
+        const xx = b.x + Math.sin(i * 2 + seed * 3) * W * 0.45, yy = b.top + f * H, r = 3.5;
+        ctx.globalAlpha = Math.sin(f * Math.PI);
+        for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.moveTo(xx - Math.cos(a) * r, yy - Math.sin(a) * r); ctx.lineTo(xx + Math.cos(a) * r, yy + Math.sin(a) * r); ctx.stroke(); }
+      }
+    }
+  } else if (kind === 'bolt') {
+    const on = Math.sin(t * 40 + seed * 11) > -0.3;
+    if (v === 1 && on) { // 身上閃電紋
+      for (let i = 0; i < 2; i++) {
+        const x1 = b.x + rand(-W * 0.4, W * 0.4), y1 = b.top + H * rand(0.1, 0.4);
+        fxBolt(ctx, x1, y1, x1 + rand(-W * 0.3, W * 0.3), y1 + H * 0.45, 4, 4, '#fffbe0', 1.6);
+        fxBolt(ctx, x1, y1, x1 + rand(-W * 0.3, W * 0.3), y1 + H * 0.4, 3, 5, 'rgba(255,233,77,.7)', 3);
+      }
+    } else if (v === 2) { // 一圈火花轉
+      ctx.fillStyle = '#ffe94d';
+      for (let i = 0; i < 6; i++) {
+        const a = t * 7 + i * Math.PI / 3 + seed;
+        ctx.fillRect(b.x + Math.cos(a) * W * 0.55 - 1.5, b.top + H * 0.55 + Math.sin(a) * H * 0.25 - 1.5, 3, 3);
+      }
+      if (on) { ctx.globalAlpha = 0.25; ctx.fillStyle = '#fff6a0'; ctx.beginPath(); ctx.ellipse(b.x, b.top + H * 0.55, W * 0.45, H * 0.45, 0, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+  ctx.restore();
+}
+// 地上的毒液（一灘一灘，慢慢消失）
+function fxDrawPuddles(ctx, list, v) {
+  for (const p of list) {
+    const a = Math.min(1, p.t / 0.8) * 0.5;
+    ctx.fillStyle = v === 2 ? `rgba(90,200,60,${a})` : `rgba(125,255,90,${a})`;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
+    if (v === 1) { ctx.fillStyle = `rgba(220,255,200,${a * 0.6})`; ctx.beginPath(); ctx.ellipse(p.x - p.r * 0.3, p.y - 1, p.r * 0.25, p.r * 0.08, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+}
+// 跳來跳去的電弧：白芯＋黃光，看得清楚
+function fxDrawArc(ctx, x1, y1, x2, y2, a, col) {
+  ctx.save();
+  ctx.globalAlpha = a;
+  fxBolt(ctx, x1, y1, x2, y2, 6, 7, col, 5);
+  fxBolt(ctx, x1, y1, x2, y2, 6, 5, '#ffffff', 2);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x2, y2, 3.5 * a + 1, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
