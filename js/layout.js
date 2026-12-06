@@ -1,48 +1,74 @@
-// 《金字塔駭客》排版模式：每一塊可以拖位置、兩指縮放；輸出參數、重設
+// 《金字塔駭客》排版模式：每個小零件（按鈕、數字、商店卡片、戰場、背包）都能單獨拖位置、兩指縮放；輸出參數、重設
 'use strict';
 
 (function () {
-  const KEY = 'phk-layout-v1';
-  // 正式版面（董事長輸出的參數貼回來後，改這裡）
-  const DEFAULT = {
-    stats: { x: 0, y: 0, s: 1 },
-    field: { x: 0, y: 44, s: 1 },
-    pack: { x: 0, y: 254, s: 1 },
-    actions: { x: 0, y: 534, s: 1 },
-    shop: { x: 0, y: 588, s: 1 },
+  const KEY = 'phk-layout-v2';
+  // 正式版面（董事長輸出的參數貼回來後，改這裡）。w、h 是零件本身的大小（不存，只看這裡）
+  const BASE = {
+    wave:   { x: 12, y: 7, w: 74, h: 30 },
+    life:   { x: 90, y: 7, w: 62, h: 30 },
+    gold:   { x: 154, y: 7, w: 70, h: 30 },
+    shards: { x: 226, y: 7, w: 62, h: 30 },
+    odds:   { x: 290, y: 7, w: 30, h: 30 },
+    field:  { x: 0, y: 44, w: 390, h: 210 },
+    speed:  { x: 306, y: 52, w: 76, h: 36 },
+    pack:   { x: 0, y: 254, w: 390, h: 280 },
+    rotate: { x: 10, y: 538, w: 78, h: 46 },
+    sell:   { x: 96, y: 538, w: 78, h: 46 },
+    merge:  { x: 182, y: 538, w: 84, h: 46 },
+    go:     { x: 274, y: 538, w: 106, h: 46 },
+    reroll: { x: 14, y: 682, w: 362, h: 42 },
   };
-  const blocks = {};
-  document.querySelectorAll('.block').forEach(el => { blocks[el.dataset.block] = el; });
+  // 商店卡片：預設照商店有幾格平均排一列
+  function cardBase(i) {
+    const n = (window.PHK && PHK.G && PHK.G.slots) || 3;
+    const gap = 8, w = (362 - gap * (n - 1)) / n;
+    return { x: 14 + i * (w + gap), y: 592, w, h: 84 };
+  }
+  function base(k) {
+    if (k.startsWith('card')) return cardBase(Number(k.slice(4)));
+    return BASE[k];
+  }
 
+  const parts = {};
+  document.querySelectorAll('.part').forEach(el => { parts[el.dataset.part] = el; });
+
+  // L 只記玩家動過的零件（沒動過的跟著預設走）
   let L = load();
   let on = false;
 
-  function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
-      if (s && s.stats) return Object.assign(clone(DEFAULT), s);
+      if (s && typeof s === 'object') return s;
     } catch (e) { /* 沒存過 */ }
-    return clone(DEFAULT);
+    return {};
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) { /* 存不了就算了 */ } }
+  function pos(k) {
+    const b = base(k);
+    const o = L[k];
+    return { x: o ? o.x : b.x, y: o ? o.y : b.y, s: o ? o.s : 1, w: b.w, h: b.h };
+  }
 
   function apply() {
-    for (const [k, el] of Object.entries(blocks)) {
-      const p = L[k];
+    for (const [k, el] of Object.entries(parts)) {
+      const p = pos(k);
       el.style.left = `${p.x}px`;
       el.style.top = `${p.y}px`;
+      el.style.width = `${p.w}px`;
+      el.style.height = `${p.h}px`;
       el.style.transform = p.s === 1 ? '' : `scale(${p.s})`;
     }
   }
 
   function exportText() {
     const out = {};
-    for (const k of Object.keys(DEFAULT)) {
-      const p = L[k];
+    for (const k of Object.keys(parts)) {
+      const p = pos(k);
       out[k] = { x: Math.round(p.x), y: Math.round(p.y), s: Math.round(p.s * 100) / 100 };
     }
-    return `金字塔駭客排版 ${JSON.stringify(out)}`;
+    return `金字塔駭客排版v2 ${JSON.stringify(out)}`;
   }
 
   // ---- 開關 ----
@@ -55,7 +81,7 @@
     G.paused = on;
     hideTip();
     if (on) {
-      for (const el of Object.values(blocks)) {
+      for (const el of Object.values(parts)) {
         const sh = document.createElement('div');
         sh.className = 'layout-shield';
         el.appendChild(sh);
@@ -64,10 +90,9 @@
     } else {
       while (shields.length) shields.pop().remove();
       save();
+      renderUI();
     }
   }
-  $('layoutToggle').style.position = 'relative';
-  $('layoutToggle').style.zIndex = 12;
   $('layoutToggle').addEventListener('click', () => setOn(!on));
 
   $('btnExport').addEventListener('click', () => {
@@ -86,21 +111,21 @@
   }
 
   $('btnResetLayout').addEventListener('click', () => {
-    L = clone(DEFAULT);
+    L = {};
     try { localStorage.removeItem(KEY); } catch (e) { /* 無 */ }
     $('exportBox').classList.add('hidden');
     apply();
   });
 
-  // ---- 拖動與兩指縮放 ----
+  // ---- 拖動與兩指縮放（一次動一個零件）----
   const ptrs = new Map();
-  let active = null; // { key, el, start }
+  let active = null; // { key, el }
 
   function stagePt(ev) { return toStage(ev.clientX, ev.clientY); }
 
   function snapshot() {
     const pts = [...ptrs.values()];
-    const p = L[active.key];
+    const p = pos(active.key);
     active.base = { x: p.x, y: p.y, s: p.s };
     if (pts.length >= 2) {
       active.d0 = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
@@ -115,27 +140,28 @@
     if (!on) return;
     if (ev.target.closest('#layoutBar') || ev.target.closest('#exportBox') || ev.target.closest('#layoutToggle')) return;
     if (!active) {
-      const el = ev.target.closest('.block');
+      const el = ev.target.closest('.part');
       if (!el) return;
-      active = { key: el.dataset.block, el };
+      active = { key: el.dataset.part, el };
       el.classList.add('grab');
     }
     ptrs.set(ev.pointerId, stagePt(ev));
     try { stageEl.setPointerCapture(ev.pointerId); } catch (e) { /* 無 */ }
     snapshot();
     ev.preventDefault();
+    ev.stopPropagation();
   }, true);
 
   stageEl.addEventListener('pointermove', ev => {
     if (!on || !active || !ptrs.has(ev.pointerId)) return;
     ptrs.set(ev.pointerId, stagePt(ev));
     const pts = [...ptrs.values()];
-    const p = L[active.key];
     const b = active.base;
+    const p = { x: b.x, y: b.y, s: b.s };
     if (pts.length >= 2 && active.d0) {
       const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
       const m = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
-      const s = Math.max(0.4, Math.min(2.5, b.s * d / active.d0));
+      const s = Math.max(0.3, Math.min(3, b.s * d / active.d0));
       const r = s / b.s;
       p.s = s;
       p.x = m.x - (active.m0.x - b.x) * r;
@@ -144,6 +170,7 @@
       p.x = b.x + (pts[0].x - active.m0.x);
       p.y = b.y + (pts[0].y - active.m0.y);
     }
+    L[active.key] = p;
     apply();
   });
 
@@ -161,5 +188,6 @@
   stageEl.addEventListener('pointercancel', up);
 
   apply();
-  window.PHK_LAYOUT = { setOn, exportText, get L() { return L; } };
+  window.PHK_LAYOUT = { setOn, exportText, apply, get L() { return L; } };
+  if (window.G || (window.PHK && PHK.G)) renderUI(); // 卡片寬度定了之後重畫一次
 })();

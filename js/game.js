@@ -4,7 +4,7 @@
 const STAGE_W = 390, STAGE_H = 732;
 const FIELD_W = 390, FIELD_H = 210;
 const PACK_W = 390, PACK_H = 280;
-const CELL = 52;
+let CELL = 44; // 背包一格多大：看背包有幾列自動算（7×6 → 44、7×7 → 37）
 const PLAYER_X = 40, PLAYER_Y = 168;
 const STOP_X = 74;
 const RANGE_X = 320;
@@ -24,6 +24,24 @@ const SPEED_KEY = 'phk-speed-v1';
 let speedMul = 1; // 玩家的加速按鈕：1、2、3 倍
 try { speedMul = [1, 2, 3].includes(Number(localStorage.getItem(SPEED_KEY))) ? Number(localStorage.getItem(SPEED_KEY)) : 1; } catch (e) { /* 無 */ }
 
+/* ---------------- 累積資料（輸了也帶得走）與設定後台 ---------------- */
+const META_KEY = 'phk-meta-v1';
+const SET_KEY = 'phk-settings-v1';
+function freshMeta() { return { shards: 0, upg: { gold: 0, life: 0, pack: 0, slot: 0, luck: 0 }, best: 0, bossBest: 0, runs: 0 }; }
+let META = freshMeta();
+try {
+  const m = JSON.parse(localStorage.getItem(META_KEY));
+  if (m && typeof m.shards === 'number') META = Object.assign(freshMeta(), m, { upg: Object.assign(freshMeta().upg, m.upg) });
+} catch (e) { /* 沒存過 */ }
+function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(META)); } catch (e) { /* 無 */ } }
+let SETTINGS = { rows: PACK_ROWS_DEFAULT, pressure: true };
+try { SETTINGS = Object.assign(SETTINGS, JSON.parse(localStorage.getItem(SET_KEY)) || {}); } catch (e) { /* 無 */ }
+function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); } catch (e) { /* 無 */ } }
+function upgLv(k) { return META.upg[k] || 0; }
+function luck() { return upgVal('luck', upgLv('luck')); }
+function setCellSize() { CELL = Math.floor(Math.min((PACK_W - 16) / PACK_COLS, (PACK_H - 16) / SETTINGS.rows)); }
+setCellSize();
+
 let G;
 let uidSeq = 1;
 let stageK = 1;
@@ -32,14 +50,30 @@ function rand(a, b) { return a + Math.random() * (b - a); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
 /* ---------------- 開局 ---------------- */
-function newGame() {
+function startOpenCells() {
+  const open = [];
+  for (let y = 0; y < START_OPEN.h; y++) for (let x = 0; x < START_OPEN.w; x++) open.push(cellKey(START_OPEN.x + x, START_OPEN.y + y));
+  const extra = upgVal('pack', upgLv('pack'));
+  for (let i = 0; i < extra && i < EXTRA_OPEN.length; i++) open.push(cellKey(EXTRA_OPEN[i][0], EXTRA_OPEN[i][1]));
+  return open;
+}
+function cellKey(x, y) { return y * PACK_COLS + x; }
+
+function newGame(startWave = 1) {
+  const life = ECON.startLife + upgVal('life', upgLv('life'));
   G = {
-    wave: 1,
-    life: ECON.startLife,
-    maxLife: ECON.startLife,
-    gold: ECON.startGold,
+    wave: startWave,
+    startWave,
+    life,
+    maxLife: life,
+    gold: ECON.startGold + upgVal('gold', upgLv('gold')) + jumpGold(startWave),
     phase: 'shop',
-    packStep: 0,
+    open: startOpenCells(), // 開了的格子
+    cellsBought: 0, // 這局用金幣開了幾格（越開越貴）
+    slots: ECON.shopSlots + upgVal('slot', upgLv('slot')),
+    runShards: 0,
+    startBest: META.best, // 開局時的最高紀錄（破了要慶祝）
+    cheered: false,
     items: [],
     selected: null,
     shop: [],
@@ -64,7 +98,7 @@ function newGame() {
     waveStartLife: 0,
     picks: null, // 三選一的選項
   };
-  G.items.push(makeItem('drone', 1, 0, 1));
+  G.items.push(makeItem('drone', 1, START_OPEN.x, START_OPEN.y + 1));
   rollShop();
   hideTip();
   $('loseScreen').classList.add('hidden');
@@ -77,8 +111,9 @@ function newGame() {
 function saveGame() {
   if (!G || G.phase === 'lost' || G.phase === 'fight' || G.noSave) return;
   const data = {
-    v: 1, wave: G.wave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
-    packStep: G.packStep, rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, pressure: G.pressure,
+    v: 2, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
+    open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
+    rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, pressure: G.pressure,
     bonus: G.bonus, picks: G.picks, shop: G.shop,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, w: i.w, h: i.h })),
   };
@@ -88,15 +123,25 @@ function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /*
 function loadGame() {
   let d = null;
   try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { d = null; }
-  if (!d || d.v !== 1 || !Array.isArray(d.items)) return false;
+  if (!d || !Array.isArray(d.items) || (d.v !== 1 && d.v !== 2)) return false;
+  if (d.v === 1) {
+    // 工單03 的舊存檔：舊背包大小換成「左上角那一塊已開」
+    const [c, r] = [[4, 3], [5, 3], [5, 4], [6, 4], [6, 5], [7, 5]][d.packStep || 0] || [4, 3];
+    d.open = [];
+    for (let y = 0; y < r; y++) for (let x = 0; x < c; x++) d.open.push(cellKey(x, y));
+    d.cellsBought = Math.max(0, d.open.length - 12);
+  }
   newGame();
   Object.assign(G, {
-    wave: d.wave, life: d.life, maxLife: d.maxLife, gold: d.gold, packStep: d.packStep,
+    wave: d.wave, startWave: d.startWave || 1, life: d.life, maxLife: d.maxLife, gold: d.gold,
+    open: d.open || G.open, cellsBought: d.cellsBought || 0, slots: d.slots || G.slots, runShards: d.runShards || 0,
+    startBest: d.startBest || 0, cheered: !!d.cheered,
     rerolls: d.rerolls || 0, kills: d.kills || 0, healAcc: d.healAcc || 0, pressure: d.pressure || PRESSURE.start,
     bonus: Object.assign({ dmg: 0, rate: 0, crit: 0 }, d.bonus), shop: d.shop || [],
   });
   G.items = d.items.filter(i => ITEMS[i.id]).map(i => Object.assign(makeItem(i.id, Math.min(TIER_MAX, i.tier), i.x, i.y), { w: i.w, h: i.h }));
-  if (d.phase === 'pick' && d.picks) { G.phase = 'pick'; G.picks = d.picks; showPick(); } else G.phase = 'shop';
+  if (d.phase === 'pick' && d.picks) { G.phase = 'pick'; G.picks = d.picks; } else G.phase = 'shop';
+  fitRows();
   renderUI();
   return true;
 }
@@ -106,7 +151,46 @@ function makeItem(id, tier, x, y, rotated = false) {
   return { uid: uidSeq++, id, tier, x, y, w: rotated ? d.h : d.w, h: rotated ? d.w : d.h, cd: rand(0, 0.4), flash: 0 };
 }
 
-function packSize() { return ECON.packSteps[G.packStep]; }
+function packSize() { return { cols: PACK_COLS, rows: SETTINGS.rows }; }
+function isOpen(x, y) { return G.open.includes(cellKey(x, y)); }
+function inGrid(x, y) { return x >= 0 && y >= 0 && x < PACK_COLS && y < SETTINGS.rows; }
+// 鎖著、而且貼著已開格子的，才能解鎖
+function canUnlock(x, y) {
+  if (!inGrid(x, y) || isOpen(x, y)) return false;
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inGrid(x + dx, y + dy) && isOpen(x + dx, y + dy));
+}
+function unlockCost() { return cellPrice(G.cellsBought); }
+function unlock(x, y) {
+  if (G.phase !== 'shop') return false;
+  if (!canUnlock(x, y)) { toast(isOpen(x, y) ? '已經開了' : '要貼著已開的格子'); return false; }
+  const c = unlockCost();
+  if (G.gold < c) { toast('金幣不夠'); return false; }
+  G.gold -= c;
+  G.cellsBought++;
+  G.open.push(cellKey(x, y));
+  G.unlockFx = { x, y, t: 0.6 };
+  hideTip();
+  renderUI();
+  return true;
+}
+// 設定後台切 7×6／7×7 後：超出的格子收掉（花的錢退回、道具搬走，搬不下就換成錢）
+function fitRows() {
+  setCellSize();
+  if (!G) return;
+  const rows = SETTINGS.rows;
+  const gone = G.open.filter(k => Math.floor(k / PACK_COLS) >= rows);
+  if (gone.length) {
+    G.open = G.open.filter(k => Math.floor(k / PACK_COLS) < rows);
+    for (let i = 0; i < gone.length && G.cellsBought > 0; i++) { G.cellsBought--; G.gold += cellPrice(G.cellsBought); }
+  }
+  for (const it of [...G.items]) {
+    if (it.y + it.h <= rows && cellsOf(it).every(([x, y]) => isOpen(x, y))) continue;
+    G.items = G.items.filter(i => i !== it);
+    const sp = findSpot(it.w, it.h);
+    if (sp) { it.x = sp.x; it.y = sp.y; if (sp.rot) [it.w, it.h] = [it.h, it.w]; G.items.push(it); }
+    else G.gold += sellPrice(it.id, it.tier);
+  }
+}
 
 /* ---------------- 背包格子 ---------------- */
 function cellsOf(it, x = it.x, y = it.y, w = it.w, h = it.h) {
@@ -118,6 +202,7 @@ function cellsOf(it, x = it.x, y = it.y, w = it.w, h = it.h) {
 function canPlace(x, y, w, h, ignoreUid) {
   const { cols, rows } = packSize();
   if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
+  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) if (!isOpen(x + i, y + j)) return false;
   for (const it of G.items) {
     if (it.uid === ignoreUid) continue;
     if (x < it.x + it.w && x + w > it.x && y < it.y + it.h && y + h > it.y) return false;
@@ -185,14 +270,14 @@ function weaponStats(w, lk = links()) {
 /* ---------------- 商店 ---------------- */
 function rollOne() {
   const id = Math.random() < SHOP_ODDS.atkShare ? pick(ATK_IDS) : pick(BUF_IDS);
-  const odds = tierOdds(G.wave);
+  const odds = tierOdds(G.wave, luck());
   let r = Math.random(), tier = 1;
   for (let t = 0; t < odds.length; t++) { if (r < odds[t]) { tier = t + 1; break; } r -= odds[t]; }
   return { id, tier };
 }
 function rollShop() {
   G.shop = [];
-  for (let i = 0; i < ECON.shopSlots; i++) G.shop.push(rollOne());
+  for (let i = 0; i < G.slots; i++) G.shop.push(rollOne());
   G.shopSel = -1;
 }
 
@@ -227,24 +312,16 @@ function buy(i) {
   return true;
 }
 
+// 刷新價錢；跳關開局的那一波固定 1 金（讓起始金幣花得出去）
+function rerollPrice() { return G.startWave > 1 && G.wave === G.startWave ? 1 : ECON.rerollCost(G.rerolls); }
 function reroll() {
   if (G.phase !== 'shop') return;
-  const cost = ECON.rerollCost(G.rerolls);
+  const cost = rerollPrice();
   if (G.gold < cost) { toast('金幣不夠'); return; }
   G.gold -= cost;
   G.rerolls++;
   rollShop();
   hideTip();
-  renderUI();
-}
-
-function expand() {
-  if (G.phase !== 'shop') return;
-  const next = ECON.packSteps[G.packStep + 1];
-  if (!next) return;
-  if (G.gold < next.cost) { toast('金幣不夠'); return; }
-  G.gold -= next.cost;
-  G.packStep++;
   renderUI();
 }
 
@@ -374,6 +451,11 @@ function kill(m, src) {
   const def = MONSTERS[m.type];
   G.gold += def.gold;
   G.kills++;
+  const sh = def.boss ? bossShards(G.wave) : (SHARDS[m.type] || 0);
+  if (sh > 0) {
+    G.runShards += sh; META.shards += sh;
+    if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}💎`, color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
+  }
   if (def.gold > 0) G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, coin: true });
   // 碎成沙粒
   const n = def.boss ? 70 : (G.particles.length > 500 ? 8 : 18);
@@ -542,7 +624,8 @@ function update(dt) {
   G.beams = G.beams.filter(b => b.t > 0);
   for (const p of G.particles) {
     p.life -= dt;
-    p.vy += 420 * dt;
+    if (p.confetti) { p.vy = Math.min(p.vy + 90 * dt, 70); p.vx += Math.sin((p.life + p.x) * 6) * 60 * dt; }
+    else p.vy += 420 * dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
   }
@@ -552,11 +635,18 @@ function update(dt) {
 }
 
 function winWave() {
-  G.pressure = nextPressure(G.pressure, G.wave, Math.max(0, G.waveStartLife - G.life), G.closestX);
+  if (SETTINGS.pressure) G.pressure = nextPressure(G.pressure, G.wave, Math.max(0, G.waveStartLife - G.life), G.closestX);
+  else G.pressure = PRESSURE.start;
+  if (isBossWave(G.wave)) META.bossBest = Math.max(META.bossBest, G.wave);
   const bonus = ECON.waveBonus(G.wave);
   G.gold += bonus;
   G.banner = { text: `過關 +${bonus}`, t: 1.6, gold: true };
   G.wave++;
+  if (G.wave > META.best) {
+    META.best = G.wave;
+    if (!G.cheered && G.startBest > 0) { G.cheered = true; cheer(); }
+  }
+  saveMeta();
   G.rerolls = 0;
   G.shots = [];
   G.shells = [];
@@ -628,11 +718,26 @@ function showPick() {
   $('pickScreen').classList.remove('hidden');
 }
 
+// 破紀錄：戰場上噴彩色紙片＋大字
+function cheer() {
+  G.banner = { text: '新紀錄！', t: 2.2, gold: true };
+  const cols = ['#ffd34d', '#ff3dd8', '#45e6ff', '#7dffb0', '#ff4d6a', '#fff'];
+  for (let i = 0; i < 90; i++) {
+    G.particles.push({ x: rand(20, FIELD_W - 20), y: rand(-40, 10), vx: rand(-40, 40), vy: rand(-60, 60), life: rand(1.6, 2.6), color: pick(cols), floor: FIELD_H - rand(4, 30), confetti: true });
+  }
+}
+
 function lose() {
   clearSave();
   G.phase = 'lost';
   G.life = 0;
+  META.best = Math.max(META.best, G.wave);
+  META.runs++;
+  saveMeta();
+  const record = G.wave > G.startBest && G.startBest > 0;
   $('loseSub').textContent = `撐到第 ${G.wave} 波`;
+  $('loseShards').textContent = `+${G.runShards}`;
+  $('loseRecord').classList.toggle('hidden', !record);
   $('loseScreen').classList.remove('hidden');
   hideTip();
   renderUI();
@@ -718,7 +823,8 @@ function drawField() {
   // 沙粒
   for (const p of G.particles) {
     c.globalAlpha = Math.min(1, p.life * 1.5);
-    c.fillStyle = p.color; c.fillRect(p.x, p.y, 3, 3);
+    c.fillStyle = p.color;
+    if (p.confetti) c.fillRect(p.x, p.y, 6, 4); else c.fillRect(p.x, p.y, 3, 3);
   }
   c.globalAlpha = 1;
   // 數字
@@ -752,6 +858,17 @@ function gridOrigin() {
   return { gx: Math.round((PACK_W - cols * CELL) / 2), gy: Math.round((PACK_H - rows * CELL) / 2) };
 }
 
+function drawLock(c, cx, cy, r, alpha) {
+  c.save();
+  c.globalAlpha = alpha;
+  c.strokeStyle = '#c9b98f'; c.lineWidth = Math.max(2, r * 0.28);
+  c.beginPath(); c.arc(cx, cy - r * 0.35, r * 0.55, Math.PI, 0); c.stroke();
+  roundRect(c, cx - r * 0.85, cy - r * 0.35, r * 1.7, r * 1.25, r * 0.25);
+  c.fillStyle = '#c9b98f'; c.fill();
+  c.fillStyle = '#100d16'; c.beginPath(); c.arc(cx, cy + r * 0.2, r * 0.2, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
+
 function drawPack() {
   const c = pctx;
   c.clearRect(0, 0, PACK_W, PACK_H);
@@ -761,20 +878,33 @@ function drawPack() {
   roundRect(c, gx - 8, gy - 8, cols * CELL + 16, rows * CELL + 16, 14);
   c.fillStyle = '#0d0b14'; c.fill();
   c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
-  // 下一次擴充會多出的格子（淡淡的）
-  const next = ECON.packSteps[G.packStep + 1];
-  if (next && G.phase === 'shop') {
-    c.strokeStyle = 'rgba(255,211,77,.12)'; c.setLineDash([4, 4]);
-    for (let y = 0; y < next.rows; y++) for (let x = 0; x < next.cols; x++) {
-      if (x < cols && y < rows) continue;
-      c.strokeRect(gx + x * CELL + 4, gy + y * CELL + 4, CELL - 8, CELL - 8);
-    }
-    c.setLineDash([]);
-  }
-  // 空格
+  // 格子：開了的是空格；鎖著的畫鎖頭，能解鎖的（貼著已開格子）標價錢
+  const price = unlockCost();
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-    roundRect(c, gx + x * CELL + 3, gy + y * CELL + 3, CELL - 6, CELL - 6, 8);
-    c.fillStyle = '#1d1828'; c.fill();
+    const px = gx + x * CELL, py = gy + y * CELL;
+    if (isOpen(x, y)) {
+      roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
+      c.fillStyle = '#1d1828'; c.fill();
+      continue;
+    }
+    const can = G.phase === 'shop' && canUnlock(x, y);
+    const sel = G.lockSel && G.lockSel.x === x && G.lockSel.y === y;
+    roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
+    c.fillStyle = sel ? '#3a3020' : can ? '#17131f' : '#100d16'; c.fill();
+    if (can) { c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.35)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
+    drawLock(c, px + CELL / 2, py + CELL / 2 - (can ? 5 : 0), CELL * 0.26, can ? 0.75 : 0.3);
+    if (can) {
+      c.font = `800 ${Math.round(CELL * 0.27)}px sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = G.gold >= price ? '#ffd34d' : '#ff6b6b';
+      c.fillText(price, px + CELL / 2, py + CELL * 0.78);
+    }
+  }
+  if (G.unlockFx) {
+    const f = G.unlockFx;
+    roundRect(c, gx + f.x * CELL + 1, gy + f.y * CELL + 1, CELL - 2, CELL - 2, 8);
+    c.strokeStyle = `rgba(255,211,77,${f.t / 0.6})`; c.lineWidth = 4; c.stroke();
+    f.t -= 1 / 60; if (f.t <= 0) G.unlockFx = null;
   }
   // 放置預覽
   if (drag && drag.moved) {
@@ -879,8 +1009,16 @@ packCanvas.addEventListener('pointerdown', ev => {
   if (packPtrs.size > 2) return;
   const p = packLocal(ev);
   const { gx, gy } = gridOrigin();
-  const it = itemAt(Math.floor((p.x - gx) / CELL), Math.floor((p.y - gy) / CELL));
-  if (!it) { G.selected = null; hideTip(); renderUI(); return; }
+  const cx = Math.floor((p.x - gx) / CELL), cy = Math.floor((p.y - gy) / CELL);
+  const it = itemAt(cx, cy);
+  if (!it) {
+    G.selected = null;
+    if (G.phase === 'shop' && inGrid(cx, cy) && !isOpen(cx, cy)) showLockTip(cx, cy);
+    else { G.lockSel = null; hideTip(); }
+    renderUI();
+    return;
+  }
+  G.lockSel = null;
   drag = { it, offX: p.x - (gx + it.x * CELL), offY: p.y - (gy + it.y * CELL), px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
 });
 packCanvas.addEventListener('pointermove', ev => {
@@ -990,7 +1128,24 @@ function showShopTip(i, cardEl) {
   $('tipBuy').addEventListener('click', () => buy(i));
 }
 
-function hideTip() { tipEl.classList.add('hidden'); }
+// 點鎖著的格子：跳出「解鎖」按鈕（避免一碰就花錢）
+function showLockTip(x, y) {
+  G.lockSel = { x, y };
+  const r = packCanvas.getBoundingClientRect();
+  const { gx, gy } = gridOrigin();
+  const sx = r.width / PACK_W;
+  const p = toStage(r.left + (gx + (x + 0.5) * CELL) * sx, r.top + (gy + y * CELL) * sx);
+  if (!canUnlock(x, y)) {
+    tipEl.innerHTML = '🔒 要貼著已開的格子才能開';
+  } else {
+    const c = unlockCost();
+    tipEl.innerHTML = `🔒→🔓 <button type="button" id="tipUnlock" class="go" ${G.gold < c ? 'disabled' : ''}>${G.gold < c ? '金幣不夠' : `解鎖　${c} 金`}</button>`;
+    $('tipUnlock').addEventListener('click', () => { G.lockSel = null; unlock(x, y); });
+  }
+  placeTip(p.x, p.y, false);
+}
+
+function hideTip() { tipEl.classList.add('hidden'); if (G) G.lockSel = null; }
 
 let toastTimer = 0;
 function toast(msg) {
@@ -1002,10 +1157,12 @@ function toast(msg) {
 }
 
 /* ---------------- 介面 ---------------- */
+let lastSlots = -1;
 function renderUI() {
   $('sWave').textContent = `第${G.wave}波`;
   $('sLife').textContent = Math.max(0, G.life);
   $('sGold').textContent = G.gold;
+  $('sShards').textContent = G.runShards;
   document.body.classList.toggle('fighting', G.phase !== 'shop');
   const sel = selectedItem();
   $('btnRotate').disabled = !sel || G.phase !== 'shop';
@@ -1015,32 +1172,33 @@ function renderUI() {
   $('btnSpeed').classList.toggle('on', speedMul > 1);
   $('btnGo').disabled = G.phase !== 'shop';
   $('btnGo').textContent = G.phase === 'fight' ? '戰鬥中' : '開戰';
-  const rc = ECON.rerollCost(G.rerolls);
+  const rc = rerollPrice();
   $('rerollCost').textContent = rc;
   $('btnReroll').disabled = G.gold < rc;
-  const next = ECON.packSteps[G.packStep + 1];
-  $('expandCost').textContent = next ? next.cost : '-';
-  $('btnExpand').disabled = !next || G.gold < next.cost;
-  if (!next) $('btnExpand').firstChild.textContent = '背包最大 ';
-  else $('btnExpand').firstChild.textContent = '擴背包 ';
-  // 商店卡片
-  const box = $('shopCards');
-  box.innerHTML = '';
-  G.shop.forEach((o, i) => {
-    const card = document.createElement('div');
-    card.className = 'card';
-    if (!o) { card.classList.add('empty'); box.appendChild(card); return; }
+  // 商店格數變了（永久升級），通知排版重排卡片
+  if (lastSlots !== G.slots) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); }
+  // 商店卡片：每張是一個獨立零件
+  for (let i = 0; i < 5; i++) {
+    const card = $(`card${i}`);
+    const shield = card.querySelector('.layout-shield');
+    card.innerHTML = '';
+    if (shield) card.appendChild(shield);
+    card.className = 'part card shop-part';
+    if (i >= G.slots) { card.classList.add('hidden'); continue; }
+    const o = G.shop[i];
+    if (!o) { card.classList.add('empty'); continue; }
     card.classList.add(ITEMS[o.id].kind === 'atk' ? 'k-atk' : 'k-buf');
     // 背包滿了但有同名同階的：標「合」
     if (!findSpot(ITEMS[o.id].w, ITEMS[o.id].h) && G.items.some(x => x.id === o.id && x.tier === o.tier && x.tier < TIER_MAX)) card.classList.add('can-merge');
     const cost = itemPrice(o.id, o.tier);
     if (G.gold < cost) card.classList.add('poor');
     if (G.shopSel === i) card.classList.add('sel');
-    const cv = document.createElement('canvas');
     const d = ITEMS[o.id];
-    const unit = d.w >= 3 ? 32 : 34;
+    const cwMax = (parseFloat(card.style.width) || 110) - 12;
+    const unit = Math.min(34, cwMax / d.w, 70 / d.h);
     const cw = d.w * unit, ch = d.h * unit;
-    const dpr = (window.devicePixelRatio || 1) * stageK;
+    const cv = document.createElement('canvas');
+    const dpr = Math.min(3, (window.devicePixelRatio || 1) * stageK);
     cv.width = cw * dpr; cv.height = ch * dpr;
     cv.style.width = `${cw}px`; cv.style.height = `${ch}px`;
     const cx = cv.getContext('2d');
@@ -1051,24 +1209,23 @@ function renderUI() {
     pr.className = 'price';
     pr.textContent = cost;
     card.appendChild(pr);
-    card.addEventListener('click', () => {
-      if (G.paused) return;
-      G.shopSel = i;
-      G.selected = null;
-      renderUI();
-      showShopTip(i, box.children[i]);
-    });
-    box.appendChild(card);
-  });
+  }
   saveGame();
+}
+for (let i = 0; i < 5; i++) {
+  $(`card${i}`).addEventListener('click', () => {
+    if (G.paused || !G.shop[i] || i >= G.slots) return;
+    G.shopSel = i;
+    G.selected = null;
+    renderUI();
+    showShopTip(i, $(`card${i}`));
+  });
 }
 
 $('btnRotate').addEventListener('click', rotate);
 $('btnSell').addEventListener('click', sell);
 $('btnGo').addEventListener('click', startWave);
 $('btnReroll').addEventListener('click', reroll);
-$('btnExpand').addEventListener('click', expand);
-$('btnRestart').addEventListener('click', () => { clearSave(); newGame(); });
 $('btnMerge').addEventListener('click', autoMerge);
 $('btnSpeed').addEventListener('click', ev => {
   ev.stopPropagation();
@@ -1077,11 +1234,137 @@ $('btnSpeed').addEventListener('click', ev => {
   renderUI();
 });
 
+/* ---------------- 主畫面、永久升級、選起點、設定後台 ---------------- */
+const SCREENS = ['homeScreen', 'upgScreen', 'startScreen', 'setScreen'];
+function showScreen(id) {
+  for (const k of SCREENS) $(k).classList.toggle('hidden', k !== id);
+  hideTip();
+  if (id) {
+    G.paused = true;
+    $('pickScreen').classList.add('hidden');
+    $('loseScreen').classList.add('hidden');
+  }
+  if (id === 'homeScreen') renderHome();
+  if (id === 'upgScreen') renderUpg();
+  if (id === 'startScreen') renderStart();
+  if (id === 'setScreen') renderSettings();
+}
+function hasRun() {
+  let saved = null;
+  try { saved = localStorage.getItem(SAVE_KEY); } catch (e) { /* 無 */ }
+  return !!G && G.phase !== 'lost' && saved !== null;
+}
+function renderHome() {
+  $('homeBest').textContent = META.best ? `第 ${META.best} 波` : '—';
+  $('homeShards').textContent = META.shards;
+  const cont = hasRun();
+  $('btnContinue').classList.toggle('hidden', !cont);
+  $('contWave').textContent = cont ? `第${G.wave}波` : '';
+  $('btnStart').textContent = cont ? '新的一局' : '▶ 開始';
+  $('btnStart').classList.toggle('go', !cont);
+  $('btnStart').classList.toggle('home-main', !cont);
+  $('btnStart').classList.toggle('home-sub', cont);
+}
+function resume() {
+  showScreen(null);
+  G.paused = false;
+  if (G.phase === 'pick' && G.picks) showPick();
+  renderUI();
+}
+// 可以選的起點：第 1 波，和打過的每個首領波
+function startChoices() {
+  const out = [1];
+  for (let w = 5; w <= META.bossBest; w += 5) out.push(w);
+  return out;
+}
+function beginRun(w) {
+  clearSave();
+  newGame(w);
+  resume();
+}
+function startPressed() {
+  if (hasRun() && !confirm('放棄現在這一局，開新的？')) return;
+  if (startChoices().length > 1) showScreen('startScreen');
+  else beginRun(1);
+}
+function renderStart() {
+  const box = $('startList');
+  box.innerHTML = '';
+  const base = ECON.startGold + upgVal('gold', upgLv('gold'));
+  for (const w of startChoices()) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'start-btn' + (w > 1 ? ' boss' : '');
+    b.innerHTML = `<b>${w > 1 ? '👑' : '▶'} ${w}</b><em><i class="coin"></i>${base + jumpGold(w)}</em>`;
+    b.addEventListener('click', () => beginRun(w));
+    box.appendChild(b);
+  }
+}
+function buyUpgrade(k) {
+  const lv = upgLv(k), u = UPGRADES[k];
+  if (lv >= u.max) return false;
+  const c = upgCost(k, lv);
+  if (META.shards < c) return false;
+  META.shards -= c;
+  META.upg[k] = lv + 1;
+  saveMeta();
+  return true;
+}
+function renderUpg() {
+  $('upgShards').textContent = META.shards;
+  const box = $('upgList');
+  box.innerHTML = '';
+  for (const k of UPG_KEYS) {
+    const u = UPGRADES[k], lv = upgLv(k);
+    const row = document.createElement('div');
+    row.className = 'upg-row';
+    let dots = '';
+    for (let i = 0; i < u.max; i++) dots += `<i class="${i < lv ? 'on' : ''}"></i>`;
+    const full = lv >= u.max;
+    const c = full ? 0 : upgCost(k, lv);
+    row.innerHTML = `<span class="upg-icon">${u.icon}</span><div class="upg-mid"><b>${u.name}</b><div class="dots">${dots}</div><small>${lv ? u.txt(upgVal(k, lv)) : '—'}${full ? '' : ` → ${u.txt(upgVal(k, lv + 1))}`}</small></div>`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'upg-buy';
+    b.disabled = full || META.shards < c;
+    b.innerHTML = full ? '滿' : `💎${c}`;
+    b.addEventListener('click', () => { if (buyUpgrade(k)) { renderUpg(); toast(`${u.icon} 升級！`); } });
+    row.appendChild(b);
+    box.appendChild(row);
+  }
+}
+function renderSettings() {
+  for (const b of $('segRows').children) b.classList.toggle('on', Number(b.dataset.v) === SETTINGS.rows);
+  for (const b of $('segPressure').children) b.classList.toggle('on', (b.dataset.v === '1') === SETTINGS.pressure);
+}
+$('btnStart').addEventListener('click', startPressed);
+$('btnContinue').addEventListener('click', resume);
+$('btnUpg').addEventListener('click', () => showScreen('upgScreen'));
+$('btnSettings').addEventListener('click', () => showScreen('setScreen'));
+$('btnSetClose').addEventListener('click', () => showScreen('homeScreen'));
+document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showScreen('homeScreen')));
+$('btnHome').addEventListener('click', () => { if (G.phase === 'fight') { toast('打完這一波再回去'); return; } showScreen('homeScreen'); });
+$('btnToHome').addEventListener('click', () => showScreen('homeScreen'));
+$('segRows').addEventListener('click', ev => {
+  const v = Number(ev.target.dataset.v);
+  if (!v || v === SETTINGS.rows) return;
+  SETTINGS.rows = v; saveSettings(); fitRows(); renderSettings(); renderUI();
+});
+$('segPressure').addEventListener('click', ev => {
+  if (!ev.target.dataset.v) return;
+  SETTINGS.pressure = ev.target.dataset.v === '1'; saveSettings(); renderSettings();
+});
+$('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast('💎 +500'); });
+$('btnWipe').addEventListener('click', () => {
+  if (!confirm('清空碎片、永久升級、最高紀錄？')) return;
+  META = freshMeta(); saveMeta(); toast('已清空');
+});
+
 /* ---------------- 機率查看 ---------------- */
 function showOdds() {
   if (G.paused) return;
   hideTip();
-  const odds = tierOdds(G.wave);
+  const odds = tierOdds(G.wave, luck());
   let h = `<div class="odds-title">第${G.wave}波 商店</div><div class="odds-tiers">`;
   odds.forEach((p, i) => {
     h += `<div class="odds-tier${p > 0 ? '' : ' zero'}"><span class="tb t${i + 1}">${i + 1}</span>${(p * 100).toFixed(p > 0 && p < 0.1 ? 1 : 0)}%</div>`;
@@ -1125,7 +1408,7 @@ document.addEventListener('touchend', e => {
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
 // 點空白處關掉小框
 stageEl.addEventListener('pointerdown', ev => {
-  if (ev.target.closest('#tip') || ev.target.closest('.card') || ev.target === packCanvas || ev.target.closest('#b-actions')) return;
+  if (ev.target.closest('#tip') || ev.target.closest('.card') || ev.target === packCanvas || ev.target.closest('.act')) return;
   hideTip();
   if (G.shopSel !== -1) { G.shopSel = -1; renderUI(); }
 });
@@ -1169,8 +1452,9 @@ function loop(now) {
 }
 
 fitStage();
-if (!loadGame()) newGame();
+if (!loadGame()) { newGame(); G.noSave = true; clearSave(); } // 沒有存檔：背景先擺一局空的，不算正在玩
 fitStage();
+showScreen('homeScreen'); // 一打開先到主畫面
 requestAnimationFrame(loop);
 
 // 給測試用：sim() 不畫圖，直接把這一波快轉打完
@@ -1179,4 +1463,4 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, buy, reroll, expand, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; } };
+window.PHK = { get G() { return G; }, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, buyUpgrade, beginRun, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; } };

@@ -6,41 +6,35 @@
   <meta name="theme-color" content="#120f1a">
   <title>金字塔駭客</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css?v=20261206c">
+  <link rel="stylesheet" href="css/style.css?v=20261206d">
 </head>
 <body>
   <div id="stage">
-    <div class="block" id="b-stats" data-block="stats">
-      <span class="stat" id="sWave">第1波</span>
-      <span class="stat life"><i>♥</i><b id="sLife">20</b></span>
-      <span class="stat gold"><i class="coin"></i><b id="sGold">12</b></span>
-      <button id="btnOdds" class="odds-btn" type="button" aria-label="機率">％</button>
-      <button id="layoutToggle" class="layout-toggle" type="button" aria-label="排版模式">▦</button>
-    </div>
+    <!-- 每個零件都是一個 .part，排版模式可以單獨拖、縮放 -->
+    <div class="part" data-part="field" id="pField"><canvas id="fieldCanvas"></canvas></div>
+    <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
 
-    <div class="block" id="b-field" data-block="field">
-      <canvas id="fieldCanvas"></canvas>
-      <button id="btnSpeed" class="speed-btn" type="button">▶1倍</button>
-    </div>
+    <div class="part stat" data-part="wave"><span id="sWave">第1波</span></div>
+    <div class="part stat life" data-part="life"><i>♥</i><b id="sLife">30</b></div>
+    <div class="part stat gold" data-part="gold"><i class="coin"></i><b id="sGold">12</b></div>
+    <div class="part stat shard" data-part="shards"><i>💎</i><b id="sShards">0</b></div>
+    <button class="part odds-btn" data-part="odds" id="btnOdds" type="button" aria-label="機率">％</button>
+    <button class="part speed-btn" data-part="speed" id="btnSpeed" type="button">▶1倍</button>
 
-    <div class="block" id="b-pack" data-block="pack">
-      <canvas id="packCanvas"></canvas>
-    </div>
+    <button class="part act" data-part="rotate" id="btnRotate" type="button">旋轉</button>
+    <button class="part act" data-part="sell" id="btnSell" type="button">出售</button>
+    <button class="part act merge" data-part="merge" id="btnMerge" type="button">AI合成</button>
+    <button class="part act go" data-part="go" id="btnGo" type="button">開戰</button>
 
-    <div class="block" id="b-actions" data-block="actions">
-      <button id="btnRotate" type="button">旋轉</button>
-      <button id="btnSell" type="button">出售</button>
-      <button id="btnMerge" type="button" class="merge">AI合成</button>
-      <button id="btnGo" type="button" class="go">開戰</button>
-    </div>
+    <div class="part card shop-part" data-part="card0" id="card0"></div>
+    <div class="part card shop-part" data-part="card1" id="card1"></div>
+    <div class="part card shop-part" data-part="card2" id="card2"></div>
+    <div class="part card shop-part" data-part="card3" id="card3"></div>
+    <div class="part card shop-part" data-part="card4" id="card4"></div>
+    <button class="part shop-part" data-part="reroll" id="btnReroll" type="button">刷新 <span class="price" id="rerollCost">1</span></button>
 
-    <div class="block" id="b-shop" data-block="shop">
-      <div id="shopCards" class="shop-cards"></div>
-      <div class="shop-row">
-        <button id="btnReroll" type="button">刷新 <span class="price" id="rerollCost">1</span></button>
-        <button id="btnExpand" type="button">擴背包 <span class="price" id="expandCost">8</span></button>
-      </div>
-    </div>
+    <button id="btnHome" class="corner-btn home-btn" type="button" aria-label="主畫面">⌂</button>
+    <button id="layoutToggle" class="corner-btn layout-toggle" type="button" aria-label="排版模式">▦</button>
 
     <div id="tip" class="tip hidden"></div>
     <div id="toast" class="toast hidden"></div>
@@ -49,7 +43,9 @@
       <div class="lose-box">
         <div class="lose-title">輸了</div>
         <div class="lose-sub" id="loseSub">撐到第 1 波</div>
-        <button id="btnRestart" type="button" class="go">重新開始</button>
+        <div class="lose-shards">💎 <b id="loseShards">+0</b></div>
+        <div class="lose-record hidden" id="loseRecord">🎉 新紀錄！</div>
+        <button id="btnToHome" type="button" class="go">⌂ 主畫面</button>
       </div>
     </div>
 
@@ -64,6 +60,43 @@
       <div class="odds-box" id="oddsBody"></div>
     </div>
 
+    <!-- 主畫面 -->
+    <div id="homeScreen" class="overlay home hidden">
+      <button id="btnSettings" class="settings-btn" type="button" aria-label="設定">⚙</button>
+      <div class="home-title">金字塔駭客</div>
+      <div class="home-tiles">
+        <div class="tile"><span class="ti">🏆</span><b id="homeBest">—</b></div>
+        <div class="tile"><span class="ti">💎</span><b id="homeShards">0</b></div>
+      </div>
+      <button id="btnContinue" class="home-main go hidden" type="button">▶ 繼續 <small id="contWave"></small></button>
+      <button id="btnStart" class="home-main go" type="button">▶ 開始</button>
+      <button id="btnUpg" class="home-sub" type="button">⬆ 永久升級</button>
+    </div>
+
+    <!-- 永久升級 -->
+    <div id="upgScreen" class="overlay home hidden">
+      <div class="sub-head"><button class="back-btn" type="button" data-back>←</button><span>⬆</span><span class="head-shards">💎 <b id="upgShards">0</b></span></div>
+      <div id="upgList" class="upg-list"></div>
+    </div>
+
+    <!-- 選起點 -->
+    <div id="startScreen" class="overlay home hidden">
+      <div class="sub-head"><button class="back-btn" type="button" data-back>←</button><span>從第幾波開始</span></div>
+      <div id="startList" class="start-list"></div>
+    </div>
+
+    <!-- 設定後台（給董事長測試用） -->
+    <div id="setScreen" class="overlay settings hidden">
+      <div class="set-box">
+        <div class="set-head">設定後台 <button class="back-btn" type="button" id="btnSetClose">✕</button></div>
+        <div class="set-row"><span>背包最大</span><div class="seg" id="segRows"><button type="button" data-v="6">7×6</button><button type="button" data-v="7">7×7</button></div></div>
+        <div class="set-row"><span>壓力調整</span><div class="seg" id="segPressure"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
+        <div class="set-row"><span>測試碎片</span><div class="seg"><button type="button" id="btnGiveShards">💎 +500</button></div></div>
+        <div class="set-row"><span>累積進度</span><div class="seg"><button type="button" id="btnWipe" class="danger">全部清空</button></div></div>
+        <div class="set-note">上面的背包會馬上變</div>
+      </div>
+    </div>
+
     <div id="layoutBar" class="layout-bar hidden">
       <button id="btnExport" type="button">輸出</button>
       <button id="btnResetLayout" type="button">重設</button>
@@ -74,10 +107,10 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=20261206c"></script>
-  <script src="js/draw.js?v=20261206c"></script>
-  <script src="js/game.js?v=20261206c"></script>
-  <script src="js/layout.js?v=20261206c"></script>
+  <script src="js/data.js?v=20261206d"></script>
+  <script src="js/draw.js?v=20261206d"></script>
+  <script src="js/game.js?v=20261206d"></script>
+  <script src="js/layout.js?v=20261206d"></script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

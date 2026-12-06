@@ -82,16 +82,37 @@ const ECON = {
   waveBonus: w => 5 + w,              // 打完第 w 波給的錢
   rerollCost: n => 1 + (n * (n + 1)) / 2, // 同一波第 n 次刷新（n 從 0 算）：1、2、4、7、11…，下一波回到 1
   shopSlots: 3,
-  // 擴背包：依序變成這些大小，價錢
-  packSteps: [
-    { cols: 4, rows: 3, cost: 0 },
-    { cols: 5, rows: 3, cost: 8 },
-    { cols: 5, rows: 4, cost: 14 },
-    { cols: 6, rows: 4, cost: 22 },
-    { cols: 6, rows: 5, cost: 32 },
-    { cols: 7, rows: 5, cost: 48 },
-  ],
 };
+
+// 背包：最終 7 欄 × 6 列（設定後台可切 7×7），一開始全部畫出來，沒開的格子上鎖
+const PACK_COLS = 7;
+const PACK_ROWS_DEFAULT = 6;
+// 開局就開好的格子：中間偏上 4×3（第 2～5 欄、第 2～4 列）
+const START_OPEN = { x: 1, y: 1, w: 4, h: 3 };
+// 永久升級「起始背包」每級多開的格子，照這個順序（貼著開局那塊）
+const EXTRA_OPEN = [[5, 1], [5, 2], [0, 1], [0, 2], [5, 3], [0, 3], [1, 0], [2, 0]];
+// 解鎖一格的價錢：第 k 次解鎖（k 從 0 算）＝ 底價 × 比率^k，四捨五入
+const CELL_PRICE = { base: 3, ratio: 1.08 };
+function cellPrice(k) { return Math.round(CELL_PRICE.base * Math.pow(CELL_PRICE.ratio, k)); }
+
+// ---- 累積（輸了也帶得走，存在手機上）----
+// 古文明碎片：打死怪拿到
+const SHARDS = { scarab: 0, jackal: 1, mummy: 1 };
+function bossShards(w) { return 10 + w; } // 打死第 w 波的首領
+// 永久升級：每級效果 per，最多 max 級；第 lv 級（從 0 算）的價錢＝base × ratio^lv
+const UPGRADES = {
+  gold:  { icon: '🪙', name: '起始金幣', per: 5, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
+  life:  { icon: '❤️', name: '起始生命', per: 4, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
+  pack:  { icon: '🎒', name: '起始背包', per: 2, max: 4, base: 80, ratio: 1.7, txt: v => `+${v}格` },
+  slot:  { icon: '🛒', name: '商店多一格', per: 1, max: 2, base: 600, ratio: 3, txt: v => `+${v}格` },
+  luck:  { icon: '🍀', name: '機率增加', per: 0.15, max: 5, base: 100, ratio: 1.7, txt: v => `高階×${(1 + v).toFixed(1)}` },
+};
+const UPG_KEYS = Object.keys(UPGRADES);
+function upgCost(key, lv) { const u = UPGRADES[key]; return Math.round(u.base * Math.pow(u.ratio, lv)); }
+function upgVal(key, lv) { return Math.round(UPGRADES[key].per * lv * 100) / 100; }
+
+// 首領起點跳關：打過第 N 波的首領，下次可以從第 N 波開始，送這麼多起始金幣（另外加永久升級的起始金幣）
+function jumpGold(w) { return w <= 1 ? 0 : Math.round(20 + 9 * w + w * w); }
 
 // 怪物隨波數變強：血量倍率
 function hpScale(w) { return Math.pow(1.19, w - 1); }
@@ -104,10 +125,13 @@ function isBossWave(w) { return w % 5 === 0; }
 //   怪都在離玩家 60 點外就被打死（太輕鬆）→ ×1.5；有怪走到門口但沒掉血 → ×1.2；
 //   掉 1～4 滴（剛好有壓力）→ ×1.08；掉 5 滴以上 → ×0.8；首領血量只吃壓力的平方根
 const PRESSURE = { start: 1, min: 0.6, max: 5000, fromWave: 2, easyX: 130, easy: 1.5, near: 1.2, some: 1.08, big: 0.8 };
+// 壓力上限（工單04）：跟波數走。打得太好的玩家碰到上限後，就不會再被加難，永久升級變強才推得更後面
+//   第 7 波以前每波最多 ×1.5，之後每波最多 ×1.12
+function pressureCap(w) { return Math.pow(1.5, Math.min(w, 7) - 1) * Math.pow(1.12, Math.max(0, w - 7)); }
 function nextPressure(p, w, lost, closestX) {
   if (w < PRESSURE.fromWave || isBossWave(w)) return p;
   const f = lost >= 5 ? PRESSURE.big : lost > 0 ? PRESSURE.some : closestX > PRESSURE.easyX ? PRESSURE.easy : PRESSURE.near;
-  return Math.min(PRESSURE.max, Math.max(PRESSURE.min, p * f));
+  return Math.min(PRESSURE.max, pressureCap(w + 1), Math.max(PRESSURE.min, p * f));
 }
 // 每波小怪數量（一大群）
 function waveCount(w) { return Math.round(6 + w * 3.5); }
@@ -129,8 +153,10 @@ const SHOP_ODDS = {
   tier4: w => (w < 18 ? 0 : Math.min(0.05, 0.01 * (w - 17))),
   // 五階商店不賣，只能合成
 };
-function tierOdds(w) {
-  const t4 = SHOP_ODDS.tier4(w), t3 = SHOP_ODDS.tier3(w), t2 = SHOP_ODDS.tier2(w);
+// luck：永久升級「機率增加」，二階以上的機率 ×(1＋luck)
+function tierOdds(w, luck = 0) {
+  const m = 1 + luck;
+  const t4 = SHOP_ODDS.tier4(w) * m, t3 = SHOP_ODDS.tier3(w) * m, t2 = SHOP_ODDS.tier2(w) * m;
   return [1 - t2 - t3 - t4, t2, t3, t4, 0];
 }
 
