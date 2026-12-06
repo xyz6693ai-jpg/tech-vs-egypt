@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#120f1a">
   <title>金字塔駭客</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261206b">
 </head>
 <body>
   <div id="stage">
@@ -60,9 +60,23 @@
     </div>
   </div>
 
-  <script src="js/data.js"></script>
-  <script src="js/draw.js"></script>
-  <script src="js/game.js"></script>
-  <script src="js/layout.js"></script>
+  <script src="js/data.js?v=20261206b"></script>
+  <script src="js/draw.js?v=20261206b"></script>
+  <script src="js/game.js?v=20261206b"></script>
+  <script src="js/layout.js?v=20261206b"></script>
+  <script>
+    // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
+    window.addEventListener('load', function () {
+      if (window.PHK && window.PHK_LAYOUT) return;
+      var d = document.createElement('div');
+      d.id = 'bootFail';
+      d.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:99;background:#07060b;color:#f3ead7;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 24px -apple-system,sans-serif';
+      d.innerHTML = '<div>畫面沒載好</div><button type="button" style="margin-top:18px;width:200px;height:60px;font-size:22px;font-weight:700;background:#2dd36f;color:#04140a;border:0;border-radius:12px">重新整理</button>';
+      d.querySelector('button').onclick = function () {
+        location.replace(location.pathname + '?r=' + Date.now());
+      };
+      document.body.appendChild(d);
+    });
+  </script>
 </body>
 </html>
