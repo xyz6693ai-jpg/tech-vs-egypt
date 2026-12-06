@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#120f1a">
   <title>金字塔駭客</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css?v=20261206e">
+  <link rel="stylesheet" href="css/style.css?v=20261206f">
 </head>
 <body>
   <div id="stage">
@@ -15,9 +15,9 @@
     <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
 
     <div class="part stat" data-part="wave"><span id="sWave">第1波</span></div>
-    <div class="part stat life" data-part="life"><i>♥</i><b id="sLife">30</b></div>
-    <div class="part stat gold" data-part="gold"><i class="coin"></i><b id="sGold">12</b></div>
-    <div class="part stat shard" data-part="shards"><i>💎</i><b id="sShards">0</b></div>
+    <div class="part stat life" data-part="life"><img class="ic" src="img/ic_life.png?v=20261206f" alt="♥"><b id="sLife">30</b></div>
+    <div class="part stat gold" data-part="gold"><img class="ic" src="img/ic_gold.png?v=20261206f" alt="金"><b id="sGold">12</b></div>
+    <div class="part stat shard" data-part="shards"><img class="ic" src="img/ic_shard.png?v=20261206f" alt="💎"><b id="sShards">0</b></div>
     <button class="part odds-btn" data-part="odds" id="btnOdds" type="button" aria-label="機率">％</button>
     <button class="part speed-btn" data-part="speed" id="btnSpeed" type="button">▶1倍</button>
 
@@ -43,7 +43,7 @@
       <div class="lose-box">
         <div class="lose-title">輸了</div>
         <div class="lose-sub" id="loseSub">撐到第 1 波</div>
-        <div class="lose-shards">💎 <b id="loseShards">+0</b></div>
+        <div class="lose-shards"><img class="ic" src="img/ic_shard.png?v=20261206f" alt="💎"> <b id="loseShards">+0</b></div>
         <div class="lose-record hidden" id="loseRecord">🎉 新紀錄！</div>
         <button id="btnToHome" type="button" class="go">⌂ 主畫面</button>
       </div>
@@ -66,7 +66,7 @@
       <div class="home-title">金字塔駭客</div>
       <div class="home-tiles">
         <div class="tile"><span class="ti">🏆</span><b id="homeBest">—</b></div>
-        <div class="tile"><span class="ti">💎</span><b id="homeShards">0</b></div>
+        <div class="tile"><span class="ti"><img class="ic" src="img/ic_shard.png?v=20261206f" alt="💎"></span><b id="homeShards">0</b></div>
       </div>
       <button id="btnContinue" class="home-main go hidden" type="button">▶ 繼續 <small id="contWave"></small></button>
       <button id="btnStart" class="home-main go" type="button">▶ 開始</button>
@@ -75,7 +75,7 @@
 
     <!-- 永久升級 -->
     <div id="upgScreen" class="overlay home hidden">
-      <div class="sub-head"><button class="back-btn" type="button" data-back>←</button><span>⬆</span><span class="head-shards">💎 <b id="upgShards">0</b></span></div>
+      <div class="sub-head"><button class="back-btn" type="button" data-back>←</button><span>⬆</span><span class="head-shards"><img class="ic" src="img/ic_shard.png?v=20261206f" alt="💎"> <b id="upgShards">0</b></span></div>
       <div id="upgList" class="upg-list"></div>
     </div>
 
@@ -92,7 +92,7 @@
         <div class="set-row"><span>背包最大</span><div class="seg" id="segRows"><button type="button" data-v="6">7×6</button><button type="button" data-v="7">7×7</button></div></div>
         <div class="set-row"><span>壓力調整</span><div class="seg" id="segPressure"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
         <div class="set-row"><span>測試加速</span><div class="seg" id="segFast"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
-        <div class="set-row"><span>測試碎片</span><div class="seg"><button type="button" id="btnGiveShards">💎 +500</button></div></div>
+        <div class="set-row"><span>測試碎片</span><div class="seg"><button type="button" id="btnGiveShards"><img class="ic" src="img/ic_shard.png?v=20261206f" alt="💎"> +500</button></div></div>
         <div class="set-row"><span>累積進度</span><div class="seg"><button type="button" id="btnWipe" class="danger">全部清空</button></div></div>
         <div class="set-note">上面的背包會馬上變</div>
       </div>
@@ -108,10 +108,11 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=20261206e"></script>
-  <script src="js/draw.js?v=20261206e"></script>
-  <script src="js/game.js?v=20261206e"></script>
-  <script src="js/layout.js?v=20261206e"></script>
+  <script src="js/data.js?v=20261206f"></script>
+  <script src="js/draw.js?v=20261206f"></script>
+  <script src="js/art.js?v=20261206f"></script>
+  <script src="js/game.js?v=20261206f"></script>
+  <script src="js/layout.js?v=20261206f"></script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

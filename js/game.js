@@ -7,6 +7,7 @@ const PACK_W = 390, PACK_H = 280;
 let CELL = 44; // 背包一格多大：看背包有幾列自動算（7×6 → 44、7×7 → 37）
 const PLAYER_X = 40, PLAYER_Y = 168;
 const STOP_X = 74;
+const BG_DIM = 0.4; // 背景調暗多少（0.4＝暗 40%）
 const RANGE_X = 320;
 const GATE = 2; // 玩家門口同時能打人的怪物數 // 怪物走進這條線以內，武器才打得到
 
@@ -545,9 +546,9 @@ function kill(m, src) {
   const sh = def.boss ? bossShards(G.wave) : (SHARDS[m.type] || 0);
   if (sh > 0) {
     G.runShards += sh; META.shards += sh;
-    if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}💎`, color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
+    if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}`, icon: 'ic_shard', emoji: '💎', color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
   }
-  if (def.gold > 0) G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, coin: true });
+  if (def.gold > 0) G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, icon: 'ic_gold' });
   // 碎成沙粒
   const n = def.boss ? 70 : (G.particles.length > 500 ? 8 : 18);
   for (let i = 0; i < n; i++) {
@@ -565,7 +566,7 @@ function kill(m, src) {
       if (h > 0) {
         G.healAcc -= h;
         G.life = Math.min(G.maxLife, G.life + h);
-        G.texts.push({ x: PLAYER_X, y: PLAYER_Y - 70, txt: `+${h}♥`, color: '#7dffb0', size: 16, t: 0.9 });
+        G.texts.push({ x: PLAYER_X, y: PLAYER_Y - 70, txt: `+${h}`, icon: 'ic_life', emoji: '♥', color: '#7dffb0', size: 16, t: 0.9 });
       }
     }
     // 聖甲蟲：多拿金幣
@@ -574,7 +575,7 @@ function kill(m, src) {
       const g = Math.floor(G.goldAcc);
       if (g > 0) {
         G.goldAcc -= g; G.gold += g;
-        if (G.texts.length < 36) G.texts.push({ x: m.x + 10, y: m.y - 22, txt: `+${g}🪲`, color: '#ffd34d', size: 13, t: 0.9 });
+        if (G.texts.length < 36) G.texts.push({ x: m.x + 10, y: m.y - 22, txt: `+${g}`, icon: 'ic_gold', emoji: '🪲', color: '#ffd34d', size: 13, t: 0.9 });
       }
     }
   }
@@ -860,7 +861,7 @@ function showPick() {
     } else {
       const ic = document.createElement('div');
       ic.className = 'pick-icon';
-      ic.textContent = REWARDS[o.k].icon;
+      if (REWARDS[o.k].art) ic.innerHTML = iconHTML(REWARDS[o.k].art, REWARDS[o.k].icon); else ic.textContent = REWARDS[o.k].icon;
       b.appendChild(ic);
     }
     const lb = document.createElement('div');
@@ -902,6 +903,18 @@ function lose() {
 function drawField() {
   const c = fctx;
   c.clearRect(0, 0, FIELD_W, FIELD_H);
+  const bg = artImg(bgForWave(G.wave)) || artImg('bg1');
+  if (bg) {
+    // 正式背景：整張蓋滿，地板那條線對到 y≈118（下面三分之一是地面，怪走在地上）；調暗讓怪和子彈顯眼
+    const k = FIELD_W / bg.naturalWidth, dh = bg.naturalHeight * k;
+    const floor = 0.645 * dh;
+    c.drawImage(bg, 0, 118 - floor, FIELD_W, dh);
+    c.save(); c.globalCompositeOperation = 'saturation'; c.fillStyle = 'rgba(128,128,128,.35)'; c.fillRect(0, 0, FIELD_W, FIELD_H); c.restore(); // 顏色淡一點，金色的怪才不會跟金色牆混在一起
+    c.fillStyle = `rgba(6,4,10,${BG_DIM})`; c.fillRect(0, 0, FIELD_W, FIELD_H);
+    const fade = c.createLinearGradient(0, 0, 0, 60);
+    fade.addColorStop(0, 'rgba(6,4,10,.35)'); fade.addColorStop(1, 'rgba(6,4,10,0)');
+    c.fillStyle = fade; c.fillRect(0, 0, FIELD_W, 60);
+  } else {
   // 夜空
   const sky = c.createLinearGradient(0, 0, 0, 115);
   sky.addColorStop(0, '#1a1030'); sky.addColorStop(1, '#4a2a3a');
@@ -917,6 +930,7 @@ function drawField() {
   const sand = c.createLinearGradient(0, 115, 0, FIELD_H);
   sand.addColorStop(0, '#7a5530'); sand.addColorStop(1, '#4a321c');
   c.fillStyle = sand; c.fillRect(0, 115, FIELD_W, FIELD_H - 115);
+  }
   // 防線
   c.strokeStyle = 'rgba(108,199,255,.35)'; c.setLineDash([6, 6]); c.lineWidth = 2;
   c.beginPath(); c.moveTo(STOP_X, 120); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
@@ -1025,8 +1039,15 @@ function drawField() {
       c.restore();
       continue;
     }
+    const ic = t.icon ? artImg(t.icon) : null;
+    const txt = t.icon && !ic && t.emoji ? t.txt + t.emoji : t.txt;
+    const tx = ic ? t.x - t.size * 0.45 : t.x;
     c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.8)';
-    c.strokeText(t.txt, t.x, t.y); c.fillStyle = t.color; c.fillText(t.txt, t.x, t.y);
+    c.strokeText(txt, tx, t.y); c.fillStyle = t.color; c.fillText(txt, tx, t.y);
+    if (ic) { // 碎片、金幣、生命：數字後面放小圖
+      const ih = t.size * 1.05, iw = ih * ic.naturalWidth / ic.naturalHeight;
+      c.drawImage(ic, tx + c.measureText(txt).width / 2 + 1, t.y - ih * 0.82, iw, ih);
+    }
   }
   c.globalAlpha = 1;
   // 大字
@@ -1082,15 +1103,23 @@ function drawPack() {
     }
     const can = G.phase === 'shop' && canUnlock(x, y);
     const sel = G.lockSel && G.lockSel.x === x && G.lockSel.y === y;
+    const lockIm = artImg('cell_locked');
+    if (lockIm) { // A36 背包上鎖格
+      c.save(); c.globalAlpha = sel ? 1 : can ? 0.85 : 0.4;
+      c.drawImage(lockIm, px + 1.5, py + 1.5, CELL - 3, CELL - 3); c.restore();
+      if (can) { roundRect(c, px + 2, py + 2, CELL - 4, CELL - 4, 7); c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.45)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
+    } else {
     roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
     c.fillStyle = sel ? '#3a3020' : can ? '#17131f' : '#100d16'; c.fill();
     if (can) { c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.35)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
     drawLock(c, px + CELL / 2, py + CELL / 2 - (can ? 5 : 0), CELL * 0.26, can ? 0.75 : 0.3);
+    }
     if (can) {
       c.font = `800 ${Math.round(CELL * 0.27)}px sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(price, px + CELL / 2, py + CELL * 0.8);
       c.fillStyle = G.gold >= price ? '#ffd34d' : '#ff6b6b';
-      c.fillText(price, px + CELL / 2, py + CELL * 0.78);
+      c.fillText(price, px + CELL / 2, py + CELL * 0.8);
     }
   }
   if (G.unlockFx) {
@@ -1340,10 +1369,10 @@ function showLockTip(x, y) {
   const sx = r.width / PACK_W;
   const p = toStage(r.left + (gx + (x + 0.5) * CELL) * sx, r.top + (gy + y * CELL) * sx);
   if (!canUnlock(x, y)) {
-    tipEl.innerHTML = '🔒 要貼著已開的格子才能開';
+    tipEl.innerHTML = `${iconHTML('ic_lock', '🔒')} 要貼著已開的格子才能開`;
   } else {
     const c = unlockCost();
-    tipEl.innerHTML = `🔒→🔓 <button type="button" id="tipUnlock" class="go" ${G.gold < c ? 'disabled' : ''}>${G.gold < c ? '金幣不夠' : `解鎖　${c} 金`}</button>`;
+    tipEl.innerHTML = `${iconHTML('ic_lock', '🔒')} <button type="button" id="tipUnlock" class="go" ${G.gold < c ? 'disabled' : ''}>${G.gold < c ? '金幣不夠' : `解鎖　${c} 金`}</button>`;
     $('tipUnlock').addEventListener('click', () => { G.lockSel = null; unlock(x, y); });
   }
   placeTip(p.x, p.y, false);
@@ -1352,9 +1381,11 @@ function showLockTip(x, y) {
 function hideTip() { tipEl.classList.add('hidden'); if (G) G.lockSel = null; }
 
 let toastTimer = 0;
+// 小圖示（HTML 用）：圖載不到就顯示原本的符號
+function iconHTML(name, alt) { return `<img class="ic" src="img/${name}.png?v=${ART_V}" alt="${alt || ''}">`; }
 function toast(msg) {
   const t = $('toast');
-  t.textContent = msg;
+  t.innerHTML = msg;
   t.classList.remove('hidden');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), 1300);
@@ -1527,13 +1558,13 @@ function renderUpg() {
     for (let i = 0; i < u.max; i++) dots += `<i class="${i < lv ? 'on' : ''}"></i>`;
     const full = lv >= u.max;
     const c = full ? 0 : upgCost(k, lv);
-    row.innerHTML = `<span class="upg-icon">${u.icon}</span><div class="upg-mid"><b>${u.name}</b><div class="dots">${dots}</div><small>${lv ? u.txt(upgVal(k, lv)) : '—'}${full ? '' : ` → ${u.txt(upgVal(k, lv + 1))}`}</small></div>`;
+    row.innerHTML = `<span class="upg-icon">${u.art ? iconHTML(u.art, u.icon) : u.icon}</span><div class="upg-mid"><b>${u.name}</b><div class="dots">${dots}</div><small>${lv ? u.txt(upgVal(k, lv)) : '—'}${full ? '' : ` → ${u.txt(upgVal(k, lv + 1))}`}</small></div>`;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'upg-buy';
     b.disabled = full || META.shards < c;
-    b.innerHTML = full ? '滿' : `💎${c}`;
-    b.addEventListener('click', () => { if (buyUpgrade(k)) { renderUpg(); toast(`${u.icon} 升級！`); } });
+    b.innerHTML = full ? '滿' : `${iconHTML('ic_shard', '💎')}${c}`;
+    b.addEventListener('click', () => { if (buyUpgrade(k)) { renderUpg(); toast(`${u.art ? iconHTML(u.art, u.icon) : u.icon} 升級！`); } });
     row.appendChild(b);
     box.appendChild(row);
   }
@@ -1566,7 +1597,7 @@ $('segFast').addEventListener('click', ev => {
   if (!speedSteps().includes(speedMul)) { speedMul = 3; try { localStorage.setItem(SPEED_KEY, '3'); } catch (e) { /* 無 */ } }
   saveSettings(); renderSettings(); renderUI();
 });
-$('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast('💎 +500'); });
+$('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
   if (!confirm('清空碎片、永久升級、最高紀錄？')) return;
   META = freshMeta(); saveMeta(); toast('已清空');
@@ -1667,6 +1698,7 @@ fitStage();
 if (!loadGame()) { newGame(); G.noSave = true; clearSave(); } // 沒有存檔：背景先擺一局空的，不算正在玩
 fitStage();
 showScreen('homeScreen'); // 一打開先到主畫面
+ART.onReady.push(() => { if (G) renderUI(); }); // 圖載好了：商店卡片重畫一次
 requestAnimationFrame(loop);
 
 // 給測試用：sim() 不畫圖，直接把這一波快轉打完

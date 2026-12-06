@@ -94,7 +94,14 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffe680, #e0a516); display: inline-block; vertical-align: -2px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261206f) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+/* 正式圖示（A01、A34、A35 切出來的） */
+img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
+.stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
+.tile .ti img.ic { height: 32px; vertical-align: 0; }
+.upg-icon img.ic { height: 40px; vertical-align: middle; }
+.pick-icon img.ic { height: 52px; vertical-align: middle; }
+.upg-buy img.ic { height: 20px; vertical-align: -4px; margin-right: 2px; }
 .gold b { color: #ffd34d; }
 .odds-btn { padding: 0; font-size: 16px; background: rgba(255,255,255,.08); box-shadow: none; }
 .speed-btn { z-index: 3; padding: 0; font-size: 16px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.35); }

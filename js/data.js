@@ -220,10 +220,10 @@ const SHARDS = { scarab: 0, jackal: 1, mummy: 1 };
 function bossShards(w) { return 10 + w; } // 打死第 w 波的首領
 // 永久升級：每級效果 per，最多 max 級；第 lv 級（從 0 算）的價錢＝base × ratio^lv
 const UPGRADES = {
-  gold:  { icon: '🪙', name: '起始金幣', per: 5, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
-  life:  { icon: '❤️', name: '起始生命', per: 4, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
-  pack:  { icon: '🎒', name: '起始背包', per: 2, max: 4, base: 80, ratio: 1.7, txt: v => `+${v}格` },
-  slot:  { icon: '🛒', name: '商店多一格', per: 1, max: 2, base: 600, ratio: 3, txt: v => `+${v}格` },
+  gold:  { icon: '🪙', art: 'ic_gold', name: '起始金幣', per: 5, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
+  life:  { icon: '❤️', art: 'ic_life', name: '起始生命', per: 4, max: 5, base: 60, ratio: 1.6, txt: v => `+${v}` },
+  pack:  { icon: '🎒', art: 'ic_pack', name: '起始背包', per: 2, max: 4, base: 80, ratio: 1.7, txt: v => `+${v}格` },
+  slot:  { icon: '🛒', art: 'ic_shop', name: '商店多一格', per: 1, max: 2, base: 600, ratio: 3, txt: v => `+${v}格` },
   luck:  { icon: '🍀', name: '機率增加', per: 0.15, max: 5, base: 100, ratio: 1.7, txt: v => `高階×${(1 + v).toFixed(1)}` },
 };
 const UPG_KEYS = Object.keys(UPGRADES);
@@ -303,10 +303,10 @@ const CRIT_MULT = 2;
 const REWARDS = {
   relic: { icon: 'relic', label: '免費遺物' },
   atk:   { icon: '⚔️', label: '傷害 +12%', apply: G => { G.bonus.dmg += 0.12; } },
-  rate:  { icon: '⚡', label: '攻速 +10%', apply: G => { G.bonus.rate += 0.10; } },
-  crit:  { icon: '🎯', label: '暴擊 +6%', apply: G => { G.bonus.crit += 0.06; } },
-  life:  { icon: '❤️', label: '生命 +6', apply: G => { G.maxLife += 2; G.life = Math.min(G.maxLife, G.life + 6); } },
-  gold:  { icon: '🪙', label: '金幣', apply: G => { G.gold += rewardGold(G.wave); } },
+  rate:  { icon: '⚡', art: 'ic_hourglass', label: '攻速 +10%', apply: G => { G.bonus.rate += 0.10; } },
+  crit:  { icon: '🎯', art: 'ic_weapon', label: '暴擊 +6%', apply: G => { G.bonus.crit += 0.06; } },
+  life:  { icon: '❤️', art: 'ic_life', label: '生命 +6', apply: G => { G.maxLife += 2; G.life = Math.min(G.maxLife, G.life + 6); } },
+  gold:  { icon: '🪙', art: 'ic_gold', label: '金幣', apply: G => { G.gold += rewardGold(G.wave); } },
 };
 function rewardGold(w) { return 6 + w; }
 function relicTier(w) { return w >= 14 ? 3 : w >= 7 ? 2 : 1; }

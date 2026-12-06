@@ -1,0 +1,172 @@
+// 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
+'use strict';
+
+const ART_V = '20261206f'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART = {
+  imgs: {},
+  loaded: 0,
+  total: 0,
+  onReady: [],
+};
+
+// 每個道具用哪張圖
+const ITEM_ART = {
+  drone: 'it_drone', dog: 'it_dog', laser: 'it_laser', tesla: 'it_tesla', mortar: 'it_mortar',
+  swarm: 'it_swarm', frost: 'it_frost', sonic: 'it_sonic', drill: 'it_drill', sat: 'it_sat',
+  sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
+  mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
+  ra: 'it_ra', khonsu: 'it_khonsu', cobra: 'it_cobra', set: 'it_set', curse: 'it_curse',
+};
+const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
+// 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
+const MONSTER_FIT = {
+  scarab: { h: 1.75, foot: 0.8 },
+  jackal: { h: 3.0, foot: 1.0 },
+  mummy: { h: 2.75, foot: 1.0 },
+  anubis: { h: 3.1, foot: 1.1 },
+};
+
+function artLoad(name, file) {
+  const im = new Image();
+  ART.total++;
+  im.onload = () => { ART.loaded++; if (ART.loaded === ART.total) ART.onReady.forEach(f => f()); };
+  im.onerror = () => { ART.total--; if (ART.loaded === ART.total) ART.onReady.forEach(f => f()); };
+  im.src = `img/${file}?v=${ART_V}`;
+  ART.imgs[name] = im;
+}
+function artImg(name) {
+  const im = ART.imgs[name];
+  return im && im.complete && im.naturalWidth > 0 ? im : null;
+}
+
+(function loadAll() {
+  for (const n of new Set(Object.values(ITEM_ART))) artLoad(n, `${n}.png`);
+  for (const n of Object.values(MONSTER_ART)) artLoad(n, `${n}.png`);
+  for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
+    'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse']) artLoad(n, `${n}.png`);
+  // 背景：第一張先載，其他的晚一點再載（手機省流量、開得快）
+  artLoad('bg1', 'bg1.jpg');
+  setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); }, 1500);
+})();
+
+/* ---------------- 道具框：四個角固定，中間的邊一段一段接上去 ---------------- */
+// 框圖 256×256：角 C 像素、邊的「素面」那一段從 PLAIN 開始 PLAIN_W 寬（沒有發光條）
+const FR = { S: 256, C: 74, PLAIN: 58, PLAIN_W: 22 };
+const frameCache = new Map();
+
+// 用格子拼出外框，回傳一張畫好的小畫布（每種形狀、大小只拼一次）
+function frameCanvas(kind, cells, u, dpr) {
+  const key = `${kind}|${cellsKey(cells)}|${u}|${dpr}`;
+  let cv = frameCache.get(key);
+  if (cv) return cv;
+  const src = artImg(kind === 'atk' ? 'frame_atk' : 'frame_buf');
+  if (!src) return null;
+  const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
+  cv = document.createElement('canvas');
+  cv.width = Math.ceil(w * u * dpr); cv.height = Math.ceil(h * u * dpr);
+  const g = cv.getContext('2d');
+  g.scale(dpr, dpr);
+  const set = new Set(cells.map(p => p.join(',')));
+  const has = (x, y) => set.has(`${x},${y}`);
+  const { S, C, PLAIN, PLAIN_W } = FR;
+  const c = Math.round(u * 0.3 * 100) / 100; // 角在畫面上多大
+  const k = S / 256;
+  const sC = C * k, sM = S - 2 * sC;
+  // 底：深色石板（照框圖原本的顏色）
+  shapePath(g, cells, 0, 0, u, u * 0.06, u * 0.18);
+  g.fillStyle = kind === 'atk' ? '#121a26' : '#1a1712';
+  g.fill();
+  const d = (sx, sy, sw, sh, dx, dy, dw, dh) => g.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+  for (const [x, y] of cells) {
+    const X = x * u, Y = y * u, m = u - 2 * c;
+    const T = !has(x, y - 1), B = !has(x, y + 1), L = !has(x - 1, y), R = !has(x + 1, y);
+    // 四條邊（中間那段，有發光條）
+    if (T) d(sC, 0, sM, sC, X + c, Y, m, c);
+    if (B) d(sC, S - sC, sM, sC, X + c, Y + u - c, m, c);
+    if (L) d(0, sC, sC, sM, X, Y + c, c, m);
+    if (R) d(S - sC, sC, sC, sM, X + u - c, Y + c, c, m);
+    // 四個角：兩邊都露出來＝原本的角；只露一邊＝接一段素面的邊；都沒露但斜對角空著＝內凹的角
+    const corner = (ex1, ex2, diag, cx, cy, sx, sy, horiz, vert) => {
+      if (ex1 && ex2) d(sx, sy, sC, sC, cx, cy, c, c);
+      else if (ex1) horiz(cx, cy);
+      else if (ex2) vert(cx, cy);
+      else if (!diag) horiz(cx, cy);
+    };
+    const topPlain = (cx, cy) => d(PLAIN * k, 0, PLAIN_W * k, sC, cx, cy, c, c);
+    const botPlain = (cx, cy) => d(PLAIN * k, S - sC, PLAIN_W * k, sC, cx, cy, c, c);
+    const leftPlain = (cx, cy) => d(0, PLAIN * k, sC, PLAIN_W * k, cx, cy, c, c);
+    const rightPlain = (cx, cy) => d(S - sC, PLAIN * k, sC, PLAIN_W * k, cx, cy, c, c);
+    corner(T, L, has(x - 1, y - 1), X, Y, 0, 0, topPlain, leftPlain);
+    corner(T, R, has(x + 1, y - 1), X + u - c, Y, S - sC, 0, topPlain, rightPlain);
+    corner(B, L, has(x - 1, y + 1), X, Y + u - c, 0, S - sC, botPlain, leftPlain);
+    corner(B, R, has(x + 1, y + 1), X + u - c, Y + u - c, S - sC, S - sC, botPlain, rightPlain);
+  }
+  if (frameCache.size > 400) frameCache.clear();
+  frameCache.set(key, cv);
+  return cv;
+}
+
+// 畫道具圖：照道具原本的方向畫好，再跟著道具一起轉
+function drawItemArt(ctx, item, x, y, u) {
+  const def = ITEMS[item.id];
+  const im = artImg(ITEM_ART[item.id]);
+  if (!im) return false;
+  const rot = item.rot || 0;
+  const w0 = def.w, h0 = def.h; // 沒轉之前的大小
+  const W = rot % 2 ? h0 : w0, H = rot % 2 ? w0 : h0;
+  const pad = u * 0.14;
+  const bw = w0 * u - pad * 2, bh = h0 * u - pad * 2;
+  const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight);
+  const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+  ctx.save();
+  ctx.translate(x + (W * u) / 2, y + (H * u) / 2);
+  ctx.rotate((rot * Math.PI) / 2);
+  ctx.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+  return true;
+}
+
+/* ---------------- 怪物：閃白、冰藍、毒綠都先做好一張剪影，畫的時候疊上去 ---------------- */
+const tintCache = new Map();
+function tinted(name, color) {
+  const key = `${name}|${color}`;
+  let cv = tintCache.get(key);
+  if (cv) return cv;
+  const im = artImg(name);
+  if (!im) return null;
+  cv = document.createElement('canvas');
+  cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+  const g = cv.getContext('2d');
+  g.drawImage(im, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color; g.fillRect(0, 0, cv.width, cv.height);
+  tintCache.set(key, cv);
+  return cv;
+}
+
+// 畫一隻怪的圖，回傳圖的上緣（給血條用）；沒有圖回傳 null
+function drawMonsterArt(ctx, m, x, y) {
+  const name = MONSTER_ART[m.type];
+  const im = artImg(name);
+  if (!im) return null;
+  const def = MONSTERS[m.type], s = def.size, f = MONSTER_FIT[m.type];
+  const dh = s * f.h, dw = (im.naturalWidth / im.naturalHeight) * dh;
+  const bottom = y + s * f.foot, top = bottom - dh;
+  // 腳下一團影子：讓怪站在地上、跟背景分開
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.beginPath(); ctx.ellipse(x, bottom - 1, dw * 0.38, Math.max(2.5, s * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.drawImage(im, x - dw / 2, top, dw, dh);
+  const over = (color, a) => {
+    const t = tinted(name, color);
+    if (!t || a <= 0) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.drawImage(t, x - dw / 2, top, dw, dh); ctx.restore();
+  };
+  if (m.frozenT > 0) over('#a0e6ff', 0.55);
+  else if (m.slowT > 0) over('#7fd8ff', 0.35);
+  else if (m.poison && m.poison.length) over('#7dff5a', 0.3);
+  if (m.flash > 0) over('#ffffff', Math.min(0.9, m.flash * 6));
+  return top;
+}
+
+// 背景：1～10 波 A29、11～20 A30、21～30 A31、31～40 A32、41 以後 A33
+function bgForWave(w) { return `bg${Math.min(5, Math.floor((Math.max(1, w) - 1) / 10) + 1)}`; }

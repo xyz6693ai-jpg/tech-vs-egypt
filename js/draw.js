@@ -263,6 +263,28 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   const frame = FRAME[def.kind];
   ctx.save();
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
+  // 正式美術圖：框用 A04 拼、道具圖放裡面；圖還沒載好就先用下面的色塊
+  const dpr = Math.min(3, ctx.getTransform ? Math.abs(ctx.getTransform().a) || 1 : 2);
+  const fcv = typeof frameCanvas === 'function' && artImg(ITEM_ART[item.id]) ? frameCanvas(def.kind, cells, u, Math.round(dpr * 2) / 2) : null;
+  if (fcv) {
+    if (opts.glow) { // 連線發光：外面一圈光
+      ctx.save(); ctx.shadowColor = opts.glow; ctx.shadowBlur = 16;
+      shapePath(ctx, cells, x, y, u, pad, 10); ctx.strokeStyle = opts.glow; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    }
+    ctx.drawImage(fcv, x, y, w * u, h * u);
+    // 原本的外框顏色規則：科技青、遺物金（細線描在框外緣）
+    shapePath(ctx, cells, x, y, u, 1.5, u * 0.22);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = frame; ctx.globalAlpha *= 0.55; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
+    if (def.elemOf) { // 屬性遺物：框裡面一圈屬性顏色
+      shapePath(ctx, cells, x, y, u, u * 0.2, u * 0.12);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
+    }
+    drawItemArt(ctx, item, x, y, u);
+    if (opts.flash) {
+      ctx.save(); shapePath(ctx, cells, x, y, u, pad, 10); ctx.clip();
+      ctx.fillStyle = `rgba(255,255,255,${opts.flash})`; ctx.fillRect(x, y, w * u, h * u); ctx.restore();
+    }
+  } else {
   ctx.shadowColor = opts.glow || frame;
   ctx.shadowBlur = opts.glow ? 18 : 8;
   shapePath(ctx, cells, x, y, u, pad, 10);
@@ -292,6 +314,7 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     sx = x + (best[0] + 0.5) * u; sy = y + (best[1] + 0.5) * u; ss = u * 0.62;
   }
   drawSymbol(ctx, item.id, sx, sy, ss);
+  }
   // 武器自帶的屬性：左上角小圖
   if (def.elem && !opts.noTier) {
     const el = Object.keys(def.elem)[0];
@@ -331,7 +354,9 @@ function drawMonster(ctx, m, t) {
   const bob = Math.sin(t * 8 + m.seed) * (m.attacking ? 0 : 2);
   const x = m.x, y = m.y + bob;
   ctx.save();
-  if (m.slowT > 0) ctx.globalAlpha = 1;
+  // 正式美術圖（臉朝左，不翻轉）；圖還沒載好就用下面的色塊
+  const artTop = typeof drawMonsterArt === 'function' ? drawMonsterArt(ctx, m, x, y) : null;
+  if (artTop == null) {
   ctx.fillStyle = def.color;
   switch (m.type) {
     case 'scarab':
@@ -385,11 +410,13 @@ function drawMonster(ctx, m, t) {
     ctx.fillStyle = tint;
     ctx.beginPath(); ctx.arc(x, y - s * 0.2, s * 1.9, 0, Math.PI * 2); ctx.fill();
   }
+  }
   ctx.restore();
   ctx.save();
   // 冰凍：外面一塊冰
   if (m.frozenT > 0) {
-    roundRect(ctx, x - s * 1.05, y - s * 1.5, s * 2.1, s * 2.6, 5);
+    if (artTop != null) roundRect(ctx, x - s * 1.1, artTop - 2, s * 2.2, y + s * MONSTER_FIT[m.type].foot - artTop + 4, 5);
+    else roundRect(ctx, x - s * 1.05, y - s * 1.5, s * 2.1, s * 2.6, 5);
     ctx.fillStyle = 'rgba(190,240,255,.35)'; ctx.fill();
     ctx.strokeStyle = '#dff8ff'; ctx.lineWidth = 2; ctx.stroke();
   }
@@ -424,7 +451,7 @@ function drawMonster(ctx, m, t) {
   // 血條
   const bw = s * 2;
   const pct = Math.max(0, m.hp / m.maxHp);
-  const by = y - s * (def.boss ? 1.95 : 1.6) - 6;
+  const by = artTop != null ? artTop - 6 : y - s * (def.boss ? 1.95 : 1.6) - 6;
   ctx.fillStyle = 'rgba(0,0,0,.6)';
   ctx.fillRect(x - bw / 2, by, bw, 4);
   ctx.fillStyle = def.boss ? '#ff2e4d' : '#ff6b6b';
@@ -432,6 +459,12 @@ function drawMonster(ctx, m, t) {
   // 抗性：血條左邊一個屬性顏色的小圖（不寫字）
   if (def.resist) {
     const rx = x - bw / 2 - 7, ry = by + 2, rr = def.boss ? 7 : 5.5;
+    const ic = typeof artImg === 'function' ? artImg(`ic_${def.resist}`) : null;
+    if (ic) { // A01 切出來的屬性圖示（縮小）
+      const ih = rr * 2.6, iw = ih * ic.naturalWidth / ic.naturalHeight;
+      ctx.drawImage(ic, rx - iw / 2 - 1, ry - ih / 2, iw, ih);
+      return;
+    }
     ctx.beginPath(); ctx.arc(rx, ry, rr + 1.5, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fill();
     ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.resist].color; ctx.stroke();
@@ -441,6 +474,17 @@ function drawMonster(ctx, m, t) {
 
 // 玩家（左邊的駭客基地）
 function drawPlayer(ctx, x, y, t, hurt) {
+  const im = typeof artImg === 'function' ? artImg('base') : null;
+  if (im) { // A28 駭客基地
+    const dh = 84, dw = dh * im.naturalWidth / im.naturalHeight;
+    const left = x - dw / 2, top = y + 24 - dh;
+    ctx.drawImage(im, left, top, dw, dh);
+    if (hurt > 0) {
+      const tt = tinted('base', '#ff2e4d');
+      if (tt) { ctx.save(); ctx.globalAlpha = Math.min(0.4, hurt * 1.6); ctx.drawImage(tt, left, top, dw, dh); ctx.restore(); }
+    }
+    return;
+  }
   ctx.save();
   ctx.fillStyle = '#1b2a44';
   roundRect(ctx, x - 22, y - 46, 44, 70, 8); ctx.fill();
