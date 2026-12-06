@@ -17,111 +17,111 @@ function tierVals(base, mult = TIER_MULT) {
 // from: 第幾波開始會在商店出現（新道具第 6 波後慢慢變多）
 const ITEMS = {
   drone: {
-    kind: 'atk', name: '無人機', shape: ['X'], price: 4, color: '#2f9bff', range: 'ranged', area: 'single',
-    dmg: tierVals(6), every: 0.6, // 每幾秒打一次
+    kind: 'atk', name: '無人機', short: '無人機', fire: 'shot', shape: ['X'], price: 4, color: '#2f9bff', range: 'ranged', area: 'single',
+    dmg: tierVals(6), every: 0.6, shotSpd: 620, // every：每幾秒打一次
     style: '單體連射', note: '很快地一發一發打最前面的怪',
   },
   dog: {
-    kind: 'atk', name: '機械狗', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'single',
+    kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'single',
     dmg: tierVals(14), every: 1.1, elem: { fire: 0.29 },
     style: '重咬＋燒灼', note: '咬最前面的怪，自帶一點火（之後 3 秒每秒再燒一次）',
   },
   laser: {
-    kind: 'atk', name: '雷射砲塔', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
+    kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
     dmg: tierVals(30), every: 2.2, band: 26,
     style: '貫穿', note: '一道光貫穿整排，那一排的怪全部打到',
   },
   tesla: {
-    kind: 'atk', name: '特斯拉線圈', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
+    kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
     dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7],
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
-    kind: 'atk', name: '迫擊砲', shape: ['XX', 'XX'], price: 10, color: '#18a3b8', range: 'ranged', area: 'area',
+    kind: 'atk', name: '迫擊砲', short: '迫擊砲', fire: 'shell', shape: ['XX', 'XX'], price: 10, color: '#18a3b8', range: 'ranged', area: 'area',
     dmg: tierVals(22), every: 2.4, radius: [46, 50, 54, 58, 62],
     style: '範圍爆炸', note: '砲彈落地爆炸，炸到一圈的怪',
   },
   // ---- 工單05 新武器 ----
   swarm: {
-    kind: 'atk', name: '蜂群無人機', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'single', from: 6,
+    kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'single', from: 6,
     dmg: tierVals(5), every: 1.0, count: 3,
     style: '分頭追打', note: '一次放出 3 架小無人機，各打不同的怪',
   },
   frost: {
-    kind: 'atk', name: '冷凍砲', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(4), every: 0.8, elem: { ice: 0.15 },
+    kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'single', from: 6,
+    dmg: tierVals(4), every: 0.8, elem: { ice: 0.15 }, shotSpd: 520, shotKind: 'ice',
     style: '冰凍', note: '打到的怪變慢 2 秒，傷害低（自帶冰）',
   },
   sonic: {
-    kind: 'atk', name: '聲波塔', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
+    kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
     dmg: tierVals(14), every: 2.6, push: 46, reach: 70,
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
-    kind: 'atk', name: '電漿鑽頭', shape: ['X', 'X', 'X'], price: 9, color: '#4a7bd9', range: 'melee', area: 'single', from: 6,
+    kind: 'atk', name: '電漿鑽頭', short: '鑽頭', fire: 'drill', shape: ['X', 'X', 'X'], price: 9, color: '#4a7bd9', range: 'melee', area: 'single', from: 6,
     dmg: tierVals(3), every: 0.3, ramp: 0.2, rampMax: 3,
     style: '越鑽越痛', note: '鑽住最前面一隻，一直鑽傷害越來越高（最多 3 倍），換目標重算',
   },
   sat: {
-    kind: 'atk', name: '衛星光炮', shape: ['XXX', '.X.'], price: 11, color: '#2b5fa8', range: 'ranged', area: 'area', from: 6,
+    kind: 'atk', name: '衛星光炮', short: '衛星', fire: 'sky', shape: ['XXX', '.X.'], price: 11, color: '#2b5fa8', range: 'ranged', area: 'area', from: 6,
     dmg: tierVals(40), every: 6.5,
     style: '全場轟擊', note: '冷卻很長，從天上打一道光，全場的怪一起扣血',
   },
   // 加強類：每升一階都比「兩件低一階」加起來多
   sun: {
-    kind: 'buf', name: '太陽圓盤', shape: ['X'], price: 5, color: '#ffb321',
+    kind: 'buf', name: '太陽圓盤', short: '太陽', buff: 'dmg', shape: ['X'], price: 5, color: '#ffb321',
     val: [0.25, 0.6, 1.3, 2.8, 6], note: '旁邊的武器傷害提高',
   },
   jar: {
-    kind: 'buf', name: '卡諾卜罈', shape: ['X', 'X'], price: 5, color: '#e0823a',
+    kind: 'buf', name: '卡諾卜罈', short: '卡諾卜', buff: 'rate', shape: ['X', 'X'], price: 5, color: '#e0823a',
     val: [0.2, 0.5, 1.1, 2.4, 5], note: '旁邊的武器打得更快',
   },
   eye: {
-    kind: 'buf', name: '荷魯斯之眼', shape: ['X'], price: 6, color: '#f0c419',
+    kind: 'buf', name: '荷魯斯之眼', short: '荷魯斯', buff: 'crit', shape: ['X'], price: 6, color: '#f0c419',
     // 暴擊率，加上高階的暴擊傷害倍數
     val: [0.15, 0.35, 0.5, 0.6, 0.7], critMult: [2, 2, 2.5, 3.6, 5.6],
     note: '旁邊的武器有機率暴擊',
   },
   ankh: {
-    kind: 'buf', name: '安卡', shape: ['X', 'X'], price: 5, color: '#d9a441',
+    kind: 'buf', name: '安卡', short: '安卡', buff: 'heal', shape: ['X', 'X'], price: 5, color: '#d9a441',
     val: [0.25, 0.6, 1.3, 2.8, 6], note: '旁邊的武器每打死一隻怪，回血（小數會累積）',
   },
   // ---- 工單05 新遺物 ----
   beetle: {
-    kind: 'buf', name: '聖甲蟲', shape: ['X'], price: 5, color: '#c9a227', from: 6,
+    kind: 'buf', name: '聖甲蟲', short: '聖甲蟲', buff: 'gold', shape: ['X'], price: 5, color: '#c9a227', from: 6,
     val: [1, 2.2, 4.6, 9.5, 20], note: '旁邊的武器每打死一隻怪，多拿金幣（小數會累積）',
   },
   mask: {
-    kind: 'buf', name: '法老面具', shape: ['XX', 'XX'], price: 7, color: '#d4a017', from: 6,
+    kind: 'buf', name: '法老面具', short: '面具', buff: 'area', shape: ['XX', 'XX'], price: 7, color: '#d4a017', from: 6,
     val: [0.15, 0.35, 0.75, 1.6, 3.4], note: '旁邊的武器射程和範圍變大',
   },
   papyrus: {
-    kind: 'buf', name: '莎草紙卷', shape: ['X', 'X'], price: 5, color: '#c8a46a', from: 6,
+    kind: 'buf', name: '莎草紙卷', short: '莎草紙', buff: 'rateDown', shape: ['X', 'X'], price: 5, color: '#c8a46a', from: 6,
     val: [0.3, 0.7, 1.5, 3.3, 7], dmgDown: 0.12, note: '旁邊的武器冷卻變短，但傷害稍低（−12%）',
   },
   obelisk: {
-    kind: 'buf', name: '方尖碑', shape: ['X.', 'XX'], price: 6, color: '#b8862f', from: 6,
+    kind: 'buf', name: '方尖碑', short: '方尖碑', buff: 'obelisk', shape: ['X.', 'XX'], price: 6, color: '#b8862f', from: 6,
     val: [2, 3.2, 5.5, 10, 20], every: 5, note: '旁邊的武器每第 5 發必定暴擊（暴擊倍數看階級）',
   },
   // ---- 工單05 屬性遺物：貼在哪台武器旁邊，那台就帶上這個屬性，屬性越疊越強 ----
   ra: {
-    kind: 'buf', name: '拉神之焰', shape: ['X'], price: 6, color: '#c2410c', elemOf: 'fire', from: 6,
+    kind: 'buf', name: '拉神之焰', short: '拉神', buff: 'elem', shape: ['X'], price: 6, color: '#c2410c', elemOf: 'fire', from: 6,
     val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '旁邊的武器帶火：打到的怪燒 3 秒',
   },
   khonsu: {
-    kind: 'buf', name: '孔蘇冰鏡', shape: ['X'], price: 6, color: '#1e7fa8', elemOf: 'ice', from: 6,
+    kind: 'buf', name: '孔蘇冰鏡', short: '孔蘇', buff: 'elem', shape: ['X'], price: 6, color: '#1e7fa8', elemOf: 'ice', from: 6,
     val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '旁邊的武器帶冰：怪變慢，三階起有機會冰凍',
   },
   cobra: {
-    kind: 'buf', name: '眼鏡蛇冠', shape: ['X', 'X'], price: 6, color: '#3f8a1f', elemOf: 'poison', from: 6,
+    kind: 'buf', name: '眼鏡蛇冠', short: '眼鏡蛇', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#3f8a1f', elemOf: 'poison', from: 6,
     val: [0.06, 0.14, 0.3, 0.66, 1.45], note: '旁邊的武器帶毒：毒會一層一層疊上去',
   },
   set: {
-    kind: 'buf', name: '賽特雷杖', shape: ['X', 'X'], price: 6, color: '#a88a00', elemOf: 'bolt', from: 6,
+    kind: 'buf', name: '賽特雷杖', short: '賽特', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#a88a00', elemOf: 'bolt', from: 6,
     val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '旁邊的武器帶雷：打到的怪會電跳到旁邊幾隻',
   },
   curse: {
-    kind: 'buf', name: '法老詛咒', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
+    kind: 'buf', name: '法老詛咒', short: '詛咒', buff: 'elem', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
     val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '旁邊的武器帶詛咒：被詛咒的怪受到的傷害變多',
   },
 };
@@ -180,17 +180,44 @@ function boltJumps(p) { return Math.min(4, 2 + Math.floor(p / 1.5)); }
 // 近戰：怪走到這條線以內才打得到（遠程是 RANGE_X）
 let MELEE_X = 200;
 
+
+/* =====================================================================
+ * 以下是遊戲規則和平衡數字（工單08：全部集中在這裡，程式裡不放數字）
+ * 加新武器：上面 ITEMS 加一筆（fire 選一種打法），art.js 的 ITEM_ART 加一張圖，ATK_IDS 加上名字
+ * 加新怪物：MONSTERS 加一筆，art.js 的 MONSTER_ART 加一張圖，waveMix 裡放進去
+ * ===================================================================== */
+
+// 戰場規則
+const BAL = {
+  rangeX: 320,          // 遠程武器：怪走進這條線以內才打得到
+  stopX: 74,            // 怪物停下來打基地的位置
+  gate: 5,              // 基地前面同時能打基地的怪物數（工單07 是 2）
+  critCap: 0.9,         // 暴擊率最多 90%
+  critMult: 2,          // 一般暴擊傷害倍數
+  areaCap: 3,           // 法老面具：範圍最多 3 倍
+  dmgDownFloor: 0.3,    // 莎草紙：傷害最少剩 30%
+  healCap: 0.025,       // 殺怪回血上限：每秒最多回「基地最大血量」的 2.5%
+  berserkAt: 60,        // 一波打超過幾秒，怪物進入狂暴
+  berserk: { spd: 1.6, atk: 2, hit: 0.7, every: 15, atkUp: 1 }, // 狂暴：走快 1.6 倍、打人 2 倍痛、打得更快；之後每 15 秒再痛 1 倍；狂暴時緊急護盾失效，怪不怕擊退、震退、變慢、冰凍
+  bossCount: 0.6,       // 首領波小怪數量是一般波的幾成
+  lane: [134, 196],     // 怪物走的那條路（上緣、下緣），首領走在 bossLane
+  bossLane: 160,
+};
+// 戰鬥中戰場放大：商店時戰場 210 高，戰鬥中 404 高（收起商店和按鈕空出來的地方）
+const FIELD_GROW = 194;
+
 // 價錢：每高一階 ×2（等於合成用掉的料）；出售拿回一半
 function itemPrice(id, tier) { return ITEMS[id].price * Math.pow(2, tier - 1); }
 function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier) / 2)); }
 
 // 怪物：resist 抗哪個屬性（每種怪最多一種）、hp 血量、spd 每秒走幾點（戰場寬 390）、atk 每次打玩家扣幾滴、hit 幾秒打一次、gold 打死給幾金
 const MONSTERS = {
-  scarab: { name: '聖甲蟲', resist: 'fire', hp: 9, spd: 50, atk: 1, hit: 2.0, gold: 0, size: 13, color: '#2f7d4f' },
-  mummy:  { name: '木乃伊', resist: 'poison', hp: 34, spd: 22, atk: 1, hit: 2.4, gold: 1, size: 18, color: '#d8c9a3' },
-  jackal: { name: '胡狼戰士', resist: 'ice', hp: 16, spd: 62, atk: 1, hit: 1.6, gold: 1, size: 16, color: '#3a3330' },
-  anubis: { name: '阿努比斯（首領）', resist: 'curse', hp: 260, spd: 16, atk: 3, hit: 1.5, gold: 12, size: 34, color: '#1c1a24', boss: true },
+  scarab: { name: '聖甲蟲', short: '甲蟲', resist: 'fire', hp: 9, spd: 50, atk: 1, hit: 2.0, gold: 0, size: 13, color: '#2f7d4f' },
+  mummy:  { name: '木乃伊', short: '木乃伊', resist: 'poison', hp: 34, spd: 22, atk: 1, hit: 2.4, gold: 1, size: 18, color: '#d8c9a3' },
+  jackal: { name: '胡狼戰士', short: '胡狼', resist: 'ice', hp: 16, spd: 62, atk: 1, hit: 1.6, gold: 1, size: 16, color: '#3a3330' },
+  anubis: { name: '阿努比斯（首領）', short: '首領', resist: 'curse', hp: 230, spd: 16, atk: 3, hit: 1.5, gold: 12, size: 34, color: '#1c1a24', boss: true },
 };
+const MONSTER_IDS = Object.keys(MONSTERS);
 
 // 緊急護盾：同一波裡最多扣「生命上限的一半」，之後的攻擊被護盾擋下（不會一波就死光）
 const SHIELD_SHARE = 0.5;
@@ -198,7 +225,8 @@ const SHIELD_SHARE = 0.5;
 const ECON = {
   startGold: 12,
   startLife: 30,
-  waveBonus: w => 5 + w,              // 打完第 w 波給的錢
+  waveBonus: w => Math.round(4 + 2.2 * Math.sqrt(w)),  // 打完第 w 波給的錢（越後面長得越慢）
+  killGold: w => Math.min(1, 14 / (w + 6)),            // 打死怪的金幣 × 這個倍數（小數會累積；越後面越少）
   rerollCost: n => 1 + (n * (n + 1)) / 2, // 同一波第 n 次刷新（n 從 0 算）：1、2、4、7、11…，下一波回到 1
   shopSlots: 3,
 };
@@ -211,7 +239,7 @@ const START_OPEN = { x: 1, y: 1, w: 4, h: 3 };
 // 永久升級「起始背包」每級多開的格子，照這個順序（貼著開局那塊）
 const EXTRA_OPEN = [[5, 1], [5, 2], [0, 1], [0, 2], [5, 3], [0, 3], [1, 0], [2, 0]];
 // 解鎖一格的價錢：第 k 次解鎖（k 從 0 算）＝ 底價 × 比率^k，四捨五入
-const CELL_PRICE = { base: 3, ratio: 1.08 };
+const CELL_PRICE = { base: 4, ratio: 1.13 };
 function cellPrice(k) { return Math.round(CELL_PRICE.base * Math.pow(CELL_PRICE.ratio, k)); }
 
 // ---- 累積（輸了也帶得走，存在手機上）----
@@ -233,29 +261,20 @@ function upgVal(key, lv) { return Math.round(UPGRADES[key].per * lv * 100) / 100
 // 首領起點跳關：打過第 N 波的首領，下次可以從第 N 波開始，送這麼多起始金幣（另外加永久升級的起始金幣）
 function jumpGold(w) { return w <= 1 ? 0 : Math.round(20 + 9 * w + w * w); }
 
-// 怪物隨波數變強：血量倍率
-function hpScale(w) { return Math.pow(1.19, w - 1); }
+// 怪物隨波數變強：血量倍率（工單08：拿掉壓力調整，改成固定的成長）
+const HP_GROWTH = 1.25;
+function hpScale(w) { return Math.pow(HP_GROWTH, w - 1); }
 // 走路速度每波 +2%，最多 1.5 倍
 function spdScale(w) { return Math.min(1.5, 1 + 0.02 * (w - 1)); }
 // 怪物攻擊不隨波數變（變難靠血量），免得漏一隻就扣很多
 function atkBonus(w) { return 0; }
 function isBossWave(w) { return w % 5 === 0; }
-// 壓力調整：看上一波打得多輕鬆，調下一波怪的血量。第 2 波起才調，首領波不調
-//   怪都在離玩家 60 點外就被打死（太輕鬆）→ ×1.5；有怪走到門口但沒掉血 → ×1.2；
-//   掉 1～4 滴（剛好有壓力）→ ×1.08；掉 5 滴以上 → ×0.8；首領血量只吃壓力的平方根
-const PRESSURE = { start: 1, min: 0.6, max: 5000, fromWave: 2, easyX: 130, easy: 1.5, near: 1.2, some: 1.08, big: 0.8 };
-// 壓力上限（工單04）：跟波數走。打得太好的玩家碰到上限後，就不會再被加難，永久升級變強才推得更後面
-//   第 7 波以前每波最多 ×1.5，之後每波最多 ×1.12
-function pressureCap(w) { return Math.pow(1.5, Math.min(w, 7) - 1) * Math.pow(1.12, Math.max(0, w - 7)); }
-function nextPressure(p, w, lost, closestX) {
-  if (w < PRESSURE.fromWave || isBossWave(w)) return p;
-  const f = lost >= 5 ? PRESSURE.big : lost > 0 ? PRESSURE.some : closestX > PRESSURE.easyX ? PRESSURE.easy : PRESSURE.near;
-  return Math.min(PRESSURE.max, pressureCap(w + 1), Math.max(PRESSURE.min, p * f));
-}
 // 每波小怪數量（一大群）
 function waveCount(w) { return Math.round(6 + w * 3.5); }
+// 這一波的怪幾秒內出完（越後面拉得越長，讓每波大約 30～45 秒）
+function spawnSpan(w) { return Math.min(30, 20 + w * 0.5); }
 // 出怪間隔（秒）：一群一群陸續湧出
-function spawnGap(w) { return Math.max(0.14, 0.38 - w * 0.012); }
+function spawnGap(w) { return spawnSpan(w) / waveCount(w); }
 // 這一波各種怪的出現比例
 function waveMix(w) {
   if (w <= 1) return { scarab: 1 };
@@ -264,19 +283,21 @@ function waveMix(w) {
   return { scarab: 0.45, jackal: 0.3, mummy: 0.25 };
 }
 
-// 商店機率：前幾波只出一階
+// 商店機率：前幾波只出一階；後期 3、4 階越來越多
 const SHOP_ODDS = {
   atkShare: 0.5, // 一格是攻擊類的機率，其餘是加強類；同類裡照下面的權重分
-  tier2: w => (w < 6 ? 0 : Math.min(0.3, 0.04 * (w - 5))),
-  tier3: w => (w < 11 ? 0 : Math.min(0.12, 0.02 * (w - 10))),
-  tier4: w => (w < 18 ? 0 : Math.min(0.05, 0.01 * (w - 17))),
+  tier2: w => (w < 5 ? 0 : Math.min(0.35, 0.04 * (w - 4))),
+  tier3: w => (w < 10 ? 0 : Math.min(0.3, 0.02 * (w - 9))),
+  tier4: w => (w < 18 ? 0 : Math.min(0.15, 0.01 * (w - 17))),
   // 五階商店不賣，只能合成
 };
-// 每件道具在第 w 波的權重：原本的道具 1；新道具第 6 波開始出現，權重 0.15、0.3…第 11 波起跟原本的一樣 1
+// 每件道具在第 w 波的權重：原本的道具 1；稀有道具（from 6）第 6 波開始出現，權重 0.15、0.3…第 11 波起 1，之後越後面越常出（最多 1.6）
 function itemWeight(id, w) {
   const f = ITEMS[id].from || 1;
   if (w < f) return 0;
-  return f <= 1 ? 1 : Math.min(1, 0.15 * (w - f + 1));
+  if (f <= 1) return 1;
+  const k = w - f + 1;
+  return k < 7 ? 0.15 * k : Math.min(1.6, 1 + 0.03 * (k - 7));
 }
 // 第 w 波商店，每一格出現某件道具的機率
 function itemOdds(id, w) {
@@ -297,16 +318,26 @@ function tierOdds(w, luck = 0) {
   return [1 - t2 - t3 - t4, t2, t3, t4, 0];
 }
 
-const CRIT_MULT = 2;
+const CRIT_MULT = BAL.critMult;
 
-// 每波打完的「三選一」獎勵
+// 三選一：每三波一次（第 3、6、9、13、16、19…波打完）；第 10、20、30…波打完首領也有一次（首領獎勵）
+function pickAfter(w) {
+  const r = w % 10;
+  if (r === 0) return 'boss';
+  return r === 3 || r === 6 || r === 9 ? 'pick' : null;
+}
+// 三選一的獎勵（工單08：次數變少，每次給的量大約是原本的 2.5 倍）
+// name 名字、say 一句白話；apply 拿到時做什麼
 const REWARDS = {
-  relic: { icon: 'relic', label: '免費遺物' },
-  atk:   { icon: '⚔️', label: '傷害 +12%', apply: G => { G.bonus.dmg += 0.12; } },
-  rate:  { icon: '⚡', art: 'ic_hourglass', label: '攻速 +10%', apply: G => { G.bonus.rate += 0.10; } },
-  crit:  { icon: '🎯', art: 'ic_weapon', label: '暴擊 +6%', apply: G => { G.bonus.crit += 0.06; } },
-  life:  { icon: '❤️', art: 'ic_life', label: '生命 +6', apply: G => { G.maxLife += 2; G.life = Math.min(G.maxLife, G.life + 6); } },
-  gold:  { icon: '🪙', art: 'ic_gold', label: '金幣', apply: G => { G.gold += rewardGold(G.wave); } },
+  relic: { icon: 'relic', name: '免費遺物', say: '直接放進背包' },
+  atk:   { icon: '⚔️', name: '傷害提升', say: '所有武器打更痛', val: 0.30, apply: G => { G.bonus.dmg += 0.30; } },
+  rate:  { icon: '⚡', art: 'ic_hourglass', name: '攻速提升', say: '所有武器打更快', val: 0.25, apply: G => { G.bonus.rate += 0.25; } },
+  crit:  { icon: '🎯', art: 'ic_weapon', name: '暴擊提升', say: '所有武器更常暴擊', val: 0.15, apply: G => { G.bonus.crit += 0.15; } },
+  life:  { icon: '❤️', art: 'ic_life', name: '基地補強', say: '基地血量上限變高，再補血', val: 5, heal: 15, apply: G => { G.maxLife += 5; G.life = Math.min(G.maxLife, G.life + 15); } },
+  gold:  { icon: '🪙', art: 'ic_gold', name: '一袋金幣', say: '馬上拿到金幣', apply: G => { G.gold += rewardGold(G.wave); } },
 };
-function rewardGold(w) { return 6 + w; }
-function relicTier(w) { return w >= 14 ? 3 : w >= 7 ? 2 : 1; }
+function rewardGold(w) { return Math.round(2.5 * (6 + w * 0.6)); }
+function relicTier(w) { return w >= 26 ? 4 : w >= 13 ? 3 : w >= 6 ? 2 : 1; }
+
+// 存檔版本（格式改了就加一）
+const SAVE_VERSION = 3;

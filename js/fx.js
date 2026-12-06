@@ -131,7 +131,7 @@ function fxSparks(list, x, y, n, colors) {
 /* ---------------- 戰場上的武器 ---------------- */
 const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']);
 // 依背包裡的科技武器排位置：飛的在基地上方、地上的在基地前面；太多就縮小、排兩排
-function fxWeaponLayout(items, baseX, groundY) {
+function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
   const fly = [], ground = [];
   for (const it of items) {
     if (ITEMS[it.id].kind !== 'atk') continue;
@@ -143,7 +143,7 @@ function fxWeaponLayout(items, baseX, groundY) {
   const fPer = Math.max(1, Math.floor(100 / (fSize * 1.12)));
   fly.forEach((it, i) => {
     const row = Math.floor(i / fPer), col = i % fPer;
-    out.push({ it, fly: true, size: fSize, maxW: fSize * 1.12, x: 4 + fSize * 0.56 + col * fSize * 1.12 + (row % 2) * fSize * 0.5, y: 66 - row * fSize * 0.9 });
+    out.push({ it, fly: true, size: fSize, maxW: fSize * 1.12, x: 4 + fSize * 0.56 + col * fSize * 1.12 + (row % 2) * fSize * 0.5, y: flyY - row * fSize * 0.9 });
   });
   // 地上的：站在基地前面的地上（畫面最下面那條），平均分格子；一排放不下就排第二、三排（後排高一點）
   const gRows = ground.length > 10 ? 3 : ground.length > 4 ? 2 : 1;

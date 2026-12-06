@@ -5,11 +5,11 @@
   const KEY = 'phk-layout-v2';
   // 正式版面（董事長輸出的參數貼回來後，改這裡）。w、h 是零件本身的大小（不存，只看這裡）
   const BASE = {
-    wave:   { x: 12, y: 7, w: 74, h: 30 },
-    life:   { x: 90, y: 7, w: 62, h: 30 },
-    gold:   { x: 154, y: 7, w: 70, h: 30 },
-    shards: { x: 226, y: 7, w: 62, h: 30 },
-    odds:   { x: 290, y: 7, w: 30, h: 30 },
+    wave:   { x: 10, y: 7, w: 68, h: 30 },
+    life:   { x: 80, y: 7, w: 58, h: 30 },
+    gold:   { x: 138, y: 7, w: 80, h: 30 },
+    shards: { x: 220, y: 7, w: 76, h: 30 },
+    odds:   { x: 297, y: 7, w: 22, h: 30 },
     field:  { x: 0, y: 44, w: 390, h: 210 },
     speed:  { x: 306, y: 52, w: 76, h: 36 },
     pack:   { x: 0, y: 254, w: 390, h: 280 },
@@ -51,16 +51,29 @@
     return { x: o ? o.x : b.x, y: o ? o.y : b.y, s: o ? o.s : 1, w: b.w, h: b.h };
   }
 
+  // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
+  const GROW = 194;
+  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'go'].includes(k);
   function apply() {
+    const fk = (layoutOn() ? 0 : window.PHK_FK) || 0;
     for (const [k, el] of Object.entries(parts)) {
       const p = pos(k);
+      let y = p.y, h = p.h, op = '';
+      if (fk > 0) {
+        if (k === 'field') h = p.h + GROW * fk;
+        else if (k === 'pack') y = p.y + GROW * fk;
+        else if (HIDE_IN_FIGHT(k)) { y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); }
+      }
       el.style.left = `${p.x}px`;
-      el.style.top = `${p.y}px`;
+      el.style.top = `${y}px`;
       el.style.width = `${p.w}px`;
-      el.style.height = `${p.h}px`;
+      el.style.height = `${h}px`;
+      el.style.opacity = op;
+      el.style.visibility = op === '0' ? 'hidden' : '';
       el.style.transform = p.s === 1 ? '' : `scale(${p.s})`;
     }
   }
+  function layoutOn() { return document.body.classList.contains('layout-on'); }
 
   function exportText() {
     const out = {};
