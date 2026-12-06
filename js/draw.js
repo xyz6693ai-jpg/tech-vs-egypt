@@ -2,6 +2,7 @@
 'use strict';
 
 function roundRect(ctx, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -105,35 +106,44 @@ function drawSymbol(ctx, id, cx, cy, s) {
   ctx.restore();
 }
 
+// 階級顏色（二～五階）
+const TIER_COLORS = [null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
+// 外框：攻擊型青藍發光、輔助型（埃及遺物）金色發光
+const FRAME = { atk: '#45e6ff', buf: '#ffd34d' };
+
 // 畫一個道具方塊：x,y,w,h 是像素範圍
 function drawItemBlock(ctx, item, x, y, w, h, opts = {}) {
   const def = ITEMS[item.id];
   const pad = 3;
+  const frame = FRAME[def.kind];
   ctx.save();
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
-  if (opts.glow) { ctx.shadowColor = opts.glow; ctx.shadowBlur = 18; }
+  ctx.shadowColor = opts.glow || frame;
+  ctx.shadowBlur = opts.glow ? 18 : 8;
   roundRect(ctx, x + pad, y + pad, w - pad * 2, h - pad * 2, 10);
   ctx.fillStyle = def.color;
   ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = frame; ctx.stroke();
   ctx.shadowBlur = 0;
-  // 攻擊類：冷色＋斜紋；加強類：暖色＋金框
-  if (def.kind === 'buf') {
-    ctx.lineWidth = 3; ctx.strokeStyle = '#fff2b0'; ctx.stroke();
-  } else {
-    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.stroke();
-  }
   if (opts.flash) {
     ctx.fillStyle = `rgba(255,255,255,${opts.flash})`;
     ctx.fill();
   }
   const s = Math.min(w, h) * 0.58;
   drawSymbol(ctx, item.id, x + w / 2, y + h / 2, s);
-  // 階級：右下角小點
-  for (let i = 0; i < item.tier; i++) {
-    ctx.beginPath();
-    ctx.arc(x + w - 12 - i * 10, y + h - 11, 3.6, 0, Math.PI * 2);
-    ctx.fillStyle = item.tier === 3 ? '#ff5cf0' : item.tier === 2 ? '#7dffb0' : '#fff';
-    ctx.fill();
+  // 階級：右下角數字徽章（一階不標）
+  if (item.tier > 1 && !opts.noTier) {
+    const r = Math.max(8, Math.min(12, Math.min(w, h) * 0.2));
+    const bx = x + w - pad - r - 1, by = y + h - pad - r - 1;
+    ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2);
+    ctx.fillStyle = TIER_COLORS[item.tier - 1];
+    if (item.tier === TIER_MAX) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 10; }
+    ctx.fill(); ctx.shadowBlur = 0;
+    ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.font = `900 ${Math.round(r * 1.4)}px -apple-system, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(item.tier), bx, by + 1);
   }
   if (opts.selected) {
     roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 11);

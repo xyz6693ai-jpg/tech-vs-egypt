@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#120f1a">
   <title>金字塔駭客</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css?v=20261206b">
+  <link rel="stylesheet" href="css/style.css?v=20261206c">
 </head>
 <body>
   <div id="stage">
@@ -14,11 +14,13 @@
       <span class="stat" id="sWave">第1波</span>
       <span class="stat life"><i>♥</i><b id="sLife">20</b></span>
       <span class="stat gold"><i class="coin"></i><b id="sGold">12</b></span>
+      <button id="btnOdds" class="odds-btn" type="button" aria-label="機率">％</button>
       <button id="layoutToggle" class="layout-toggle" type="button" aria-label="排版模式">▦</button>
     </div>
 
     <div class="block" id="b-field" data-block="field">
       <canvas id="fieldCanvas"></canvas>
+      <button id="btnSpeed" class="speed-btn" type="button">▶1倍</button>
     </div>
 
     <div class="block" id="b-pack" data-block="pack">
@@ -28,6 +30,7 @@
     <div class="block" id="b-actions" data-block="actions">
       <button id="btnRotate" type="button">旋轉</button>
       <button id="btnSell" type="button">出售</button>
+      <button id="btnMerge" type="button" class="merge">AI合成</button>
       <button id="btnGo" type="button" class="go">開戰</button>
     </div>
 
@@ -50,6 +53,17 @@
       </div>
     </div>
 
+    <div id="pickScreen" class="overlay pick hidden">
+      <div class="pick-box">
+        <div class="pick-title">選一個</div>
+        <div id="pickCards" class="pick-cards"></div>
+      </div>
+    </div>
+
+    <div id="oddsPanel" class="overlay odds hidden">
+      <div class="odds-box" id="oddsBody"></div>
+    </div>
+
     <div id="layoutBar" class="layout-bar hidden">
       <button id="btnExport" type="button">輸出</button>
       <button id="btnResetLayout" type="button">重設</button>
@@ -60,10 +74,10 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=20261206b"></script>
-  <script src="js/draw.js?v=20261206b"></script>
-  <script src="js/game.js?v=20261206b"></script>
-  <script src="js/layout.js?v=20261206b"></script>
+  <script src="js/data.js?v=20261206c"></script>
+  <script src="js/draw.js?v=20261206c"></script>
+  <script src="js/game.js?v=20261206c"></script>
+  <script src="js/layout.js?v=20261206c"></script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

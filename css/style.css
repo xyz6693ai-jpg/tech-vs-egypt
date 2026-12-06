@@ -98,3 +98,46 @@ body.layout-on .block.grab { outline-style: solid; outline-color: #fff; z-index:
 }
 .export-box textarea { width: 100%; height: 120px; font-size: 12px; background: #111; color: #9f9; border: 0; resize: none; }
 #exportMsg { font-size: 14px; color: #ffd34d; margin-top: 4px; }
+
+/* 工單03：加速、機率、AI合成、三選一、外框顏色 */
+.speed-btn {
+  position: absolute; right: 8px; top: 8px; z-index: 3; height: 36px; padding: 0 12px;
+  font-size: 16px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.35);
+}
+.speed-btn.on { background: #ffd34d; color: #000; border-color: #ffd34d; }
+.odds-btn {
+  width: 34px; height: 30px; padding: 0; font-size: 16px; margin-left: auto;
+  background: rgba(255,255,255,.08); box-shadow: none;
+}
+.odds-btn + .layout-toggle { margin-left: 6px; }
+#b-actions { gap: 8px; padding: 4px 10px; }
+#b-actions button { font-size: 17px; }
+#b-actions .merge { background: linear-gradient(#b05cff, #7a2fd6); }
+#b-actions .merge:disabled { background: #2a2438; }
+.card.k-atk { border-color: #45e6ff; box-shadow: 0 0 8px rgba(69,230,255,.35); }
+.card.k-buf { border-color: #ffd34d; box-shadow: 0 0 8px rgba(255,211,77,.35); }
+.card.sel { border-color: #fff; }
+.card.can-merge::after {
+  content: "合"; position: absolute; left: 4px; top: 3px; font-size: 14px; font-weight: 900;
+  background: #ff3dd8; color: #fff; border-radius: 8px; padding: 0 5px;
+}
+.overlay.pick { z-index: 45; background: rgba(5,3,10,.82); }
+.pick-box { text-align: center; }
+.pick-title { font-size: 30px; font-weight: 900; color: #ffd34d; margin-bottom: 18px; }
+.pick-cards { display: flex; gap: 12px; }
+.pick-card {
+  width: 110px; height: 170px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  background: #1d1828; border: 3px solid #ffd34d; border-radius: 16px; padding: 6px;
+}
+.pick-icon { font-size: 54px; line-height: 1; }
+.pick-label { font-size: 20px; font-weight: 900; color: #ffd34d; }
+.overlay.odds { z-index: 46; background: rgba(5,3,10,.8); }
+.odds-box { width: 340px; background: #120f1a; border: 2px solid #ffd34d; border-radius: 16px; padding: 14px; }
+.odds-title { font-size: 20px; font-weight: 900; text-align: center; margin-bottom: 10px; }
+.odds-tiers { display: flex; justify-content: space-between; margin-bottom: 14px; }
+.odds-tier { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 15px; font-weight: 800; }
+.odds-tier.zero { opacity: .3; }
+.tb { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #111; font-weight: 900; }
+.tb.t1 { background: #ddd; } .tb.t2 { background: #7dffb0; } .tb.t3 { background: #c77dff; } .tb.t4 { background: #ffa53d; } .tb.t5 { background: #ff3dd8; }
+.odds-items { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px 4px; }
+.odds-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 14px; font-weight: 800; }
