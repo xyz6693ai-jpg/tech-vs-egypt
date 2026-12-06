@@ -1,1034 +1,863 @@
-const canvas = document.getElementById('battleCanvas');
-const ctx = canvas.getContext('2d');
-const backpackEl = document.getElementById('backpack');
-const shopGrid = document.getElementById('shopGrid');
-const upgradeChoices = document.getElementById('upgradeChoices');
-const logEl = document.getElementById('combatLog');
+// 《金字塔駭客》主程式（原創）
+'use strict';
 
-const GAP = 2;
+const STAGE_W = 390, STAGE_H = 732;
+const FIELD_W = 390, FIELD_H = 210;
+const PACK_W = 390, PACK_H = 280;
+const CELL = 52;
+const PLAYER_X = 40, PLAYER_Y = 168;
+const STOP_X = 74;
+const RANGE_X = 320; // 怪物走進這條線以內，武器才打得到
 
-const TEXT = {
-  en: {
-    title: 'Infinite Backpack',
-    labels: { wave: 'Wave', life: 'Life', gold: 'Gold', runes: 'Runes' },
-    packTitle: 'Backpack Grid',
-    shop: 'Shop',
-    upgrades: 'Post-Wave Upgrade',
-    phases: { prep: 'Pack phase', combat: 'Auto combat', reward: 'Choose reward', gameover: 'Gate broken' },
-    buttons: { rotate: 'Rotate', merge: 'Merge', forge: 'Forge', sell: 'Sell', reroll: 'Reroll', expand: 'Expand', start: 'Start Wave', restart: 'Restart' },
-    selectedEmpty: 'Select an item to inspect it. Gems, gears, and batteries empower adjacent weapons.',
-    adjacent: 'Adjacent',
-    none: 'None',
-    sellFor: 'Sell',
-    gold: 'gold',
-    current: 'Current',
-    prepRound: wave => `Preparing wave ${wave}`,
-    combatRound: wave => `Wave ${wave} in progress`,
-    bought: name => `Bought ${name}.`,
-    noSpace: 'No free backpack space.',
-    needGold: amount => `Need ${amount} more gold.`,
-    rerolled: 'Shop rerolled.',
-    maxPack: 'Backpack is already at max size.',
-    expandNeed: cost => `Expansion costs ${cost} gold.`,
-    expanded: 'Backpack expanded.',
-    merged: (name, tier) => `${name} merged into T${tier}.`,
-    noMerge: 'No matching same-tier items can merge.',
-    selectForge: 'Select an item with a forge partner.',
-    forgeNoSpace: 'Forged item does not fit.',
-    forged: name => `Forged ${name}.`,
-    noForge: 'No adjacent forge recipe found.',
-    rotateBlocked: 'Rotation would collide or leave the grid.',
-    sold: name => `Sold ${name}.`,
-    upgraded: name => `Upgrade: ${name}. Repack for the next wave.`,
-    incoming: (wave, count) => `Wave ${wave} incoming: ${count} enemies.`,
-    broken: wave => `The gate broke on wave ${wave}.`,
-    victory: gold => `Victory. Earned ${gold} gold. Choose one upgrade.`,
-    intro: 'Buy items, arrange the backpack, then start the wave.',
-    canvasPrep: 'Pack your build, then start the wave',
-    canvasReward: 'Victory: choose an upgrade',
-    langButton: '中文',
-    coin: 'Gold',
-  },
-  zh: {
-    title: '无限背包',
-    labels: { wave: '波次', life: '生命', gold: '金币', runes: '符文' },
-    packTitle: '背包矩阵',
-    shop: '商店',
-    upgrades: '战后升级',
-    phases: { prep: '整理背包', combat: '自动战斗', reward: '选择奖励', gameover: '防线崩溃' },
-    buttons: { rotate: '旋转', merge: '合成', forge: '锻造', sell: '出售', reroll: '刷新', expand: '扩容', start: '开始战斗', restart: '重新开始' },
-    selectedEmpty: '选择道具查看效果。宝石、齿轮、电池会强化相邻武器。',
-    adjacent: '相邻',
-    none: '无',
-    sellFor: '出售',
-    gold: '金币',
-    current: '当前',
-    prepRound: wave => `准备第 ${wave} 波`,
-    combatRound: wave => `第 ${wave} 波进行中`,
-    bought: name => `买入 ${name}。`,
-    noSpace: '背包没有可用空间。',
-    needGold: amount => `金币不足，还需要 ${amount}。`,
-    rerolled: '商店已刷新。',
-    maxPack: '背包已经达到最大尺寸。',
-    expandNeed: cost => `扩容需要 ${cost} 金币。`,
-    expanded: '背包扩容完成。',
-    merged: (name, tier) => `${name} 合成为 T${tier}。`,
-    noMerge: '没有可合成的同名同阶道具。',
-    selectForge: '先选择一个可锻造道具。',
-    forgeNoSpace: '锻造产物放不下。',
-    forged: name => `锻造出 ${name}。`,
-    noForge: '相邻道具没有可用锻造配方。',
-    rotateBlocked: '旋转后会碰撞或越界。',
-    sold: name => `出售 ${name}。`,
-    upgraded: name => `升级：${name}。整理背包准备下一波。`,
-    incoming: (wave, count) => `第 ${wave} 波来袭：${count} 个敌人。`,
-    broken: wave => `防线在第 ${wave} 波崩溃。`,
-    victory: gold => `胜利，获得 ${gold} 金币。选择一项升级。`,
-    intro: '买入道具，整理背包，然后开始战斗。',
-    canvasPrep: '整理背包后开始战斗',
-    canvasReward: '战斗胜利：选择升级',
-    langButton: 'EN',
-    coin: '金币',
-  },
-};
+const $ = id => document.getElementById(id);
+const stageEl = $('stage');
+const fieldCanvas = $('fieldCanvas');
+const packCanvas = $('packCanvas');
+const fctx = fieldCanvas.getContext('2d');
+const pctx = packCanvas.getContext('2d');
 
-const state = {
-  lang: 'en',
-  phase: 'prep',
-  wave: 1,
-  gold: 36,
-  runes: 0,
-  lives: 20,
-  maxLives: 20,
-  cols: 6,
-  rows: 5,
-  items: [],
-  shop: [],
-  selected: null,
-  dragging: null,
-  dragOffset: { x: 0, y: 0 },
-  dragStart: { x: 0, y: 0 },
-  dragMoved: false,
-  enemies: [],
-  projectiles: [],
-  particles: [],
-  floaters: [],
-  spawnQueue: [],
-  spawnTimer: 0,
-  waveGold: 0,
-  rewardChoices: [],
-  frame: 0,
-  last: 0,
-  upgrades: {
-    weaponDamage: 0,
-    quickHands: 0,
-    merchant: 0,
-    vitality: 0,
-    alchemy: 0,
-    salvage: 0,
-    lucky: 0,
-    deepPack: 0,
-  },
-  messages: [],
-};
+const params = new URLSearchParams(location.search);
+const SPEED = Math.min(8, Math.max(1, Number(params.get('speed')) || 1)); // 測試用
 
-let nextItemId = 1;
+let G;
+let uidSeq = 1;
+let stageK = 1;
 
-function uid() {
-  return nextItemId++;
+function rand(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+/* ---------------- 開局 ---------------- */
+function newGame() {
+  G = {
+    wave: 1,
+    life: ECON.startLife,
+    maxLife: ECON.startLife,
+    gold: ECON.startGold,
+    phase: 'shop',
+    packStep: 0,
+    items: [],
+    selected: null,
+    shop: [],
+    shopSel: -1,
+    rerolls: 0,
+    monsters: [],
+    shots: [],
+    beams: [],
+    particles: [],
+    texts: [],
+    queue: [],
+    spawnT: 0,
+    hurt: 0,
+    banner: null,
+    time: 0,
+    paused: false,
+    kills: 0,
+  };
+  G.items.push(makeItem('drone', 1, 0, 1));
+  rollShop();
+  hideTip();
+  $('loseScreen').classList.add('hidden');
+  renderUI();
 }
 
-function itemDef(item) {
-  return ITEM_DEFS[item.type];
+function makeItem(id, tier, x, y, rotated = false) {
+  const d = ITEMS[id];
+  return { uid: uidSeq++, id, tier, x, y, w: rotated ? d.h : d.w, h: rotated ? d.w : d.h, cd: rand(0, 0.4), flash: 0 };
 }
 
-function tx() {
-  return TEXT[state.lang];
-}
+function packSize() { return ECON.packSteps[G.packStep]; }
 
-function localName(def) {
-  return state.lang === 'zh' ? def.name : (def.nameEn || def.name);
-}
-
-function localDesc(def) {
-  return state.lang === 'zh' ? def.desc : (def.descEn || def.desc);
-}
-
-function setLanguage(lang) {
-  state.lang = lang;
-  document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
-  renderAll();
-  logEl.innerHTML = state.messages.map(m => `<div>${m}</div>`).join('');
-}
-
-function cloneShape(shape) {
-  return shape.map(row => row.slice());
-}
-
-function rotateShape(shape) {
-  const h = shape.length;
-  const w = shape[0].length;
-  const out = Array.from({ length: w }, () => Array(h).fill(0));
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) out[x][h - 1 - y] = shape[y][x];
-  }
+/* ---------------- 背包格子 ---------------- */
+function cellsOf(it, x = it.x, y = it.y, w = it.w, h = it.h) {
+  const out = [];
+  for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) out.push([x + i, y + j]);
   return out;
 }
 
-function itemShape(item) {
-  let shape = cloneShape(itemDef(item).shape);
-  if (item.rotated) shape = rotateShape(shape);
-  return shape;
-}
-
-function shapeSize(shape) {
-  return { w: shape[0].length, h: shape.length };
-}
-
-function occupiedCells(item, atX = item.x, atY = item.y, shape = itemShape(item)) {
-  const cells = [];
-  for (let y = 0; y < shape.length; y++) {
-    for (let x = 0; x < shape[y].length; x++) {
-      if (shape[y][x]) cells.push({ x: atX + x, y: atY + y });
-    }
-  }
-  return cells;
-}
-
-function canPlace(item, x, y, rotated = item.rotated, ignoreId = item.id) {
-  const shape = rotated ? rotateShape(cloneShape(itemDef(item).shape)) : cloneShape(itemDef(item).shape);
-  for (const cell of occupiedCells(item, x, y, shape)) {
-    if (cell.x < 0 || cell.y < 0 || cell.x >= state.cols || cell.y >= state.rows) return false;
-    const hit = state.items.find(other => other.id !== ignoreId && occupiedCells(other).some(c => c.x === cell.x && c.y === cell.y));
-    if (hit) return false;
+function canPlace(x, y, w, h, ignoreUid) {
+  const { cols, rows } = packSize();
+  if (x < 0 || y < 0 || x + w > cols || y + h > rows) return false;
+  for (const it of G.items) {
+    if (it.uid === ignoreUid) continue;
+    if (x < it.x + it.w && x + w > it.x && y < it.y + it.h && y + h > it.y) return false;
   }
   return true;
 }
 
-function firstFit(type, tier = 1) {
-  const probe = { id: -1, type, tier, x: 0, y: 0, rotated: false };
-  for (let y = 0; y < state.rows; y++) {
-    for (let x = 0; x < state.cols; x++) {
-      if (canPlace(probe, x, y, false, -1)) return { x, y, rotated: false };
-      if (canPlace(probe, x, y, true, -1)) return { x, y, rotated: true };
+function findSpot(w, h) {
+  const { cols, rows } = packSize();
+  for (const [ww, hh, rot] of [[w, h, false], [h, w, true]]) {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      if (canPlace(x, y, ww, hh)) return { x, y, rot };
     }
   }
   return null;
 }
 
-function price(type, tier = 1) {
-  const discount = 1 - state.upgrades.merchant * 0.1;
-  return Math.max(1, Math.floor(ITEM_DEFS[type].cost * tier * discount));
+function itemAt(cx, cy) {
+  return G.items.find(it => cx >= it.x && cx < it.x + it.w && cy >= it.y && cy < it.y + it.h);
 }
 
-function sellValue(item) {
-  const base = Math.floor(price(item.type, item.tier) * (state.upgrades.salvage ? 0.8 : 0.6));
-  return Math.max(1, base);
-}
-
-function log(text) {
-  state.messages.unshift(text);
-  state.messages.length = 4;
-  logEl.innerHTML = state.messages.map(m => `<div>${m}</div>`).join('');
-}
-
-function rollShop(extraReward = false) {
-  state.shop = [];
-  for (let i = 0; i < 4; i++) {
-    let type = SHOP_POOL[Math.floor(Math.random() * SHOP_POOL.length)];
-    let tier = 1;
-    const highChance = extraReward ? 0.24 + state.upgrades.lucky * 0.08 : 0.05 + state.upgrades.lucky * 0.04;
-    if (Math.random() < highChance) tier = 2;
-    if (Math.random() < 0.03 + state.upgrades.lucky * 0.02) {
-      const artifacts = Object.values(ITEM_DEFS).filter(d => d.artifact);
-      const artifact = artifacts[Math.floor(Math.random() * artifacts.length)];
-      type = Object.keys(ITEM_DEFS).find(k => ITEM_DEFS[k] === artifact);
-      tier = 1;
-    }
-    state.shop.push({ type, tier });
+function touching(a, b) {
+  const ca = cellsOf(a), cb = cellsOf(b);
+  for (const [x1, y1] of ca) for (const [x2, y2] of cb) {
+    if (Math.abs(x1 - x2) + Math.abs(y1 - y2) === 1) return true;
   }
+  return false;
 }
 
-function createItem(type, tier = 1, x = 0, y = 0, rotated = false) {
-  return { id: uid(), type, tier, x, y, rotated, cooldown: Math.random() * 30 };
-}
-
-function buyOffer(index) {
-  if (state.phase !== 'prep') return;
-  const offer = state.shop[index];
-  if (!offer) return;
-  const cost = price(offer.type, offer.tier);
-  const spot = firstFit(offer.type, offer.tier);
-  if (!spot) {
-    log(tx().noSpace);
-    return;
-  }
-  if (state.gold < cost) {
-    log(tx().needGold(cost - state.gold));
-    return;
-  }
-  state.gold -= cost;
-  state.items.push(createItem(offer.type, offer.tier, spot.x, spot.y, spot.rotated));
-  state.shop.splice(index, 1);
-  log(tx().bought(localName(ITEM_DEFS[offer.type])));
-  renderAll();
-}
-
-function rerollShop() {
-  if (state.phase !== 'prep' || state.gold < 3) return;
-  state.gold -= 3;
-  rollShop();
-  log(tx().rerolled);
-  renderAll();
-}
-
-function expandPack() {
-  if (state.phase !== 'prep') return;
-  let cost = Math.max(8, 32 + (state.cols + state.rows - 11) * 12 - state.upgrades.deepPack * 18);
-  if (state.cols >= 8 && state.rows >= 7) {
-    log(tx().maxPack);
-    return;
-  }
-  if (state.gold < cost) {
-    log(tx().expandNeed(cost));
-    return;
-  }
-  state.gold -= cost;
-  if (state.cols <= state.rows && state.cols < 8) state.cols++;
-  else if (state.rows < 7) state.rows++;
-  else state.cols++;
-  if (state.upgrades.deepPack > 0) state.upgrades.deepPack--;
-  log(tx().expanded);
-  renderAll();
-}
-
-function adjacentItems(item) {
-  const cells = occupiedCells(item);
-  return state.items.filter(other => {
-    if (other.id === item.id) return false;
-    const ocells = occupiedCells(other);
-    return cells.some(a => ocells.some(b => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1));
-  });
-}
-
-function mergeItems() {
-  if (state.phase !== 'prep') return;
-  const candidates = state.items.slice().sort((a, b) => a.y - b.y || a.x - b.x);
-  for (const a of candidates) {
-    const b = candidates.find(other => other.id !== a.id && other.type === a.type && other.tier === a.tier && other.tier < 3);
-    if (!b) continue;
-    state.items = state.items.filter(item => item.id !== b.id);
-    a.tier++;
-    a.cooldown = 0;
-    if (!canPlace(a, a.x, a.y, a.rotated, a.id)) {
-      const spot = firstFit(a.type, a.tier);
-      if (spot) Object.assign(a, spot);
-    }
-    state.selected = a.id;
-    log(tx().merged(localName(itemDef(a)), a.tier));
-    renderAll();
-    return;
-  }
-  log(tx().noMerge);
-}
-
-function forgeArtifact() {
-  if (state.phase !== 'prep') return;
-  const selected = state.items.find(i => i.id === state.selected);
-  if (!selected) {
-    log(tx().selectForge);
-    return;
-  }
-  const near = adjacentItems(selected);
-  for (const other of near) {
-    const recipe = ARTIFACT_RECIPES.find(r =>
-      (r.a === selected.type && r.b === other.type) || (r.b === selected.type && r.a === other.type)
-    );
-    if (!recipe) continue;
-    const result = createItem(recipe.result, 1, selected.x, selected.y, false);
-    state.items = state.items.filter(i => i.id !== selected.id && i.id !== other.id);
-    if (!canPlace(result, result.x, result.y, result.rotated, result.id)) {
-      const spot = firstFit(result.type, 1);
-      if (!spot) {
-        state.items.push(selected, other);
-        log(tx().forgeNoSpace);
-        renderAll();
-        return;
-      }
-      Object.assign(result, spot);
-    }
-    state.items.push(result);
-    state.selected = result.id;
-    log(tx().forged(localName(ITEM_DEFS[result.type])));
-    renderAll();
-    return;
-  }
-  log(tx().noForge);
-}
-
-function rotateSelected() {
-  const item = state.items.find(i => i.id === state.selected);
-  if (!item || state.phase !== 'prep') return;
-  const next = !item.rotated;
-  if (canPlace(item, item.x, item.y, next, item.id)) {
-    item.rotated = next;
-    renderAll();
-  } else {
-    log(tx().rotateBlocked);
-  }
-}
-
-function sellSelected() {
-  const item = state.items.find(i => i.id === state.selected);
-  if (!item || state.phase !== 'prep') return;
-  state.gold += sellValue(item);
-  state.items = state.items.filter(i => i.id !== item.id);
-  state.selected = null;
-  log(tx().sold(localName(itemDef(item))));
-  renderAll();
-}
-
-function chooseUpgrade(id) {
-  const up = UPGRADES.find(u => u.id === id);
-  if (!up || state.phase !== 'reward') return;
-  state.upgrades[id]++;
-  if (id === 'vitality') {
-    state.maxLives += 3;
-    state.lives = Math.min(state.maxLives, state.lives + 3);
-  }
-  if (id === 'deepPack') state.gold += 6;
-  state.phase = 'prep';
-  state.wave++;
-  state.rewardChoices = [];
-  rollShop(true);
-  log(tx().upgraded(localName(up)));
-  renderAll();
-}
-
-function renderBackpack() {
-  const cell = cellSize();
-  backpackEl.style.setProperty('--cols', state.cols);
-  backpackEl.style.setProperty('--rows', state.rows);
-  backpackEl.innerHTML = '';
-  for (let i = 0; i < state.cols * state.rows; i++) {
-    const cell = document.createElement('div');
-    cell.className = 'cell';
-    backpackEl.appendChild(cell);
-  }
-  for (const item of state.items) {
-    const def = itemDef(item);
-    const shape = itemShape(item);
-    const size = shapeSize(shape);
-    const btn = document.createElement('button');
-    btn.className = `pack-item${state.selected === item.id ? ' selected' : ''}`;
-    btn.style.setProperty('--item-color', def.color);
-    btn.style.left = `${6 + item.x * (cell + GAP)}px`;
-    btn.style.top = `${6 + item.y * (cell + GAP)}px`;
-    btn.style.width = `${size.w * cell + (size.w - 1) * GAP}px`;
-    btn.style.height = `${size.h * cell + (size.h - 1) * GAP}px`;
-    btn.dataset.id = item.id;
-    btn.innerHTML = `${svgGlyph(item.type, def.color)}<span class="item-tier">T${item.tier}</span>`;
-    btn.addEventListener('pointerdown', startDrag);
-    btn.addEventListener('click', () => {
-      state.selected = item.id;
-      renderAll();
-    });
-    backpackEl.appendChild(btn);
-  }
-}
-
-function cellSize() {
-  const cell = backpackEl.querySelector('.cell');
-  if (cell) return cell.getBoundingClientRect().width || 44;
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--cell').trim();
-  if (raw.startsWith('min(')) {
-    const vw = window.innerWidth || 560;
-    return Math.max(30, Math.min(38, (vw - 72) / 8));
-  }
-  return Number.parseFloat(raw) || 44;
-}
-
-function renderShop() {
-  shopGrid.classList.toggle('hidden', state.phase === 'reward');
-  upgradeChoices.classList.toggle('hidden', state.phase !== 'reward');
-  shopGrid.innerHTML = '';
-  state.shop.forEach((offer, index) => {
-    const def = ITEM_DEFS[offer.type];
-    const card = document.createElement('button');
-    card.className = 'shop-card';
-    card.style.setProperty('--item-color', def.color);
-    card.disabled = state.phase !== 'prep';
-    card.innerHTML = `
-      ${svgGlyph(offer.type, def.color)}
-      <div class="card-name">${localName(def)} T${offer.tier}</div>
-      <div class="card-desc">${localDesc(def)}</div>
-      <div class="card-cost">${price(offer.type, offer.tier)} ${tx().gold}</div>
-    `;
-    card.addEventListener('click', () => buyOffer(index));
-    shopGrid.appendChild(card);
-  });
-}
-
-function renderUpgradeChoices() {
-  if (state.phase !== 'reward') return;
-  upgradeChoices.innerHTML = '';
-  if (!state.rewardChoices.length) {
-    state.rewardChoices = UPGRADES.slice().sort(() => Math.random() - 0.5).slice(0, 3).map(up => up.id);
-  }
-  for (const id of state.rewardChoices) {
-    const up = UPGRADES.find(entry => entry.id === id);
-    const card = document.createElement('button');
-    card.className = 'upgrade-card';
-    card.innerHTML = `<strong>${localName(up)}</strong><span>${localDesc(up)}</span><span>${tx().current} Lv.${state.upgrades[up.id]}</span>`;
-    card.addEventListener('click', () => chooseUpgrade(up.id));
-    upgradeChoices.appendChild(card);
-  }
-}
-
-function selectedText() {
-  const item = state.items.find(i => i.id === state.selected);
-  if (!item) return tx().selectedEmpty;
-  const def = itemDef(item);
-  const near = adjacentItems(item).map(i => localName(itemDef(i))).join(state.lang === 'zh' ? '、' : ', ') || tx().none;
-  return `${localName(def)} T${item.tier} | ${localDesc(def)}<br>${tx().adjacent}: ${near} | ${tx().sellFor} ${sellValue(item)} ${tx().gold}`;
-}
-
-function renderHud() {
-  document.getElementById('gameTitle').textContent = tx().title;
-  document.getElementById('phaseLabel').textContent = tx().phases[state.phase];
-  document.getElementById('waveLabel').textContent = tx().labels.wave;
-  document.getElementById('lifeLabel').textContent = tx().labels.life;
-  document.getElementById('goldLabel').textContent = tx().labels.gold;
-  document.getElementById('runeLabel').textContent = tx().labels.runes;
-  document.getElementById('waveStat').textContent = state.wave;
-  document.getElementById('lifeStat').textContent = `${state.lives}/${state.maxLives}`;
-  document.getElementById('goldStat').textContent = state.gold;
-  document.getElementById('runeStat').textContent = state.runes;
-  document.getElementById('packTitle').textContent = tx().packTitle;
-  document.getElementById('packSize').textContent = `${state.cols} x ${state.rows}`;
-  document.getElementById('selectedInfo').innerHTML = selectedText();
-  document.getElementById('shopTitle').textContent = state.phase === 'reward' ? tx().upgrades : tx().shop;
-  document.getElementById('roundInfo').textContent = state.phase === 'combat' ? tx().combatRound(state.wave) : tx().prepRound(state.wave);
-  document.getElementById('langBtn').textContent = tx().langButton;
-  document.getElementById('rotateBtn').textContent = tx().buttons.rotate;
-  document.getElementById('mergeBtn').textContent = tx().buttons.merge;
-  document.getElementById('forgeBtn').textContent = tx().buttons.forge;
-  document.getElementById('sellBtn').textContent = tx().buttons.sell;
-  document.getElementById('rerollBtn').textContent = `${tx().buttons.reroll} 3`;
-  const expandCost = Math.max(8, 32 + (state.cols + state.rows - 11) * 12 - state.upgrades.deepPack * 18);
-  document.getElementById('expandBtn').textContent = `${tx().buttons.expand} ${expandCost}`;
-  document.getElementById('startBtn').textContent = tx().buttons.start;
-  document.getElementById('restartBtn').textContent = tx().buttons.restart;
-  document.getElementById('rerollBtn').disabled = state.phase !== 'prep' || state.gold < 3;
-  document.getElementById('expandBtn').disabled = state.phase !== 'prep' || (state.cols >= 8 && state.rows >= 7);
-  document.getElementById('startBtn').disabled = state.phase !== 'prep' || !state.items.some(i => itemDef(i).family === 'weapon');
-  document.getElementById('startBtn').classList.toggle('hidden', state.phase === 'gameover');
-  document.getElementById('restartBtn').classList.toggle('hidden', state.phase !== 'gameover');
-  document.getElementById('rotateBtn').disabled = state.phase !== 'prep' || !state.selected;
-  document.getElementById('mergeBtn').disabled = state.phase !== 'prep';
-  document.getElementById('forgeBtn').disabled = state.phase !== 'prep' || !state.selected;
-  document.getElementById('sellBtn').disabled = state.phase !== 'prep' || !state.selected;
-}
-
-function renderAll() {
-  renderBackpack();
-  renderShop();
-  if (state.phase === 'reward') renderUpgradeChoices();
-  renderHud();
-  saveGame();
-}
-
-function startDrag(ev) {
-  if (state.phase !== 'prep') return;
-  const item = state.items.find(i => i.id === Number(ev.currentTarget.dataset.id));
-  if (!item) return;
-  state.selected = item.id;
-  state.dragging = { id: item.id, fromX: item.x, fromY: item.y };
-  state.dragStart.x = ev.clientX;
-  state.dragStart.y = ev.clientY;
-  state.dragMoved = false;
-  const rect = ev.currentTarget.getBoundingClientRect();
-  state.dragOffset.x = ev.clientX - rect.left;
-  state.dragOffset.y = ev.clientY - rect.top;
-  ev.currentTarget.setPointerCapture(ev.pointerId);
-  ev.currentTarget.classList.add('dragging');
-  renderHud();
-}
-
-function pointerToCell(ev) {
-  const rect = backpackEl.getBoundingClientRect();
-  const cell = cellSize();
-  return {
-    x: Math.floor((ev.clientX - rect.left - 6) / (cell + GAP)),
-    y: Math.floor((ev.clientY - rect.top - 6) / (cell + GAP)),
-  };
-}
-
-window.addEventListener('pointermove', ev => {
-  if (!state.dragging) return;
-  const item = state.items.find(i => i.id === state.dragging.id);
-  if (!item) return;
-  const el = backpackEl.querySelector(`[data-id="${item.id}"]`);
-  if (!el) return;
-  if (Math.hypot(ev.clientX - state.dragStart.x, ev.clientY - state.dragStart.y) > 6) state.dragMoved = true;
-  const rect = backpackEl.getBoundingClientRect();
-  el.style.left = `${ev.clientX - rect.left - state.dragOffset.x}px`;
-  el.style.top = `${ev.clientY - rect.top - state.dragOffset.y}px`;
-});
-
-function endDrag(ev) {
-  if (!state.dragging) return;
-  const item = state.items.find(i => i.id === state.dragging.id);
-  const cell = pointerToCell(ev);
-  if (item && state.dragMoved && canPlace(item, cell.x, cell.y, item.rotated, item.id)) {
-    item.x = cell.x;
-    item.y = cell.y;
-  } else if (item) {
-    item.x = state.dragging.fromX;
-    item.y = state.dragging.fromY;
-  }
-  state.dragging = null;
-  renderAll();
-}
-
-window.addEventListener('pointerup', endDrag);
-window.addEventListener('pointercancel', endDrag);
-
-function itemPower(item) {
-  const def = itemDef(item);
-  const near = adjacentItems(item);
-  let damageMul = Math.pow(1.55, item.tier - 1) * (1 + state.upgrades.weaponDamage * 0.12);
-  let cooldownMul = Math.pow(0.88, item.tier - 1) * (1 - state.upgrades.quickHands * 0.08);
-  let splash = def.splash || 0;
-  let chain = def.chain || 0;
-  let elements = new Set(def.element ? [def.element] : []);
-  for (const other of near) {
-    const od = itemDef(other);
-    const tierMul = 1 + (other.tier - 1) * 0.35;
-    if (od.damageMul) damageMul *= 1 + (od.damageMul - 1) * tierMul;
-    if (od.cooldownMul) cooldownMul *= Math.pow(od.cooldownMul, tierMul);
-    if (od.element) elements.add(od.element);
-    if (od.globalSpeed) cooldownMul *= od.globalSpeed;
-  }
-  for (const other of state.items) {
-    const od = itemDef(other);
-    if (od.globalSpeed && other.id !== item.id) cooldownMul *= od.globalSpeed;
-  }
-  if (state.upgrades.alchemy) damageMul *= 1 + elements.size * 0.08;
-  return {
-    damage: Math.round((def.damage || 0) * damageMul),
-    cooldown: Math.max(14, (def.cooldown || 60) * cooldownMul),
-    range: def.range || 220,
-    splash,
-    chain,
-    bleed: def.bleed || 0,
-    life: def.life || 0,
-    elements,
-  };
-}
-
-function waveQueue() {
-  const queue = [];
-  const w = state.wave;
-  const push = (kind, count) => {
-    for (let i = 0; i < count; i++) queue.push(kind);
-  };
-  push('rat', 6 + w);
-  push('slime', 3 + Math.floor(w * 0.7));
-  if (w >= 2) push('runner', 2 + Math.floor(w * 0.45));
-  if (w >= 4) push('brute', Math.floor(w / 2));
-  if (w >= 6) push('wisp', Math.floor(w / 2));
-  if (w % 5 === 0) push('boss', 1);
-  return queue.sort(() => Math.random() - 0.5);
-}
-
-function enemyStats(kind) {
-  const base = ENEMY_DEFS[kind];
-  const waveMul = 1 + (state.wave - 1) * 0.2;
-  const bossMul = kind === 'boss' ? 1 + state.wave * 0.12 : 1;
-  return {
-    kind,
-    name: base.name,
-    x: -30,
-    y: 236 + Math.sin(state.frame * 0.01) * 2,
-    hp: Math.round(base.hp * waveMul * bossMul),
-    maxHp: Math.round(base.hp * waveMul * bossMul),
-    speed: base.speed * (1 + Math.min(0.45, state.wave * 0.015)),
-    reward: base.reward + Math.floor(state.wave * 0.8),
-    damage: base.damage,
-    color: base.color,
-    size: base.size,
-    seed: Math.random() * 9,
-    hit: 0,
-    slow: 0,
-    burn: 0,
-    poison: 0,
-    bleed: 0,
-  };
-}
-
-function startCombat() {
-  if (state.phase !== 'prep' || !state.items.some(i => itemDef(i).family === 'weapon')) return;
-  state.phase = 'combat';
-  state.enemies = [];
-  state.projectiles = [];
-  state.particles = [];
-  state.spawnQueue = waveQueue();
-  state.spawnTimer = 0;
-  state.waveGold = 0;
-  log(tx().incoming(state.wave, state.spawnQueue.length));
-  renderAll();
-}
-
-function acquireTarget(item, power) {
-  const origin = weaponOrigin(item);
-  let best = null;
-  let bestScore = -Infinity;
-  for (const e of state.enemies) {
-    const d = Math.hypot(e.x - origin.x, e.y - origin.y);
-    if (d > power.range || e.hp <= 0) continue;
-    const score = e.x + (e.kind === 'boss' ? 80 : 0) - d * 0.05;
-    if (score > bestScore) {
-      best = e;
-      bestScore = score;
+// 找出所有「加強道具 → 武器」的連線
+function links() {
+  const out = [];
+  for (const b of G.items) {
+    if (ITEMS[b.id].kind !== 'buf') continue;
+    for (const a of G.items) {
+      if (ITEMS[a.id].kind !== 'atk') continue;
+      if (touching(a, b)) out.push([b, a]);
     }
   }
-  return best;
+  return out;
 }
 
-function weaponOrigin(item) {
-  const cells = occupiedCells(item);
-  const cx = cells.reduce((sum, c) => sum + c.x, 0) / cells.length;
-  const cy = cells.reduce((sum, c) => sum + c.y, 0) / cells.length;
-  return {
-    x: 80 + cx * 58,
-    y: 70 + cy * 30,
-  };
-}
-
-function damageEnemy(enemy, amount, power, source) {
-  enemy.hp -= amount;
-  enemy.hit = 5;
-  if (power.elements.has('frost')) enemy.slow = Math.max(enemy.slow, 95 + state.upgrades.alchemy * 30);
-  if (power.elements.has('ember')) enemy.burn = Math.max(enemy.burn, 110 + state.upgrades.alchemy * 28);
-  if (power.elements.has('poison')) enemy.poison = Math.max(enemy.poison, 140 + state.upgrades.alchemy * 35);
-  if (power.elements.has('shock')) power.chain += 1;
-  if (power.bleed) enemy.bleed += power.bleed;
-  state.floaters.push({ x: enemy.x, y: enemy.y - enemy.size, text: String(amount), color: source || '#f8fbff', life: 42 });
-}
-
-function fireWeapon(item, target, power) {
-  const origin = weaponOrigin(item);
-  const color = power.elements.has('frost') ? '#8fe7ff' : power.elements.has('ember') ? '#ff9a55' : power.elements.has('poison') ? '#92e36d' : '#f2c14e';
-  state.projectiles.push({
-    x: origin.x,
-    y: origin.y,
-    tx: target.x,
-    ty: target.y,
-    target,
-    speed: itemDef(item).family === 'weapon' && item.type.includes('cannon') ? 9 : 13,
-    damage: power.damage,
-    splash: power.splash,
-    chain: power.chain,
-    color,
-    power: { ...power, elements: new Set(power.elements) },
-  });
-}
-
-function updateCombat(dt) {
-  if (state.spawnQueue.length) {
-    state.spawnTimer -= dt;
-    if (state.spawnTimer <= 0) {
-      state.enemies.push(enemyStats(state.spawnQueue.shift()));
-      state.spawnTimer = Math.max(18, 58 - state.wave * 2);
-    }
+// 一把武器現在的實際數字
+function weaponStats(w) {
+  const d = ITEMS[w.id];
+  const s = { dmgUp: 0, rateUp: 0, crit: 0, heal: 0 };
+  for (const [b, a] of links()) {
+    if (a !== w) continue;
+    const v = ITEMS[b.id].val[b.tier - 1];
+    if (b.id === 'sun') s.dmgUp += v;
+    if (b.id === 'jar') s.rateUp += v;
+    if (b.id === 'eye') s.crit += v;
+    if (b.id === 'ankh') s.heal += v;
   }
-  for (const enemy of state.enemies) {
-    const slowMul = enemy.slow > 0 ? 0.48 : 1;
-    enemy.x += enemy.speed * slowMul * dt;
-    enemy.hit = Math.max(0, enemy.hit - dt);
-    enemy.slow = Math.max(0, enemy.slow - dt);
-    enemy.burn = Math.max(0, enemy.burn - dt);
-    enemy.poison = Math.max(0, enemy.poison - dt);
-    if (enemy.burn > 0 && state.frame % 18 === 0) enemy.hp -= 3 + state.wave;
-    if (enemy.poison > 0 && state.frame % 24 === 0) enemy.hp -= 4 + state.upgrades.alchemy * 2;
-    if (enemy.bleed > 0 && state.frame % 30 === 0) enemy.hp -= enemy.bleed;
-  }
-  for (const item of state.items) {
-    const def = itemDef(item);
-    if (def.family !== 'weapon') continue;
-    item.cooldown -= dt;
-    if (item.cooldown <= 0) {
-      const power = itemPower(item);
-      const target = acquireTarget(item, power);
-      if (target) {
-        fireWeapon(item, target, power);
-        item.cooldown = power.cooldown;
-      }
-    }
-  }
-  updateProjectiles(dt);
-  resolveEnemies();
-  if (!state.spawnQueue.length && state.enemies.length === 0 && state.phase === 'combat') finishWave(true);
+  s.dmg = d.dmg[w.tier - 1] * (1 + s.dmgUp);
+  s.every = d.every / (1 + s.rateUp);
+  s.crit = Math.min(0.9, s.crit);
+  s.chain = d.chain ? d.chain[w.tier - 1] : 1;
+  return s;
 }
 
-function updateProjectiles(dt) {
-  for (const p of state.projectiles) {
-    if (!p.target || p.target.hp <= 0) p.target = state.enemies.find(e => e.hp > 0) || null;
-    if (!p.target) {
-      p.done = true;
-      continue;
-    }
-    const dx = p.target.x - p.x;
-    const dy = p.target.y - p.y;
-    const d = Math.max(1, Math.hypot(dx, dy));
-    p.x += dx / d * p.speed * dt;
-    p.y += dy / d * p.speed * dt;
-    if (d < p.speed * dt + p.target.size) {
-      damageEnemy(p.target, p.damage, p.power, p.color);
-      if (p.splash) {
-        for (const e of state.enemies) {
-          if (e !== p.target && Math.hypot(e.x - p.target.x, e.y - p.target.y) < p.splash) {
-            damageEnemy(e, Math.round(p.damage * 0.55), p.power, p.color);
-          }
-        }
-      }
-      let chainTarget = p.target;
-      for (let i = 0; i < p.chain; i++) {
-        const next = state.enemies.find(e => e !== chainTarget && e.hp > 0 && Math.hypot(e.x - chainTarget.x, e.y - chainTarget.y) < 120);
-        if (!next) break;
-        damageEnemy(next, Math.round(p.damage * 0.45), p.power, '#d8f25a');
-        chainTarget = next;
-      }
-      p.done = true;
-      state.particles.push({ x: p.target.x, y: p.target.y, r: p.splash || 24, color: p.color, life: 18 });
-    }
-  }
-  state.projectiles = state.projectiles.filter(p => !p.done);
+/* ---------------- 商店 ---------------- */
+function rollOne() {
+  const id = Math.random() < SHOP_ODDS.atkShare ? pick(ATK_IDS) : pick(BUF_IDS);
+  const r = Math.random();
+  const t3 = SHOP_ODDS.tier3(G.wave), t2 = SHOP_ODDS.tier2(G.wave);
+  const tier = r < t3 ? 3 : r < t3 + t2 ? 2 : 1;
+  return { id, tier };
+}
+function rollShop() {
+  G.shop = [];
+  for (let i = 0; i < ECON.shopSlots; i++) G.shop.push(rollOne());
+  G.shopSel = -1;
 }
 
-function resolveEnemies() {
-  const armor = state.items.reduce((sum, item) => sum + (itemDef(item).armor || 0) * item.tier, 0);
-  for (const enemy of state.enemies) {
-    if (enemy.hp <= 0 && !enemy.dead) {
-      enemy.dead = true;
-      const bonus = 1 + state.items.reduce((sum, item) => sum + (itemDef(item).goldBonus || 0) * item.tier, 0);
-      const gained = Math.max(1, Math.round(enemy.reward * bonus));
-      state.gold += gained;
-      state.waveGold += gained;
-      if (enemy.kind === 'boss') state.runes += 2;
-      for (const item of state.items) {
-        if (itemDef(item).life && state.lives < state.maxLives) state.lives += itemDef(item).life;
-      }
-    }
-    if (enemy.x > canvas.width - 64 && !enemy.escaped && enemy.hp > 0) {
-      enemy.escaped = true;
-      state.lives -= Math.max(1, enemy.damage - Math.floor(armor / 2));
-      state.floaters.push({ x: canvas.width - 78, y: 188, text: `-${enemy.damage}`, color: '#e05243', life: 50 });
-      if (state.lives <= 0) finishWave(false);
-    }
-  }
-  state.enemies = state.enemies.filter(e => !e.dead && !e.escaped);
-}
-
-function finishWave(won) {
-  if (!won) {
-    state.phase = 'gameover';
-    log(tx().broken(state.wave));
-    renderAll();
-    return;
-  }
-  const herbHeal = state.items.reduce((sum, item) => sum + (itemDef(item).heal || 0) * item.tier, 0);
-  const runeBonus = state.items.reduce((sum, item) => sum + (itemDef(item).runeBonus || 0) * item.tier, 0) + state.upgrades.alchemy;
-  const interest = state.items.reduce((sum, item) => sum + (itemDef(item).interest || 0) * item.tier, 0);
-  state.lives = Math.min(state.maxLives, state.lives + herbHeal);
-  state.runes += runeBonus;
-  if (interest) state.gold += Math.floor(state.gold * interest);
-  state.phase = 'reward';
-  state.rewardChoices = [];
-  log(tx().victory(state.waveGold));
-  renderAll();
-}
-
-function drawBattle() {
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = '#111722';
-  ctx.fillRect(0, 0, w, h);
-  for (let y = 0; y < h; y += 32) {
-    for (let x = 0; x < w; x += 32) {
-      ctx.fillStyle = (x / 32 + y / 32) % 2 ? '#131b27' : '#101620';
-      ctx.fillRect(x, y, 32, 32);
-    }
-  }
-  ctx.fillStyle = '#202b3a';
-  ctx.fillRect(0, 210, w, 58);
-  ctx.fillStyle = '#2d394a';
-  for (let x = 0; x < w; x += 34) ctx.fillRect(x, 234, 18, 4);
-  ctx.fillStyle = 'rgba(242,193,78,0.14)';
-  ctx.fillRect(36, 28, 390, 186);
-  for (const item of state.items) {
-    const def = itemDef(item);
-    if (def.family !== 'weapon') continue;
-    const o = weaponOrigin(item);
-    const power = itemPower(item);
-    ctx.globalAlpha = 0.14;
-    ctx.fillStyle = def.color;
-    ctx.beginPath();
-    ctx.arc(o.x, o.y, power.range, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#0a0d13';
-    ctx.fillRect(o.x - 12, o.y - 12, 24, 24);
-    ctx.fillStyle = def.color;
-    ctx.fillRect(o.x - 9, o.y - 9, 18, 18);
-    ctx.fillStyle = '#f8fbff';
-    ctx.fillRect(o.x - 3, o.y - 3, 6, 6);
-  }
-  drawGate(ctx, w - 46, 230, state.lives, state.maxLives);
-  for (const p of state.projectiles) {
-    ctx.fillStyle = p.color;
-    ctx.fillRect(Math.round(p.x - 3), Math.round(p.y - 3), 6, 6);
-    ctx.fillStyle = '#f8fbff';
-    ctx.fillRect(Math.round(p.x - 1), Math.round(p.y - 1), 2, 2);
-  }
-  for (const enemy of state.enemies) drawPixelEnemy(ctx, enemy, state.frame);
-  for (const p of state.particles) {
-    ctx.globalAlpha = Math.max(0, p.life / 18) * 0.55;
-    ctx.strokeStyle = p.color;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(p.x - p.r / 2, p.y - p.r / 2, p.r, p.r);
-    ctx.globalAlpha = 1;
-    p.life--;
-  }
-  state.particles = state.particles.filter(p => p.life > 0);
-  for (const f of state.floaters) {
-    ctx.globalAlpha = Math.max(0, f.life / 42);
-    ctx.fillStyle = f.color;
-    ctx.font = '700 14px Courier New';
-    ctx.fillText(f.text, f.x, f.y);
-    ctx.globalAlpha = 1;
-    f.y -= 0.45;
-    f.life--;
-  }
-  state.floaters = state.floaters.filter(f => f.life > 0);
-  ctx.fillStyle = '#f2c14e';
-  ctx.font = '700 16px Courier New';
-  if (state.phase !== 'combat') ctx.fillText(state.phase === 'reward' ? tx().canvasReward : tx().canvasPrep, 22, 34);
-}
-
-function loop(time) {
-  const dt = Math.min(2.4, (time - state.last) / 16.67 || 1);
-  state.last = time;
-  state.frame++;
-  if (state.phase === 'combat') updateCombat(dt);
-  drawBattle();
-  requestAnimationFrame(loop);
-}
-
-function resetGame() {
-  Object.assign(state, {
-    phase: 'prep',
-    wave: 1,
-    gold: 36,
-    runes: 0,
-    lives: 20,
-    maxLives: 20,
-    cols: 6,
-    rows: 5,
-    items: [],
-    selected: null,
-    enemies: [],
-    projectiles: [],
-    particles: [],
-    floaters: [],
-    spawnQueue: [],
-    waveGold: 0,
-    upgrades: {
-      weaponDamage: 0,
-      quickHands: 0,
-      merchant: 0,
-      vitality: 0,
-      alchemy: 0,
-      salvage: 0,
-      lucky: 0,
-      deepPack: 0,
-    },
-    rewardChoices: [],
-    messages: [],
-  });
-  const starter = createItem('dagger', 1, 1, 1, false);
-  const bow = createItem('bow', 1, 3, 1, false);
-  const gem = createItem('gear', 1, 2, 1, false);
-  state.items.push(starter, bow, gem);
-  rollShop();
-  logEl.innerHTML = '';
-  log(tx().intro);
-  renderAll();
-}
-
-// ---- save / load -------------------------------------------------------
-// The run persists between sessions. Combat is transient, so it is never
-// saved mid-wave: reloading drops you back at the pack phase of that wave.
-const SAVE_KEY = 'pixel-backpack-roguelite-save';
-
-function saveGame() {
-  if (state.phase === 'combat') return;
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({
-      v: 1, lang: state.lang, phase: state.phase, wave: state.wave,
-      gold: state.gold, runes: state.runes, lives: state.lives, maxLives: state.maxLives,
-      cols: state.cols, rows: state.rows,
-      items: state.items.map(i => ({ id: i.id, type: i.type, tier: i.tier, x: i.x, y: i.y, rotated: !!i.rotated })),
-      shop: state.shop, upgrades: state.upgrades, rewardChoices: state.rewardChoices,
-      messages: state.messages, nextItemId,
-    }));
-  } catch (e) { /* storage unavailable - play without persistence */ }
-}
-
-function loadGame() {
-  let d;
-  try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return false; }
-  if (!d || !Array.isArray(d.items) || d.items.some(it => !ITEM_DEFS[it.type])) return false;
-  const baseUpgrades = {
-    weaponDamage: 0, quickHands: 0, merchant: 0, vitality: 0,
-    alchemy: 0, salvage: 0, lucky: 0, deepPack: 0,
-  };
-  Object.assign(state, {
-    lang: d.lang === 'zh' ? 'zh' : 'en',
-    phase: d.phase === 'combat' ? 'prep' : (d.phase || 'prep'),
-    wave: d.wave || 1, gold: d.gold || 0, runes: d.runes || 0,
-    lives: d.lives || 20, maxLives: d.maxLives || 20,
-    cols: d.cols || 6, rows: d.rows || 5,
-    items: d.items.map(i => ({ id: i.id, type: i.type, tier: i.tier, x: i.x, y: i.y, rotated: !!i.rotated, cooldown: Math.random() * 30 })),
-    shop: Array.isArray(d.shop) ? d.shop.filter(o => ITEM_DEFS[o.type]) : [],
-    upgrades: Object.assign(baseUpgrades, d.upgrades || {}),
-    rewardChoices: Array.isArray(d.rewardChoices) ? d.rewardChoices : [],
-    messages: Array.isArray(d.messages) ? d.messages : [],
-    selected: null, enemies: [], projectiles: [], particles: [], floaters: [], spawnQueue: [],
-  });
-  nextItemId = Math.max(d.nextItemId || 1, ...state.items.map(i => i.id + 1), 1);
-  if (state.phase === 'prep' && !state.shop.length) rollShop();
+function buy(i) {
+  const o = G.shop[i];
+  if (!o || G.phase !== 'shop') return false;
+  const cost = itemPrice(o.id, o.tier);
+  if (G.gold < cost) { toast('金幣不夠'); return false; }
+  const d = ITEMS[o.id];
+  const spot = findSpot(d.w, d.h);
+  if (!spot) { toast('背包放不下'); return false; }
+  G.gold -= cost;
+  const it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot);
+  G.items.push(it);
+  G.shop[i] = null;
+  G.shopSel = -1;
+  G.selected = it.uid;
+  it.flash = 1;
+  hideTip();
+  renderUI();
   return true;
 }
 
-document.getElementById('rerollBtn').addEventListener('click', rerollShop);
-document.getElementById('expandBtn').addEventListener('click', expandPack);
-document.getElementById('startBtn').addEventListener('click', startCombat);
-document.getElementById('restartBtn').addEventListener('click', resetGame);
-document.getElementById('rotateBtn').addEventListener('click', rotateSelected);
-document.getElementById('mergeBtn').addEventListener('click', mergeItems);
-document.getElementById('forgeBtn').addEventListener('click', forgeArtifact);
-document.getElementById('sellBtn').addEventListener('click', sellSelected);
-document.getElementById('langBtn').addEventListener('click', () => setLanguage(state.lang === 'en' ? 'zh' : 'en'));
-window.addEventListener('beforeunload', saveGame);
-
-if (loadGame()) {
-  document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
-  logEl.innerHTML = state.messages.map(m => `<div>${m}</div>`).join('');
-  renderAll();
-} else {
-  resetGame();
+function reroll() {
+  if (G.phase !== 'shop') return;
+  const cost = ECON.rerollCost(G.rerolls);
+  if (G.gold < cost) { toast('金幣不夠'); return; }
+  G.gold -= cost;
+  G.rerolls++;
+  rollShop();
+  hideTip();
+  renderUI();
 }
+
+function expand() {
+  if (G.phase !== 'shop') return;
+  const next = ECON.packSteps[G.packStep + 1];
+  if (!next) return;
+  if (G.gold < next.cost) { toast('金幣不夠'); return; }
+  G.gold -= next.cost;
+  G.packStep++;
+  renderUI();
+}
+
+function selectedItem() { return G.items.find(i => i.uid === G.selected); }
+
+function sell() {
+  const it = selectedItem();
+  if (!it || G.phase !== 'shop') return;
+  G.gold += sellPrice(it.id, it.tier);
+  G.items = G.items.filter(i => i !== it);
+  G.selected = null;
+  hideTip();
+  renderUI();
+}
+
+function rotate() {
+  const it = selectedItem();
+  if (!it || G.phase !== 'shop') return;
+  if (it.w === it.h) { toast('這個轉了一樣'); return; }
+  if (canPlace(it.x, it.y, it.h, it.w, it.uid)) {
+    [it.w, it.h] = [it.h, it.w];
+  } else {
+    const { cols, rows } = packSize();
+    let done = false;
+    for (let y = 0; y < rows && !done; y++) for (let x = 0; x < cols && !done; x++) {
+      if (canPlace(x, y, it.h, it.w, it.uid)) { it.x = x; it.y = y; [it.w, it.h] = [it.h, it.w]; done = true; }
+    }
+    if (!done) { toast('空間不夠轉'); return; }
+  }
+  showItemTip(it);
+  renderUI();
+}
+
+function tryMerge(src, dst) {
+  if (src === dst || src.id !== dst.id || src.tier !== dst.tier) return false;
+  if (dst.tier >= TIER_MAX) { toast('已經是最高階'); return false; }
+  dst.tier++;
+  dst.flash = 1.5;
+  G.items = G.items.filter(i => i !== src);
+  G.selected = dst.uid;
+  toast(`合成！${ITEMS[dst.id].name} 升到 ${dst.tier} 階`);
+  return true;
+}
+
+/* ---------------- 戰鬥 ---------------- */
+function startWave() {
+  if (G.phase !== 'shop') return;
+  if (!G.items.some(i => ITEMS[i.id].kind === 'atk')) { toast('背包裡要有武器'); return; }
+  G.phase = 'fight';
+  G.selected = null;
+  hideTip();
+  const w = G.wave;
+  const n = isBossWave(w) ? Math.ceil(waveCount(w) * 0.6) : waveCount(w);
+  const mix = waveMix(w);
+  const q = [];
+  for (let i = 0; i < n; i++) {
+    let r = Math.random(), type = 'scarab';
+    for (const [k, p] of Object.entries(mix)) { if (r < p) { type = k; break; } r -= p; }
+    q.push(type);
+  }
+  if (isBossWave(w)) q.splice(Math.floor(q.length / 2), 0, 'anubis');
+  G.queue = q;
+  G.spawnT = 0.6;
+  G.banner = { text: isBossWave(w) ? '首領來了！' : `第 ${w} 波`, t: 1.6, boss: isBossWave(w) };
+  for (const it of G.items) it.cd = rand(0.1, 0.5);
+  renderUI();
+}
+
+function spawn(type) {
+  const d = MONSTERS[type];
+  const hp = Math.round(d.hp * hpScale(G.wave));
+  G.monsters.push({
+    type, hp, maxHp: hp,
+    x: FIELD_W + 24, y: d.boss ? 160 : rand(134, 196),
+    spd: d.spd * spdScale(G.wave) * rand(0.92, 1.08),
+    atk: d.atk + atkBonus(G.wave),
+    hitT: d.hit * 0.5,
+    flash: 0, attacking: false, seed: Math.random() * 10,
+    stopX: STOP_X + d.size + rand(0, 26),
+  });
+}
+
+function aliveTargets() {
+  return G.monsters.filter(m => m.hp > 0 && m.x < RANGE_X).sort((a, b) => a.x - b.x);
+}
+
+function damage(m, dmg, crit, src) {
+  if (m.hp <= 0) return;
+  dmg = Math.round(dmg);
+  m.hp -= dmg;
+  m.flash = 0.16;
+  const def = MONSTERS[m.type];
+  const kb = def.boss ? 2 : Math.min(16, 4 + (dmg / m.maxHp) * 22);
+  m.x = Math.min(FIELD_W + 10, m.x + kb);
+  m.attacking = false;
+  G.texts.push({ x: m.x + rand(-6, 6), y: m.y - def.size - 10, txt: crit ? `${dmg}!` : `${dmg}`, color: crit ? '#ffd34d' : '#fff', size: crit ? 22 : 16, t: 0.8 });
+  if (m.hp <= 0) kill(m, src);
+}
+
+function kill(m, src) {
+  const def = MONSTERS[m.type];
+  G.gold += def.gold;
+  G.kills++;
+  G.texts.push({ x: m.x, y: m.y - 4, txt: `+${def.gold}`, color: '#ffd34d', size: 15, t: 0.9, coin: true });
+  // 碎成沙粒
+  const n = def.boss ? 70 : 22;
+  for (let i = 0; i < n; i++) {
+    G.particles.push({
+      x: m.x + rand(-def.size, def.size), y: m.y + rand(-def.size * 1.2, def.size * 0.6),
+      vx: rand(-60, 90), vy: rand(-140, -20), life: rand(0.7, 1.4),
+      color: pick(['#e8c77d', '#d4a95a', '#f3dba0', '#b8893f']), floor: m.y + def.size + rand(0, 8),
+    });
+  }
+  if (src) {
+    const heal = weaponStats(src).heal;
+    if (heal > 0 && G.life < G.maxLife) {
+      G.life = Math.min(G.maxLife, G.life + heal);
+      G.texts.push({ x: PLAYER_X, y: PLAYER_Y - 70, txt: `+${heal}♥`, color: '#7dffb0', size: 16, t: 0.9 });
+    }
+  }
+}
+
+function fire(w) {
+  const targets = aliveTargets();
+  if (!targets.length) return false;
+  const s = weaponStats(w);
+  const crit = Math.random() < s.crit;
+  const dmg = s.dmg * (crit ? CRIT_MULT : 1);
+  const t = targets[0];
+  const fromY = PLAYER_Y - 40;
+  w.flash = 0.6;
+  switch (w.id) {
+    case 'drone':
+      G.shots.push({ x: PLAYER_X + 18, y: fromY + rand(-8, 8), target: t, dmg, crit, src: w, spd: 620 });
+      break;
+    case 'laser':
+      G.beams.push({ kind: 'laser', x1: PLAYER_X + 18, y1: fromY, x2: t.x, y2: t.y, t: 0.14, max: 0.14 });
+      damage(t, dmg, crit, w);
+      break;
+    case 'tesla': {
+      let last = { x: PLAYER_X + 10, y: fromY };
+      const hit = [t];
+      for (const m of targets) {
+        if (hit.length >= s.chain) break;
+        if (!hit.includes(m)) hit.push(m);
+      }
+      for (const m of hit) {
+        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y, t: 0.18, max: 0.18 });
+        last = m;
+        damage(m, dmg, crit, w);
+      }
+      break;
+    }
+    case 'rail':
+      G.beams.push({ kind: 'rail', x1: PLAYER_X + 18, y1: t.y, x2: FIELD_W, y2: t.y, t: 0.2, max: 0.2 });
+      for (const m of targets) damage(m, dmg, crit, w);
+      break;
+  }
+  return true;
+}
+
+function update(dt) {
+  G.time += dt;
+  for (const it of G.items) it.flash = Math.max(0, it.flash - dt * 2.5);
+  G.hurt = Math.max(0, G.hurt - dt);
+  if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
+
+  if (G.phase === 'fight') {
+    // 出怪
+    G.spawnT -= dt;
+    if (G.queue.length && G.spawnT <= 0) {
+      spawn(G.queue.shift());
+      G.spawnT = spawnGap(G.wave) * rand(0.7, 1.3);
+    }
+    // 武器自動開火
+    for (const w of G.items) {
+      if (ITEMS[w.id].kind !== 'atk') continue;
+      w.cd -= dt;
+      if (w.cd <= 0) {
+        if (fire(w)) w.cd = weaponStats(w).every;
+        else w.cd = 0.1;
+      }
+    }
+    // 怪物走路／打人
+    for (const m of G.monsters) {
+      if (m.hp <= 0) continue;
+      const def = MONSTERS[m.type];
+      m.flash = Math.max(0, m.flash - dt);
+      if (m.x > m.stopX) {
+        m.x -= m.spd * dt;
+        m.attacking = false;
+      } else {
+        m.attacking = true;
+        m.hitT -= dt;
+        if (m.hitT <= 0) {
+          m.hitT = def.hit;
+          G.life -= m.atk;
+          G.hurt = 0.25;
+          m.x -= 6; // 撲上去
+          G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 56, txt: `-${m.atk}`, color: '#ff4d6a', size: 18, t: 0.8 });
+          if (G.life <= 0) { lose(); return; }
+        }
+      }
+    }
+    G.monsters = G.monsters.filter(m => m.hp > 0);
+    if (!G.queue.length && !G.monsters.length) winWave();
+  }
+
+  // 子彈
+  for (const s of G.shots) {
+    const tx = s.target.x, ty = s.target.y;
+    const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
+    const step = s.spd * dt;
+    if (d <= step || s.target.hp <= 0) {
+      s.done = true;
+      if (s.target.hp > 0) damage(s.target, s.dmg, s.crit, s.src);
+    } else { s.x += (dx / d) * step; s.y += (dy / d) * step; }
+  }
+  G.shots = G.shots.filter(s => !s.done);
+  for (const b of G.beams) b.t -= dt;
+  G.beams = G.beams.filter(b => b.t > 0);
+  for (const p of G.particles) {
+    p.life -= dt;
+    p.vy += 420 * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
+  }
+  G.particles = G.particles.filter(p => p.life > 0);
+  for (const t of G.texts) { t.t -= dt; t.y -= 34 * dt; }
+  G.texts = G.texts.filter(t => t.t > 0);
+}
+
+function winWave() {
+  const bonus = ECON.waveBonus(G.wave);
+  G.gold += bonus;
+  G.banner = { text: `過關 +${bonus}`, t: 1.6, gold: true };
+  G.wave++;
+  G.phase = 'shop';
+  G.rerolls = 0;
+  G.shots = [];
+  rollShop();
+  renderUI();
+}
+
+function lose() {
+  G.phase = 'lost';
+  G.life = 0;
+  $('loseSub').textContent = `撐到第 ${G.wave} 波`;
+  $('loseScreen').classList.remove('hidden');
+  hideTip();
+  renderUI();
+}
+
+/* ---------------- 畫戰場 ---------------- */
+function drawField() {
+  const c = fctx;
+  c.clearRect(0, 0, FIELD_W, FIELD_H);
+  // 夜空
+  const sky = c.createLinearGradient(0, 0, 0, 115);
+  sky.addColorStop(0, '#1a1030'); sky.addColorStop(1, '#4a2a3a');
+  c.fillStyle = sky; c.fillRect(0, 0, FIELD_W, 115);
+  // 月亮
+  c.fillStyle = '#f6e7b5'; c.beginPath(); c.arc(320, 34, 14, 0, Math.PI * 2); c.fill();
+  // 金字塔
+  c.fillStyle = '#2b1c2a';
+  for (const [x, w, h] of [[250, 120, 66], [330, 90, 46], [170, 70, 34]]) {
+    c.beginPath(); c.moveTo(x - w / 2, 115); c.lineTo(x, 115 - h); c.lineTo(x + w / 2, 115); c.fill();
+  }
+  // 沙地
+  const sand = c.createLinearGradient(0, 115, 0, FIELD_H);
+  sand.addColorStop(0, '#7a5530'); sand.addColorStop(1, '#4a321c');
+  c.fillStyle = sand; c.fillRect(0, 115, FIELD_W, FIELD_H - 115);
+  // 防線
+  c.strokeStyle = 'rgba(108,199,255,.35)'; c.setLineDash([6, 6]); c.lineWidth = 2;
+  c.beginPath(); c.moveTo(STOP_X, 120); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
+
+  drawPlayer(c, PLAYER_X, PLAYER_Y, G.time, G.hurt);
+  const ms = [...G.monsters].sort((a, b) => a.y - b.y);
+  for (const m of ms) drawMonster(c, m, G.time);
+
+  // 光束、電弧
+  for (const b of G.beams) {
+    const a = b.t / b.max;
+    c.save();
+    c.globalAlpha = a;
+    if (b.kind === 'laser') {
+      c.strokeStyle = '#7ff6ff'; c.lineWidth = 6; c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
+      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+    } else if (b.kind === 'rail') {
+      c.strokeStyle = '#9fb4ff'; c.lineWidth = 10 * a + 2; c.shadowColor = '#3d64ff'; c.shadowBlur = 18;
+      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
+    } else {
+      c.strokeStyle = '#c9b8ff'; c.lineWidth = 3; c.shadowColor = '#7d6bff'; c.shadowBlur = 12;
+      c.beginPath(); c.moveTo(b.x1, b.y1);
+      const segs = 6;
+      for (let i = 1; i < segs; i++) {
+        const f = i / segs;
+        c.lineTo(b.x1 + (b.x2 - b.x1) * f + rand(-6, 6), b.y1 + (b.y2 - b.y1) * f + rand(-10, 10));
+      }
+      c.lineTo(b.x2, b.y2); c.stroke();
+    }
+    c.restore();
+  }
+  // 無人機子彈
+  c.fillStyle = '#bfe6ff';
+  for (const s of G.shots) { c.beginPath(); c.arc(s.x, s.y, 3.5, 0, Math.PI * 2); c.fill(); }
+  // 沙粒
+  for (const p of G.particles) {
+    c.globalAlpha = Math.min(1, p.life * 1.5);
+    c.fillStyle = p.color; c.fillRect(p.x, p.y, 3, 3);
+  }
+  c.globalAlpha = 1;
+  // 數字
+  c.textAlign = 'center';
+  for (const t of G.texts) {
+    c.globalAlpha = Math.min(1, t.t * 2);
+    c.font = `900 ${t.size}px -apple-system, sans-serif`;
+    c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.8)';
+    c.strokeText(t.txt, t.x, t.y); c.fillStyle = t.color; c.fillText(t.txt, t.x, t.y);
+  }
+  c.globalAlpha = 1;
+  // 大字
+  const bannerText = G.banner ? G.banner.text : (G.phase === 'shop' ? `第 ${G.wave} 波` : null);
+  if (bannerText) {
+    c.save();
+    c.globalAlpha = G.banner ? Math.min(1, G.banner.t * 2) : 0.35;
+    c.font = '900 34px -apple-system, sans-serif';
+    c.lineWidth = 6; c.strokeStyle = '#000';
+    c.strokeText(bannerText, FIELD_W / 2 + 20, 70);
+    c.fillStyle = G.banner && G.banner.boss ? '#ff4d6a' : G.banner && G.banner.gold ? '#ffd34d' : '#fff';
+    c.fillText(bannerText, FIELD_W / 2 + 20, 70);
+    c.restore();
+  }
+}
+
+/* ---------------- 畫背包 ---------------- */
+let drag = null; // { it, offX, offY, px, py, moved, sx, sy }
+
+function gridOrigin() {
+  const { cols, rows } = packSize();
+  return { gx: Math.round((PACK_W - cols * CELL) / 2), gy: Math.round((PACK_H - rows * CELL) / 2) };
+}
+
+function drawPack() {
+  const c = pctx;
+  c.clearRect(0, 0, PACK_W, PACK_H);
+  const { cols, rows } = packSize();
+  const { gx, gy } = gridOrigin();
+  // 外框
+  roundRect(c, gx - 8, gy - 8, cols * CELL + 16, rows * CELL + 16, 14);
+  c.fillStyle = '#0d0b14'; c.fill();
+  c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
+  // 下一次擴充會多出的格子（淡淡的）
+  const next = ECON.packSteps[G.packStep + 1];
+  if (next && G.phase === 'shop') {
+    c.strokeStyle = 'rgba(255,211,77,.12)'; c.setLineDash([4, 4]);
+    for (let y = 0; y < next.rows; y++) for (let x = 0; x < next.cols; x++) {
+      if (x < cols && y < rows) continue;
+      c.strokeRect(gx + x * CELL + 4, gy + y * CELL + 4, CELL - 8, CELL - 8);
+    }
+    c.setLineDash([]);
+  }
+  // 空格
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    roundRect(c, gx + x * CELL + 3, gy + y * CELL + 3, CELL - 6, CELL - 6, 8);
+    c.fillStyle = '#1d1828'; c.fill();
+  }
+  // 放置預覽
+  if (drag && drag.moved) {
+    const tgt = dropTarget();
+    if (tgt.merge) {
+      const m = tgt.merge;
+      roundRect(c, gx + m.x * CELL, gy + m.y * CELL, m.w * CELL, m.h * CELL, 10);
+      c.fillStyle = 'rgba(255,92,240,.35)'; c.fill();
+    } else {
+      const ok = canPlace(tgt.x, tgt.y, drag.it.w, drag.it.h, drag.it.uid);
+      c.fillStyle = ok ? 'rgba(61,255,140,.28)' : 'rgba(255,77,106,.28)';
+      for (const [x, y] of cellsOf(drag.it, tgt.x, tgt.y)) {
+        if (x < 0 || y < 0 || x >= cols || y >= rows) continue;
+        c.fillRect(gx + x * CELL + 2, gy + y * CELL + 2, CELL - 4, CELL - 4);
+      }
+    }
+  }
+  // 道具
+  const lk = drag && drag.moved ? [] : links();
+  const linked = new Set();
+  for (const [b, a] of lk) { linked.add(a.uid); linked.add(b.uid); }
+  for (const it of G.items) {
+    if (drag && drag.moved && drag.it === it) continue;
+    drawItemBlock(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, {
+      selected: G.selected === it.uid,
+      flash: it.flash > 0 ? Math.min(0.6, it.flash) : 0,
+      glow: linked.has(it.uid) ? (ITEMS[it.id].kind === 'buf' ? '#ffd34d' : '#6cc7ff') : null,
+    });
+  }
+  // 發光連線（加強 → 武器）
+  const pulse = 0.55 + 0.45 * Math.sin(G.time * 5);
+  for (const [b, a] of lk) {
+    // 找出貼在一起的那一對格子，在交界處畫一段發光的連線
+    let pair = null;
+    for (const [x1, y1] of cellsOf(b)) {
+      for (const [x2, y2] of cellsOf(a)) if (Math.abs(x1 - x2) + Math.abs(y1 - y2) === 1) { pair = [x1, y1, x2, y2]; break; }
+      if (pair) break;
+    }
+    const [x1, y1, x2, y2] = pair;
+    const bx = gx + (x1 + 0.5) * CELL, by = gy + (y1 + 0.5) * CELL;
+    const ax = gx + (x2 + 0.5) * CELL, ay = gy + (y2 + 0.5) * CELL;
+    const sx = bx + (ax - bx) * 0.25, sy = by + (ay - by) * 0.25;
+    const ex = bx + (ax - bx) * 0.75, ey = by + (ay - by) * 0.75;
+    c.save();
+    c.shadowColor = '#ffd34d'; c.shadowBlur = 16;
+    c.lineCap = 'round';
+    c.strokeStyle = `rgba(255,220,90,${0.6 + 0.4 * pulse})`;
+    c.lineWidth = 9;
+    c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+    c.strokeStyle = '#fff'; c.lineWidth = 3;
+    c.beginPath(); c.moveTo(sx, sy); c.lineTo(ex, ey); c.stroke();
+    // 從加強道具流向武器的光點
+    const f = (G.time * 1.5) % 1;
+    c.fillStyle = '#fff';
+    c.beginPath(); c.arc(sx + (ex - sx) * f, sy + (ey - sy) * f, 4.5, 0, Math.PI * 2); c.fill();
+    c.restore();
+  }
+  // 拖曳中的道具
+  if (drag && drag.moved) {
+    drawItemBlock(c, drag.it, drag.px - drag.offX, drag.py - drag.offY, drag.it.w * CELL, drag.it.h * CELL, { alpha: 0.85, glow: '#fff' });
+  }
+}
+
+function packLocal(ev) {
+  const r = packCanvas.getBoundingClientRect();
+  return { x: (ev.clientX - r.left) * (PACK_W / r.width), y: (ev.clientY - r.top) * (PACK_H / r.height) };
+}
+
+function dropTarget() {
+  const { gx, gy } = gridOrigin();
+  const x = Math.round((drag.px - drag.offX - gx) / CELL);
+  const y = Math.round((drag.py - drag.offY - gy) / CELL);
+  const under = itemAt(Math.floor((drag.px - gx) / CELL), Math.floor((drag.py - gy) / CELL));
+  if (under && under !== drag.it && under.id === drag.it.id && under.tier === drag.it.tier && under.tier < TIER_MAX) {
+    return { x, y, merge: under };
+  }
+  return { x, y };
+}
+
+packCanvas.addEventListener('pointerdown', ev => {
+  if (G.paused || G.phase === 'lost') return;
+  const p = packLocal(ev);
+  const { gx, gy } = gridOrigin();
+  const it = itemAt(Math.floor((p.x - gx) / CELL), Math.floor((p.y - gy) / CELL));
+  if (!it) { G.selected = null; hideTip(); renderUI(); return; }
+  drag = { it, offX: p.x - (gx + it.x * CELL), offY: p.y - (gy + it.y * CELL), px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
+  packCanvas.setPointerCapture(ev.pointerId);
+});
+packCanvas.addEventListener('pointermove', ev => {
+  if (!drag) return;
+  const p = packLocal(ev);
+  drag.px = p.x; drag.py = p.y;
+  if (!drag.moved && Math.hypot(p.x - drag.sx, p.y - drag.sy) > 8 && G.phase === 'shop') {
+    drag.moved = true;
+    hideTip();
+  }
+});
+function endPackDrag() {
+  if (!drag) return;
+  const d = drag;
+  if (d.moved) {
+    const tgt = dropTarget();
+    drag = null;
+    if (tgt.merge) tryMerge(d.it, tgt.merge);
+    else if (canPlace(tgt.x, tgt.y, d.it.w, d.it.h, d.it.uid)) { d.it.x = tgt.x; d.it.y = tgt.y; G.selected = d.it.uid; }
+    else if (tgt.x !== d.it.x || tgt.y !== d.it.y) toast('放不下');
+  } else {
+    drag = null;
+    G.selected = d.it.uid;
+    G.shopSel = -1;
+    showItemTip(d.it);
+  }
+  renderUI();
+}
+packCanvas.addEventListener('pointerup', endPackDrag);
+packCanvas.addEventListener('pointercancel', () => { drag = null; });
+
+/* ---------------- 說明小框 ---------------- */
+const tipEl = $('tip');
+function pct(v) { return `${Math.round(v * 100)}%`; }
+function tierTxt(t) { return ['一', '二', '三'][t - 1] + '階'; }
+
+function itemTipHTML(id, tier, it) {
+  const d = ITEMS[id];
+  let h = `<b class="${d.kind === 'atk' ? 'k-atk' : 'k-buf'}">${d.name}</b> ${tierTxt(tier)}　${d.w}×${d.h}格<br>`;
+  if (d.kind === 'atk') {
+    const s = it ? weaponStats(it) : { dmg: d.dmg[tier - 1], every: d.every, chain: d.chain ? d.chain[tier - 1] : 1, crit: 0, heal: 0, dmgUp: 0, rateUp: 0 };
+    h += `每 ${s.every.toFixed(2)} 秒打 ${Math.round(s.dmg)}`;
+    if (d.chain) h += `，連 ${s.chain} 隻`;
+    h += `<br>${d.note}`;
+    const extra = [];
+    if (s.dmgUp) extra.push(`傷害+${pct(s.dmgUp)}`);
+    if (s.rateUp) extra.push(`攻速+${pct(s.rateUp)}`);
+    if (s.crit) extra.push(`暴擊${pct(s.crit)}`);
+    if (s.heal) extra.push(`殺怪回${s.heal}血`);
+    if (extra.length) h += `<br><span class="k-buf">加成：${extra.join('、')}</span>`;
+  } else {
+    const v = d.val[tier - 1];
+    const map = { sun: `傷害 +${pct(v)}`, jar: `攻速 +${pct(v)}`, eye: `暴擊率 +${pct(v)}`, ankh: `殺一隻回 ${v} 血` };
+    h += `${d.note}<br>貼著的武器：${map[id]}`;
+  }
+  return h;
+}
+
+function placeTip(stageX, stageY, below) {
+  tipEl.classList.remove('hidden');
+  const w = tipEl.offsetWidth, hgt = tipEl.offsetHeight;
+  let x = Math.max(6, Math.min(STAGE_W - w - 6, stageX - w / 2));
+  let y = below ? stageY + 8 : stageY - hgt - 8;
+  if (y < 4) y = stageY + 8;
+  if (y + hgt > STAGE_H - 4) y = STAGE_H - hgt - 4;
+  tipEl.style.left = `${x}px`; tipEl.style.top = `${y}px`;
+}
+
+function toStage(clientX, clientY) {
+  const r = stageEl.getBoundingClientRect();
+  return { x: (clientX - r.left) / stageK, y: (clientY - r.top) / stageK };
+}
+
+function showItemTip(it) {
+  tipEl.innerHTML = `${itemTipHTML(it.id, it.tier, it)}<br><span style="opacity:.7">出售拿回 ${sellPrice(it.id, it.tier)} 金</span>`;
+  const r = packCanvas.getBoundingClientRect();
+  const { gx, gy } = gridOrigin();
+  const sx = r.width / PACK_W;
+  const cx = r.left + (gx + (it.x + it.w / 2) * CELL) * sx;
+  const top = r.top + (gy + it.y * CELL) * sx;
+  const p = toStage(cx, top);
+  placeTip(p.x, p.y, false);
+}
+
+function showShopTip(i, cardEl) {
+  const o = G.shop[i];
+  if (!o) return;
+  const cost = itemPrice(o.id, o.tier);
+  tipEl.innerHTML = `${itemTipHTML(o.id, o.tier, null)}<button type="button" id="tipBuy" class="go" ${G.gold < cost ? 'disabled' : ''}>${G.gold < cost ? '金幣不夠' : `買　${cost} 金`}</button>`;
+  const r = cardEl.getBoundingClientRect();
+  const p = toStage(r.left + r.width / 2, r.top);
+  placeTip(p.x, p.y, false);
+  $('tipBuy').addEventListener('click', () => buy(i));
+}
+
+function hideTip() { tipEl.classList.add('hidden'); }
+
+let toastTimer = 0;
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 1300);
+}
+
+/* ---------------- 介面 ---------------- */
+function renderUI() {
+  $('sWave').textContent = `第${G.wave}波`;
+  $('sLife').textContent = Math.max(0, G.life);
+  $('sGold').textContent = G.gold;
+  document.body.classList.toggle('fighting', G.phase !== 'shop');
+  const sel = selectedItem();
+  $('btnRotate').disabled = !sel || G.phase !== 'shop';
+  $('btnSell').disabled = !sel || G.phase !== 'shop';
+  $('btnGo').disabled = G.phase !== 'shop';
+  $('btnGo').textContent = G.phase === 'fight' ? '戰鬥中' : '開戰';
+  const rc = ECON.rerollCost(G.rerolls);
+  $('rerollCost').textContent = rc;
+  $('btnReroll').disabled = G.gold < rc;
+  const next = ECON.packSteps[G.packStep + 1];
+  $('expandCost').textContent = next ? next.cost : '-';
+  $('btnExpand').disabled = !next || G.gold < next.cost;
+  if (!next) $('btnExpand').firstChild.textContent = '背包最大 ';
+  else $('btnExpand').firstChild.textContent = '擴背包 ';
+  // 商店卡片
+  const box = $('shopCards');
+  box.innerHTML = '';
+  G.shop.forEach((o, i) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    if (!o) { card.classList.add('empty'); box.appendChild(card); return; }
+    const cost = itemPrice(o.id, o.tier);
+    if (G.gold < cost) card.classList.add('poor');
+    if (G.shopSel === i) card.classList.add('sel');
+    const cv = document.createElement('canvas');
+    const d = ITEMS[o.id];
+    const unit = 28;
+    const cw = d.w * unit, ch = d.h * unit;
+    const dpr = (window.devicePixelRatio || 1) * stageK;
+    cv.width = cw * dpr; cv.height = ch * dpr;
+    cv.style.width = `${cw}px`; cv.style.height = `${ch}px`;
+    const cx = cv.getContext('2d');
+    cx.scale(dpr, dpr);
+    drawItemBlock(cx, { id: o.id, tier: o.tier }, 0, 0, cw, ch);
+    card.appendChild(cv);
+    const pr = document.createElement('span');
+    pr.className = 'price';
+    pr.textContent = cost;
+    card.appendChild(pr);
+    card.addEventListener('click', () => {
+      if (G.paused) return;
+      G.shopSel = i;
+      G.selected = null;
+      renderUI();
+      showShopTip(i, box.children[i]);
+    });
+    box.appendChild(card);
+  });
+}
+
+$('btnRotate').addEventListener('click', rotate);
+$('btnSell').addEventListener('click', sell);
+$('btnGo').addEventListener('click', startWave);
+$('btnReroll').addEventListener('click', reroll);
+$('btnExpand').addEventListener('click', expand);
+$('btnRestart').addEventListener('click', newGame);
+// 點空白處關掉小框
+stageEl.addEventListener('pointerdown', ev => {
+  if (ev.target.closest('#tip') || ev.target.closest('.card') || ev.target === packCanvas || ev.target.closest('#b-actions')) return;
+  hideTip();
+  if (G.shopSel !== -1) { G.shopSel = -1; renderUI(); }
+});
+
+/* ---------------- 畫面大小 ---------------- */
+function fitStage() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  stageK = Math.min(vw / STAGE_W, vh / STAGE_H);
+  stageEl.style.transform = `scale(${stageK})`;
+  stageEl.style.left = `${(vw - STAGE_W * stageK) / 2}px`;
+  stageEl.style.top = `${(vh - STAGE_H * stageK) / 2}px`;
+  setupCanvas(fieldCanvas, fctx, FIELD_W, FIELD_H);
+  setupCanvas(packCanvas, pctx, PACK_W, PACK_H);
+  if (G) renderUI();
+}
+function setupCanvas(cv, ctx, w, h) {
+  const dpr = Math.min(3, (window.devicePixelRatio || 1) * stageK * 1.5);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.width = `${w}px`; cv.style.height = `${h}px`;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener('resize', fitStage);
+
+/* ---------------- 主迴圈 ---------------- */
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  if (!G.paused) {
+    const steps = SPEED;
+    for (let i = 0; i < steps && G.phase !== 'lost'; i++) update(dt);
+    if (G.phase === 'lost') update(0); // 讓沙粒等停住
+  }
+  drawField();
+  drawPack();
+  const life = $('sLife');
+  if (life.textContent !== String(Math.max(0, G.life))) { life.textContent = Math.max(0, G.life); }
+  const gold = $('sGold');
+  if (gold.textContent !== String(G.gold)) renderUI();
+  requestAnimationFrame(loop);
+}
+
+newGame();
+fitStage();
 requestAnimationFrame(loop);
+
+// 給測試用
+window.PHK = { get G() { return G; }, buy, reroll, expand, sell, rotate, startWave, tryMerge, findSpot, links, weaponStats, newGame };

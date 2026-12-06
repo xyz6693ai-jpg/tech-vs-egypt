@@ -1,284 +1,102 @@
-const ITEM_DEFS = {
-  dagger: {
-    name: '短刃',
-    nameEn: 'Dagger',
-    family: 'weapon',
-    shape: [[1], [1]],
-    color: '#6f8196',
-    cost: 9,
-    damage: 9,
-    cooldown: 42,
-    range: 210,
-    desc: '快速单体攻击，适合吃宝石加成。',
-    descEn: 'Fast single-target weapon. Loves gem adjacency.',
+// 《金字塔駭客》數值資料（全部原創，數值表照這裡產生）
+'use strict';
+
+const TIER_MAX = 3;
+
+// kind: 'atk' 攻擊（科技武器）／ 'buf' 加強（被駭的古埃及聖物）
+// w,h: 形狀（橫幾格 × 直幾格）；價錢是一階的價錢
+const ITEMS = {
+  drone: {
+    kind: 'atk', name: '無人機', w: 1, h: 1, price: 4, color: '#2f9bff',
+    dmg: [6, 13, 28], every: 0.6, // 每幾秒打一次
+    note: '連射，打最前面的怪',
   },
-  bow: {
-    name: '猎弓',
-    nameEn: 'Hunting Bow',
-    family: 'weapon',
-    shape: [[1, 1, 1]],
-    color: '#b97a45',
-    cost: 15,
-    damage: 14,
-    cooldown: 58,
-    range: 310,
-    desc: '优先攻击最靠前的敌人。',
-    descEn: 'Targets the enemy closest to the gate.',
+  laser: {
+    kind: 'atk', name: '雷射砲', w: 2, h: 1, price: 6, color: '#18c6d6',
+    dmg: [15, 33, 72], every: 1.2,
+    note: '光束一擊，打最前面的怪',
   },
-  wand: {
-    name: '法杖',
-    nameEn: 'Wand',
-    family: 'weapon',
-    shape: [[1], [1], [1]],
-    color: '#8157c9',
-    cost: 17,
-    damage: 11,
-    cooldown: 64,
-    range: 280,
-    chain: 1,
-    desc: '法术会跳跃到附近目标。',
-    descEn: 'Magic bolts chain to nearby targets.',
+  tesla: {
+    kind: 'atk', name: '特斯拉線圈', w: 1, h: 2, price: 7, color: '#7d6bff',
+    dmg: [9, 20, 44], every: 1.4, chain: [3, 4, 5],
+    note: '電弧連鎖，一次打好幾隻',
   },
-  cannon: {
-    name: '手炮',
-    nameEn: 'Hand Cannon',
-    family: 'weapon',
-    shape: [[1, 1], [1, 1]],
-    color: '#4c647a',
-    cost: 24,
-    damage: 34,
-    cooldown: 94,
-    range: 260,
-    splash: 48,
-    desc: '慢速范围爆炸。',
-    descEn: 'Slow splash damage.',
+  rail: {
+    kind: 'atk', name: '電磁砲', w: 3, h: 1, price: 9, color: '#3d64ff',
+    dmg: [42, 92, 200], every: 2.6,
+    note: '貫穿整排怪',
   },
-  cleaver: {
-    name: '巨斧',
-    nameEn: 'Cleaver',
-    family: 'weapon',
-    shape: [[1, 1], [0, 1], [0, 1]],
-    color: '#b84c3e',
-    cost: 20,
-    damage: 27,
-    cooldown: 82,
-    range: 185,
-    bleed: 3,
-    desc: '高伤害并造成流血。',
-    descEn: 'Heavy hits that apply bleed.',
+  sun: {
+    kind: 'buf', name: '太陽圓盤', w: 1, h: 1, price: 5, color: '#ffb321',
+    val: [0.25, 0.5, 0.9], note: '旁邊的武器傷害提高',
   },
-  shield: {
-    name: '盾牌',
-    nameEn: 'Shield',
-    family: 'defense',
-    shape: [[1, 1], [1, 1]],
-    color: '#4776b3',
-    cost: 16,
-    armor: 1,
-    desc: '敌人进门时减少生命损失。',
-    descEn: 'Reduces life loss when enemies leak.',
+  jar: {
+    kind: 'buf', name: '卡諾卜罈', w: 1, h: 2, price: 5, color: '#e0823a',
+    val: [0.2, 0.4, 0.7], note: '旁邊的武器打得更快',
   },
-  armor: {
-    name: '锁甲',
-    nameEn: 'Chainmail',
-    family: 'defense',
-    shape: [[1, 1, 1], [0, 1, 0]],
-    color: '#8894a6',
-    cost: 22,
-    armor: 2,
-    desc: '更稳定的防线韧性。',
-    descEn: 'Reliable defense for long waves.',
+  eye: {
+    kind: 'buf', name: '荷魯斯之眼', w: 1, h: 1, price: 6, color: '#f0c419',
+    val: [0.15, 0.25, 0.4], note: '旁邊的武器有機率暴擊（兩倍傷害）',
   },
-  herb: {
-    name: '药草',
-    nameEn: 'Herb',
-    family: 'support',
-    shape: [[1]],
-    color: '#43a85f',
-    cost: 8,
-    heal: 1,
-    desc: '每轮战斗结束恢复生命。',
-    descEn: 'Restores life after each wave.',
-  },
-  coin: {
-    name: '钱袋',
-    nameEn: 'Coin Purse',
-    family: 'economy',
-    shape: [[1]],
-    color: '#d5a73f',
-    cost: 13,
-    goldBonus: 0.12,
-    desc: '提升击杀金币。',
-    descEn: 'Increases kill gold.',
-  },
-  magnet: {
-    name: '磁石',
-    nameEn: 'Magnet',
-    family: 'economy',
-    shape: [[1, 1]],
-    color: '#40a9bd',
-    cost: 14,
-    runeBonus: 1,
-    desc: '每轮额外获得符文。',
-    descEn: 'Grants extra runes after each wave.',
-  },
-  contract: {
-    name: '契约',
-    nameEn: 'Contract',
-    family: 'economy',
-    shape: [[1], [1]],
-    color: '#73544a',
-    cost: 18,
-    interest: 0.06,
-    desc: '战后按金币获得利息。',
-    descEn: 'Pays interest after combat.',
-  },
-  battery: {
-    name: '电池',
-    nameEn: 'Battery',
-    family: 'modifier',
-    shape: [[1]],
-    color: '#dbd85a',
-    cost: 12,
-    cooldownMul: 0.88,
-    desc: '相邻武器攻速提升。',
-    descEn: 'Adjacent weapons attack faster.',
-  },
-  gear: {
-    name: '齿轮',
-    nameEn: 'Gear',
-    family: 'modifier',
-    shape: [[1]],
-    color: '#9aa7b5',
-    cost: 12,
-    damageMul: 1.18,
-    desc: '相邻武器伤害提升。',
-    descEn: 'Adjacent weapons deal more damage.',
-  },
-  frost: {
-    name: '霜晶',
-    nameEn: 'Frost Gem',
-    family: 'gem',
-    shape: [[1]],
-    color: '#71d6ee',
-    cost: 14,
-    element: 'frost',
-    desc: '相邻武器附带减速。',
-    descEn: 'Adjacent weapons apply slow.',
-  },
-  ember: {
-    name: '火晶',
-    nameEn: 'Ember Gem',
-    family: 'gem',
-    shape: [[1]],
-    color: '#f06d3a',
-    cost: 14,
-    element: 'ember',
-    desc: '相邻武器附带燃烧。',
-    descEn: 'Adjacent weapons apply burn.',
-  },
-  poison: {
-    name: '毒瓶',
-    nameEn: 'Poison Vial',
-    family: 'gem',
-    shape: [[1]],
-    color: '#75c94a',
-    cost: 14,
-    element: 'poison',
-    desc: '相邻武器附带中毒。',
-    descEn: 'Adjacent weapons apply poison.',
-  },
-  thunderbow: {
-    name: '雷鸣弓',
-    nameEn: 'Thunder Bow',
-    family: 'weapon',
-    artifact: true,
-    shape: [[1, 1, 1], [0, 1, 0]],
-    color: '#d9d15f',
-    cost: 48,
-    damage: 26,
-    cooldown: 46,
-    range: 340,
-    chain: 2,
-    element: 'shock',
-    desc: '由弓和电池锻造，连锁高频攻击。',
-    descEn: 'Forged from Bow + Battery. Fast chain attacks.',
-  },
-  frostcannon: {
-    name: '寒霜炮',
-    nameEn: 'Frost Cannon',
-    family: 'weapon',
-    artifact: true,
-    shape: [[1, 1], [1, 1]],
-    color: '#77cce5',
-    cost: 54,
-    damage: 42,
-    cooldown: 84,
-    range: 280,
-    splash: 64,
-    element: 'frost',
-    desc: '由手炮和霜晶锻造，大范围减速。',
-    descEn: 'Forged from Cannon + Frost Gem. Wide slowing blasts.',
-  },
-  bloodcleaver: {
-    name: '血斧',
-    nameEn: 'Blood Cleaver',
-    family: 'weapon',
-    artifact: true,
-    shape: [[1, 1], [0, 1], [0, 1]],
-    color: '#d0424a',
-    cost: 52,
-    damage: 38,
-    cooldown: 70,
-    range: 200,
-    bleed: 7,
-    life: 1,
-    desc: '由巨斧和毒瓶锻造，击杀回血。',
-    descEn: 'Forged from Cleaver + Poison. Kills restore life.',
-  },
-  engine: {
-    name: '王冠引擎',
-    nameEn: 'Royal Engine',
-    family: 'modifier',
-    artifact: true,
-    shape: [[1, 1], [1, 1]],
-    color: '#e3b64f',
-    cost: 60,
-    globalSpeed: 0.92,
-    desc: '全体武器攻速提升。',
-    descEn: 'Speeds up every weapon.',
+  ankh: {
+    kind: 'buf', name: '安卡', w: 1, h: 2, price: 5, color: '#d9a441',
+    val: [1, 2, 3], note: '旁邊的武器每打死一隻怪，回血',
   },
 };
+const ATK_IDS = ['drone', 'laser', 'tesla', 'rail'];
+const BUF_IDS = ['sun', 'jar', 'eye', 'ankh'];
 
-const ENEMY_DEFS = {
-  rat: { name: '鼠群', nameEn: 'Rat Pack', hp: 28, speed: 1.35, reward: 4, damage: 1, color: '#8f9a66', size: 12 },
-  slime: { name: '史莱姆', nameEn: 'Slime', hp: 46, speed: 0.95, reward: 6, damage: 1, color: '#45b56c', size: 16 },
-  runner: { name: '疾行者', nameEn: 'Runner', hp: 34, speed: 1.8, reward: 7, damage: 1, color: '#d98445', size: 13 },
-  brute: { name: '厚甲怪', nameEn: 'Brute', hp: 118, speed: 0.7, reward: 13, damage: 2, color: '#b94b55', size: 22 },
-  wisp: { name: '幽光', nameEn: 'Wisp', hp: 76, speed: 1.2, reward: 10, damage: 1, color: '#74c7e7', size: 15 },
-  boss: { name: '裂界领主', nameEn: 'Rift Lord', hp: 560, speed: 0.62, reward: 42, damage: 5, color: '#d44a4a', size: 30 },
+// 價錢：二階＝一階×2，三階＝一階×4（等於合成用掉的料）；出售拿回一半
+function itemPrice(id, tier) { return ITEMS[id].price * Math.pow(2, tier - 1); }
+function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier) / 2)); }
+
+// 怪物：hp 血量、spd 每秒走幾點（戰場寬 390）、atk 每次打玩家扣幾滴、hit 幾秒打一次、gold 打死給幾金
+const MONSTERS = {
+  scarab: { name: '聖甲蟲', hp: 16, spd: 46, atk: 1, hit: 1.0, gold: 1, size: 14, color: '#2f7d4f' },
+  mummy:  { name: '木乃伊', hp: 55, spd: 20, atk: 2, hit: 1.5, gold: 1, size: 19, color: '#d8c9a3' },
+  jackal: { name: '胡狼戰士', hp: 32, spd: 34, atk: 3, hit: 1.2, gold: 1, size: 17, color: '#3a3330' },
+  anubis: { name: '阿努比斯（首領）', hp: 420, spd: 13, atk: 5, hit: 1.5, gold: 10, size: 34, color: '#1c1a24', boss: true },
 };
 
-const UPGRADES = [
-  { id: 'weaponDamage', name: '磨刃', nameEn: 'Honed Edge', desc: '所有武器伤害 +12%。', descEn: 'All weapons deal +12% damage.' },
-  { id: 'quickHands', name: '快手', nameEn: 'Quick Hands', desc: '所有武器冷却 -8%。', descEn: 'All weapons cool down 8% faster.' },
-  { id: 'deepPack', name: '深袋', nameEn: 'Deep Pockets', desc: '立即获得 1 次免费扩容折扣。', descEn: 'Gain one discounted backpack expansion.' },
-  { id: 'merchant', name: '行商', nameEn: 'Merchant', desc: '商店价格 -10%。', descEn: 'Shop prices are 10% lower.' },
-  { id: 'vitality', name: '坚韧', nameEn: 'Vitality', desc: '最大生命 +3 并恢复 3。', descEn: 'Max life +3 and heal 3.' },
-  { id: 'alchemy', name: '炼金', nameEn: 'Alchemy', desc: '宝石效果提升，战后 +1 符文。', descEn: 'Gems scale better; gain +1 rune after waves.' },
-  { id: 'salvage', name: '拆解术', nameEn: 'Salvage', desc: '出售价格提高到 80%。', descEn: 'Sell items for 80% value.' },
-  { id: 'lucky', name: '拾荒运', nameEn: 'Scavenger Luck', desc: '战利品出现高阶道具概率提升。', descEn: 'Loot is more likely to roll higher tiers.' },
-];
+const ECON = {
+  startGold: 12,
+  startLife: 20,
+  waveBonus: w => 4 + w,              // 打完第 w 波給的錢
+  rerollCost: n => 1 + n,             // 這一回合第 n 次刷新（n 從 0 算）的價錢
+  shopSlots: 3,
+  // 擴背包：依序變成這些大小，價錢
+  packSteps: [
+    { cols: 4, rows: 3, cost: 0 },
+    { cols: 5, rows: 3, cost: 8 },
+    { cols: 5, rows: 4, cost: 14 },
+    { cols: 6, rows: 4, cost: 22 },
+    { cols: 6, rows: 5, cost: 32 },
+  ],
+};
 
-const SHOP_POOL = [
-  'dagger', 'dagger', 'bow', 'wand', 'cannon', 'cleaver',
-  'shield', 'armor', 'herb', 'coin', 'magnet', 'contract',
-  'battery', 'gear', 'frost', 'ember', 'poison',
-];
+// 怪物隨波數變強：血量倍率（每波 ×1.22）
+function hpScale(w) { return Math.pow(1.22, w - 1); }
+// 走路速度每波 +3%，最多 1.6 倍
+function spdScale(w) { return Math.min(1.6, 1 + 0.03 * (w - 1)); }
+// 攻擊每 5 波 +1
+function atkBonus(w) { return Math.floor((w - 1) / 5); }
+function isBossWave(w) { return w % 5 === 0; }
+// 每波小怪數量
+function waveCount(w) { return Math.round(4 + w * 1.6); }
+// 出怪間隔（秒）
+function spawnGap(w) { return Math.max(0.45, 1.6 - w * 0.08); }
+// 這一波各種怪的出現比例
+function waveMix(w) {
+  if (w <= 2) return { scarab: 1 };
+  if (w === 3) return { scarab: 0.75, mummy: 0.25 };
+  return { scarab: 0.5, mummy: 0.25, jackal: 0.25 };
+}
 
-const ARTIFACT_RECIPES = [
-  { a: 'bow', b: 'battery', result: 'thunderbow' },
-  { a: 'cannon', b: 'frost', result: 'frostcannon' },
-  { a: 'cleaver', b: 'poison', result: 'bloodcleaver' },
-  { a: 'gear', b: 'battery', result: 'engine' },
-];
+// 商店機率
+const SHOP_ODDS = {
+  atkShare: 0.5, // 一格是攻擊類的機率，其餘是加強類；同類裡每件機率一樣
+  tier2: w => (w < 3 ? 0 : Math.min(0.3, 0.05 * (w - 2))),
+  tier3: w => (w < 8 ? 0 : Math.min(0.12, 0.03 * (w - 7))),
+};
+
+const CRIT_MULT = 2;

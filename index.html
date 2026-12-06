@@ -1,68 +1,68 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>Infinite Pixel Backpack</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#120f1a">
+  <title>金字塔駭客</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <main class="game-shell">
-    <section class="stage-panel" aria-label="Battlefield">
-      <div class="topbar">
-        <div class="brand">
-          <span class="brand-mark"></span>
-          <div>
-            <h1 id="gameTitle">Infinite Backpack</h1>
-            <p id="phaseLabel">Pack phase</p>
-          </div>
-        </div>
-        <div class="stats">
-          <span><em id="waveLabel">Wave</em> <b id="waveStat">1</b></span>
-          <span><em id="lifeLabel">Life</em> <b id="lifeStat">20</b></span>
-          <span><em id="goldLabel">Gold</em> <b id="goldStat">36</b></span>
-          <span><em id="runeLabel">Runes</em> <b id="runeStat">0</b></span>
-          <button id="langBtn" class="lang-btn" type="button">中文</button>
-        </div>
-      </div>
-      <canvas id="battleCanvas" width="860" height="420"></canvas>
-      <div id="combatLog" class="combat-log"></div>
-    </section>
+  <div id="stage">
+    <div class="block" id="b-stats" data-block="stats">
+      <span class="stat" id="sWave">第1波</span>
+      <span class="stat life"><i>♥</i><b id="sLife">20</b></span>
+      <span class="stat gold"><i class="coin"></i><b id="sGold">12</b></span>
+      <button id="layoutToggle" class="layout-toggle" type="button" aria-label="排版模式">▦</button>
+    </div>
 
-    <aside class="pack-panel" aria-label="Backpack">
-      <div class="panel-head">
-        <h2 id="packTitle">Backpack Grid</h2>
-        <div id="packSize">6 x 5</div>
-      </div>
-      <div id="backpack" class="backpack" aria-label="Backpack grid"></div>
-      <div id="selectedInfo" class="selected-info">Select an item to inspect its effect.</div>
-      <div class="pack-actions">
-        <button id="rotateBtn" type="button">Rotate</button>
-        <button id="mergeBtn" type="button">Merge</button>
-        <button id="forgeBtn" type="button">Forge</button>
-        <button id="sellBtn" type="button">Sell</button>
-      </div>
-    </aside>
+    <div class="block" id="b-field" data-block="field">
+      <canvas id="fieldCanvas"></canvas>
+    </div>
 
-    <section class="shop-panel" aria-label="Shop and rewards">
-      <div class="panel-head">
-        <h2 id="shopTitle">Shop</h2>
-        <div id="roundInfo">Preparing wave 1</div>
+    <div class="block" id="b-pack" data-block="pack">
+      <canvas id="packCanvas"></canvas>
+    </div>
+
+    <div class="block" id="b-actions" data-block="actions">
+      <button id="btnRotate" type="button">旋轉</button>
+      <button id="btnSell" type="button">出售</button>
+      <button id="btnGo" type="button" class="go">開戰</button>
+    </div>
+
+    <div class="block" id="b-shop" data-block="shop">
+      <div id="shopCards" class="shop-cards"></div>
+      <div class="shop-row">
+        <button id="btnReroll" type="button">刷新 <span class="price" id="rerollCost">1</span></button>
+        <button id="btnExpand" type="button">擴背包 <span class="price" id="expandCost">8</span></button>
       </div>
-      <div id="shopGrid" class="shop-grid"></div>
-      <div id="upgradeChoices" class="upgrade-choices hidden"></div>
-      <div class="shop-actions">
-        <button id="rerollBtn" type="button">Reroll 3</button>
-        <button id="expandBtn" type="button">Expand 32</button>
-        <button id="startBtn" type="button" class="primary">Start Wave</button>
-        <button id="restartBtn" type="button" class="danger hidden">Restart</button>
+    </div>
+
+    <div id="tip" class="tip hidden"></div>
+    <div id="toast" class="toast hidden"></div>
+
+    <div id="loseScreen" class="overlay hidden">
+      <div class="lose-box">
+        <div class="lose-title">輸了</div>
+        <div class="lose-sub" id="loseSub">撐到第 1 波</div>
+        <button id="btnRestart" type="button" class="go">重新開始</button>
       </div>
-    </section>
-  </main>
+    </div>
+
+    <div id="layoutBar" class="layout-bar hidden">
+      <button id="btnExport" type="button">輸出</button>
+      <button id="btnResetLayout" type="button">重設</button>
+    </div>
+    <div id="exportBox" class="export-box hidden">
+      <textarea id="exportText" readonly></textarea>
+      <div id="exportMsg">已複製，貼給 Claude 就好</div>
+    </div>
+  </div>
 
   <script src="js/data.js"></script>
-  <script src="js/assets.js"></script>
+  <script src="js/draw.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/layout.js"></script>
 </body>
 </html>

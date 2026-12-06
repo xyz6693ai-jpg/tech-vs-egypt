@@ -1,14 +1,18 @@
-# tech-vs-egypt（科技VS埃及神話，暫名）
+# 金字塔駭客（科技VS埃及神話，暫名）
 
-目前內容：**Infinite Pixel Backpack 原版**，原封不動，只供董事長試玩（工單01）。沒有改任何玩法、數字、圖。
-
-## 來源與作者
-- 來源：https://github.com/paean-ai/deeptide/tree/main/samples/pixel-backpack-roguelite
-- 取自 commit `b48688d56c3eb61d0c028de2fa73dd674be2f3e8`（2026-08-22）
-- 作者：a8e（deeptide 專案，paean-ai）
-- 授權：MIT，全文見 `LICENSE_原作者`；原作者說明見 `README_原作者.md`
+第一版最小可玩版。全部從零寫，沒有用任何外部遊戲的程式、圖或文字；圖都是程式畫的色塊加符號。
 
 ## 檔案
-- `index.html`、`css/`、`js/`：原版遊戲檔案（與來源逐字相同）
-- `.nojekyll`：讓 GitHub Pages 直接發佈靜態檔
-- `shots/`：手機直式／橫式試玩截圖
+- `index.html`：遊戲畫面（固定一個手機直式螢幕，不能上下滑）
+- `js/data.js`：所有數值（道具、怪物、金錢、機率）。Drive 上的數值表照這個檔案寫
+- `js/draw.js`：道具、怪物、玩家的圖（程式畫）
+- `js/game.js`：玩法（商店、背包、合成、自動戰鬥、輸了重來）
+- `js/layout.js`：排版模式（拖位置、兩指縮放、輸出、重設）
+- `css/style.css`：樣式
+- `shots/`：手機尺寸截圖
+
+## 排版參數
+排版模式按「輸出」會得到一行 `金字塔駭客排版 {...}`。貼回來之後，把數字填進 `js/layout.js` 的 `DEFAULT`，就是正式版面。
+
+## 測試用
+網址後面加 `?speed=8` 會用 8 倍速跑（只給測試用）。
