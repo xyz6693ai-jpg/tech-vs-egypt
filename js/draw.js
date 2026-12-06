@@ -102,25 +102,170 @@ function drawSymbol(ctx, id, cx, cy, s) {
       ctx.moveTo(-r * 0.6, 0); ctx.lineTo(r * 0.6, 0); ctx.stroke();
       break;
     }
+    // ---- 工單05 新道具 ----
+    case 'swarm': { // 三架小無人機
+      for (const [dx, dy] of [[-0.45, 0.35], [0.45, 0.35], [0, -0.45]]) {
+        ctx.beginPath();
+        ctx.moveTo(dx * r + r * 0.32, dy * r); ctx.lineTo(dx * r - r * 0.22, dy * r - r * 0.24); ctx.lineTo(dx * r - r * 0.22, dy * r + r * 0.24);
+        ctx.closePath(); ctx.fill();
+      }
+      break;
+    }
+    case 'frost': // 雪花
+      drawElemGlyph(ctx, 'ice', 0, 0, r);
+      break;
+    case 'sonic': { // 一圈一圈的聲波
+      ctx.beginPath(); ctx.arc(-r * 0.55, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
+      for (let i = 1; i <= 3; i++) { ctx.beginPath(); ctx.arc(-r * 0.55, 0, r * 0.38 * i, -0.9, 0.9); ctx.stroke(); }
+      break;
+    }
+    case 'drill': { // 鑽頭
+      ctx.beginPath(); ctx.moveTo(-r * 0.5, -r * 0.8); ctx.lineTo(r * 0.5, -r * 0.8); ctx.lineTo(0, r); ctx.closePath(); ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const y0 = -r * 0.5 + i * r * 0.45;
+        ctx.beginPath(); ctx.moveTo(-r * 0.4 + i * r * 0.12, y0); ctx.lineTo(r * 0.38 - i * r * 0.12, y0 + r * 0.22); ctx.stroke();
+      }
+      break;
+    }
+    case 'sat': { // 衛星＋往下的光
+      ctx.fillRect(-r * 0.2, -r * 0.95, r * 0.4, r * 0.4);
+      ctx.fillRect(-r * 0.95, -r * 0.88, r * 0.6, r * 0.26); ctx.fillRect(r * 0.35, -r * 0.88, r * 0.6, r * 0.26);
+      ctx.beginPath(); ctx.moveTo(-r * 0.15, -r * 0.5); ctx.lineTo(-r * 0.4, r); ctx.lineTo(r * 0.4, r); ctx.lineTo(r * 0.15, -r * 0.5); ctx.closePath();
+      ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1;
+      break;
+    }
+    case 'beetle': { // 聖甲蟲推太陽
+      ctx.beginPath(); ctx.arc(0, -r * 0.62, r * 0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, r * 0.25, r * 0.42, r * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -r * 0.3); ctx.lineTo(0, r * 0.82); ctx.stroke();
+      for (const sx of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(sx * r * 0.4, r * 0.05); ctx.lineTo(sx * r * 0.85, -r * 0.2); ctx.moveTo(sx * r * 0.4, r * 0.5); ctx.lineTo(sx * r * 0.85, r * 0.75); ctx.stroke();
+      }
+      break;
+    }
+    case 'mask': { // 法老頭巾＋臉
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.4, -r * 0.85); ctx.lineTo(r * 0.4, -r * 0.85); ctx.lineTo(r * 0.9, r * 0.6); ctx.lineTo(r * 0.45, r * 0.6);
+      ctx.lineTo(r * 0.3, r * 0.95); ctx.lineTo(-r * 0.3, r * 0.95); ctx.lineTo(-r * 0.45, r * 0.6); ctx.lineTo(-r * 0.9, r * 0.6); ctx.closePath(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r * 0.32, -r * 0.1); ctx.lineTo(-r * 0.08, -r * 0.1); ctx.moveTo(r * 0.08, -r * 0.1); ctx.lineTo(r * 0.32, -r * 0.1); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(-r * 0.12, r * 0.4); ctx.lineTo(r * 0.12, r * 0.4); ctx.stroke();
+      break;
+    }
+    case 'papyrus': { // 捲軸
+      ctx.strokeRect(-r * 0.55, -r * 0.7, r * 1.1, r * 1.4);
+      ctx.beginPath(); ctx.ellipse(0, -r * 0.7, r * 0.7, r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(0, r * 0.7, r * 0.7, r * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(-r * 0.3, -r * 0.3 + i * r * 0.3); ctx.lineTo(r * 0.3, -r * 0.3 + i * r * 0.3); ctx.stroke(); }
+      break;
+    }
+    case 'obelisk': { // 方尖碑
+      ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r * 0.3, -r * 0.65); ctx.lineTo(r * 0.38, r * 0.9); ctx.lineTo(-r * 0.38, r * 0.9); ctx.lineTo(-r * 0.3, -r * 0.65); ctx.closePath(); ctx.fill();
+      break;
+    }
+    case 'ra': drawElemGlyph(ctx, 'fire', 0, 0, r); break;
+    case 'khonsu': drawElemGlyph(ctx, 'ice', 0, 0, r); break;
+    case 'cobra': drawElemGlyph(ctx, 'poison', 0, 0, r); break;
+    case 'set': drawElemGlyph(ctx, 'bolt', 0, 0, r); break;
+    case 'curse': drawElemGlyph(ctx, 'curse', 0, 0, r); break;
   }
   ctx.restore();
 }
 
 // 階級顏色（二～五階）
 const TIER_COLORS = [null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
+// 屬性小圖（白線，不寫字）：r 是半徑
+function drawElemGlyph(ctx, el, cx, cy, r, color) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color || '#fff'; ctx.fillStyle = color || '#fff';
+  ctx.lineWidth = Math.max(1.5, r * 0.16); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  switch (el) {
+    case 'fire': // 火焰
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.9, -r * 0.1, r * 0.55, r * 0.55); ctx.quadraticCurveTo(0, r * 1.05, -r * 0.55, r * 0.55);
+      ctx.quadraticCurveTo(-r * 0.8, 0, -r * 0.2, -r * 0.35); ctx.quadraticCurveTo(-r * 0.1, -r * 0.1, 0, -r); ctx.fill();
+      break;
+    case 'ice': // 雪花
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI;
+        const dx = Math.cos(a) * r, dy = Math.sin(a) * r;
+        ctx.beginPath(); ctx.moveTo(-dx, -dy); ctx.lineTo(dx, dy); ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
+      break;
+    case 'poison': // 毒滴
+      ctx.beginPath(); ctx.moveTo(0, -r); ctx.quadraticCurveTo(r * 0.8, r * 0.1, r * 0.55, r * 0.5);
+      ctx.arc(0, r * 0.38, r * 0.56, 0.2, Math.PI - 0.2); ctx.quadraticCurveTo(-r * 0.8, r * 0.1, 0, -r); ctx.fill();
+      break;
+    case 'bolt': // 閃電
+      ctx.beginPath();
+      ctx.moveTo(r * 0.3, -r); ctx.lineTo(-r * 0.5, r * 0.12); ctx.lineTo(r * 0.05, r * 0.12);
+      ctx.lineTo(-r * 0.3, r); ctx.lineTo(r * 0.55, -r * 0.2); ctx.lineTo(0, -r * 0.2); ctx.closePath(); ctx.fill();
+      break;
+    case 'curse': // 符文眼
+      ctx.beginPath(); ctx.moveTo(-r, 0); ctx.quadraticCurveTo(0, -r * 0.9, r, 0); ctx.quadraticCurveTo(0, r * 0.9, -r, 0); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(0, r * 0.45); ctx.lineTo(0, r); ctx.moveTo(-r * 0.3, r * 0.8); ctx.lineTo(r * 0.3, r * 0.8); ctx.stroke();
+      break;
+  }
+  ctx.restore();
+}
+
+// 道具外形：把格子拼成一個多邊形，往內縮 pad，轉角是圓的
+function shapePath(ctx, cells, x, y, u, pad, rad) {
+  const set = new Set(cells.map(p => p.join(',')));
+  const has = (a, b) => set.has(`${a},${b}`);
+  const next = new Map();
+  for (const [cx, cy] of cells) {
+    if (!has(cx, cy - 1)) next.set(`${cx},${cy}`, [cx + 1, cy]);
+    if (!has(cx + 1, cy)) next.set(`${cx + 1},${cy}`, [cx + 1, cy + 1]);
+    if (!has(cx, cy + 1)) next.set(`${cx + 1},${cy + 1}`, [cx, cy + 1]);
+    if (!has(cx - 1, cy)) next.set(`${cx},${cy + 1}`, [cx, cy]);
+  }
+  // 順時針串起來
+  const start = next.keys().next().value.split(',').map(Number);
+  const pts = [start];
+  let cur = next.get(start.join(','));
+  for (let guard = 0; guard < 100 && cur.join(',') !== start.join(','); guard++) { pts.push(cur); cur = next.get(cur.join(',')); }
+  // 拿掉一直線上的點
+  const poly = pts.filter((p, i) => {
+    const a = pts[(i - 1 + pts.length) % pts.length], b = pts[(i + 1) % pts.length];
+    return !((a[0] === p[0] && p[0] === b[0]) || (a[1] === p[1] && p[1] === b[1]));
+  });
+  // 往內縮：每個點沿兩條邊的內側法線移 pad
+  const n = poly.length;
+  const pix = poly.map((p, i) => {
+    const a = poly[(i - 1 + n) % n], b = poly[(i + 1) % n];
+    const d1 = [Math.sign(p[0] - a[0]), Math.sign(p[1] - a[1])], d2 = [Math.sign(b[0] - p[0]), Math.sign(b[1] - p[1])];
+    const nx = -d1[1] - d2[1], ny = d1[0] + d2[0];
+    return [x + p[0] * u + nx * pad, y + p[1] * u + ny * pad];
+  });
+  ctx.beginPath();
+  const last = pix[n - 1], first = pix[0];
+  ctx.moveTo((last[0] + first[0]) / 2, (last[1] + first[1]) / 2);
+  for (let i = 0; i < n; i++) {
+    const p = pix[i], q = pix[(i + 1) % n];
+    const len = Math.min(Math.hypot(p[0] - pix[(i - 1 + n) % n][0], p[1] - pix[(i - 1 + n) % n][1]), Math.hypot(q[0] - p[0], q[1] - p[1]));
+    ctx.arcTo(p[0], p[1], q[0], q[1], Math.min(rad, len / 2));
+  }
+  ctx.closePath();
+}
+
 // 外框：攻擊型青藍發光、輔助型（埃及遺物）金色發光
 const FRAME = { atk: '#45e6ff', buf: '#ffd34d' };
 
-// 畫一個道具方塊：x,y,w,h 是像素範圍
-function drawItemBlock(ctx, item, x, y, w, h, opts = {}) {
+// 畫一個道具：x,y 是左上角，u 是一格多大；item 有 id、tier，轉過的有 rot
+function drawItem(ctx, item, x, y, u, opts = {}) {
   const def = ITEMS[item.id];
+  const cells = item.cells || rotCells(def.cells, item.rot || 0);
+  const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
   const pad = 3;
   const frame = FRAME[def.kind];
   ctx.save();
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
   ctx.shadowColor = opts.glow || frame;
   ctx.shadowBlur = opts.glow ? 18 : 8;
-  roundRect(ctx, x + pad, y + pad, w - pad * 2, h - pad * 2, 10);
+  shapePath(ctx, cells, x, y, u, pad, 10);
   ctx.fillStyle = def.color;
   ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = frame; ctx.stroke();
@@ -129,12 +274,39 @@ function drawItemBlock(ctx, item, x, y, w, h, opts = {}) {
     ctx.fillStyle = `rgba(255,255,255,${opts.flash})`;
     ctx.fill();
   }
-  const s = Math.min(w, h) * 0.58;
-  drawSymbol(ctx, item.id, x + w / 2, y + h / 2, s);
-  // 階級：右下角數字徽章（一階不標）
+  // 屬性遺物：底下一圈屬性顏色
+  if (def.elemOf) {
+    shapePath(ctx, cells, x, y, u, pad + 5, 7);
+    ctx.lineWidth = 2; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.stroke();
+  }
+  // 符號：長方形放正中間；不規則形狀放在「轉角」那一格（鄰居最多的格子）
+  let sx, sy, ss;
+  if (cells.length === w * h) { sx = x + (w * u) / 2; sy = y + (h * u) / 2; ss = Math.min(w, h) * u * 0.58; }
+  else {
+    const set = new Set(cells.map(p => p.join(',')));
+    let best = cells[0], bn = -1;
+    for (const [cx, cy] of cells) {
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([a, b]) => set.has(`${cx + a},${cy + b}`)).length;
+      if (nb > bn) { bn = nb; best = [cx, cy]; }
+    }
+    sx = x + (best[0] + 0.5) * u; sy = y + (best[1] + 0.5) * u; ss = u * 0.62;
+  }
+  drawSymbol(ctx, item.id, sx, sy, ss);
+  // 武器自帶的屬性：左上角小圖
+  if (def.elem && !opts.noTier) {
+    const el = Object.keys(def.elem)[0];
+    const [cx0, cy0] = cells[0];
+    const rr = Math.max(5, Math.min(8, u * 0.16));
+    ctx.beginPath(); ctx.arc(x + cx0 * u + pad + rr + 2, y + cy0 * u + pad + rr + 2, rr + 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fill();
+    drawElemGlyph(ctx, el, x + cx0 * u + pad + rr + 2, y + cy0 * u + pad + rr + 2, rr * 0.8, ELEMS[el].color);
+  }
+  // 階級：最右下那一格的右下角數字徽章（一階不標）
   if (item.tier > 1 && !opts.noTier) {
-    const r = Math.max(8, Math.min(12, Math.min(w, h) * 0.2));
-    const bx = x + w - pad - r - 1, by = y + h - pad - r - 1;
+    let br = cells[0];
+    for (const p of cells) if (p[1] > br[1] || (p[1] === br[1] && p[0] > br[0])) br = p;
+    const r = Math.max(8, Math.min(12, u * 0.2));
+    const bx = x + (br[0] + 1) * u - pad - r - 1, by = y + (br[1] + 1) * u - pad - r - 1;
     ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2);
     ctx.fillStyle = TIER_COLORS[item.tier - 1];
     if (item.tier === TIER_MAX) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 10; }
@@ -146,7 +318,7 @@ function drawItemBlock(ctx, item, x, y, w, h, opts = {}) {
     ctx.fillText(String(item.tier), bx, by + 1);
   }
   if (opts.selected) {
-    roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 11);
+    shapePath(ctx, cells, x, y, u, 1, 11);
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
   }
   ctx.restore();
@@ -205,14 +377,66 @@ function drawMonster(ctx, m, t) {
     ctx.fillStyle = '#fff';
     ctx.beginPath(); ctx.arc(x, y - s * 0.2, s * 1.9, 0, Math.PI * 2); ctx.fill();
   }
+  // 屬性狀態：冰（藍）、毒（綠）罩一層顏色
+  const tint = m.frozenT > 0 ? 'rgba(160,230,255,.6)' : m.slowT > 0 ? 'rgba(127,216,255,.35)' : (m.poison && m.poison.length) ? 'rgba(125,255,90,.3)' : null;
+  if (tint) {
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = tint;
+    ctx.beginPath(); ctx.arc(x, y - s * 0.2, s * 1.9, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
-  // 冰藍色（無）／血條
+  ctx.save();
+  // 冰凍：外面一塊冰
+  if (m.frozenT > 0) {
+    roundRect(ctx, x - s * 1.05, y - s * 1.5, s * 2.1, s * 2.6, 5);
+    ctx.fillStyle = 'rgba(190,240,255,.35)'; ctx.fill();
+    ctx.strokeStyle = '#dff8ff'; ctx.lineWidth = 2; ctx.stroke();
+  }
+  // 燒：頭上冒小火
+  if (m.burnT > 0) {
+    for (let i = 0; i < 3; i++) {
+      const fx = x + (i - 1) * s * 0.55, fy = y - s * 0.9 - ((t * 3 + i * 0.37 + m.seed) % 1) * s;
+      ctx.globalAlpha = 0.85;
+      drawElemGlyph(ctx, 'fire', fx, fy, 4 + (i % 2) * 2, i % 2 ? '#ffd34d' : ELEMS.fire.color);
+    }
+  }
+  // 毒：綠色泡泡
+  if (m.poison && m.poison.length) {
+    ctx.fillStyle = ELEMS.poison.color;
+    for (let i = 0; i < Math.min(4, m.poison.length); i++) {
+      const f = (t * 1.2 + i * 0.27 + m.seed) % 1;
+      ctx.globalAlpha = 1 - f;
+      ctx.beginPath(); ctx.arc(x + Math.sin(i * 2.1 + m.seed) * s * 0.7, y - f * s * 1.6, 2 + i * 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // 詛咒：紫色符文在頭上轉
+  if (m.curseT > 0) {
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = ELEMS.curse.color; ctx.lineWidth = 2; ctx.shadowColor = ELEMS.curse.color; ctx.shadowBlur = 10;
+    ctx.beginPath(); ctx.ellipse(x, y + s * 0.85, s * 1.1, s * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const a = t * 2.5 + (i / 3) * Math.PI * 2;
+      drawElemGlyph(ctx, 'curse', x + Math.cos(a) * s * 1.1, y + s * 0.85 + Math.sin(a) * s * 0.35 - 6, 4.5, ELEMS.curse.color);
+    }
+  }
+  ctx.restore();
+  // 血條
   const bw = s * 2;
   const pct = Math.max(0, m.hp / m.maxHp);
+  const by = y - s * (def.boss ? 1.95 : 1.6) - 6;
   ctx.fillStyle = 'rgba(0,0,0,.6)';
-  ctx.fillRect(x - bw / 2, y - s * (def.boss ? 1.95 : 1.6) - 6, bw, 4);
+  ctx.fillRect(x - bw / 2, by, bw, 4);
   ctx.fillStyle = def.boss ? '#ff2e4d' : '#ff6b6b';
-  ctx.fillRect(x - bw / 2, y - s * (def.boss ? 1.95 : 1.6) - 6, bw * pct, 4);
+  ctx.fillRect(x - bw / 2, by, bw * pct, 4);
+  // 抗性：血條左邊一個屬性顏色的小圖（不寫字）
+  if (def.resist) {
+    const rx = x - bw / 2 - 7, ry = by + 2, rr = def.boss ? 7 : 5.5;
+    ctx.beginPath(); ctx.arc(rx, ry, rr + 1.5, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fill();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.resist].color; ctx.stroke();
+    drawElemGlyph(ctx, def.resist, rx, ry, rr * 0.75, ELEMS[def.resist].color);
+  }
 }
 
 // 玩家（左邊的駭客基地）

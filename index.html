@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#120f1a">
   <title>金字塔駭客</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css?v=20261206d">
+  <link rel="stylesheet" href="css/style.css?v=20261206e">
 </head>
 <body>
   <div id="stage">
@@ -91,6 +91,7 @@
         <div class="set-head">設定後台 <button class="back-btn" type="button" id="btnSetClose">✕</button></div>
         <div class="set-row"><span>背包最大</span><div class="seg" id="segRows"><button type="button" data-v="6">7×6</button><button type="button" data-v="7">7×7</button></div></div>
         <div class="set-row"><span>壓力調整</span><div class="seg" id="segPressure"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
+        <div class="set-row"><span>測試加速</span><div class="seg" id="segFast"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
         <div class="set-row"><span>測試碎片</span><div class="seg"><button type="button" id="btnGiveShards">💎 +500</button></div></div>
         <div class="set-row"><span>累積進度</span><div class="seg"><button type="button" id="btnWipe" class="danger">全部清空</button></div></div>
         <div class="set-note">上面的背包會馬上變</div>
@@ -107,10 +108,10 @@
     </div>
   </div>
 
-  <script src="js/data.js?v=20261206d"></script>
-  <script src="js/draw.js?v=20261206d"></script>
-  <script src="js/game.js?v=20261206d"></script>
-  <script src="js/layout.js?v=20261206d"></script>
+  <script src="js/data.js?v=20261206e"></script>
+  <script src="js/draw.js?v=20261206e"></script>
+  <script src="js/game.js?v=20261206e"></script>
+  <script src="js/layout.js?v=20261206e"></script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {
