@@ -10,7 +10,8 @@
   canvas { flex: 1; width: 100%; min-height: 0; display: block; }
   .row { display: flex; gap: 8px; padding: 8px 10px; }
   .row button { flex: 1; border: 0; border-radius: 16px; background: #262236; color: #cfc6e6; font-weight: 800; }
-  #tabs button { height: 52px; font-size: 19px; }
+  #tabs { flex-wrap: wrap; }
+  #tabs button { flex: 1 0 22%; height: 46px; font-size: 18px; }
   #vars button { height: 76px; font-size: 32px; }
   .row button.on { background: linear-gradient(#ffcf4d, #e09a14); color: #2a1a00; }
   #tabs button.on { background: #f2ecff; color: #241a3a; }
@@ -25,14 +26,15 @@
     <button type="button" data-tab="freeze">冰凍</button>
     <button type="button" data-tab="base">基地</button>
     <button type="button" data-tab="merge">合成</button>
+    <button type="button" data-tab="lv">屬性升級</button>
   </div>
   <canvas id="cv"></canvas>
   <div class="row" id="vars"></div>
 </div>
-<script src="js/data.js?v=20261207c"></script>
-<script src="js/draw.js?v=20261207c"></script>
-<script src="js/art.js?v=20261207c"></script>
-<script src="js/fx.js?v=20261207c"></script>
+<script src="js/data.js?v=20261207d"></script>
+<script src="js/draw.js?v=20261207d"></script>
+<script src="js/art.js?v=20261207d"></script>
+<script src="js/fx.js?v=20261207d"></script>
 <script>
 // 《金字塔駭客》戰場預覽頁（原創；動作和特效全用程式做，不加新圖）
 'use strict';
@@ -48,9 +50,10 @@ const VARS = {
   status: [[1, '款1'], [2, '款2']],
   freeze: [[1, '款1'], [2, '款2']],
   base: [['m', '小怪'], ['b', '首領']],
-  merge: [[1, '款1'], [2, '款2']],
+  merge: [[1, '款1'], [2, '款2'], [3, '款3']],
+  lv: [[1, '1級'], [2, '2級'], [3, '3級']],
 };
-const DEF = { walk: 'C', crit: 2, status: 1, freeze: 1, base: 'm', merge: 1 };
+const DEF = { walk: 'C', crit: 2, status: 1, freeze: 2, base: 'm', merge: 3, lv: 1 };
 
 function resize() {
   dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -78,9 +81,12 @@ function setTab(tb, vv) {
   }
   FX.WALK = tab === 'walk' ? v : 'C';
   FX.CRIT_STYLE = tab === 'crit' ? v : 2;
-  FX.FREEZE_STYLE = tab === 'freeze' ? v : 1;
-  FX.MERGE_STYLE = tab === 'merge' ? v : 1;
+  FX.FREEZE_STYLE = tab === 'freeze' ? v : 2;
+  FX.MERGE_STYLE = tab === 'merge' ? v : 3;
   for (const k in FX.STATUS_STYLE) FX.STATUS_STYLE[k] = tab === 'status' ? v : 1;
+  FX.LV_OFF = tab === 'status' || tab === 'freeze'; // 舊的「屬性」「冰凍」分區維持原本的款式比較
+  for (const k in FX.ELEM_LV) FX.ELEM_LV[k] = tab === 'lv' ? v : 1;
+  FX.busyN = 0;
   S = { texts: [], parts: [], corpses: [], puddles: [], arcs: [], shake: 0 };
   if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'anubis'].map(ty => mon(ty, 0, 0));
   if (tab === 'crit') { S.m = mon('mummy', 0, 0, { attacking: true }); S.n = 0; S.next = 0.3; }
@@ -89,6 +95,10 @@ function setTab(tb, vv) {
     S.rows[3].b.frozenT = 99; // 冰：右邊那隻冰住（款式在「冰凍」那一頁挑）
   }
   if (tab === 'merge') { S.fx = []; S.flash = 0; S.cyc = -1; }
+  if (tab === 'lv') {
+    S.rows = ['fire', 'ice', 'poison', 'bolt', 'curse'].map(k => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
+    S.rows[1].b.frozenT = 99; // 冰：右邊那隻冰住
+  }
   if (tab === 'freeze') S.ms = ['jackal', 'mummy', 'scarab'].map(ty => mon(ty, 0, 0, { attacking: true }));
   if (tab === 'base') {
     S.life = 30; S.hurt = 0; S.bshake = 0; S.next = 0.6;
@@ -203,6 +213,34 @@ function sceneStatus(t, dt, vw, vh) {
   });
 }
 
+/* ---- 屬性升級（工單10）：五種屬性各一排，按鈕切 1／2／3 級；屬性越強，打在怪身上的特效越大 ---- */
+function sceneLv(t, dt, vw, vh) {
+  const lane = vh / 5, k = Math.min(1.5, lane / 62);
+  S.puddles = tick(S.puddles, dt);
+  S.rows.forEach((r, i) => {
+    const foot = i * lane + lane * 0.86;
+    ground(foot, vw, 0);
+    const ic = artImg(`ic_${r.k}`);
+    if (ic) ctx.drawImage(ic, 10, foot - lane * 0.62, lane * 0.42, lane * 0.42);
+    ctx.save(); ctx.translate(0, foot); ctx.scale(k, k);
+    const fy = -18;
+    const xs = [vw * 0.42 / k, vw * 0.78 / k];
+    [r.a, r.b].forEach((m, j) => {
+      m.x = xs[j]; m.y = fy; m.hp = m.maxHp * (0.4 + 0.3 * j);
+      if (r.k === 'poison') { m.poison = [{ dps: 0, t: 9 }]; m.pT = (m.pT || 0) - dt; if (m.pT <= 0) { m.pT = 0.6; S.puddles.push({ x: m.x + rand(-3, 3), y: 0, r: 13 * rand(0.7, 1), t: 2.4, row: i }); } }
+      if (r.k === 'curse') m.curseT = 9;
+      if (r.k === 'fire') m.burnT = 9;
+      if (r.k === 'ice') m.slowT = 9;
+      if (r.k === 'bolt') { if ((t % 1.2) < dt * 1.5 || m.zapT <= 0) m.zapT = 0.6; m.zapT -= dt; }
+    });
+    if (r.k === 'poison') fxDrawPuddles(ctx, S.puddles.filter(p => p.row === i), 1, v);
+    for (const m of [r.a, r.b]) drawMonsterArt(ctx, m, m.x, m.y, t);
+    if (r.k === 'bolt' && (t % 1.2) < 0.3) fxDrawArc(ctx, r.a.x, -28, r.b.x, -30, 1 - (t % 1.2) / 0.3, ELEMS.bolt.color, v, (t % 1.2) / 0.3);
+    ctx.restore();
+    ctx.font = '900 15px -apple-system, sans-serif'; ctx.fillStyle = '#f3ead7'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(`${ELEMS[r.k].name} ${v} 級`, vw - 8, i * lane + 6);
+  });
+}
 /* ---- 冰凍（工單08b）：三排怪，每輪 走 → 冰住 2.4 秒（本體看得到、蓋一層霜、腳下冰柱、冒寒氣）→ 解凍冰晶碎掉 ---- */
 function sceneFreeze(t, dt, vw, vh) {
   const lane = vh / 3, LOOP = 3.6;
@@ -236,9 +274,9 @@ function sceneMerge(t, dt, vw, vh) {
   if (cyc !== S.cyc) { // 這一輪輪到哪一排合成
     S.cyc = cyc;
     const i = cyc % rows.length, tier = rows[i];
-    const tm = fxMergeTime(tier);
+    const tm = fxMergeTime(tier, FX.MERGE_STYLE);
     S.fx.push({ row: i, tier, t: tm, max: tm, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
-    if (tier >= 5) S.flash = 0.9;
+    if (tier >= 5) S.flash = FX.MERGE_STYLE === 3 ? 1.6 : 0.9;
   }
   for (const e of S.fx) e.t -= dt;
   S.fx = S.fx.filter(e => e.t > 0);
@@ -253,7 +291,13 @@ function sceneMerge(t, dt, vw, vh) {
     ctx.fillText(`→ ${['', '一', '二', '三', '四', '五'][tier]}階`, x + w + 14, cy);
     if (e) fxDrawMerge(ctx, Object.assign({ x, y, w, h }, e));
   });
-  if (S.flash > 0) { // 五階：整個畫面亮一下
+  if (S.flash > 0 && FX.MERGE_STYLE === 3) { // 款3：整個畫面輕輕亮一下（柔光，跟遊戲裡一樣）
+    S.flash -= dt;
+    const q = 1 - S.flash / 1.6, a = (q < 0.18 ? q / 0.18 : 1 - (q - 0.18) / 0.82) * 0.75;
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.6, 0, vw / 2, vh * 0.6, Math.max(vw, vh) * 0.8);
+    g.addColorStop(0, `rgba(255,250,240,${0.55 * a})`); g.addColorStop(0.5, `rgba(255,215,245,${0.28 * a})`); g.addColorStop(1, 'rgba(255,215,245,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, vw, vh);
+  } else if (S.flash > 0) { // 五階：整個畫面亮一下
     S.flash -= dt;
     const a = Math.max(0, S.flash / 0.9);
     const g = ctx.createRadialGradient(vw / 2, vh * 0.6, 0, vw / 2, vh * 0.6, Math.max(vw, vh) * 0.8);
@@ -314,6 +358,7 @@ function frame(now) {
     else if (tab === 'status') sceneStatus(t, dt, W, H);
     else if (tab === 'freeze') sceneFreeze(t, dt, W, H);
     else if (tab === 'merge') sceneMerge(t, dt, W, H);
+    else if (tab === 'lv') sceneLv(t, dt, W, H);
     else sceneBase(t, dt, W, H);
   }
   requestAnimationFrame(frame);

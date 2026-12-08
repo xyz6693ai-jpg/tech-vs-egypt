@@ -120,7 +120,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261207c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261207d) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -273,6 +273,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tt-src .dim, .tip .dim { color: #9a8f7a; }
 
 /* 合到 5 階：整個畫面亮一下（工單09） */
-.merge-flash { position: absolute; inset: 0; z-index: 69; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 60%, rgba(255,240,200,.95), rgba(255,61,216,.55) 55%, rgba(255,61,216,0) 100%); }
-.merge-flash.on { animation: mergeFlash .9s ease-out; }
-@keyframes mergeFlash { 0% { opacity: 0; } 12% { opacity: .9; } 100% { opacity: 0; } }
+/* 工單10：合到 5 階整個畫面輕輕亮一下（柔光、淡淡的、不刺眼） */
+.merge-flash { position: absolute; inset: 0; z-index: 69; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 60%, rgba(255,250,240,.55), rgba(255,215,245,.28) 50%, rgba(255,215,245,0) 100%); }
+.merge-flash.on { animation: mergeFlash 1.6s ease-out; }
+@keyframes mergeFlash { 0% { opacity: 0; } 18% { opacity: .75; } 100% { opacity: 0; } }

@@ -6,8 +6,11 @@ const FX = {
   WALK: 'C',       // 走路：預覽頁的 C（彈跳＋輕微搖擺）
   CRIT_STYLE: 2,   // 暴擊數字用哪一款（預覽頁有 1、2、3）；工單08b 定用 2（拿掉「暴擊」字，後面炸一團紅色爆炸）
   STATUS_STYLE: { poison: 1, curse: 1, fire: 1, ice: 1, bolt: 1 }, // 屬性特效用哪一款（預覽頁有 1、2）
-  FREEZE_STYLE: 1, // 冰凍用哪一款（預覽頁「冰凍」有 1、2；工單08b 遊戲裡先用 1）
-  MERGE_STYLE: 1,  // 合成升階特效用哪一款（預覽頁「合成」有 1、2；工單09 遊戲裡先用 1）
+  FREEZE_STYLE: 2, // 冰凍用哪一款（預覽頁「冰凍」有 1、2；工單10 董事長選 2）
+  MERGE_STYLE: 3,  // 合成升階特效用哪一款（預覽頁「合成」有 1、2、3；工單10 遊戲裡用 3 柔光）
+  ELEM_LV: { fire: 1, ice: 1, poison: 1, bolt: 1, curse: 1 }, // 工單10：五種屬性特效現在是第幾級（遊戲裡由 game.js 算，預覽頁用按鈕切）
+  LV_OFF: false,   // true＝不分級（預覽頁舊的「屬性」分區用，維持款1／款2 的樣子）
+  busyN: 0,        // 場上有幾隻怪（怪很多時 3 級特效減量）
 };
 
 /* ---------------- 怪物走路／攻擊／受擊（預覽頁 C：彈跳＋輕微搖擺） ---------------- */
@@ -350,8 +353,43 @@ function fxBolt(ctx, x1, y1, x2, y2, segs, jit, col, wd) {
   ctx.lineTo(x2, y2); ctx.stroke();
 }
 
+// 整隻燒（工單08b 的款1；工單10 變成火 2 級，k 越大火越旺）
+function fxFireBody(ctx, b, t, seed, k) {
+  const H = b.bottom - b.top, W = b.w;
+  // 身上一層橘紅火光
+  const g = ctx.createRadialGradient(b.x, b.top + H * 0.6, 2, b.x, b.top + H * 0.55, H * 0.75);
+  g.addColorStop(0, 'rgba(255,150,40,.42)'); g.addColorStop(1, 'rgba(255,60,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.top + H * 0.55, W * 0.75, H * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+  // 一排一排的火苗從腳到頭蓋滿全身，每根一直往上竄
+  const cols = Math.max(4, Math.round(W / 7));
+  for (let i = 0; i < cols; i++) {
+    const fx0 = (i + 0.5) / cols;
+    const xx = b.x - W * 0.5 + fx0 * W + Math.sin(t * 7 + i * 1.7 + seed) * 1.5;
+    const bodyH = H * (0.55 + 0.35 * Math.sin(fx0 * Math.PI)); // 中間高、兩邊低（跟著身體）
+    for (let j = 0; j < 2; j++) {
+      const f = (t * 1.8 + i * 0.37 + j * 0.5 + seed) % 1; // 往上竄：從身上冒出來、越往上越小
+      const base = b.bottom - bodyH * (0.15 + 0.85 * f) + 4;
+      const hgt = (10 + (i % 3) * 3) * k * (1 - f * 0.6) * (0.85 + 0.15 * Math.sin(t * 20 + i));
+      ctx.globalAlpha = 0.95 - f * 0.55;
+      fxFlame(ctx, xx, base, hgt, f < 0.5 ? '#ff6a1f' : '#ff9a3c', '#ffe08a');
+    }
+  }
+  // 頭頂的大火舌
+  ctx.globalAlpha = 0.9;
+  fxFlame(ctx, b.x + Math.sin(t * 9 + seed) * 2, b.top + 6, (15 + Math.sin(t * 17 + seed) * 3) * k, '#ff5a14', '#ffd27a');
+  // 火星往上飄
+  for (let i = 0; i < 6; i++) {
+    const f = (t * 0.9 + i / 6 + seed) % 1;
+    ctx.globalAlpha = 1 - f;
+    ctx.fillStyle = i % 2 ? '#ffd34d' : '#ff7a2e';
+    ctx.fillRect(b.x + Math.sin(i * 2.1 + seed * 5 + f * 4) * W * 0.55, b.top + H * 0.3 - f * H * 0.9, 2.5, 2.5);
+  }
+  ctx.globalAlpha = 1;
+}
+
 // 畫在怪「後面」的（地上的毒液、詛咒的黑氣）
-function fxStatusBack(ctx, kind, v, b, t, seed) {
+function fxStatusBack(ctx, kind, v, b, t, seed, lv = 0) {
+  if (lv) { fxLvBack(ctx, kind, lv, b, t, seed); return; } // 工單10：分級特效
   const H = b.bottom - b.top;
   if (kind === 'curse') {
     ctx.save();
@@ -383,6 +421,7 @@ function fxStatusBack(ctx, kind, v, b, t, seed) {
 }
 // 畫在怪「前面」的
 function fxStatusFront(ctx, kind, v, b, t, seed, extra = {}) {
+  if (extra.lv) { ctx.save(); fxLvFront(ctx, kind, extra.lv, b, t, seed, extra); ctx.restore(); return; } // 工單10：分級特效
   const H = b.bottom - b.top, W = b.w;
   ctx.save();
   if (kind === 'poison') {
@@ -416,35 +455,7 @@ function fxStatusFront(ctx, kind, v, b, t, seed, extra = {}) {
     }
   } else if (kind === 'fire') {
     if (v === 1) { // 工單08b：整隻怪身上都冒火、火苗往上竄、飄火星
-      // 身上一層橘紅火光
-      const g = ctx.createRadialGradient(b.x, b.top + H * 0.6, 2, b.x, b.top + H * 0.55, H * 0.75);
-      g.addColorStop(0, 'rgba(255,150,40,.42)'); g.addColorStop(1, 'rgba(255,60,0,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.top + H * 0.55, W * 0.75, H * 0.7, 0, 0, Math.PI * 2); ctx.fill();
-      // 一排一排的火苗從腳到頭蓋滿全身，每根一直往上竄
-      const cols = Math.max(4, Math.round(W / 7));
-      for (let i = 0; i < cols; i++) {
-        const fx0 = (i + 0.5) / cols;
-        const xx = b.x - W * 0.5 + fx0 * W + Math.sin(t * 7 + i * 1.7 + seed) * 1.5;
-        const bodyH = H * (0.55 + 0.35 * Math.sin(fx0 * Math.PI)); // 中間高、兩邊低（跟著身體）
-        for (let j = 0; j < 2; j++) {
-          const f = (t * 1.8 + i * 0.37 + j * 0.5 + seed) % 1; // 往上竄：從身上冒出來、越往上越小
-          const base = b.bottom - bodyH * (0.15 + 0.85 * f) + 4;
-          const hgt = (10 + (i % 3) * 3) * (1 - f * 0.6) * (0.85 + 0.15 * Math.sin(t * 20 + i));
-          ctx.globalAlpha = 0.95 - f * 0.55;
-          fxFlame(ctx, xx, base, hgt, f < 0.5 ? '#ff6a1f' : '#ff9a3c', '#ffe08a');
-        }
-      }
-      // 頭頂的大火舌
-      ctx.globalAlpha = 0.9;
-      fxFlame(ctx, b.x + Math.sin(t * 9 + seed) * 2, b.top + 6, 15 + Math.sin(t * 17 + seed) * 3, '#ff5a14', '#ffd27a');
-      // 火星往上飄
-      for (let i = 0; i < 6; i++) {
-        const f = (t * 0.9 + i / 6 + seed) % 1;
-        ctx.globalAlpha = 1 - f;
-        ctx.fillStyle = i % 2 ? '#ffd34d' : '#ff7a2e';
-        ctx.fillRect(b.x + Math.sin(i * 2.1 + seed * 5 + f * 4) * W * 0.55, b.top + H * 0.3 - f * H * 0.9, 2.5, 2.5);
-      }
-      ctx.globalAlpha = 1;
+      fxFireBody(ctx, b, t, seed, 1);
     } else { // 火星往上飄
       for (let i = 0; i < 7; i++) {
         const f = (t * 1.3 + i / 7 + seed) % 1;
@@ -508,15 +519,15 @@ function fxPuff(ctx, x, y, r) {
   g.addColorStop(0, 'rgba(245,252,255,.75)'); g.addColorStop(1, 'rgba(225,245,255,0)');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }
-function fxFrozen(ctx, v, b, t, seed) {
+function fxFrozen(ctx, v, b, t, seed, lv = 1) {
   const H = b.bottom - b.top, W = b.w;
   if (v === 2) {
-    // 腳下的冰晶堆
-    const n = 7;
+    // 腳下的冰晶堆（工單10：2 級起冰柱更多更大）
+    const n = lv >= 2 ? 9 : 7, big = lv >= 2 ? 1.4 : 1, span = lv >= 2 ? 1.4 : 1.2;
     for (let i = 0; i < n; i++) {
-      const f = i / (n - 1), xx = b.x - W * 0.6 + f * W * 1.2;
-      const hh = H * (0.22 + 0.2 * Math.abs(Math.sin(i * 2.3 + seed))) * (1 - Math.abs(f - 0.5) * 0.8);
-      const ww = W * 0.26;
+      const f = i / (n - 1), xx = b.x - W * span / 2 + f * W * span;
+      const hh = H * (0.22 + 0.2 * Math.abs(Math.sin(i * 2.3 + seed))) * (1 - Math.abs(f - 0.5) * 0.8) * big;
+      const ww = W * 0.26 * (lv >= 2 ? 1.15 : 1);
       ctx.save(); ctx.translate(xx, b.bottom + 2); ctx.rotate((f - 0.5) * 0.7);
       fxIcicle(ctx, 0, 0, ww, hh);
       ctx.restore();
@@ -538,6 +549,22 @@ function fxFrozen(ctx, v, b, t, seed) {
       ctx.globalAlpha = (1 - f) * 0.5;
       fxPuff(ctx, b.x + Math.sin(f * 5 + i) * 5, b.top + 4 - f * 16, 2.5 + f * 5);
     }
+    // 3 級：冰柱一陣一陣炸裂、噴冰屑（每隻怪大約 1.3 秒一次）
+    if (lv >= 3) {
+      const ph = fxFrac(t / 1.3 + seed * 0.29);
+      if (ph < 0.45) {
+        const q = ph / 0.45;
+        ctx.globalAlpha = (1 - q) * 0.3; // 炸開那一下的淡白光（淡一點，不蓋住旁邊的怪）
+        fxPuff(ctx, b.x, b.bottom - H * 0.05, W * (0.3 + q * 0.4));
+        for (let i = 0; i < 10; i++) {
+          const a = -Math.PI * (0.1 + 0.8 * fxFrac(i * 0.381 + seed)), sp = W * (0.6 + fxFrac(i * 0.57 + seed) * 0.9);
+          const xx = b.x + Math.cos(a) * sp * q, yy = b.bottom - 3 + Math.sin(a) * sp * q + 40 * q * q;
+          ctx.globalAlpha = 1 - q;
+          ctx.fillStyle = i % 3 ? '#e6fbff' : '#8fe3ff';
+          ctx.beginPath(); ctx.moveTo(xx, yy - 3.5); ctx.lineTo(xx + 2.2, yy); ctx.lineTo(xx, yy + 3.5); ctx.lineTo(xx - 2.2, yy); ctx.closePath(); ctx.fill();
+        }
+      }
+    }
     ctx.globalAlpha = 1;
     return;
   }
@@ -556,8 +583,10 @@ function fxFrozen(ctx, v, b, t, seed) {
 }
 
 // 地上的毒液（一灘一灘，慢慢消失）
-function fxDrawPuddles(ctx, list, v) {
-  for (const p of list) {
+function fxDrawPuddles(ctx, list, v, lv = 1) {
+  const k = lv >= 2 ? 1.45 : 1; // 工單10：毒 2 級起毒液更大
+  for (const q of list) {
+    const p = k === 1 ? q : { x: q.x, y: q.y, t: q.t, r: q.r * k };
     const a = Math.min(1, p.t / 0.8) * 0.5;
     ctx.fillStyle = v === 2 ? `rgba(90,200,60,${a})` : `rgba(125,255,90,${a})`;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.r * 0.32, 0, 0, Math.PI * 2); ctx.fill();
@@ -565,26 +594,233 @@ function fxDrawPuddles(ctx, list, v) {
   }
 }
 // 跳來跳去的電弧：白芯＋黃光，看得清楚
-function fxDrawArc(ctx, x1, y1, x2, y2, a, col) {
+// 工單10：lv 1 細、2 粗一點亮一點、3 粗雷閃＋剛跳的時候整條閃一下（age：0 剛跳 → 1 快消失）
+function fxDrawArc(ctx, x1, y1, x2, y2, a, col, lv = 0, age = 1) {
   ctx.save();
   ctx.globalAlpha = a;
-  fxBolt(ctx, x1, y1, x2, y2, 6, 7, col, 5);
-  fxBolt(ctx, x1, y1, x2, y2, 6, 5, '#ffffff', 2);
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x2, y2, 3.5 * a + 1, 0, Math.PI * 2); ctx.fill();
+  const glow = [5, 3.5, 5.5, 8][lv], core = [2, 1.4, 2.4, 3.4][lv];
+  if (lv >= 3 && age < 0.35) { // 整條閃一下：一條很寬的淡白光
+    ctx.globalAlpha = a * (1 - age / 0.35) * 0.55;
+    ctx.strokeStyle = '#fffbe0'; ctx.lineWidth = 16; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.globalAlpha = a;
+  }
+  if (lv >= 2) { ctx.globalAlpha = a * 0.3; fxBolt(ctx, x1, y1, x2, y2, 6, 7, col, glow * 2.2); ctx.globalAlpha = a; } // 外面一層淡光（不用 shadowBlur）
+  fxBolt(ctx, x1, y1, x2, y2, 6, 7, col, glow);
+  fxBolt(ctx, x1, y1, x2, y2, 6, 5, '#ffffff', core);
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x2, y2, (3.5 + (lv >= 3 ? 2 : 0)) * a + 1, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 
+/* ---------------- 工單10：屬性特效分 3 級（屬性越強，打在怪身上的特效越大） ----------------
+ * 火：1 小火苗 → 2 整隻燒、火更旺 → 3 身後大火柱，偶爾爆燃
+ * 冰：1 一層霜（冰凍款 2）→ 2 冰柱更多更大 → 3 冰住時冰柱炸裂、噴冰屑
+ * 雷：1 細電弧 → 2 電弧更粗更亮 → 3 粗雷閃，跳的時候整條閃一下
+ * 毒：1 小泡泡＋地上毒液 → 2 毒液更大 → 3 綠色毒霧往外擴散
+ * 詛咒：1 小骷髏＋紫黑氣 → 2 骷髏變大 → 3 紫火翻滾，骷髏會張嘴
+ * 大的東西（火柱、毒霧、紫火）都畫在怪「後面」而且半透明，不會把怪蓋住
+ */
+function fxFrac(x) { return x - Math.floor(x); }
+// 這隻怪身上的某種屬性要畫第幾級；怪很多時，大部分的怪 3 級降成 2 級（減量、不卡）
+function fxLv(kind, seed) {
+  if (FX.LV_OFF) return 0;
+  let lv = FX.ELEM_LV[kind] || 1;
+  if (lv >= 2 && typeof ELEM_FX_LV !== 'undefined' && FX.busyN > ELEM_FX_LV.busy) {
+    const keep = fxFrac(seed * 7.31) <= ELEM_FX_LV.busyKeep;
+    if (FX.busyN > ELEM_FX_LV.busy2) lv = keep ? Math.min(lv, 2) : 1; // 非常多：留下來的也最多 2 級，其他 1 級
+    else if (!keep) lv = Math.min(lv, 2);
+  }
+  return lv;
+}
+function fxLvBack(ctx, kind, lv, b, t, seed) {
+  const H = b.bottom - b.top, W = b.w;
+  ctx.save();
+  if (kind === 'fire' && lv >= 2) {
+    // 腳下火光
+    const g = ctx.createRadialGradient(b.x, b.bottom, 1, b.x, b.bottom, W * (lv >= 3 ? 1.1 : 0.8));
+    g.addColorStop(0, 'rgba(255,140,40,.5)'); g.addColorStop(1, 'rgba(255,80,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.bottom - 2, W * (lv >= 3 ? 1.1 : 0.8), W * 0.38, 0, 0, Math.PI * 2); ctx.fill();
+    if (lv >= 3) {
+      // 身後一根大火柱（半透明，往上竄）
+      const top = b.top - H * (0.75 + 0.12 * Math.sin(t * 6 + seed)), cw = W * 0.75;
+      const cg = ctx.createLinearGradient(0, b.bottom, 0, top);
+      cg.addColorStop(0, 'rgba(255,120,30,.62)'); cg.addColorStop(0.45, 'rgba(255,170,60,.42)'); cg.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(b.x - cw / 2, b.bottom);
+      for (let k = 0; k <= 6; k++) { const f = k / 6; ctx.lineTo(b.x - cw / 2 * (1 - f * 0.7) + Math.sin(t * 9 + f * 5 + seed) * 3, b.bottom - (b.bottom - top) * f); }
+      for (let k = 6; k >= 0; k--) { const f = k / 6; ctx.lineTo(b.x + cw / 2 * (1 - f * 0.7) + Math.sin(t * 8 + f * 6 + seed * 2) * 3, b.bottom - (b.bottom - top) * f); }
+      ctx.closePath(); ctx.fill();
+      // 偶爾爆燃：一團橘光往外一鼓（每隻怪大約 2.4 秒一次）
+      const ph = fxFrac(t / 2.4 + seed * 0.37);
+      if (ph < 0.22) {
+        const q = ph / 0.22, r = W * (0.5 + q * 1.1);
+        const bg = ctx.createRadialGradient(b.x, b.top + H * 0.5, 0, b.x, b.top + H * 0.5, r);
+        bg.addColorStop(0, `rgba(255,220,120,${0.55 * (1 - q)})`); bg.addColorStop(0.6, `rgba(255,120,30,${0.4 * (1 - q)})`); bg.addColorStop(1, 'rgba(255,80,0,0)');
+        ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(b.x, b.top + H * 0.5, r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+  } else if (kind === 'curse') {
+    const a = 0.55 + 0.15 * Math.sin(t * 5 + seed);
+    // 纏繞的紫黑氣（2 級起多一條、粗一點）
+    ctx.lineWidth = lv >= 2 ? 3.6 : 3; ctx.lineCap = 'round';
+    const n = lv >= 2 ? 4 : 3;
+    for (let i = 0; i < n; i++) {
+      const ph = t * 2.2 + i * 2.1 + seed;
+      ctx.strokeStyle = i % 2 ? `rgba(40,0,60,${a})` : `rgba(192,107,255,${a})`;
+      ctx.beginPath();
+      for (let k = 0; k <= 12; k++) {
+        const f = k / 12, yy = b.bottom - f * H * 0.95;
+        const xx = b.x + Math.sin(ph + f * 6) * W * 0.48;
+        k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy);
+      }
+      ctx.stroke();
+    }
+    if (lv >= 3) { // 紫火翻滾（在身後，半透明）
+      for (let i = 0; i < 7; i++) {
+        const f = fxFrac(t * 1.3 + i / 7 + seed);
+        const xx = b.x + Math.sin(i * 2.6 + seed * 3 + f * 2) * W * 0.55;
+        ctx.globalAlpha = Math.sin(f * Math.PI) * 0.75;
+        fxFlame(ctx, xx, b.bottom - f * H * 0.55, 14 + (i % 3) * 4, i % 2 ? 'rgba(170,70,255,.8)' : 'rgba(90,10,140,.8)', 'rgba(235,190,255,.85)');
+      }
+      ctx.globalAlpha = 1;
+    }
+  } else if (kind === 'poison' && lv >= 3) {
+    // 綠色毒霧往外擴散（一圈一圈，半透明，在身後）
+    for (let i = 0; i < 2; i++) {
+      const q = fxFrac(t * 0.55 + i * 0.5 + seed);
+      const r = W * (0.4 + q * 1.3);
+      const g = ctx.createRadialGradient(b.x, b.bottom - H * 0.3, r * 0.2, b.x, b.bottom - H * 0.3, r);
+      g.addColorStop(0, `rgba(125,255,90,${0.26 * (1 - q)})`); g.addColorStop(1, 'rgba(90,200,60,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(b.x, b.bottom - H * 0.3, r, r * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'bolt' && lv >= 2) {
+    const on = Math.sin(t * 40 + seed * 11) > -0.3;
+    if (on) { // 身上一層電光
+      const g = ctx.createRadialGradient(b.x, b.top + H * 0.55, 1, b.x, b.top + H * 0.55, H * 0.7);
+      g.addColorStop(0, `rgba(255,246,160,${lv >= 3 ? 0.4 : 0.25})`); g.addColorStop(1, 'rgba(255,233,77,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.top + H * 0.55, H * 0.7, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+// 骷髏（工單10：會張嘴；open 0～1）
+function fxSkullMouth(ctx, x, y, r, col, eyes, open) {
+  const jaw = r * 0.38 * open;
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(x, y, r, Math.PI * 0.95, Math.PI * 0.05); ctx.lineTo(x + r * 0.62, y + r * 0.6); ctx.lineTo(x - r * 0.62, y + r * 0.6); ctx.closePath(); ctx.fill();
+  // 下巴往下開
+  ctx.beginPath(); ctx.moveTo(x - r * 0.55, y + r * 0.6 + jaw); ctx.lineTo(x + r * 0.55, y + r * 0.6 + jaw); ctx.lineTo(x + r * 0.45, y + r * 0.95 + jaw); ctx.lineTo(x - r * 0.45, y + r * 0.95 + jaw); ctx.closePath(); ctx.fill();
+  if (jaw > 0.5) { ctx.fillStyle = '#1a0026'; ctx.fillRect(x - r * 0.5, y + r * 0.6, r, jaw); }
+  ctx.fillStyle = eyes;
+  ctx.beginPath(); ctx.arc(x - r * 0.38, y + r * 0.05, r * 0.27, 0, Math.PI * 2); ctx.arc(x + r * 0.38, y + r * 0.05, r * 0.27, 0, Math.PI * 2); ctx.fill();
+}
+function fxLvFront(ctx, kind, lv, b, t, seed, extra) {
+  const H = b.bottom - b.top, W = b.w;
+  if (kind === 'fire') {
+    if (lv === 1) { // 小火苗：腳邊兩三根小火＋幾顆火星
+      for (let i = 0; i < 3; i++) {
+        const xx = b.x + (i - 1) * W * 0.28 + Math.sin(t * 6 + i + seed) * 1.5;
+        ctx.globalAlpha = 0.9;
+        fxFlame(ctx, xx, b.bottom - 1 - (i === 1 ? H * 0.25 : 0), (7 + (i % 2) * 2) * (0.85 + 0.15 * Math.sin(t * 18 + i)), '#ff6a1f', '#ffe08a');
+      }
+      for (let i = 0; i < 4; i++) {
+        const f = fxFrac(t * 1.2 + i / 4 + seed);
+        ctx.globalAlpha = 1 - f; ctx.fillStyle = i % 2 ? '#ffd34d' : '#ff7a2e';
+        ctx.fillRect(b.x + Math.sin(i * 2.7 + seed * 3 + f * 3) * W * 0.4, b.bottom - H * 0.2 - f * H * 0.8, 2.2, 2.2);
+      }
+      ctx.globalAlpha = 1;
+    } else fxFireBody(ctx, b, t, seed, lv >= 3 ? 1.3 : 1.1);
+  } else if (kind === 'ice') {
+    if (extra.frozen) { fxFrozen(ctx, FX.FREEZE_STYLE, b, t, seed, lv); return; }
+    // 變慢：身上冰晶（級數越高越多）＋2 級起飄雪花
+    ctx.fillStyle = 'rgba(220,250,255,.9)'; ctx.strokeStyle = '#7fd8ff'; ctx.lineWidth = 1;
+    const n = 2 + lv;
+    for (let i = 0; i < n; i++) {
+      const xx = b.x + Math.sin(i * 2.4 + seed * 4) * W * 0.36, yy = b.top + H * (0.25 + (0.6 / n) * i);
+      const r = (2.6 + (i % 2) * 1.4) * (1 + (lv - 1) * 0.15);
+      ctx.beginPath(); ctx.moveTo(xx, yy - r * 1.6); ctx.lineTo(xx + r, yy); ctx.lineTo(xx, yy + r * 1.2); ctx.lineTo(xx - r, yy); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    if (lv >= 2) {
+      ctx.strokeStyle = '#e6fbff'; ctx.lineWidth = 1.2;
+      for (let i = 0; i < lv; i++) {
+        const f = fxFrac(t * 0.6 + i / lv + seed);
+        const xx = b.x + Math.sin(i * 2 + seed * 3) * W * 0.5, yy = b.top + f * H, r = 3.2;
+        ctx.globalAlpha = Math.sin(f * Math.PI);
+        for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.moveTo(xx - Math.cos(a) * r, yy - Math.sin(a) * r); ctx.lineTo(xx + Math.cos(a) * r, yy + Math.sin(a) * r); ctx.stroke(); }
+      }
+      ctx.globalAlpha = 1;
+    }
+  } else if (kind === 'poison') {
+    // 毒泡泡往上冒（級數越高越多、越大）
+    ctx.fillStyle = ELEMS.poison.color; ctx.strokeStyle = '#c8ffb0'; ctx.lineWidth = 1;
+    const n = 3 + lv;
+    for (let i = 0; i < n; i++) {
+      const f = fxFrac(t * 1.1 + i / n + seed);
+      ctx.globalAlpha = (1 - f) * 0.95;
+      const r = (1.8 + (i % 3)) * (1 + (lv - 1) * 0.2);
+      const xx = b.x + Math.sin(i * 2.3 + seed * 5) * W * 0.38, yy = b.top + H * 0.75 - f * H * 0.9;
+      ctx.beginPath(); ctx.arc(xx, yy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else if (kind === 'curse') {
+    const r = lv === 1 ? 6.5 : 9;
+    const fy = b.top - (lv === 1 ? 12 : 15) + Math.sin(t * 3 + seed) * 3;
+    if (lv >= 3) {
+      ctx.globalAlpha = 0.28; ctx.fillStyle = '#c06bff'; ctx.beginPath(); ctx.arc(b.x, fy + r * 0.3, r * 1.2, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; // 紫光（不用 shadowBlur，iPhone 比較不卡）
+      const open = Math.max(0, Math.sin(t * 4 + seed)); // 一張一合
+      fxSkullMouth(ctx, b.x, fy, r, '#efe0ff', open > 0.5 ? '#ff4dff' : '#7a1fb0', open);
+    } else fxSkull(ctx, b.x, fy, r, lv >= 2 ? '#e6c8ff' : '#d8a6ff', '#2a0a3a');
+  } else if (kind === 'bolt') {
+    const on = Math.sin(t * 40 + seed * 11) > -0.3;
+    if (!on) return;
+    const wd = [0, 1.2, 2, 2.8][lv], glow = [0, 2.4, 4, 6][lv];
+    const n = lv >= 3 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const x1 = b.x + rand(-W * 0.4, W * 0.4), y1 = b.top + H * rand(0.1, 0.4);
+      const x2 = x1 + rand(-W * 0.3, W * 0.3);
+      if (lv >= 3) fxBolt(ctx, x1, y1, x2, y1 + H * 0.45, 3, 5, 'rgba(255,246,160,.3)', glow * 2.2); // 外面一層淡光
+      fxBolt(ctx, x1, y1, x2, y1 + H * 0.45, 3, 5, lv >= 2 ? 'rgba(255,233,77,.85)' : 'rgba(255,233,77,.6)', glow);
+      fxBolt(ctx, x1, y1, x1 + rand(-W * 0.3, W * 0.3), y1 + H * 0.45, 4, 4, '#fffbe0', wd);
+    }
+  }
+}
 
-/* ---------------- 合成升階特效（工單09） ----------------
+
+/* ---------------- 合成升階特效（工單09；工單10 加款3 柔光，遊戲裡用款3） ----------------
  * e = { x, y, w, h（道具在畫布上的位置大小）, tier（合成後是第幾階）, t（剩下幾秒）, max, style, seed }
  * 款1「光圈」：道具整個閃白，往外爆出一圈（階數越高圈越多越大）＋放射狀火花
  * 款2「光柱」：道具上面衝起一道光柱＋星形爆光＋往上飄的亮點
  * 階數越高越大；合到 5 階另外整個畫面亮一下（game.js 的 mergeFlash）
  */
 const MERGE_FX = { time: [0, 0, 0.7, 0.85, 1.0, 1.3], size: [0, 0, 1, 1.25, 1.55, 2.0], rings: [0, 0, 1, 1, 2, 3], sparks: [0, 0, 10, 14, 20, 30] };
+// 款3「柔光」（工單10）：沒有圓圈，一層淡淡半透明的光往外散開再慢慢淡掉；階數越高越大、停越久
+const MERGE_FX3 = { time: [0, 0, 0.9, 1.1, 1.4, 1.9], size: [0, 0, 1, 1.3, 1.7, 2.3], alpha: 0.42, white: 0.6 };
 function fxMergeColor(tier) { return (typeof TIER_COLORS !== 'undefined' && TIER_COLORS[tier - 1]) || '#ffffff'; }
-function fxMergeTime(tier) { return MERGE_FX.time[Math.min(5, tier)] || 0.7; }
+function fxMergeTime(tier, style = 1) { const T = Math.min(5, tier); return (style === 3 ? MERGE_FX3.time[T] : MERGE_FX.time[T]) || 0.7; }
+// 顏色跟白色混（混越多越淡、越不飽和）
+function fxSoftRGB(hex, w) {
+  const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+  return [Math.round(r + (255 - r) * w), Math.round(g + (255 - g) * w), Math.round(b + (255 - b) * w)];
+}
+function fxDrawMerge3(c, e) {
+  const p = 1 - e.t / e.max, T = Math.min(5, e.tier), k = MERGE_FX3.size[T] || 1;
+  const [r, g, b] = fxSoftRGB(fxMergeColor(T), MERGE_FX3.white);
+  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, R0 = Math.max(e.w, e.h) * 0.55;
+  const grow = 1 - Math.pow(1 - p, 3);                 // 先快後慢地散開
+  const a = Math.min(1, p / 0.12) * Math.pow(1 - p, 1.4) * MERGE_FX3.alpha; // 很快亮起來，再慢慢淡掉
+  if (a <= 0.005) return;
+  const R = R0 * (0.7 + grow * 1.5 * k);
+  c.save();
+  const gr = c.createRadialGradient(cx, cy, 0, cx, cy, R);
+  gr.addColorStop(0, `rgba(255,255,250,${a})`);
+  gr.addColorStop(0.35, `rgba(${r},${g},${b},${a * 0.75})`);
+  gr.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
+  c.restore();
+}
 function fxDrawMerge(c, e) {
+  if (e.style === 3) { fxDrawMerge3(c, e); return; }
   const p = 1 - e.t / e.max; // 0 → 1
   const T = Math.min(5, e.tier), k = MERGE_FX.size[T] || 1, col = fxMergeColor(T);
   const cx = e.x + e.w / 2, cy = e.y + e.h / 2, R = Math.max(e.w, e.h) * 0.5;

@@ -472,6 +472,18 @@ const ELEM_PICKS = {
   bolt:   { name: '雷霆之觸', say: '電弧多跳 1 隻', eff: { boltJump: 1 }, art: 'ic_bolt' },
   curse:  { name: '法老之咒', say: '詛咒傷害 +30%', eff: { curseDmg: 0.30 }, art: 'ic_curse' },
 };
+// 工單10：屬性打在怪身上的特效分 3 級（只影響畫面，不影響傷害）。數字先給，之後 Antigravity 調
+// 分數＝背包裡這個屬性的總加成 ÷ unit（unit 大約是一個三階屬性遺物）＋ 拿過幾次這個屬性的特別選項 × pick ＋ 點了幾格這個屬性的天賦 × talent
+const ELEM_FX_LV = {
+  unit: { fire: 1.0, ice: 0.75, poison: 0.3, bolt: 1.0, curse: 0.75 },
+  pick: 1,        // 每拿一次這個屬性的特別選項 +幾分
+  talent: 0.35,   // 每點一格這個屬性的天賦 +幾分
+  lv2: 1.5,       // 幾分以上變 2 級
+  lv3: 3,         // 幾分以上變 3 級
+  busy: 10,       // 場上怪超過這麼多隻，3 級特效自動減量（大部分的怪改畫 2 級）
+  busy2: 20,      // 超過這麼多隻，再減一次（大部分的怪改畫 1 級）
+  busyKeep: 0.3,  // 減量時大約幾成的怪還畫原本的級數
+};
 function rewardGold(w) { return Math.round(2.5 * (6 + w * 0.6)); }
 function relicTier(w) { return w >= 26 ? 4 : w >= 13 ? 3 : w >= 6 ? 2 : 1; }
 

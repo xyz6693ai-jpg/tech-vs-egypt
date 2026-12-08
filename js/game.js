@@ -533,10 +533,37 @@ function autoMerge() {
   return n;
 }
 
+// 工單10：五種屬性特效現在第幾級（看背包這個屬性的總加成、拿過的特別選項、點了的屬性天賦；門檻在 data.js 的 ELEM_FX_LV）
+function elemFxScore() {
+  const L = ELEM_FX_LV, sum = {}, out = {};
+  for (const k of ELEM_KEYS) sum[k] = 0;
+  const lk = links();
+  for (const w of G.items) if (ITEMS[w.id].kind === 'atk') { const s = weaponStats(w, lk); for (const k of ELEM_KEYS) sum[k] += s.elem[k] || 0; }
+  const lit = typeof talState === 'function' && typeof META !== 'undefined' && META ? talState().lit : [];
+  for (const k of ELEM_KEYS) {
+    const re = new RegExp(`^${k}\\d+$`);
+    const nt = lit.filter(id => re.test(id)).length;
+    out[k] = sum[k] / L.unit[k] + ((G.elemPicks || {})[k] || 0) * L.pick + nt * L.talent;
+  }
+  return out;
+}
+function calcElemLv() {
+  const sc = elemFxScore(), L = ELEM_FX_LV, out = {};
+  for (const k of ELEM_KEYS) out[k] = G.elemLvForce && G.elemLvForce[k] ? G.elemLvForce[k] : sc[k] >= L.lv3 ? 3 : sc[k] >= L.lv2 ? 2 : 1;
+  G.elemScore = sc;
+  FX.ELEM_LV = out;
+  return out;
+}
+let elemLvT = 0;
+function tickElemLv(dt) {
+  FX.busyN = G.monsters.length;
+  elemLvT -= dt;
+  if (elemLvT <= 0) { elemLvT = 0.5; calcElemLv(); }
+}
 // 合成升階特效（工單09）：背包上畫閃光＋光圈；合到 5 階整個畫面亮一下
 function mergeFx(it) {
   if (!G.mergeFx) G.mergeFx = [];
-  const t = fxMergeTime(it.tier);
+  const t = fxMergeTime(it.tier, FX.MERGE_STYLE);
   G.mergeFx.push({ uid: it.uid, tier: it.tier, t, max: t, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
   if (it.tier >= TIER_MAX) {
     const f = $('mergeFlash');
@@ -736,7 +763,8 @@ function within(x, y, r, fn) {
 // 冰凍的怪：解凍或死掉時冰晶碎掉
 function fxIceBreak(m) {
   const b = monsterBox(m);
-  for (let i = 0; i < 12; i++) G.particles.push({ x: b.x + rand(-b.w * 0.5, b.w * 0.5), y: b.bottom - rand(0, b.dh * 0.8), vx: rand(-110, 110), vy: rand(-190, -50), life: rand(0.35, 0.7), color: pick(['#e6fbff', '#bfefff', '#ffffff', '#8fe3ff']), floor: b.bottom + 4, ice: true });
+  const n = fxLv('ice', m.seed) >= 3 ? 20 : 12; // 工單10：冰 3 級碎得更大
+  for (let i = 0; i < n; i++) G.particles.push({ x: b.x + rand(-b.w * 0.5, b.w * 0.5), y: b.bottom - rand(0, b.dh * 0.8), vx: rand(-110, 110), vy: rand(-190, -50), life: rand(0.35, 0.7), color: pick(['#e6fbff', '#bfefff', '#ffffff', '#8fe3ff']), floor: b.bottom + 4, ice: true });
 }
 // 天賦：怪死掉時的效果（焚爆、太陽之怒、冰片、毒沼、傳咒）
 function talentOnDeath(m) {
@@ -1532,7 +1560,7 @@ function drawField() {
   c.strokeStyle = 'rgba(108,199,255,.35)'; c.setLineDash([6, 6]); c.lineWidth = 2;
   c.beginPath(); c.moveTo(STOP_X, GROUND_Y + 2); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
 
-  fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison);
+  fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
   drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * 3 * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
   if (artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - 84 - 10, G.life, G.maxLife, G.time);
   // 緊急護盾（這一波已經扣到上限）
@@ -1618,7 +1646,7 @@ function drawField() {
       c.fillStyle = grd; c.fillRect(b.x1 - 7 * a, 0, 14 * a, b.y1 + 6);
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x1, b.y1, 10 * a, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）：白芯＋黃光，看得清楚
-      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color);
+      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color, FX.busyN > ELEM_FX_LV.busy ? Math.min(2, FX.ELEM_LV.bolt) : FX.ELEM_LV.bolt, 1 - b.t / b.max);
     } else { // 特斯拉電弧（紫）
       fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, '#b9a6ff');
     }
@@ -2626,6 +2654,7 @@ function loop(now) {
   animField(dt);
   tickMonCard(dt);
   tickMergeFx(dt);
+  tickElemLv(dt);
   drawField();
   drawPack();
   const life = $('sLife');
@@ -2649,4 +2678,4 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; } };
+window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; } };

@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261207c'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261207d'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -174,7 +174,8 @@ function drawMonsterArt(ctx, m, x, y, t) {
   const st = m.statusList || monsterStatuses(m);
   const pose = typeof fxPose === 'function' ? fxPose(m, t) : { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
   const bx = { x: b.x + pose.dx, top: b.top + pose.dy, bottom: b.bottom, w: b.w };
-  for (const k of st) fxStatusBack(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed);
+  const lvOf = k => (typeof fxLv === 'function' ? fxLv(k, m.seed) : 0); // 工單10：屬性特效第幾級
+  for (const k of st) fxStatusBack(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, lvOf(k));
   // 腳下影子
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';
   ctx.beginPath(); ctx.ellipse(b.x + pose.dx, b.bottom - 1, b.dw * 0.38 * (1 + pose.dy / b.dh), Math.max(2.5, def.size * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
@@ -194,9 +195,9 @@ function drawMonsterArt(ctx, m, x, y, t) {
   else if (m.curseT > 0) over('#9b4dff', 0.2);
   if (m.flash > 0) over('#ffffff', Math.min(0.92, m.flash * 7));
   ctx.restore();
-  for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0 });
+  for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0, lv: lvOf(k) });
   // 血條＋抗性小圖示
-  const bar = fxHpBar(ctx, m, b.x, b.top - (st.includes('curse') ? 18 : 0));
+  const bar = fxHpBar(ctx, m, b.x, b.top - (st.includes('curse') ? (lvOf('curse') >= 2 ? 26 : 18) : 0)); // 頭上有骷髏：血條往上移（骷髏變大時移更多）
   if (def.resist) {
     const ic = artImg(`ic_${def.resist}`);
     if (ic) { const ih = def.boss ? 16 : 12, iw = ih * ic.naturalWidth / ic.naturalHeight; ctx.drawImage(ic, bar.x - iw - 1, bar.y + bar.h / 2 - ih / 2, iw, ih); }
