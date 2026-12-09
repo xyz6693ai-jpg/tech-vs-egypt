@@ -33,11 +33,11 @@ const ITEMS = {
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7],
+    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7], fam: 'bolt', // fam：武器屬於哪一系（相鄰加成、天賦機率控制看它）
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
-    kind: 'atk', name: '迫擊砲', short: '迫擊砲', fire: 'shell', shape: ['XX', 'XX'], price: 10, color: '#18a3b8', range: 'ranged', area: 'area',
+    kind: 'atk', name: '迫擊砲', short: '迫擊砲', fire: 'shell', shape: ['XX', 'XX'], price: 8, color: '#18a3b8', range: 'ranged', area: 'area',
     dmg: tierVals(22), every: 2.4, radius: [46, 50, 54, 58, 62],
     style: '範圍爆炸', note: '砲彈落地爆炸，炸到一圈的怪',
   },
@@ -122,7 +122,7 @@ const ITEMS = {
   },
   curse: {
     kind: 'buf', name: '法老詛咒', short: '詛咒', buff: 'elem', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
-    val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '旁邊的武器帶詛咒：被詛咒的怪受到的傷害變多',
+    val: [0.14, 0.34, 0.72, 1.45, 2.90], note: '旁邊的武器帶詛咒：被詛咒的怪受到的傷害變多', // 平衡單05
   },
 };
 // 形狀 → 格子；順便算出寬高（沒轉的時候）
@@ -172,9 +172,10 @@ const ELEMS = {
   curse:  { name: '詛咒', color: '#c06bff' },
 };
 const ELEM_KEYS = Object.keys(ELEMS);
+// 工單15：基本效果（開局就有）的數字在 balance.js 的 FORMULA.elemBase
 const ELEM_RULE = {
-  burnTime: 3, slowTime: 2, slowMul: 0.5, freezePer: 0.08, freezeMax: 0.3, freezeTime: 0.7,
-  poisonStacks: 6, poisonTime: 4, boltRange: 90, curseTime: 4, resist: 0.25,
+  burnTime: FORMULA.elemBase.burnTime, slowTime: FORMULA.elemBase.slowTime, freezeTime: 0.7,
+  poisonStacks: FORMULA.elemBase.poisonStacks, poisonTime: FORMULA.elemBase.poisonTime, boltRange: 90, curseTime: FORMULA.elemBase.curseTime, resist: 0.25,
 };
 function boltJumps(p) { return Math.min(4, 2 + Math.floor(p / 1.5)); }
 // 近戰：怪走到這條線以內才打得到（遠程是 RANGE_X）
@@ -241,17 +242,18 @@ const ECON = {
   startLife: FORMULA.startLife,     // 工單14：開局 20 血
   waveBonus: FORMULA.waveBonus,     // 打完第 w 波給的錢
   killGold: FORMULA.killGoldDecay,  // 打死怪的算力 × 這個倍數（小數會累積；越後面越少）
-  rerollCost: n => 1 + (n * (n + 1)) / 2, // 同一波第 n 次刷新（n 從 0 算）：1、2、4、7、11…，下一波回到 1
+  rerollCost: REROLL_COST, // 同一波第 n 次刷新（n 從 0 算）：1、2、4、7、11…，下一波回到 1（balance.js）
   shopSlots: 3,
 };
 
 // 背包：最終 7 欄 × 6 列（設定後台可切 7×7），一開始全部畫出來，沒開的格子上鎖
+// 工單15：開局 5×4，只靠天賦 packRow 一格加一整排（PACK_STEPS 在 balance.js），開的那塊放在中間
 const PACK_COLS = 7;
 const PACK_ROWS_DEFAULT = 6;
-// 開局就開好的格子：中間偏上 4×3（第 2～5 欄、第 2～4 列）
-const START_OPEN = { x: 1, y: 1, w: 4, h: 3 };
-// 永久升級「起始背包」每級多開的格子，照這個順序（貼著開局那塊）
-const EXTRA_OPEN = [[5, 1], [5, 2], [0, 1], [0, 2], [5, 3], [0, 3], [1, 0], [2, 0]];
+function packRect(step) {
+  const [w, h] = PACK_STEPS[Math.max(0, Math.min(PACK_STEPS.length - 1, step))];
+  return { x: Math.floor((PACK_COLS - w) / 2), y: Math.floor((PACK_ROWS_DEFAULT - h) / 2), w, h };
+}
 // 解鎖一格的價錢：第 k 次解鎖（k 從 0 算）＝ 底價 × 比率^k，四捨五入
 function cellPrice(k) { return FORMULA.cellPrice(k); } // 工單14：round(4 × 1.15^k)
 
@@ -277,23 +279,22 @@ function legacyRefund(upg) {
 // 工單14：天賦盤換成「天賦表v1」137 格，資料在 js/balance.js 的 TALENT_ROWS（舊的 61 格拿掉）
 // 天賦效果的規則數字
 const TALENT_RULE = {
-  burnSpreadR: 70,                 // 燃燒傳給多遠以內的怪
-  burnBoom: { r: 40, mul: 2 },     // 燒死小爆炸：半徑、傷害＝燃燒每秒傷害 ×2
+  burnSpreadR: 55,                 // FIR07 野火傳染半徑 55（公式總表）
+  burnBoom: { r: 45, mul: 2 },     // FIR11 焚爆：半徑 45（公式總表）、傷害＝燃燒每秒傷害 ×2
   sunWrath: { r: 90 },             // 太陽之怒：火圈半徑，點燃圈內所有怪（同樣的燃燒）
-  iceShatter: { r: 50, n: 3 },             // ICE11 碎冰：半徑、最多打幾隻（表上沒寫基本隻數，先 3；傷害照表 18%）
-  puddle: { r: 20, t: 3, part: 0.5 },      // 毒沼：半徑、留幾秒、走過去疊一層毒（每秒＝原本毒傷 ×0.5）
+  iceShatter: { r: FORMULA.shatterR, n: FORMULA.shatterN }, // ICE11 碎冰：半徑 55、最多 3 隻（平衡單05）
+  puddle: { r: 28, t: 3, part: 0.5 },      // 毒沼：半徑 28（公式總表）、留幾秒、走過去疊一層毒（每秒＝原本毒傷 ×0.5）
   thunderStorm: { every: 6, n: 3, mul: 1.6 }, // 工單14 BLT14 沙暴雷霆：每 6 秒、劈血最多 3 隻、各吃 1.6× 總DPS
-  strike: { r: 40, mul: 1.5 },             // BLT11 天降落雷：小範圍（半徑表上沒寫，先 40）、1.5× 雷傷
-  poisonSpreadR: 70,                       // POI11 毒霧：傳給多遠以內（表上沒寫，先跟傳咒一樣 70）
-  comboBoomR: 50,                          // C01 霜毒死爆、C03 冥火死爆半徑（表上沒寫，先 50）
-  overloadR: 80,                           // C04 超載電漿半徑 80
-  iceSlow: 0.35, iceSlowTime: 2,           // ICE04 寒霜：減速 35%、2 秒
+  strike: { r: FORMULA.strikeR, mul: 1.5 }, // BLT11 天降落雷：半徑 45（平衡單05）、1.5× 雷傷
+  poisonSpreadR: FORMULA.poisonSpreadR,    // POI11 毒霧：半徑 70（平衡單05）
+  overloadR: FORMULA.comboR.C04,           // C04 超載電漿半徑 80
+  iceSlow: FORMULA.elemBase.slow, iceSlowTime: FORMULA.elemBase.slowTime, // 寒霜基本效果：減速 25%、1.5 秒（ICE04 再 +10%、+0.5 秒）
   freezeTime: 0.8,                         // ICE07 冰凍 0.8 秒（王減半）
-  poisonStacks: 4,                         // POI04 劇毒可疊 4 層
-  curseTime: 4,                            // CUR04 詛咒 4 秒
-  boltJumps: 2,                            // BLT04 電弧跳 2 隻
+  poisonStacks: FORMULA.elemBase.poisonStacks, // 中毒基本可疊 2 層（POI04 +2 → 4 層）
+  curseTime: FORMULA.elemBase.curseTime,   // 詛咒基本 3 秒（CUR04 +1 秒）
+  boltJumps: FORMULA.elemBase.boltJumps,   // 電弧基本跳 1 隻（BLT04 +1 → 2 隻）
   hourglass: 0.5,                  // 黃金沙漏：復活回幾成血
-  curseSpreadR: 70,                // 詛咒傳給多遠以內的怪
+  curseSpreadR: FORMULA.curseBoomR, // CUR08 咒爆半徑 70、傳咒
   lockPrice: 3,                    // 商店鎖定：鎖一次幾金（熟客價少 2，最少 1）
   shapeBoost: 2,                   // 挑形狀：選的那種形狀在商店的權重 ×2
 };
@@ -308,8 +309,9 @@ function shapeKind(id) {
   return null; // 單格
 }
 
-// 首領起點跳關：打過第 N 波的首領，下次可以從第 N 波開始，送這麼多起始金幣（另外加永久升級的起始金幣）
-function jumpGold(w) { return w <= 1 ? 0 : Math.round(20 + 9 * w + w * w); }
+// 工單15 章節檢查點：開局算力＝沒點天賦打到那章前應賺的算力（balance.js checkpointGold）× 玩家自己的加金天賦；這裡回傳「比一般開局多給的」
+function goldTalMul() { return 1 + ['iceGold', 'poisonGold', 'fireGold', 'boltGold'].reduce((a, k) => a + tal(k), 0); }
+function jumpGold(w) { return w <= 1 ? 0 : Math.max(0, Math.round(checkpointGold(w) * goldTalMul()) - FORMULA.startGold); }
 
 // 工單14：章節。第 w 波是第幾章（1～12；61 波以後是無盡，回傳 13）
 function chapterOf(w) { return Math.min(13, Math.ceil(w / CHAPTER_WAVES)); }
@@ -349,15 +351,11 @@ function waveMix(w) {
   return { scarab: L.scarab, jackal: L.jackal, [`new${c}`]: L.newMon };
 }
 
-// 商店機率：前幾波只出一階；後期 3、4 階越來越多
+// 商店機率：前幾波只出一階；後期 3、4 階越來越多（工單15：1～5 階的基礎表在 balance.js 的 SHOP_TIER）
 const SHOP_ODDS = {
   atkShare: 0.5, // 一格是攻擊類的機率，其餘是加強類；同類裡照下面的權重分
-  // 工單14：2/3/4 階從第 8／18／34 波起出現（之後慢慢變多的斜率沿用原本的）
-  tier2: w => (w < FORMULA.tierFrom[2] ? 0 : Math.min(0.35, 0.04 * (w - FORMULA.tierFrom[2] + 1))),
-  tier3: w => (w < FORMULA.tierFrom[3] ? 0 : Math.min(0.3, 0.02 * (w - FORMULA.tierFrom[3] + 1))),
-  tier4: w => (w < FORMULA.tierFrom[4] ? 0 : Math.min(0.15, 0.01 * (w - FORMULA.tierFrom[4] + 1))),
-  // 五階商店不賣，只能合成
 };
+function tierBase(t, w) { const T = SHOP_TIER; return w < T.from[t] ? 0 : Math.min(T.cap[t], T.step[t] * (w - T.from[t] + 1)); }
 // 每件道具在第 w 波的權重：原本的道具 1；稀有道具（from 6）第 6 波開始出現，權重 0.15、0.3…第 11 波起 1，之後越後面越常出（最多 1.6）
 function itemWeight(id, w) {
   const f = ITEMS[id].from || 1;
@@ -379,11 +377,13 @@ function pickWeighted(ids, w, wf = itemWeight) {
   for (const k of ids) { r -= wf(k, w); if (r < 0) return k; }
   return ids[0];
 }
-// luck：永久升級「機率增加」，二階以上的機率 ×(1＋luck)
+// luck：天賦 tierLuck，二階以上的機率 ×(1＋luck)（工單15：之後平衡給數字）
 function tierOdds(w, luck = 0) {
   const m = 1 + luck;
-  const t4 = SHOP_ODDS.tier4(w) * m, t3 = SHOP_ODDS.tier3(w) * m, t2 = SHOP_ODDS.tier2(w) * m;
-  return [1 - t2 - t3 - t4, t2, t3, t4, 0];
+  const up = [2, 3, 4, 5].map(t => tierBase(t, w) * m);
+  const s = up.reduce((a, b) => a + b, 0), k = s > 0.95 ? 0.95 / s : 1;
+  const o = up.map(v => v * k);
+  return [1 - o.reduce((a, b) => a + b, 0), ...o];
 }
 
 const CRIT_MULT = BAL.critMult;
@@ -430,4 +430,4 @@ function rewardGold(w) { return Math.round(2.5 * (6 + w * 0.6)); }
 function relicTier(w) { return w >= 26 ? 4 : w >= 13 ? 3 : w >= 6 ? 2 : 1; }
 
 // 存檔版本（格式改了就加一）
-const SAVE_VERSION = 5; // 第 4 版：多了商店鎖定 locks、黃金沙漏 revived；第 5 版：多了屬性特別選項 elemPicks
+const SAVE_VERSION = 6; // 第 4 版：多了商店鎖定 locks、黃金沙漏 revived；第 5 版：多了屬性特別選項 elemPicks；第 6 版（工單15）：後備背包 reserve、回溯 rewinds、看廣告 ad、背包改天賦擴格

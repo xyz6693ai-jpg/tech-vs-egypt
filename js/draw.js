@@ -372,6 +372,18 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(item.tier), bx, by + 1);
   }
+  // 工單15：武器吸到旁邊屬性遺物的屬性 → 外框染成那個屬性的顏色（吸了兩種以上就分段畫）
+  if (opts.absorb && opts.absorb.length) {
+    ctx.save();
+    shapePath(ctx, cells, x, y, u, 2, u * 0.2);
+    const n = opts.absorb.length, per = (w + h) * 2 * u / n;
+    opts.absorb.forEach((el, i) => {
+      ctx.strokeStyle = ELEMS[el].color; ctx.lineWidth = 3;
+      if (n > 1) { ctx.setLineDash([per * 0.5, per * (n - 0.5)]); ctx.lineDashOffset = -i * per; }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
   if (opts.selected) {
     shapePath(ctx, cells, x, y, u, 1, 11);
     ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();

@@ -32,12 +32,12 @@ const TALENT_BOARD = (() => {
     else if (TAL_SECTOR[pre]) { c.sector = TAL_SECTOR[pre].el; c.icon = `ic_${c.sector}`; }
     else if (pre === 'C') c.sector = 'combo';
     else if (pre === 'W') { c.sector = 'weak'; c.icon = 'ic_jackal'; c.chapter = Number(c.id.slice(1, 3)); }
-    else if (pre === 'CTL') { c.sector = 'ctl'; c.icon = /ban/.test(c.later.join()) ? 'ic_lock' : /boostItem/.test(c.later.join()) ? 'ic_shop' : 'ic_moneybag'; }
+    else if (pre === 'CTL') { const ks = Object.keys(c.def.eff).join(); c.sector = 'ctl'; c.icon = /banElem/.test(ks) ? 'ic_lock' : /boostItem/.test(ks) ? 'ic_shop' : 'ic_moneybag'; }
     else if (pre === 'WCAP') { c.sector = 'inner'; c.icon = 'ic_weapon'; }
     else {
       c.sector = 'inner';
       const k = Object.keys(c.def.eff)[0] || '';
-      c.icon = { atk: 'ic_weapon', rate: 'ic_gear', lifePct: 'ic_life', dmgReduce: 'ic_life', startGold: 'ic_gold', shardPct: 'ic_shard', pickSlots: 'ic_blocks', packExpand: 'ic_pack', reservePack: 'ic_pack', rerollUnlock: 'ic_shop', rerollMax: 'ic_shop', shopSlot: 'ic_shop', critUnlock: 'ic_weapon', crit: 'ic_weapon', maxTierUp: 'ic_blocks' }[k] || 'ic_gear';
+      c.icon = { atk: 'ic_weapon', rate: 'ic_gear', lifePct: 'ic_life', dmgReduce: 'ic_life', startGold: 'ic_gold', shardPct: 'ic_shard', pickSlots: 'ic_blocks', packExpand: 'ic_pack', packRow: 'ic_pack', reservePack: 'ic_pack', rerollUnlock: 'ic_shop', rerollMax: 'ic_shop', shopSlot: 'ic_shop', critUnlock: 'ic_weapon', crit: 'ic_weapon', maxTierUp: 'ic_blocks' }[k] || 'ic_gear';
     }
   }
   // 組合格的「詛」：分支字是「組合/毒詛咒」這種，第二個屬性取最後一個字
@@ -191,6 +191,59 @@ function migrateMeta(m) {
   return refund;
 }
 
+/* ---------------- 工單15：天賦分頁（每頁存自己的配點，一鍵切換） ----------------
+ * 第 1 頁免費；第 2 頁看廣告開（一天一次，開到當地午夜），每看一次累積 +1，30 次永久開；第 3 頁起付費（測試用假付款）
+ * 頁數、30 次、價錢在 balance.js 的 TAL_PAGES */
+function talPages() {
+  if (!META.talPages) META.talPages = { cur: 0, pages: [], adCount: 0, adDay: '', owned: [] };
+  return META.talPages;
+}
+function talDay() { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+function talPageOpen(i) {
+  const P = talPages();
+  if (i === 0) return true;
+  if (i === 1) return P.adCount >= TAL_PAGES.adNeed || P.adDay === talDay();
+  return !!P.owned[i];
+}
+// 看一次第 2 頁廣告（auto＝買了去除廣告，每天登入自動算一次）
+function talPageAdMark() {
+  const P = talPages();
+  if (P.adDay === talDay()) return;
+  P.adDay = talDay();
+  P.adCount = Math.min(TAL_PAGES.adNeed, P.adCount + 1);
+}
+function talPageSwitch(i) {
+  const P = talPages();
+  if (i === P.cur) return;
+  P.pages[P.cur] = META.talent;
+  META.talent = P.pages[i] || freshTalent();
+  P.cur = i;
+  talCacheKey = '';
+  TV.sel = null;
+  saveMeta();
+  renderTalents();
+}
+function talPageFix() { const P = talPages(); if (!talPageOpen(P.cur)) talPageSwitch(0); }
+function talPageTap(i) {
+  if (talPageOpen(i)) { talPageSwitch(i); return; }
+  if (i === 1) showAd('天賦第 2 頁（今天可以用）', () => { talPageAdMark(); saveMeta(); talPageSwitch(1); });
+  else showPay(`天賦第 ${i + 1} 頁（永久）`, TAL_PAGES.price, () => { talPages().owned[i] = true; saveMeta(); talPageSwitch(i); });
+}
+function renderTalPages() {
+  const box = talEl('talPages');
+  if (!box) return;
+  const P = talPages();
+  let h = '';
+  for (let i = 0; i < TAL_PAGES.count; i++) {
+    const open = talPageOpen(i);
+    const tag = open ? '' : i === 1 ? (META.noAds ? ' 🔒' : ' 📺') : ' 購買';
+    h += `<button type="button" data-p="${i}" class="${i === P.cur ? 'on' : ''}${open ? '' : ' shut'}">第${i + 1}頁${tag}</button>`;
+  }
+  const perm = P.adCount >= TAL_PAGES.adNeed;
+  h += `<span class="tp-note">${perm ? '第2頁已永久開' : `已累積 ${P.adCount}/${TAL_PAGES.adNeed}`}</span>`;
+  box.innerHTML = h;
+}
+
 /* ---------------- 天賦畫面：一指拖、兩指縮放、點一格跳小卡片 ---------------- */
 const TV = { x: 0, y: 0, k: 1.9, sel: null, W: 390, H: 560, S: 27 };
 let talCv = null, talCtx = null, talPtrs = new Map(), talPinch = null, talDown = null;
@@ -252,6 +305,7 @@ function talSetup() {
       renderTalents();
     } else if (canReach(id) && META.shards < c.cost) toast('資料晶片不夠');
   });
+  talEl('talPages').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) talPageTap(Number(b.dataset.p)); });
   talEl('btnTalReset').addEventListener('click', () => {
     if (talentSpent() <= 0) { toast('還沒有點亮任何天賦'); return; }
     if (!confirm('免費洗點：全部退回資料晶片（已揭開的格子還看得到）？')) return;
@@ -369,9 +423,8 @@ function renderTalCard() {
   talEl('talCardName').textContent = c.def.name;
   talEl('talCardTag').textContent = `${c.branch}｜第 ${c.ring} 圈`;
   let say = c.def.say;
-  if (c.later.length) say += '（效果留工單15）';
-  else if (c.todo.length) say += '（效果還沒做）';
-  else if (c.sector === 'combo') say += '（先做被動加成，背包要有兩種屬性的條件留工單15）';
+  if (c.todo.length) say += '（效果還沒做）';
+  else if (c.sector === 'combo') say += '（背包裡要同時有這兩種屬性的武器才生效）';
   talEl('talCardSay').textContent = say;
   const btn = talEl('btnTalLight');
   let label, ok = false;
@@ -386,6 +439,7 @@ function renderTalCard() {
 }
 function renderTalents() {
   talSetup();
+  renderTalPages();
   talEl('talShards').textContent = META.shards;
   talEl('talCount').textContent = `點亮 ${talCount()} / 上限 ${talCap()}`;
   talEl('talCount').classList.toggle('full', talFull());

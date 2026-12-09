@@ -120,7 +120,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261209d) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261209e) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -223,7 +223,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .overlay.talent { z-index: 60; background: radial-gradient(circle at 50% 45%, #2b2040 0%, #0b0912 80%); display: block; padding: 0; }
 .overlay.talent .sub-head { position: absolute; left: 0; top: 10px; margin: 0; height: 50px; }
 .overlay.talent .head-shards img.ic { height: 24px; vertical-align: -4px; }
-#talCanvas { position: absolute; left: 0; top: 64px; width: 390px; height: 668px; touch-action: none; }
+#talCanvas { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; touch-action: none; }
 .tal-reset { position: absolute; left: 10px; bottom: 12px; height: 52px; padding: 0 14px; font-size: 18px; border-radius: 14px; background: linear-gradient(#4a3a6a, #2e2446); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .tal-reset small { font-size: 12px; opacity: .8; font-weight: 700; }
 .tal-card { position: absolute; left: 12px; right: 12px; bottom: 74px; background: rgba(14,11,22,.97); border: 2px solid var(--tc, #ffd34d); border-radius: 16px; padding: 12px 14px; box-shadow: 0 0 18px rgba(0,0,0,.6); }
@@ -298,3 +298,83 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .bt-new { margin-top: 10px; font-size: 15px; font-weight: 900; color: #5dff8f; min-height: 18px; }
 .bt-next { margin-top: 6px; font-size: 14px; color: #cfc6e6; }
 .bt-skip { position: absolute; right: 12px; top: 64px; height: 38px; padding: 0 12px; font-size: 14px; border-radius: 10px; background: #2e2446; }
+
+/* 工單15：天賦分頁 */
+.tal-pages { position: absolute; left: 10px; right: 10px; top: 62px; height: 36px; display: flex; gap: 6px; align-items: center; z-index: 2; }
+.tal-pages button { height: 34px; padding: 0 10px; font-size: 15px; border-radius: 10px; background: #2a2540; color: #f3ead7; }
+.tal-pages button.on { background: linear-gradient(#ffd34d, #e0a920); color: #1a1206; }
+.tal-pages button.shut { opacity: .75; }
+.tal-pages .tp-note { margin-left: auto; font-size: 12px; color: #b9b0cc; font-weight: 700; white-space: nowrap; }
+/* 工單15：輸了的畫面兩個廣告按鈕 */
+.lose-ads { display: flex; flex-direction: column; gap: 8px; align-items: center; margin: 10px 0 12px; }
+.lose-box .ad-btn { width: 260px; height: 56px; font-size: 18px; border-radius: 14px; background: linear-gradient(#4a3a6a, #2e2446); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.lose-box .ad-btn small { font-size: 12px; opacity: .85; font-weight: 700; }
+.ad-reroll { position: absolute; z-index: 30; height: 30px; font-size: 14px; font-weight: 800; padding: 0 4px; border-radius: 10px; background: #2e2446; color: #ffe08a; border: 1px solid rgba(255,211,77,.5); white-space: nowrap; }
+/* 工單15：假廣告、假付款、登入 */
+.overlay.ad { z-index: 80; background: rgba(5,3,10,.88); }
+.ad-box { width: 320px; background: #15111f; border: 2px solid #3b3350; border-radius: 18px; padding: 16px; text-align: center; display: flex; flex-direction: column; gap: 10px; }
+.ad-tag { font-size: 13px; color: #b9b0cc; font-weight: 700; }
+.ad-fake { height: 150px; border-radius: 12px; background: repeating-linear-gradient(45deg, #241d36 0 14px, #1b1629 14px 28px); display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; color: #6f6590; }
+.ad-what { font-size: 17px; }
+.ad-what b { color: #ffd34d; }
+.ad-box .go { height: 56px; font-size: 20px; border-radius: 14px; }
+.ad-box .go:disabled { background: #3a3448; color: #a79fbb; }
+.ad-skip { height: 40px; font-size: 15px; border-radius: 10px; background: transparent; color: #8f86a8; }
+.pay-price { font-size: 26px; font-weight: 900; color: #7dffb0; }
+.login-title { font-size: 26px; font-weight: 900; color: #ffd34d; }
+.login-days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.login-days .ld { background: #221c33; border-radius: 10px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; gap: 2px; border: 2px solid transparent; }
+.login-days .ld small { font-size: 12px; color: #b9b0cc; }
+.login-days .ld b { font-size: 15px; }
+.login-days .ld img.ic { height: 16px; vertical-align: -3px; }
+.login-days .ld.got { opacity: .5; }
+.login-days .ld.now { border-color: #ffd34d; background: #3a2e14; }
+.login-sub { font-size: 14px; color: #f3ead7; }
+.no-ads-btn { height: 40px; padding: 0 16px; font-size: 15px; border-radius: 12px; background: #2a2540; color: #b9b0cc; }
+.start-btn small { font-size: 12px; color: #d8cfe8; font-weight: 700; max-width: 96%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; }
+.start-btn { gap: 3px; }
+.start-btn b { font-size: 24px; white-space: nowrap; }
+/* 工單15：過場動畫（文字＋簡單畫面） */
+.overlay.cut { z-index: 90; background: #04030a; flex-direction: column; justify-content: flex-end; padding-bottom: 90px; overflow: hidden; }
+.cut-art { position: absolute; inset: 0; pointer-events: none; }
+.cut-art i { position: absolute; display: block; }
+.cut-text { position: relative; width: 340px; min-height: 180px; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; }
+.cut-text p { margin: 0; font-size: 19px; line-height: 1.45; color: #d8cfe8; text-shadow: 0 2px 6px #000; }
+.cut-text p.me { color: #8ff4ff; font-weight: 800; }
+.cut-text p.new { animation: cutIn .5s ease-out; }
+.cut-text p.admin { font-size: 30px; font-weight: 900; color: #7dffb0; text-align: center; letter-spacing: 2px; animation: cutIn .6s ease-out; }
+.cut-text p.admin.egg { color: #ff4d6a; font-size: 17px; letter-spacing: 0; animation: eggFlash .25s steps(2) infinite; }
+.cut-next { position: relative; margin-top: 18px; font-size: 14px; color: #8f86a8; }
+#cutScreen .bt-skip { top: 20px; }
+@keyframes cutIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes eggFlash { 50% { opacity: .2; } }
+/* 開場：全世界的怪訊號（一條條波形） */
+.scene-signal .cut-art i { left: -10%; width: 120%; height: 2px; background: #45e6ff; box-shadow: 0 0 12px #45e6ff; opacity: .5; animation: sig 1.6s ease-in-out infinite; }
+.scene-signal .cut-art i:nth-child(1) { top: 14%; } .scene-signal .cut-art i:nth-child(2) { top: 22%; animation-delay: .2s; }
+.scene-signal .cut-art i:nth-child(3) { top: 30%; animation-delay: .4s; } .scene-signal .cut-art i:nth-child(4) { top: 38%; animation-delay: .6s; }
+.scene-signal .cut-art i:nth-child(5) { top: 46%; animation-delay: .8s; } .scene-signal .cut-art i:nth-child(6) { left: calc(50% - 60px); width: 0; height: 0; top: 52%; border-left: 60px solid transparent; border-right: 60px solid transparent; border-bottom: 80px solid #c9a227; background: none; box-shadow: none; opacity: .8; animation: none; }
+@keyframes sig { 0%, 100% { transform: scaleY(1) translateX(0); } 50% { transform: scaleY(6) translateX(-4%); opacity: .9; } }
+/* 第 4 章前：象形文字一行一行亮起來 */
+.scene-boot .cut-art i { left: 10%; width: 80%; height: 22px; border-radius: 4px; background: repeating-linear-gradient(90deg, #ffd34d 0 10px, transparent 10px 18px, #ffd34d 18px 22px, transparent 22px 34px); opacity: 0; animation: bootOn 3s ease-out infinite; }
+.scene-boot .cut-art i:nth-child(1) { top: 10%; } .scene-boot .cut-art i:nth-child(2) { top: 17%; animation-delay: .4s; }
+.scene-boot .cut-art i:nth-child(3) { top: 24%; animation-delay: .8s; } .scene-boot .cut-art i:nth-child(4) { top: 31%; animation-delay: 1.2s; }
+.scene-boot .cut-art i:nth-child(5) { top: 38%; animation-delay: 1.6s; } .scene-boot .cut-art i:nth-child(6) { top: 45%; animation-delay: 2s; }
+.scene-boot { animation: shake .12s linear infinite; }
+@keyframes bootOn { 0% { opacity: 0; } 20%, 80% { opacity: .85; filter: drop-shadow(0 0 6px #ffb321); } 100% { opacity: .3; } }
+@keyframes shake { 50% { transform: translate(1px, -1px); } }
+/* 第 8 章前：反入侵，全世界的監視畫面 */
+.scene-watch .cut-art i { width: 30%; height: 15%; border: 2px solid #ff4d6a; background: linear-gradient(#1a0d14, #2a1420); opacity: .8; animation: cam 1.2s steps(2) infinite; }
+.scene-watch .cut-art i:nth-child(1) { left: 3%; top: 6%; } .scene-watch .cut-art i:nth-child(2) { left: 35%; top: 6%; animation-delay: .3s; }
+.scene-watch .cut-art i:nth-child(3) { left: 67%; top: 6%; animation-delay: .6s; } .scene-watch .cut-art i:nth-child(4) { left: 3%; top: 24%; animation-delay: .9s; }
+.scene-watch .cut-art i:nth-child(5) { left: 35%; top: 24%; animation-delay: .2s; } .scene-watch .cut-art i:nth-child(6) { left: 67%; top: 24%; animation-delay: .5s; }
+@keyframes cam { 50% { opacity: .35; } }
+/* 結局：重新開機 */
+.scene-ending .cut-art i { left: 0; width: 100%; height: 3px; background: #7dffb0; opacity: .35; animation: reboot 2.4s linear infinite; }
+.scene-ending .cut-art i:nth-child(2) { animation-delay: .4s; } .scene-ending .cut-art i:nth-child(3) { animation-delay: .8s; }
+.scene-ending .cut-art i:nth-child(4) { animation-delay: 1.2s; } .scene-ending .cut-art i:nth-child(5) { animation-delay: 1.6s; } .scene-ending .cut-art i:nth-child(6) { animation-delay: 2s; }
+@keyframes reboot { from { top: 0; } to { top: 70%; } }
+/* 工單15：新手教學手指 */
+.tut-hint { position: absolute; inset: 0; z-index: 35; pointer-events: none; }
+.tut-hand { position: absolute; font-size: 40px; left: var(--ax); top: var(--ay); animation: tutDrag 2s ease-in-out infinite; filter: drop-shadow(0 2px 4px #000); }
+.tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
+@keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
