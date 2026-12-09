@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261209a'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261209b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -19,7 +19,7 @@ const ITEM_ART = {
   ra: 'it_ra', khonsu: 'it_khonsu', cobra: 'it_cobra', set: 'it_set', curse: 'it_curse',
 };
 // 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
-const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14 } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格
+const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格
 // 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
 const FIELD_ART = { swarm: 'A97m' };
 function fieldArtName(id) { return FIELD_ART[id] || ITEM_ART[id]; }

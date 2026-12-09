@@ -155,10 +155,14 @@ function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
   const gPer = Math.max(1, Math.ceil(ground.length / gRows));
   const slotW = Math.min(36, 96 / gPer);
   const gSize = Math.min(32, slotW * 1.1);
+  // 雷射砲塔又扁又長：排到最前排最右邊，才不會被基地和特斯拉擋住
+  ground.sort((a, b) => (a.id === 'laser') - (b.id === 'laser'));
+  const lastN = ground.length - (gRows - 1) * gPer; // 最前排有幾個（不滿就靠右排）
   ground.forEach((it, i) => {
-    const row = Math.floor(i / gPer), col = i % gPer;
+    const row = Math.floor(i / gPer);
+    const col = i % gPer + (row === gRows - 1 && lastN > 0 ? gPer - lastN : 0);
     const back = gRows - 1 - row; // 後排先排（畫在後面）
-    out.push({ it, fly: false, size: gSize, maxW: slotW * 1.15, x: 6 + slotW * (col + 0.5) + (back % 2) * slotW * 0.3, y: groundY + 14 - back * gSize * 0.45 });
+    out.push({ it, fly: false, size: gSize, maxW: slotW * (it.id === 'laser' ? 1.6 : 1.15), x: 6 + slotW * (col + 0.5) + (back % 2) * slotW * 0.3, y: groundY + 14 - back * gSize * 0.45 });
   });
   return out;
 }

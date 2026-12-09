@@ -254,6 +254,36 @@ function shapePath(ctx, cells, x, y, u, pad, rad) {
 // 外框：攻擊型青藍發光、輔助型（埃及遺物）金色發光
 const FRAME = { atk: '#45e6ff', buf: '#ffd34d' };
 
+// 階級徽章自己找位置（蜂群用）：每一格的四個角都試，挑蓋到圖最少的那個角
+const badgeCache = new Map();
+function badgeSpot(item, cells, u, pad, r) {
+  const key = `${item.id}|${item.rot || 0}|${Math.round(u)}`;
+  if (badgeCache.has(key)) return badgeCache.get(key);
+  let best = null;
+  try {
+    const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
+    const cv = document.createElement('canvas'); cv.width = Math.ceil(w * u); cv.height = Math.ceil(h * u);
+    const g = cv.getContext('2d');
+    if (!drawItemArt(g, item, 0, 0, u)) return null;
+    const data = g.getImageData(0, 0, cv.width, cv.height).data;
+    const off = pad + r + 1;
+    let bestCost = Infinity;
+    // 從右下角開始試（一樣少就用原本的位置）
+    const order = [...cells].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
+    for (const [cx, cy] of order) for (const [ex, ey] of [[1, 1], [0, 1], [1, 0], [0, 0]]) {
+      const px = ex ? (cx + 1) * u - off : cx * u + off, py = ey ? (cy + 1) * u - off : cy * u + off;
+      let cost = 0;
+      for (let yy = Math.floor(py - r - 2); yy <= py + r + 2; yy++) for (let xx = Math.floor(px - r - 2); xx <= px + r + 2; xx++) {
+        if ((xx - px) ** 2 + (yy - py) ** 2 > (r + 2) ** 2 || xx < 0 || yy < 0 || xx >= cv.width || yy >= cv.height) continue;
+        cost += data[(yy * cv.width + xx) * 4 + 3];
+      }
+      if (cost < bestCost - 1e-6) { bestCost = cost; best = [px, py]; }
+    }
+  } catch (e) { best = null; }
+  if (artImg(ITEM_ART[item.id])) badgeCache.set(key, best);
+  return best;
+}
+
 // 畫一個道具：x,y 是左上角，u 是一格多大；item 有 id、tier，轉過的有 rot
 function drawItem(ctx, item, x, y, u, opts = {}) {
   const def = ITEMS[item.id];
@@ -329,7 +359,9 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     let br = cells[0];
     for (const p of cells) if (p[1] > br[1] || (p[1] === br[1] && p[0] > br[0])) br = p;
     const r = Math.max(8, Math.min(12, u * 0.2));
-    const bx = x + (br[0] + 1) * u - pad - r - 1, by = y + (br[1] + 1) * u - pad - r - 1;
+    let bx = x + (br[0] + 1) * u - pad - r - 1, by = y + (br[1] + 1) * u - pad - r - 1;
+    const auto = typeof ITEM_FIT !== 'undefined' && ITEM_FIT[item.id] && ITEM_FIT[item.id].badgeAuto && badgeSpot(item, cells, u, pad, r);
+    if (auto) { bx = x + auto[0]; by = y + auto[1]; }
     ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2);
     ctx.fillStyle = TIER_COLORS[item.tier - 1];
     if (item.tier === TIER_MAX) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 10; }

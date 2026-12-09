@@ -77,6 +77,7 @@
 ## 美術圖（img 資料夾，對照 Drive「科技VS埃及神話 素材編號表」）
 - 道具：A05 切成 it_drone、it_dog、it_laser、it_tesla、it_mortar；A06～A18、A39～A43 → it_道具代號（A09 電漿鑽頭轉 90 度，鑽尖朝上）
 - 工單13（12/09）起，新圖的檔名就是素材編號：無人機 A05a-01、迫擊砲 A05e-01、機械狗 A94、雷射 A95、蜂群背包 A97、蜂群戰場母機 A97m、小蜂 A97s（舊的 it_drone／dog／laser／mortar／swarm 已刪）；特斯拉、衛星、鑽頭還是舊圖（A96、A98、A99 還沒進 Drive）
+- 工單13 補做（12/09）：背包階級徽章遇到 ITEM_FIT 有 badgeAuto 的道具（蜂群）會自己挑蓋到圖最少的角（draw.js badgeSpot）；戰場地上武器把雷射排到最前排最右邊、格子放寬（fx.js fxWeaponLayout），不會被基地和特斯拉擋住
 - 背包裡個別調大小位置：`js/art.js` 的 `ITEM_FIT`（蜂群 A97 往左上收，才不會跑進 L 形缺的那格）；戰場跟背包不同圖：`FIELD_ART`
 - 道具框：A04 左銀（科技武器 frame_atk）、右金（遺物 frame_buf）；四個角固定、邊一段一段接，不整張拉
 - 怪物：A19 m_scarab、A20 m_jackal、A21 m_mummy、A23 m_anubis（都面向左，不翻）
