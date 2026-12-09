@@ -193,42 +193,54 @@ const BAL = {
   monCardShopTop: 150,           // 怪物小卡片：買東西時放在畫面上方第幾點（下一波預告的下面）      // 怪物小卡片：走路速度低於 monSlow 寫「慢」、到 monFast 以上寫「快」（只是顯示，不影響遊戲）
   rangeX: 320,          // 遠程武器：怪走進這條線以內才打得到
   stopX: 74,            // 怪物停下來打基地的位置
-  gate: 5,              // 基地前面同時能打基地的怪物數（工單07 是 2）
-  critCap: 0.9,         // 暴擊率最多 90%
-  critMult: 2,          // 一般暴擊傷害倍數
+  gate: Infinity,       // 工單14 公式總表：擠到基地前的怪全部同時攻擊（沒有人數上限）
+  critCap: FORMULA.critCap,          // 暴擊率最多 90%
+  critMult: FORMULA.critMultBase,    // 一般暴擊傷害倍數
   areaCap: 3,           // 法老面具：範圍最多 3 倍
-  dmgDownFloor: 0.3,    // 莎草紙：傷害最少剩 30%
-  healCap: 0.025,       // 殺怪回血上限：每秒最多回「基地最大血量」的 2.5%
-  berserkAt: 60,        // 一波打超過幾秒，怪物進入狂暴
-  berserk: { spd: 1.6, atk: 2, hit: 0.7, every: 15, atkUp: 1 }, // 狂暴：走快 1.6 倍、打人 2 倍痛、打得更快；之後每 15 秒再痛 1 倍；狂暴時緊急護盾失效，怪不怕擊退、震退、變慢、冰凍
-  bossCount: 0.6,       // 首領波小怪數量是一般波的幾成
+  dmgDownFloor: FORMULA.dmgDownFloor, // 莎草紙：傷害最少剩 30%
+  healCap: FORMULA.healCap,          // 殺怪回血上限：每秒最多回「基地最大血量」的 2%（工單14）
+  berserkAt: FORMULA.berserkAt, // 一波打超過幾秒，怪物進入狂暴（工單14：公式總表 40 秒）
+  berserk: { spd: 1.6, atk: 2, hit: FORMULA.berserkHit, every: 15, atkUp: 1 }, // 狂暴：走快 1.6 倍、打人 2 倍痛、打得更快；之後每 15 秒再痛 1 倍；狂暴時緊急護盾失效，怪不怕擊退、震退、變慢、冰凍
+  bossCount: FORMULA.bossCountShare, // 首領波小怪數量是一般波的幾成
   lane: [134, 196],     // 怪物走的那條路（上緣、下緣），首領走在 bossLane
   bossLane: 160,
 };
 // 戰鬥中戰場放大：商店時戰場 210 高，戰鬥中 404 高（收起商店和按鈕空出來的地方）
 const FIELD_GROW = 194;
 
-// 價錢：每高一階 ×2（等於合成用掉的料）；出售拿回一半
-function itemPrice(id, tier) { return ITEMS[id].price * Math.pow(2, tier - 1); }
-function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier) / 2)); }
+// 價錢（工單14 公式總表）：買價 = 基礎價 × 1.25 × 2^(階−1)（四捨五入）；賣價 = max(1, floor(買價 ÷ 2))
+function itemPrice(id, tier) { return Math.round(ITEMS[id].price * FORMULA.priceMul * Math.pow(2, tier - 1)); }
+function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier) / FORMULA.sellDiv)); }
 
-// 怪物：resist 抗哪個屬性（每種怪最多一種）、hp 血量、spd 每秒走幾點（戰場寬 390）、atk 每次打玩家扣幾滴、hit 幾秒打一次、gold 打死給幾金
+// 怪物（工單14：數字照公式總表 FORMULA.monBase；抗性、弱點改成看章節，照怪物弱點表 CHAPTERS）
+// hp 血量、spd 每秒走幾點（戰場寬 390）、atk 每次打玩家扣幾滴、hit 幾秒打一次、gold 打死給幾算力、shard 給幾資料晶片
+const MB = FORMULA.monBase;
 const MONSTERS = {
-  scarab: { name: '聖甲蟲', short: '甲蟲', resist: 'fire', hp: 9, spd: 50, atk: 1, hit: 2.0, gold: 0, size: 13, color: '#2f7d4f' },
-  mummy:  { name: '木乃伊', short: '木乃伊', resist: 'poison', hp: 34, spd: 22, atk: 1, hit: 2.4, gold: 1, size: 18, color: '#d8c9a3' },
-  jackal: { name: '胡狼戰士', short: '胡狼', resist: 'ice', hp: 16, spd: 62, atk: 1, hit: 1.6, gold: 1, size: 16, color: '#3a3330' },
-  anubis: { name: '阿努比斯（首領）', short: '首領', resist: 'curse', hp: 230, spd: 16, atk: 3, hit: 1.5, gold: 12, size: 34, color: '#1c1a24', boss: true },
+  scarab: { name: '聖甲蟲', short: '甲蟲', hp: MB.scarab.hp, spd: MB.scarab.spd, atk: MB.scarab.atk, hit: MB.scarab.hit, gold: MB.scarab.gold, shard: MB.scarab.shard, size: 13, color: '#2f7d4f' },
+  mummy:  { name: '木乃伊', short: '木乃伊', hp: MB.mummy.hp, spd: MB.mummy.spd, atk: MB.mummy.atk, hit: MB.mummy.hit, gold: MB.mummy.gold, shard: MB.mummy.shard, size: 18, color: '#d8c9a3' },
+  jackal: { name: '胡狼戰士', short: '胡狼', hp: MB.jackal.hp, spd: MB.jackal.spd, atk: MB.jackal.atk, hit: MB.jackal.hit, gold: MB.jackal.gold, shard: MB.jackal.shard, size: 16, color: '#3a3330' },
 };
+// 每章的王（boss1～boss12）和同章新怪（new2～new12）。新怪還沒有圖，借用現有小怪的圖和大小
+const NEW_MON_LIKE = { m_jackal: 'jackal', m_scarab: 'scarab', m_mummy: 'mummy' };
+for (let c = 1; c <= 12; c++) {
+  const C = CHAPTERS[c];
+  MONSTERS[`boss${c}`] = { name: `${C.name}（首領）`, short: '首領', hp: MB.boss.hp, spd: MB.boss.spd, atk: C.bossAtk, hit: MB.boss.hit, gold: MB.boss.gold, size: 34, color: '#1c1a24', boss: true, ch: c };
+  if (C.newMon) {
+    const like = MONSTERS[NEW_MON_LIKE[C.newArt]];
+    // 新怪的算力、晶片表上沒寫：先照胡狼、木乃伊（1 算力、1 晶片），問總控
+    MONSTERS[`new${c}`] = { name: C.newMon.name, short: C.newMon.name.slice(-2), hp: C.newMon.hp, spd: C.newMon.spd, atk: C.newMon.atk, hit: like.hit, gold: 1, shard: 1, size: like.size, color: like.color, ch: c, like: NEW_MON_LIKE[C.newArt] };
+  }
+}
 const MONSTER_IDS = Object.keys(MONSTERS);
 
 // 緊急護盾：同一波裡最多扣「生命上限的一半」，之後的攻擊被護盾擋下（不會一波就死光）
-const SHIELD_SHARE = 0.5;
+const SHIELD_SHARE = FORMULA.shieldShare; // 工單14：前 5 波關閉緊急護盾（FORMULA.noShieldWaves）
 
 const ECON = {
-  startGold: 12,
-  startLife: 30,
-  waveBonus: w => Math.round(4 + 2.2 * Math.sqrt(w)),  // 打完第 w 波給的錢（越後面長得越慢）
-  killGold: w => Math.min(1, 14 / (w + 6)),            // 打死怪的金幣 × 這個倍數（小數會累積；越後面越少）
+  startGold: FORMULA.startGold,     // 工單14：開局 6 算力（＋天賦起金）
+  startLife: FORMULA.startLife,     // 工單14：開局 20 血
+  waveBonus: FORMULA.waveBonus,     // 打完第 w 波給的錢
+  killGold: FORMULA.killGoldDecay,  // 打死怪的算力 × 這個倍數（小數會累積；越後面越少）
   rerollCost: n => 1 + (n * (n + 1)) / 2, // 同一波第 n 次刷新（n 從 0 算）：1、2、4、7、11…，下一波回到 1
   shopSlots: 3,
 };
@@ -241,13 +253,13 @@ const START_OPEN = { x: 1, y: 1, w: 4, h: 3 };
 // 永久升級「起始背包」每級多開的格子，照這個順序（貼著開局那塊）
 const EXTRA_OPEN = [[5, 1], [5, 2], [0, 1], [0, 2], [5, 3], [0, 3], [1, 0], [2, 0]];
 // 解鎖一格的價錢：第 k 次解鎖（k 從 0 算）＝ 底價 × 比率^k，四捨五入
-const CELL_PRICE = { base: 4, ratio: 1.13 };
-function cellPrice(k) { return Math.round(CELL_PRICE.base * Math.pow(CELL_PRICE.ratio, k)); }
+function cellPrice(k) { return FORMULA.cellPrice(k); } // 工單14：round(4 × 1.15^k)
 
 // ---- 累積（輸了也帶得走，存在手機上）----
 // 古文明碎片：打死怪拿到
-const SHARDS = { scarab: 0, jackal: 1, mummy: 1 };
-function bossShards(w) { return 10 + w; } // 打死第 w 波的首領
+// 工單14：基礎晶片看 MONSTERS 的 shard；首領 (10＋波數)×0.6；再乘 1.045^max(0,波數−3) × 0.55 ×（1＋天賦晶片%）
+function bossShards(w) { return FORMULA.bossShard(w); }
+function shardMul(w) { return FORMULA.shardWave(w) * FORMULA.shardBase; }
 // 舊的永久升級（工單08b 換成天賦樹，拿掉了）：只留價錢表，舊存檔花掉的碎片照這個全部退回
 const LEGACY_UPGRADES = {
   gold: { max: 5, base: 60, ratio: 1.6 }, life: { max: 5, base: 60, ratio: 1.6 }, pack: { max: 4, base: 80, ratio: 1.7 },
@@ -262,111 +274,24 @@ function legacyRefund(upg) {
   return n;
 }
 
-/* =====================================================================
- * 天賦樹（工單08b，照「天賦樹設計稿 v1」；數字都是暫定，Antigravity 調完只改這裡）
- * 盤面：正中間 1 格起點，外面 6、12、18、24 格四圈，共 61 格
- * 切成 6 塊（從正上方順時針）：火、冰、毒、雷、詛咒、商人
- * 每塊的格子：第 1 圈 1 格、第 2 圈 1 格、第 3 圈 3 格（中、左、右）、第 4 圈 2 格（左、右）、最外面的頂點 1 顆大天賦
- * 塊和塊的交界：第 2 圈 6 格、第 4 圈 6 格放「通用」；商人兩邊第 4 圈的交界放商人的東西
- * eff：點亮後加什麼（同一個 key 會加在一起）；icon：用 A01、A35 切出來的圖示
- * ===================================================================== */
-const TALENT_COST = [0, 1, 3, 6, 10]; // 第 0～4 圈每格幾碎片
-const TALENT_BIG_COST = 20;           // 大天賦
-const TALENT_RESET_FREE = 1;          // 每天免費重置幾次（之後要看廣告）
-const TALENT_SECTORS = ['fire', 'ice', 'poison', 'bolt', 'curse', 'gold'];
-const TALENT_SECTOR_NAME = { fire: '火（拉神）', ice: '冰（孔蘇）', poison: '毒（眼鏡蛇）', bolt: '雷（賽特）', curse: '詛咒（法老）', gold: '商人', core: '起點', edge: '通用' };
-const TALENT_CORE = { id: 'core', name: '駭客核心', say: '一切從這裡開始（免費，一開始就點好）', icon: 'ic_weapon', eff: {} };
-// 每塊 8 格，順序：第1圈、第2圈、第3圈中、第3圈左、第3圈右、第4圈左、第4圈右、大天賦
-const TALENT_SECTOR_CELLS = {
-  fire: [
-    { id: 'fire1', name: '火苗', say: '火屬性傷害 +10%', eff: { fireDmg: 0.10 } },
-    { id: 'fire2', name: '久燒', say: '燃燒時間 +1 秒', eff: { burnTime: 1 } },
-    { id: 'fire3', name: '烈焰', say: '火屬性傷害 +10%', eff: { fireDmg: 0.10 } },
-    { id: 'fire4', name: '野火', say: '燃燒會傳給旁邊 1 隻怪', eff: { burnSpread: 1 } },
-    { id: 'fire5', name: '灼熱', say: '燃燒傷害 +15%', eff: { burnDmg: 0.15 } },
-    { id: 'fire6', name: '業火', say: '火屬性傷害 +15%', eff: { fireDmg: 0.15 } },
-    { id: 'fire7', name: '焚爆', say: '燒死的怪會小爆炸', eff: { burnBoom: 1 } },
-    { id: 'fireBig', name: '太陽之怒', say: '燃燒中的怪死掉時炸出火圈，點燃周圍所有怪', eff: { sunWrath: 1 }, big: true },
-  ],
-  ice: [
-    { id: 'ice1', name: '寒氣', say: '冰屬性傷害 +10%', eff: { iceDmg: 0.10 } },
-    { id: 'ice2', name: '霜步', say: '減速效果 +10%', eff: { slowUp: 0.10 } },
-    { id: 'ice3', name: '長凍', say: '冰凍時間 +0.3 秒', eff: { freezeTime: 0.3 } },
-    { id: 'ice4', name: '碎冰拳', say: '打冰凍中的怪傷害 +20%', eff: { frozenDmg: 0.20 } },
-    { id: 'ice5', name: '霜寒', say: '冰屬性傷害 +10%', eff: { iceDmg: 0.10 } },
-    { id: 'ice6', name: '極寒', say: '冰屬性傷害 +15%', eff: { iceDmg: 0.15 } },
-    { id: 'ice7', name: '冰片', say: '冰凍的怪被打碎時濺出冰片，打到旁邊的怪', eff: { iceShatter: 1 } },
-    { id: 'iceBig', name: '月之寒夜', say: '每波開始時，全場怪物冰凍 1.5 秒', eff: {}, big: true, soon: true },
-  ],
-  poison: [
-    { id: 'poison1', name: '毒牙', say: '毒屬性傷害 +10%', eff: { poisonDmg: 0.10 } },
-    { id: 'poison2', name: '疊毒', say: '中毒可以疊的層數上限 +1', eff: { poisonStack: 1 } },
-    { id: 'poison3', name: '黏液', say: '地上的毒液多留 1 秒', eff: { puddleTime: 1 } },
-    { id: 'poison4', name: '蝕骨', say: '中毒的怪受到的所有傷害 +10%', eff: { poisonVuln: 0.10 } },
-    { id: 'poison5', name: '蛇涎', say: '毒屬性傷害 +10%', eff: { poisonDmg: 0.10 } },
-    { id: 'poison6', name: '劇毒', say: '毒屬性傷害 +15%', eff: { poisonDmg: 0.15 } },
-    { id: 'poison7', name: '毒沼', say: '毒死的怪留下一灘毒液，走過的怪會中毒', eff: { poisonPuddle: 1 } },
-    { id: 'poisonBig', name: '蛇王之吻', say: '中毒疊到最高層時，一次引爆剩下的毒傷', eff: {}, big: true, soon: true },
-  ],
-  bolt: [
-    { id: 'bolt1', name: '靜電', say: '雷屬性傷害 +10%', eff: { boltDmg: 0.10 } },
-    { id: 'bolt2', name: '連閃', say: '電跳多跳 1 隻', eff: { boltJump: 1 } },
-    { id: 'bolt3', name: '長弧', say: '電跳的距離變遠 40%', eff: { boltRange: 0.4 } },
-    { id: 'bolt4', name: '雷鳴', say: '雷屬性傷害 +10%', eff: { boltDmg: 0.10 } },
-    { id: 'bolt5', name: '電漿', say: '雷屬性傷害 +10%', eff: { boltDmg: 0.10 } },
-    { id: 'bolt6', name: '狂雷', say: '雷屬性傷害 +15%', eff: { boltDmg: 0.15 } },
-    { id: 'bolt7', name: '雷網', say: '電跳再多跳 1 隻', eff: { boltJump: 1 } },
-    { id: 'boltBig', name: '沙暴雷霆', say: '每 10 秒一道落雷，打全場最多血的怪', eff: { sandStorm: 1 }, big: true },
-  ],
-  curse: [
-    { id: 'curse1', name: '咒印', say: '詛咒傷害 +10%', eff: { curseDmg: 0.10 } },
-    { id: 'curse2', name: '沉重', say: '被詛咒的怪移動變慢 10%', eff: { curseSlow: 0.10 } },
-    { id: 'curse3', name: '傳咒', say: '被詛咒的怪死掉時，把詛咒傳給旁邊 1 隻', eff: { curseSpread: 1 } },
-    { id: 'curse4', name: '惡咒', say: '詛咒傷害 +10%', eff: { curseDmg: 0.10 } },
-    { id: 'curse5', name: '深咒', say: '詛咒傷害 +10%', eff: { curseDmg: 0.10 } },
-    { id: 'curse6', name: '王咒', say: '詛咒傷害 +15%', eff: { curseDmg: 0.15 } },
-    { id: 'curse7', name: '弒王', say: '被詛咒的首領受到的傷害 +10%', eff: { curseBoss: 0.10 } },
-    { id: 'curseBig', name: '法老審判', say: '被詛咒的怪血量低於 10% 時直接死掉（首領除外）', eff: {}, big: true, soon: true, icon: 'ic_jackal' },
-  ],
-  gold: [
-    { id: 'gold1', name: '零錢', say: '每波開始多拿 1 金幣', eff: { waveGold: 1 }, icon: 'ic_gold' },
-    { id: 'gold2', name: '擴攤', say: '商店多 1 格', eff: { shopSlot: 1 }, icon: 'ic_shop' },
-    { id: 'gold3', name: '商店鎖定', say: '商店每格角落多一個鎖頭：鎖住的那格刷新時不換、下一波還在（鎖一次要花金幣）', eff: { shopLock: 1 }, icon: 'ic_lock' },
-    { id: 'gold4', name: '殺價', say: '刷新便宜 1 金', eff: { rerollCut: 1 }, icon: 'ic_moneybag' },
-    { id: 'gold5', name: '老主顧', say: '二階以上的道具在商店便宜 10%', eff: { tierCut: 0.10 }, icon: 'ic_moneybag' },
-    { id: 'gold6', name: '大攤位', say: '商店再多 1 格', eff: { shopSlot: 1 }, icon: 'ic_shop' },
-    { id: 'gold7', name: '大背包', say: '開局背包多開 1 格', eff: { startPack: 1 }, icon: 'ic_pack' },
-    { id: 'goldBig', name: '黃金沙漏', say: '每局第一次死掉時，基地回 50% 血復活一次', eff: { hourglass: 1 }, big: true, icon: 'ic_hourglass' },
-  ],
-};
-// 商人兩邊第 4 圈的交界（左：詛咒｜商人，右：商人｜火）
-const TALENT_GOLD_EDGE = [
-  { id: 'gold8', name: '熟客價', say: '商店鎖定便宜（鎖一次少花 2 金）', eff: { lockCheap: 2 }, icon: 'ic_lock' },
-  { id: 'gold9', name: '挑形狀', say: '商店比較常出現你選的那一種形狀（點亮後可以選：直條、轉角、T 形、方塊）', eff: { shapePick: 1 }, icon: 'ic_blocks' },
-];
-// 通用格：第 2 圈 6 格、第 4 圈 4 格（越外圈加越多）；順序＝火｜冰、冰｜毒、毒｜雷、雷｜詛咒、詛咒｜商人、商人｜火
-const TALENT_EDGE_R2 = [
-  { id: 'gen1', name: '鋒利', say: '所有武器攻擊 +5%', eff: { atk: 0.05 }, icon: 'ic_weapon' },
-  { id: 'gen2', name: '快手', say: '所有武器攻速 +5%', eff: { rate: 0.05 }, icon: 'ic_gear' },
-  { id: 'gen3', name: '瞄準', say: '暴擊率 +3%', eff: { crit: 0.03 }, icon: 'ic_weapon' },
-  { id: 'gen4', name: '重擊', say: '暴擊傷害 +15%', eff: { critDmg: 0.15 }, icon: 'ic_weapon' },
-  { id: 'gen5', name: '加固', say: '基地血量 +10%', eff: { lifePct: 0.10 }, icon: 'ic_life' },
-  { id: 'gen6', name: '吸取', say: '殺一隻怪回 0.1 滴血（也有每秒上限）', eff: { killHeal: 0.1 }, icon: 'ic_life' },
-];
-const TALENT_EDGE_R4 = [
-  { id: 'gen7', name: '精鋼', say: '所有武器攻擊 +8%', eff: { atk: 0.08 }, icon: 'ic_weapon' },
-  { id: 'gen8', name: '超頻', say: '所有武器攻速 +8%', eff: { rate: 0.08 }, icon: 'ic_gear' },
-  { id: 'gen9', name: '鷹眼', say: '暴擊率 +5%', eff: { crit: 0.05 }, icon: 'ic_weapon' },
-  { id: 'gen10', name: '城牆', say: '基地血量 +15%', eff: { lifePct: 0.15 }, icon: 'ic_life' },
-];
+// 工單14：天賦盤換成「天賦表v1」137 格，資料在 js/balance.js 的 TALENT_ROWS（舊的 61 格拿掉）
 // 天賦效果的規則數字
 const TALENT_RULE = {
   burnSpreadR: 70,                 // 燃燒傳給多遠以內的怪
   burnBoom: { r: 40, mul: 2 },     // 燒死小爆炸：半徑、傷害＝燃燒每秒傷害 ×2
   sunWrath: { r: 90 },             // 太陽之怒：火圈半徑，點燃圈內所有怪（同樣的燃燒）
-  iceShatter: { r: 50, part: 0.25, n: 3 }, // 冰片：半徑、傷害＝碎掉那隻最大血量 ×0.25、最多打 3 隻
+  iceShatter: { r: 50, n: 3 },             // ICE11 碎冰：半徑、最多打幾隻（表上沒寫基本隻數，先 3；傷害照表 18%）
   puddle: { r: 20, t: 3, part: 0.5 },      // 毒沼：半徑、留幾秒、走過去疊一層毒（每秒＝原本毒傷 ×0.5）
-  sandStorm: { every: 10, mul: 2 },        // 沙暴雷霆：每 10 秒、傷害＝總戰力（每秒傷害）×2
+  thunderStorm: { every: 6, n: 3, mul: 1.6 }, // 工單14 BLT14 沙暴雷霆：每 6 秒、劈血最多 3 隻、各吃 1.6× 總DPS
+  strike: { r: 40, mul: 1.5 },             // BLT11 天降落雷：小範圍（半徑表上沒寫，先 40）、1.5× 雷傷
+  poisonSpreadR: 70,                       // POI11 毒霧：傳給多遠以內（表上沒寫，先跟傳咒一樣 70）
+  comboBoomR: 50,                          // C01 霜毒死爆、C03 冥火死爆半徑（表上沒寫，先 50）
+  overloadR: 80,                           // C04 超載電漿半徑 80
+  iceSlow: 0.35, iceSlowTime: 2,           // ICE04 寒霜：減速 35%、2 秒
+  freezeTime: 0.8,                         // ICE07 冰凍 0.8 秒（王減半）
+  poisonStacks: 4,                         // POI04 劇毒可疊 4 層
+  curseTime: 4,                            // CUR04 詛咒 4 秒
+  boltJumps: 2,                            // BLT04 電弧跳 2 隻
   hourglass: 0.5,                  // 黃金沙漏：復活回幾成血
   curseSpreadR: 70,                // 詛咒傳給多遠以內的怪
   lockPrice: 3,                    // 商店鎖定：鎖一次幾金（熟客價少 2，最少 1）
@@ -386,34 +311,51 @@ function shapeKind(id) {
 // 首領起點跳關：打過第 N 波的首領，下次可以從第 N 波開始，送這麼多起始金幣（另外加永久升級的起始金幣）
 function jumpGold(w) { return w <= 1 ? 0 : Math.round(20 + 9 * w + w * w); }
 
-// 怪物隨波數變強：血量倍率（工單08：拿掉壓力調整，改成固定的成長）
-const HP_GROWTH = 1.25;
-function hpScale(w) { return Math.pow(HP_GROWTH, w - 1); }
+// 工單14：章節。第 w 波是第幾章（1～12；61 波以後是無盡，回傳 13）
+function chapterOf(w) { return Math.min(13, Math.ceil(w / CHAPTER_WAVES)); }
+// 無盡模式的王：照 1～12 章輪替
+function bossChapter(w) { const c = Math.ceil(w / CHAPTER_WAVES); return c <= CHAPTER_N ? c : ((c - 1) % CHAPTER_N) + 1; }
+// 血量倍率：第 1 波 2.40，之後每波照那一章的成長率連乘（公式總表）
+const HP_SCALE = [0, FORMULA.hpStart];
+function hpScale(w) {
+  for (let k = HP_SCALE.length; k <= w; k++) {
+    const c = chapterOf(k);
+    HP_SCALE[k] = HP_SCALE[k - 1] * (c > CHAPTER_N ? FORMULA.hpGrowth.endless : FORMULA.hpGrowth[c]);
+  }
+  return HP_SCALE[w];
+}
 // 走路速度每波 +2%，最多 1.5 倍
-function spdScale(w) { return Math.min(1.5, 1 + 0.02 * (w - 1)); }
-// 怪物攻擊不隨波數變（變難靠血量），免得漏一隻就扣很多
-function atkBonus(w) { return 0; }
-function isBossWave(w) { return w % 5 === 0; }
-// 每波小怪數量（一大群）
-function waveCount(w) { return Math.round(6 + w * 3.5); }
+function spdScale(w) { return Math.min(FORMULA.spdMax, 1 + FORMULA.spdPerWave * (w - 1)); }
+// 攻擊力倍率：1 ＋（波數−1）×3% ＋（章節−1）×12%；前 5 波另 ×2.8
+function atkScale(w) {
+  const c = Math.min(CHAPTER_N, chapterOf(w));
+  return (1 + (w - 1) * FORMULA.atkPerWave + (c - 1) * FORMULA.atkPerCh) * (w <= FORMULA.earlyAtkWaves ? FORMULA.earlyAtkMul : 1);
+}
+function isBossWave(w) { return w % CHAPTER_WAVES === 0; }
+// 每波小怪數量：round(6 ＋ 波數 × 3.5)
+function waveCount(w) { return Math.round(FORMULA.countBase + w * FORMULA.countPerWave); }
 // 這一波的怪幾秒內出完（越後面拉得越長，讓每波大約 30～45 秒）
-function spawnSpan(w) { return Math.min(30, 20 + w * 0.5); }
+function spawnSpan(w) { return Math.min(FORMULA.spanMax, FORMULA.spanBase + w * FORMULA.spanPerWave); }
 // 出怪間隔（秒）：一群一群陸續湧出
 function spawnGap(w) { return spawnSpan(w) / waveCount(w); }
 // 這一波各種怪的出現比例
+// 工單14 出怪表：W1 純甲蟲、W2 甲75 胡25、第 1 章其他波 甲55 胡27 木18；第 2 章起 甲45 胡30 同章新怪25
 function waveMix(w) {
-  if (w <= 1) return { scarab: 1 };
-  if (w === 2) return { scarab: 0.8, jackal: 0.2 };
-  if (w === 3) return { scarab: 0.6, jackal: 0.25, mummy: 0.15 };
-  return { scarab: 0.45, jackal: 0.3, mummy: 0.25 };
+  if (w <= 1) return WAVE_MIX.w1;
+  if (w === 2) return WAVE_MIX.w2;
+  const c = bossChapter(w);
+  if (c === 1) return WAVE_MIX.ch1;
+  const L = WAVE_MIX.later;
+  return { scarab: L.scarab, jackal: L.jackal, [`new${c}`]: L.newMon };
 }
 
 // 商店機率：前幾波只出一階；後期 3、4 階越來越多
 const SHOP_ODDS = {
   atkShare: 0.5, // 一格是攻擊類的機率，其餘是加強類；同類裡照下面的權重分
-  tier2: w => (w < 5 ? 0 : Math.min(0.35, 0.04 * (w - 4))),
-  tier3: w => (w < 10 ? 0 : Math.min(0.3, 0.02 * (w - 9))),
-  tier4: w => (w < 18 ? 0 : Math.min(0.15, 0.01 * (w - 17))),
+  // 工單14：2/3/4 階從第 8／18／34 波起出現（之後慢慢變多的斜率沿用原本的）
+  tier2: w => (w < FORMULA.tierFrom[2] ? 0 : Math.min(0.35, 0.04 * (w - FORMULA.tierFrom[2] + 1))),
+  tier3: w => (w < FORMULA.tierFrom[3] ? 0 : Math.min(0.3, 0.02 * (w - FORMULA.tierFrom[3] + 1))),
+  tier4: w => (w < FORMULA.tierFrom[4] ? 0 : Math.min(0.15, 0.01 * (w - FORMULA.tierFrom[4] + 1))),
   // 五階商店不賣，只能合成
 };
 // 每件道具在第 w 波的權重：原本的道具 1；稀有道具（from 6）第 6 波開始出現，權重 0.15、0.3…第 11 波起 1，之後越後面越常出（最多 1.6）
@@ -456,11 +398,11 @@ function pickAfter(w) {
 // name 名字、say 一句白話；apply 拿到時做什麼
 const REWARDS = {
   relic: { icon: 'relic', name: '免費遺物', say: '直接放進背包' },
-  atk:   { icon: '⚔️', name: '傷害提升', say: '所有武器打更痛', val: 0.30, apply: G => { G.bonus.dmg += 0.30; } },
-  rate:  { icon: '⚡', art: 'ic_hourglass', name: '攻速提升', say: '所有武器打更快', val: 0.25, apply: G => { G.bonus.rate += 0.25; } },
-  crit:  { icon: '🎯', art: 'ic_weapon', name: '暴擊提升', say: '所有武器更常暴擊', val: 0.15, apply: G => { G.bonus.crit += 0.15; } },
-  life:  { icon: '❤️', art: 'ic_life', name: '基地補強', say: '基地血量上限變高，再補血', val: 5, heal: 15, apply: G => { G.maxLife += 5; G.life = Math.min(G.maxLife, G.life + 15); } },
-  gold:  { icon: '🪙', art: 'ic_gold', name: '一袋金幣', say: '馬上拿到金幣', apply: G => { G.gold += rewardGold(G.wave); } },
+  atk:   { icon: '⚔️', name: '傷害提升', say: '所有武器打更痛', val: FORMULA.pickAtk },
+  rate:  { icon: '⚡', art: 'ic_hourglass', name: '攻速提升', say: '所有武器打更快', val: FORMULA.pickRate },
+  crit:  { icon: '🎯', art: 'ic_weapon', name: '暴擊提升', say: '所有武器更常暴擊', val: FORMULA.pickCrit },
+  life:  { icon: '❤️', art: 'ic_life', name: '基地補強', say: '補一半的血', heal: FORMULA.pickHeal }, // 工單14：不加最大血量，只補一半
+  gold:  { icon: '🪙', art: 'ic_gold', name: '一袋算力', say: '馬上拿到算力' },
 };
 // 工單09：三選一的「屬性特別選項」（比較少見；可以重複拿，效果疊加）。效果的寫法跟天賦一樣（同一套效果名稱）
 const ELEM_PICK_CHANCE = 0.25;   // 每次三選一，有多少機率其中一張換成屬性特別選項

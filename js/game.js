@@ -46,7 +46,8 @@ function speedSteps() { return SETTINGS.fastTest ? [1, 2, 3, 5, 10] : [1, 2, 3];
 /* ---------------- 累積資料（輸了也帶得走）與設定後台 ---------------- */
 const META_KEY = 'phk-meta-v1';
 const SET_KEY = 'phk-settings-v1';
-function freshMeta() { return { shards: 0, best: 0, bossBest: 0, runs: 0, talent: freshTalent() }; }
+// bossNew：打倒過的章節王（每打倒一隻「新的」王，天賦點亮上限 +6；也用來判斷首通）；endlessBest：無盡模式最高波數
+function freshMeta() { return { shards: 0, best: 0, bossBest: 0, runs: 0, talent: freshTalent(), bossNew: [], endlessBest: 0 }; }
 let META = freshMeta();
 try {
   const m = JSON.parse(localStorage.getItem(META_KEY));
@@ -71,6 +72,21 @@ let stageK = 1;
 
 function rand(a, b) { return a + Math.random() * (b - a); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+// 工單14：天賦解鎖的局內上限
+function maxTier() { return Math.min(TIER_MAX, FORMULA.maxTier + tal('maxTierUp')); }       // 合成上限（開局 3 階）
+function weaponCap() { return Math.min(FORMULA.weaponCapMax, FORMULA.weaponCap + tal('weaponCap')); } // 武器數量上限（開局 4 把）
+function weaponCount(items = G.items) { return items.filter(i => ITEMS[i.id].kind === 'atk').length; }
+function critOn() { return tal('critUnlock') > 0; } // 暴擊要先點天賦「暴擊模組」
+// 這把武器現在能不能直接合成（同名同階、還沒到上限）
+function twinOf(id, tier, skip) { return G.items.find(i => i !== skip && i.id === id && i.tier === tier && i.tier < maxTier()); }
+// 這一章的抗性（扣掉削弱格）：回傳 { 屬性: 剩下的抗性 }
+function chResist(c) {
+  const C = CHAPTERS[c], out = {};
+  if (!C) return out;
+  const cut = tal(`chResistCut_${c}`);
+  for (const [el, v] of Object.entries(C.resist)) out[el] = Math.max(0, Math.min(FORMULA.resistMax, v) - cut);
+  return out;
+}
 
 /* ---------------- 開局 ---------------- */
 function startOpenCells() {
@@ -83,20 +99,21 @@ function startOpenCells() {
 function cellKey(x, y) { return y * PACK_COLS + x; }
 
 function newGame(startWave = 1) {
-  const life = Math.round(ECON.startLife * (1 + tal('lifePct'))); // 天賦「加固」「城牆」
+  const life = Math.round(ECON.startLife * (1 + tal('lifePct'))); // 天賦「基地加固」（工單14：最大血量只靠天賦）
   G = {
     wave: startWave,
     startWave,
     life,
     maxLife: life,
-    gold: ECON.startGold + jumpGold(startWave),
+    gold: ECON.startGold + tal('startGold') + jumpGold(startWave), // 天賦「開局算力」
     phase: 'shop',
     open: startOpenCells(), // 開了的格子
     cellsBought: 0, // 這局用金幣開了幾格（越開越貴）
-    slots: ECON.shopSlots + tal('shopSlot'), // 天賦「擴攤」「大攤位」
+    slots: ECON.shopSlots + tal('shopSlot'), // 天賦「擴充攤位」
     locks: [], // 商店鎖定：哪幾格鎖住
     revived: false, // 黃金沙漏用過了沒
     runShards: 0,
+    shardAcc: 0, // 資料晶片的小數（累積到 1 才進帳）
     startBest: META.best, // 開局時的最高紀錄（破了要慶祝）
     cheered: false,
     items: [],
@@ -148,7 +165,7 @@ function saveGame() {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
     open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
     rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
-    bonus: G.bonus, gains: G.gains, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, revived: G.revived,
+    bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot })),
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) { /* 存不了就算了 */ }
@@ -177,7 +194,7 @@ function loadGame() {
       startBest: num(d.startBest, 0), cheered: !!d.cheered,
       rerolls: num(d.rerolls, 0), kills: num(d.kills, 0), healAcc: num(d.healAcc, 0), goldAcc: num(d.goldAcc, 0),
       bonus: Object.assign({ dmg: 0, rate: 0, crit: 0 }, d.bonus), gains: Object.assign({}, d.gains),
-      shop: Array.isArray(d.shop) ? d.shop.map(o => (o && ITEMS[o.id] ? { id: o.id, tier: Math.min(TIER_MAX, Math.max(1, o.tier | 0)) } : null)) : [],
+      shop: Array.isArray(d.shop) ? d.shop.map(o => (o && ITEMS[o.id] ? { id: o.id, tier: Math.min(TIER_MAX, Math.max(1, o.tier | 0)) } : null)) : [], shardAcc: num(d.shardAcc, 0),
     });
     while (G.shop.length < G.slots) G.shop.push(null);
     G.locks = Array.isArray(d.locks) ? G.shop.map((o, i) => !!(o && d.locks[i])) : [];
@@ -223,9 +240,10 @@ function canUnlock(x, y) {
 function unlockCost() { return cellPrice(G.cellsBought); }
 function unlock(x, y) {
   if (G.phase !== 'shop') return false;
+  if (!tal('packExpand')) { toast('要先點天賦「背包擴充權」'); return false; }
   if (!canUnlock(x, y)) { toast(isOpen(x, y) ? '已經開了' : '要貼著已開的格子'); return false; }
   const c = unlockCost();
-  if (G.gold < c) { toast('金幣不夠'); return false; }
+  if (G.gold < c) { toast('算力不夠'); return false; }
   G.gold -= c;
   G.cellsBought++;
   G.open.push(cellKey(x, y));
@@ -335,14 +353,18 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
       case 'obelisk': s.obMult = Math.max(s.obMult, v); break;
     }
   }
-  const bo = bonus || { dmg: 0, rate: 0, crit: 0 };
   // 天賦：攻擊、攻速、暴擊、暴擊傷害、五種屬性傷害、殺怪回血
   s.talDmg = tal('atk'); s.talRate = tal('rate'); s.talCrit = tal('crit');
-  for (const el of ELEM_KEYS) if (s.elem[el]) s.elem[el] *= 1 + tal(`${el}Dmg`);
+  // 工單14：暴擊要先點「暴擊模組」；暴擊倍率 = max(2.0, 遺物暴傷) ＋ 天賦暴傷
   s.critMult += tal('critDmg');
+  const bo = Object.assign({ dmg: 0, rate: 0, crit: 0 }, bonus || {});
+  if (!critOn()) { s.crit = 0; s.obMult = 0; s.talCrit = 0; bo.crit = 0; }
+  // 這把武器的主屬性（屬性傷害 +%、弱點、抗性都看它）
+  s.main = null; let best = 0;
+  for (const el of ELEM_KEYS) if ((s.elem[el] || 0) > best) { best = s.elem[el]; s.main = el; }
   s.heal += tal('killHeal');
   s.base = d.dmg[tier - 1];
-  s.dmg = d.dmg[tier - 1] * (1 + s.dmgUp + bo.dmg + s.talDmg) * Math.max(BAL.dmgDownFloor, 1 - s.dmgDown);
+  s.dmg = d.dmg[tier - 1] * (1 + s.dmgUp + bo.dmg + s.talDmg + (s.main ? tal(`${s.main}Dmg`) : 0)) * Math.max(BAL.dmgDownFloor, 1 - s.dmgDown);
   s.every = d.every / (1 + s.rateUp + bo.rate + s.talRate);
   s.relicCrit = s.crit;
   s.crit = Math.min(BAL.critCap, s.crit + bo.crit + s.talCrit);
@@ -406,7 +428,7 @@ function toggleLock(i) {
   if (!tal('shopLock') || G.phase !== 'shop' || !G.shop[i]) return false;
   if (G.locks[i]) { G.locks[i] = false; renderUI(); return true; } // 打開鎖：不用錢
   const c = lockPrice();
-  if (G.gold < c) { toast('金幣不夠'); return false; }
+  if (G.gold < c) { toast('算力不夠'); return false; }
   G.gold -= c;
   G.locks[i] = true;
   toast(`${iconHTML('ic_lock', '🔒')} 鎖住了，刷新和下一波都還在`);
@@ -431,17 +453,25 @@ function rollShop() {
   G.shopSel = -1;
 }
 
+// 工單14 追加：武器數量上限。到上限時武器不能買，但買了能直接合成的還是可以買。回傳不能買的原因（能買回傳 null）
+function cantBuy(o) {
+  if (ITEMS[o.id].kind === 'atk' && weaponCount() >= weaponCap() && !twinOf(o.id, o.tier)) return `武器已滿 ${weaponCount()}/${weaponCap()} 把（點天賦「武器上限」可以加）`;
+  return null;
+}
 function buy(i) {
   const o = G.shop[i];
   if (!o || G.phase !== 'shop') return false;
   const cost = shopPrice(o);
-  if (G.gold < cost) { toast('金幣不夠'); return false; }
+  if (G.gold < cost) { toast('算力不夠'); return false; }
   const d = ITEMS[o.id];
-  const spot = findSpot(o.id);
+  const why = cantBuy(o);
+  if (why) { toast(why); return false; }
+  const capFull = d.kind === 'atk' && weaponCount() >= weaponCap();
+  const spot = capFull ? null : findSpot(o.id);
   let it;
   if (!spot) {
-    // 背包滿了：如果有同名同階的，直接買下來合成
-    const twin = G.items.find(i => i.id === o.id && i.tier === o.tier && i.tier < TIER_MAX);
+    // 背包滿了（或武器到上限）：如果有同名同階的，直接買下來合成
+    const twin = twinOf(o.id, o.tier);
     if (!twin) { toast('背包放不下'); return false; }
     G.gold -= cost;
     twin.tier++;
@@ -465,11 +495,15 @@ function buy(i) {
 }
 
 // 刷新價錢；跳關開局的那一波固定 1 金（讓起始金幣花得出去）
-function rerollPrice() { return Math.max(0, (G.startWave > 1 && G.wave === G.startWave ? 1 : ECON.rerollCost(G.rerolls)) - tal('rerollCut')); } // 天賦「殺價」便宜 1 金
+function rerollPrice() { return Math.max(0, (G.startWave > 1 && G.wave === G.startWave ? 1 : ECON.rerollCost(G.rerolls)) - tal('rerollCut')); } // 天賦「商店刷新 II」便宜 1 算力
+// 工單14：刷新要先點「商店刷新 I」（每波 3 次），「商店刷新 II」再 +3 次
+function rerollMax() { return tal('rerollUnlock') + tal('rerollMax'); }
 function reroll() {
   if (G.phase !== 'shop') return;
+  if (!tal('rerollUnlock')) { toast('要先點天賦「商店刷新 I」'); return; }
+  if (G.rerolls >= rerollMax()) { toast(`這一波刷新 ${rerollMax()} 次用完了`); return; }
   const cost = rerollPrice();
-  if (G.gold < cost) { toast('金幣不夠'); return; }
+  if (G.gold < cost) { toast('算力不夠'); return; }
   G.gold -= cost;
   G.rerolls++;
   rollShop();
@@ -485,6 +519,7 @@ function sell() {
   G.gold += sellPrice(it.id, it.tier);
   G.items = G.items.filter(i => i !== it);
   G.selected = null;
+  G.statCache = new Map();
   hideTip();
   renderUI();
 }
@@ -521,7 +556,7 @@ function autoMerge() {
   while (found) {
     found = false;
     for (const a of G.items) {
-      if (a.tier >= TIER_MAX) continue;
+      if (a.tier >= maxTier()) continue;
       const b = G.items.find(c => c !== a && c.id === a.id && c.tier === a.tier);
       if (b) { a.tier++; a.flash = 1.5; mergeFx(a); G.items = G.items.filter(i => i !== b); n++; found = true; break; }
     }
@@ -541,7 +576,7 @@ function elemFxScore() {
   for (const w of G.items) if (ITEMS[w.id].kind === 'atk') { const s = weaponStats(w, lk); for (const k of ELEM_KEYS) sum[k] += s.elem[k] || 0; }
   const lit = typeof talState === 'function' && typeof META !== 'undefined' && META ? talState().lit : [];
   for (const k of ELEM_KEYS) {
-    const re = new RegExp(`^${k}\\d+$`);
+    const re = new RegExp(`^${{ fire: 'FIR', ice: 'ICE', poison: 'POI', bolt: 'BLT', curse: 'CUR' }[k]}\\d+$`);
     const nt = lit.filter(id => re.test(id)).length;
     out[k] = sum[k] / L.unit[k] + ((G.elemPicks || {})[k] || 0) * L.pick + nt * L.talent;
   }
@@ -577,7 +612,7 @@ function tickMergeFx(dt) {
 }
 function tryMerge(src, dst) {
   if (src === dst || src.id !== dst.id || src.tier !== dst.tier) return false;
-  if (dst.tier >= TIER_MAX) { toast('已經是最高階'); return false; }
+  if (dst.tier >= maxTier()) { toast(maxTier() < TIER_MAX ? `合成上限 ${maxTier()} 階（點天賦可以解鎖）` : '已經是最高階'); return false; }
   dst.tier++;
   dst.flash = 1.5;
   mergeFx(dst);
@@ -599,7 +634,7 @@ function planWave() {
     for (const [k, p] of Object.entries(mix)) { if (r < p) { type = k; break; } r -= p; }
     q.push(type);
   }
-  if (isBossWave(w)) q.splice(Math.floor(q.length / 2), 0, 'anubis');
+  if (isBossWave(w)) q.splice(Math.floor(q.length / 2), 0, `boss${bossChapter(w)}`);
   G.next = { wave: w, queue: q };
 }
 function startWave() {
@@ -614,10 +649,11 @@ function startWave() {
   G.selected = null;
   G.healWin = 0; G.healUsed = 0;
   G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = [];
+  G.elemItems = countElemItems(); // 每件這個屬性的裝備 +5% 觸發機率
   // 天賦「零錢」：每波開始多拿金幣
   if (tal('waveGold')) G.gold += tal('waveGold');
-  // 天賦「沙暴雷霆」：每 10 秒一道落雷（傷害跟著這一波開打時的總戰力）
-  G.stormT = 0; G.stormDmg = tal('sandStorm') ? totalPower() * TALENT_RULE.sandStorm.mul : 0;
+  // 天賦 BLT14「沙暴雷霆」：每 6 秒劈血最多的 3 隻（各吃 1.6× 總DPS，跟著這一波開打時的總戰力）
+  G.stormT = 0; G.stormDmg = tal('thunderStorm') ? totalPower() * TALENT_RULE.thunderStorm.mul : 0;
   hideTip();
   const w = G.wave;
   if (!G.next || G.next.wave !== w) planWave();
@@ -628,15 +664,27 @@ function startWave() {
   renderUI();
 }
 
+// 工單14：血量＝基礎 × 波數倍率；王再乘首通倍率（打過該章回 1.35）；第 1 章削弱格扣血量；抗性、弱點看章節
+function monHp(type, w) {
+  const d = MONSTERS[type], c = bossChapter(w);
+  let hp = d.hp * hpScale(w);
+  if (d.boss) hp *= (META.bossNew || []).includes(c) ? FORMULA.bossRepeat : FORMULA.bossFirst[c];
+  const cut = tal(`bossHpCut_${c}`);
+  if (cut && (d.boss || d.ch === c || c === 1)) hp *= Math.max(0.1, 1 - cut); // 第 1 章的「同章新怪」就是甲蟲、胡狼、木乃伊
+  return Math.max(1, Math.round(hp));
+}
+function monAtk(type, w) { return Math.round(MONSTERS[type].atk * atkScale(w) * 10) / 10; }
 function spawn(type) {
   const d = MONSTERS[type];
-  const hp = Math.round(d.hp * hpScale(G.wave));
+  const hp = monHp(type, G.wave);
+  const c = bossChapter(G.wave), res = chResist(c);
   const lane = d.boss ? (BAL.bossLane - BAL.lane[0]) / (BAL.lane[1] - BAL.lane[0]) : Math.random();
   G.monsters.push({
     type, hp, maxHp: hp, lane,
     x: FIELD_W + 24, y: laneY(lane),
     spd: d.spd * spdScale(G.wave) * rand(0.92, 1.08),
-    atk: d.atk + atkBonus(G.wave),
+    atk: monAtk(type, G.wave), ch: c, res, weak: CHAPTERS[c].weak,
+    res1: Object.keys(res).sort((a, b) => res[b] - res[a]).find(k => res[k] > 0) || null,
     hitT: 0.15, // 一到門口馬上打第一下
     flash: 0, attacking: false, seed: Math.random() * 10, lungeT: 0, shakeT: 0, zapT: 0,
     stopX: STOP_X + d.size + rand(0, 26),
@@ -724,15 +772,20 @@ function flashRelics(list) { if (list) for (const b of list) flashRelic(b); }
 // 直接扣血（詛咒會放大）；dot＝燒、毒這種持續傷害（不會擊退、不會再觸發屬性）
 function damage(m, dmg, crit, src, dot = false, color = null) {
   if (m.hp <= 0) return;
+  const ps = m.poison ? m.poison.length : 0;
   if (m.curseT > 0) {
-    dmg *= 1 + m.curseP;
-    if (MONSTERS[m.type].boss) dmg *= 1 + tal('curseBoss'); // 天賦「弒王」
+    let v = m.curseP;
+    if (ps && tal('combo_poison_curse')) v += Math.min(12, ps) * 0.015; // C02 瘟疫咒怨：每層毒 +1.5% 詛咒易傷（上限 12 層）
+    dmg *= 1 + v;
+    if (MONSTERS[m.type].boss) dmg *= 1 + tal('curseBoss'); // CUR10 弒王審判
   }
-  if (m.frozenT > 0) dmg *= 1 + tal('frozenDmg');                 // 天賦「碎冰拳」
-  if (m.poison && m.poison.length) dmg *= 1 + tal('poisonVuln');  // 天賦「蝕骨」
+  if (m.frozenT > 0) dmg *= 1 + tal('frozenDmg');                          // ICE10 絕對零度
+  if (ps) dmg *= 1 + ps * tal('poisonVulnPerStack');                      // POI09 蝕骨腐化
   dmg = Math.max(1, Math.round(dmg));
   m.hp -= dmg;
   const def = MONSTERS[m.type];
+  // CUR10：被詛咒的小怪血低於 12% 直接斬殺
+  if (m.hp > 0 && m.curseT > 0 && !def.boss && tal('curseExec') && m.hp < m.maxHp * tal('curseExec')) m.hp = 0;
   if (!dot) {
     m.flash = 0.16; m.shakeT = 0.18;
     const kb = def.boss ? 1.5 : Math.min(14, (dmg / m.maxHp) * 26); // 打得越痛退越多；小傷害幾乎不退（避免怪被一直推回去）
@@ -742,16 +795,33 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   if (m.hp <= 0) kill(m, src);
 }
 
-// 武器打中一隻怪：算屬性（火、冰、毒、雷、詛咒），抗性只剩 1/4
-function elemP(m, s, el) {
-  const p = s.elem[el] || 0;
-  return MONSTERS[m.type].resist === el ? p * ELEM_RULE.resist : p;
+// 工單14：打中弱點 ×1.5；打中抗性 ×(1 − 剩下的抗性)
+function elemMul(m, el) {
+  if (!el) return 1;
+  if (m.weak === el) return FORMULA.weak;
+  return 1 - ((m.res && m.res[el]) || 0);
 }
-// 燃燒（天賦「久燒」多燒 1 秒）
+// 屬性強度（遺物、武器自帶）
+function elemP(m, s, el) { return s.elem[el] || 0; }
+// 屬性特效觸發機率：天賦的基礎機率 ＋ 背包每件這個屬性的裝備 +5%
+function procP(el) { return tal(`${el}Proc`) + FORMULA.elemItemProc * ((G.elemItems && G.elemItems[el]) || 0); }
+function countElemItems() {
+  const out = {};
+  for (const it of G.items) { const d = ITEMS[it.id]; const els = new Set([...(d.elemOf ? [d.elemOf] : []), ...Object.keys(d.elem || {})]); for (const e of els) out[e] = (out[e] || 0) + 1; }
+  return out;
+}
+// 燃燒（FIR06 延燒不息多燒 1 秒）
 function setBurn(m, dps, src) {
   m.burnDps = Math.max(m.burnT > 0 ? m.burnDps : 0, dps);
   m.burnT = ELEM_RULE.burnTime + tal('burnTime');
   m.burnSrc = src;
+}
+function addPoison(m, dps, src, n = 1) {
+  m.poison = m.poison || [];
+  for (let i = 0; i < n; i++) m.poison.push({ dps, t: ELEM_RULE.poisonTime + tal('poisonTime') });
+  const maxSt = TALENT_RULE.poisonStacks + tal('poisonStack'); // POI04 可疊 4 層、POI07 +2
+  if (m.poison.length > maxSt) { m.poison.sort((a, b) => b.dps - a.dps); m.poison.length = maxSt; }
+  m.poisonSrc = m.poisonSrc || src;
 }
 // 旁邊最近的另一隻怪（燃燒、詛咒傳過去用）
 function nearestOther(m, r, ok = () => true) {
@@ -763,6 +833,10 @@ function nearestOther(m, r, ok = () => true) {
   }
   return best;
 }
+function nearestList(m, r, n, ok = () => true) {
+  return G.monsters.filter(o => o !== m && o.hp > 0 && ok(o) && Math.hypot(o.x - m.x, ly(o) - ly(m)) <= r)
+    .sort((a, b) => Math.hypot(a.x - m.x, ly(a) - ly(m)) - Math.hypot(b.x - m.x, ly(b) - ly(m))).slice(0, n);
+}
 function within(x, y, r, fn) {
   for (const o of [...G.monsters]) if (o.hp > 0 && Math.hypot(o.x - x, ly(o) - y) <= r) fn(o);
 }
@@ -772,100 +846,129 @@ function fxIceBreak(m) {
   const n = fxLv('ice', m.seed) >= 3 ? 20 : 12; // 工單10：冰 3 級碎得更大
   for (let i = 0; i < n; i++) G.particles.push({ x: b.x + rand(-b.w * 0.5, b.w * 0.5), y: b.bottom - rand(0, b.dh * 0.8), vx: rand(-110, 110), vy: rand(-190, -50), life: rand(0.35, 0.7), color: pick(['#e6fbff', '#bfefff', '#ffffff', '#8fe3ff']), floor: b.bottom + 4, ice: true });
 }
-// 天賦：怪死掉時的效果（焚爆、太陽之怒、冰片、毒沼、傳咒）
+function boom(kind, x, y, r, t = 0.3) { G.beams.push({ kind, x1: x, y1: y, x2: x, y2: y, r, ry: r * laneK(), t, max: t }); }
+// 天賦：怪死掉時的效果（火 2 級焚爆、冰 3 級碎冰、毒 2 級毒霧、毒 3 級毒池、組合格）
 function talentOnDeath(m) {
   const x = m.x, y = ly(m), TR = TALENT_RULE;
   if (m.burnT > 0) {
-    if (tal('burnBoom')) {
-      G.beams.push({ kind: 'fireboom', x1: x, y1: m.y, x2: x, y2: m.y, r: TR.burnBoom.r, ry: TR.burnBoom.r * laneK(), t: 0.3, max: 0.3 });
-      within(x, y, TR.burnBoom.r, o => damage(o, m.burnDps * TR.burnBoom.mul, false, m.burnSrc, true, ELEMS.fire.color));
+    if (tal('fireLv2')) { // FIR11 焚屍爆炎：2× 燃燒秒傷（FIR12 範圍、FIR13 傷害）
+      const r = TR.burnBoom.r * (1 + tal('burnBoomArea'));
+      boom('fireboom', x, m.y, r);
+      within(x, y, r, o => damage(o, m.burnDps * tal('burnBoom') * (1 + tal('burnBoomDmg')) * elemMul(o, 'fire'), false, m.burnSrc, true, ELEMS.fire.color));
     }
-    if (tal('sunWrath')) {
-      G.beams.push({ kind: 'firering', x1: x, y1: m.y, x2: x, y2: m.y, r: TR.sunWrath.r, ry: TR.sunWrath.r * laneK(), t: 0.5, max: 0.5 });
-      within(x, y, TR.sunWrath.r, o => setBurn(o, m.burnDps, m.burnSrc));
+    if (tal('combo_curse_fire') && m.curseT > 0) { // C03 冥火焚魂：死亡必爆 1.8× 燃燒範圍傷
+      boom('fireboom', x, m.y, TR.comboBoomR);
+      within(x, y, TR.comboBoomR, o => damage(o, m.burnDps * 1.8, false, m.burnSrc, true, ELEMS.curse.color));
     }
   }
-  if (m.frozenT > 0) {
-    fxIceBreak(m);
-    if (tal('iceShatter')) {
-      const list = G.monsters.filter(o => o !== m && o.hp > 0 && Math.hypot(o.x - x, ly(o) - y) <= TR.iceShatter.r).slice(0, TR.iceShatter.n);
-      for (const o of list) {
-        G.beams.push({ kind: 'shard', x1: x, y1: m.y - 10, x2: o.x, y2: o.y - 10, t: 0.25, max: 0.25 });
-        damage(o, m.maxHp * TR.iceShatter.part, false, null, true, ELEMS.ice.color);
-      }
+  if (m.frozenT > 0) fxIceBreak(m);
+  if ((m.slowT > 0 || m.frozenT > 0) && tal('iceLv3')) { // ICE11 碎冰濺射：最大血量 18% 冰傷（ICE12 範圍/隻數、ICE13 傷害、ICE14 傳霜）
+    const r = TR.iceShatter.r * (1 + tal('shatterArea'));
+    for (const o of nearestList(m, r, TR.iceShatter.n + tal('shatterTargets'))) {
+      G.beams.push({ kind: 'shard', x1: x, y1: m.y - 10, x2: o.x, y2: o.y - 10, t: 0.25, max: 0.25 });
+      damage(o, m.maxHp * tal('iceShatter') * (1 + tal('shatterDmg')) * (1 + tal('iceDmg')) * elemMul(o, 'ice'), false, null, true, ELEMS.ice.color);
+      if (tal('shatterSlow')) o.slowT = Math.max(o.slowT || 0, TR.iceSlowTime + tal('slowTime'));
     }
   }
   if (!G.toxic) G.toxic = [];
-  if (m.poison && m.poison.length && tal('poisonPuddle') && G.toxic.length < 12) {
-    const dps = m.poison.reduce((a, p) => a + p.dps, 0) / m.poison.length * TR.puddle.part;
-    G.toxic.push({ x, y, r: TR.puddle.r, t: TR.puddle.t + tal('puddleTime'), dps, src: m.poisonSrc });
-    G.puddles.push({ x, y: m.y + MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - 1, r: TR.puddle.r * 1.1, t: TR.puddle.t + tal('puddleTime'), toxic: true });
-  }
-  if (m.curseT > 0 && tal('curseSpread')) {
-    const o = nearestOther(m, TR.curseSpreadR, x2 => !(x2.curseT > 0));
-    if (o) { o.curseT = ELEM_RULE.curseTime; o.curseP = m.curseP; G.beams.push({ kind: 'curse', x1: x, y1: m.y - 12, x2: o.x, y2: o.y - 12, t: 0.3, max: 0.3 }); }
+  if (m.poison && m.poison.length) {
+    const avg = m.poison.reduce((a, p) => a + p.dps, 0) / m.poison.length;
+    if (tal('poisonLv2')) { // POI11 毒霧：把半數毒層傳給旁邊 2 隻（POI12 範圍 +30%、+1 隻）
+      const half = Math.max(1, Math.ceil(m.poison.length / 2));
+      for (const o of nearestList(m, TR.poisonSpreadR * (1 + tal('poisonSpreadArea')), tal('poisonSpread'))) {
+        G.beams.push({ kind: 'curse', x1: x, y1: m.y - 10, x2: o.x, y2: o.y - 10, t: 0.3, max: 0.3 });
+        addPoison(o, avg, m.poisonSrc, half);
+      }
+    }
+    if (tal('poisonLv3') && G.toxic.length < 12) { // POI13 毒池 3 秒（POI14 傷害 +35%、+1.5 秒）
+      const t = tal('poisonPuddle') + tal('puddleTime');
+      G.toxic.push({ x, y, r: TR.puddle.r, t, dps: avg * TR.puddle.part * (1 + tal('puddleDmg')), src: m.poisonSrc });
+      G.puddles.push({ x, y: m.y + MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - 1, r: TR.puddle.r * 1.1, t, toxic: true });
+    }
+    if (tal('combo_ice_poison')) { // C01 霜毒結晶：死亡引爆 60% 剩餘毒傷
+      const left = m.poison.reduce((a, p) => a + p.dps * Math.max(0, p.t), 0) * 0.6;
+      if (left > 0) { boom('boom', x, m.y, TR.comboBoomR); within(x, y, TR.comboBoomR, o => damage(o, left, false, m.poisonSrc, true, ELEMS.poison.color)); }
+    }
   }
 }
 function hit(m, dmg, crit, w, s, noJump = false) {
   if (m.hp <= 0) return;
-  const R = ELEM_RULE;
-  if (s.elem.ice && (m.slowT > 0 || m.frozenT > 0)) dmg *= 1 + elemP(m, s, 'ice');
-  // 雷：先找好要跳的怪（這隻可能被打死）
+  const R = ELEM_RULE, TR = TALENT_RULE;
+  const slowed = m.slowT > 0 || m.frozenT > 0;
+  dmg *= elemMul(m, s.main); // 弱點 ×1.5、抗性扣
+  if (s.elem.ice && slowed) dmg *= 1 + elemP(m, s, 'ice'); // 冰：打減速中的怪多受冰的強度
+  if (tal('combo_ice_poison') && slowed && m.poison && m.poison.length && (s.main === 'ice' || s.main === 'poison')) dmg *= 1.4; // C01
+  // 雷 1 級：電弧跳到旁邊 2 隻（先找好要跳的怪，這隻可能被打死）
   const pb = s.elem.bolt || 0;
   const jumps = [];
-  if (pb > 0 && !noJump) {
-    const others = G.monsters.filter(o => o !== m && o.hp > 0 && Math.hypot(o.x - m.x, ly(o) - ly(m)) <= R.boltRange * s.area * (1 + tal('boltRange')))
-      .sort((a, b) => Math.hypot(a.x - m.x, ly(a) - ly(m)) - Math.hypot(b.x - m.x, ly(b) - ly(m)));
-    if (others.length) flashRelics(s.relicElem.bolt);
-    jumps.push(...others.slice(0, boltJumps(pb) + tal('boltJump')));
+  if (pb > 0 && !noJump && tal('boltLv1') && Math.random() < procP('bolt')) {
+    const n = TR.boltJumps + tal('boltJump') + (tal('combo_bolt_ice') && slowed ? 1 : 0); // C05 打寒霜怪多跳 1 隻
+    const r = R.boltRange * s.area * (1 + tal('boltRange'));
+    jumps.push(...nearestList(m, r, n));
+    if (jumps.length) flashRelics(s.relicElem.bolt);
+    jumps.full = jumps.length >= n;
   }
   damage(m, dmg, crit, w);
   let last = m;
-  for (const j of jumps) {
+  jumps.forEach((j, i) => {
     G.beams.push({ kind: 'zap', x1: last.x, y1: last.y - 10, x2: j.x, y2: j.y - 10, t: 0.24, max: 0.24 });
     m.zapT = 0.5; j.zapT = 0.5;
     last = j;
-    damage(j, dmg * elemP(j, s, 'bolt'), false, w, true, ELEMS.bolt.color);
+    let ad = dmg * pb * (1 + tal('boltArcDmg')) * elemMul(j, 'bolt');
+    if (tal('combo_bolt_ice') && (j.slowT > 0 || j.frozenT > 0)) ad *= 1.45; // C05
+    if (tal('combo_fire_bolt') && j.burnT > 0) { boom('boom', j.x, j.y, TR.overloadR); within(j.x, ly(j), TR.overloadR, o => damage(o, ad * 2.2, false, w, true, '#fff')); } // C04 超載電漿
+    damage(j, ad, false, w, true, ELEMS.bolt.color);
+    if (jumps.full && i === jumps.length - 1 && tal('boltStun') && !G.berserk) j.stunT = Math.max(j.stunT || 0, tal('boltStun')); // BLT10
+  });
+  // 雷 2 級：天降落雷
+  if (pb > 0 && tal('boltLv2') && Math.random() < tal('strikeProc')) {
+    const r = TR.strike.r * (1 + tal('strikeArea'));
+    G.beams.push({ kind: 'storm', x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.4, max: 0.4 });
+    within(m.x, ly(m), r, o => damage(o, dmg * TR.strike.mul * (1 + tal('strikeDmg')) * elemMul(o, 'bolt'), false, w, true, ELEMS.bolt.color));
   }
   if (m.hp <= 0) return;
+  // 火 1 級：點燃
   const pf = elemP(m, s, 'fire');
-  if (pf > 0) {
+  if (pf > 0 && tal('fireLv1') && Math.random() < procP('fire')) {
     flashRelics(s.relicElem.fire);
-    const bd = dmg * pf * (1 + tal('burnDmg')); // 天賦「灼熱」
+    const bd = dmg * pf * (1 + tal('burnDmg')) * (tal('combo_curse_fire') && m.curseT > 0 ? 1.2 : 1); // FIR08、C03
     setBurn(m, bd, w);
-    if (tal('burnSpread')) { // 天賦「野火」：傳給旁邊 1 隻
-      const o = nearestOther(m, TALENT_RULE.burnSpreadR, x => !(x.burnT > 0));
-      if (o) setBurn(o, bd, w);
-    }
+    if (tal('burnSpread')) for (const o of nearestList(m, TALENT_RULE.burnSpreadR * (1 + tal('burnSpreadArea')), tal('burnSpread'), x => !(x.burnT > 0))) setBurn(o, bd, w); // FIR07、FIR09
   }
+  // 冰 1 級：寒霜減速；2 級：寒霜中的怪有機率冰凍
   if (s.elem.ice) {
-    flashRelics(s.relicElem.ice);
-    const res = MONSTERS[m.type].resist === 'ice';
-    m.slowT = Math.max(m.slowT || 0, R.slowTime * (res ? R.resist : 1));
-    if (!MONSTERS[m.type].boss && Math.random() < Math.min(R.freezeMax, elemP(m, s, 'ice') * R.freezePer)) m.frozenT = R.freezeTime + tal('freezeTime'); // 天賦「長凍」
+    if (slowed && tal('iceLv2') && !G.berserk && Math.random() < tal('freezeProc')) m.frozenT = (TR.freezeTime + tal('freezeTime')) * (MONSTERS[m.type].boss ? 0.5 : 1);
+    if (tal('iceLv1') && Math.random() < procP('ice')) { flashRelics(s.relicElem.ice); m.slowT = Math.max(m.slowT || 0, TR.iceSlowTime + tal('slowTime')); }
   }
+  // 毒 1 級：上毒（POI08 有機率一次疊 2 層）
   const pp = elemP(m, s, 'poison');
-  if (pp > 0) {
+  if (pp > 0 && tal('poisonLv1') && Math.random() < procP('poison')) {
     flashRelics(s.relicElem.poison);
-    m.poison = m.poison || [];
-    m.poison.push({ dps: dmg * pp, t: R.poisonTime });
-    const maxSt = R.poisonStacks + tal('poisonStack'); // 天賦「疊毒」
-    if (m.poison.length > maxSt) { m.poison.sort((a, b) => b.dps - a.dps); m.poison.length = maxSt; }
-    m.poisonSrc = w;
+    addPoison(m, dmg * pp * (tal('combo_ice_poison') ? 1.45 : 1), w, Math.random() < tal('doublePoison') ? 2 : 1);
   }
+  // 詛咒 1 級：易傷
   const pc = elemP(m, s, 'curse');
-  if (pc > 0) { flashRelics(s.relicElem.curse); m.curseP = Math.max(m.curseT > 0 ? m.curseP : 0, pc); m.curseT = R.curseTime; }
+  if (pc > 0 && tal('curseLv1') && Math.random() < procP('curse')) {
+    flashRelics(s.relicElem.curse);
+    m.curseP = Math.max(m.curseT > 0 ? m.curseP : 0, (tal('curseVuln') + pc) * elemMul(m, 'curse'));
+    m.curseT = TR.curseTime + tal('curseTime');
+  }
 }
 
 function kill(m, src) {
   const def = MONSTERS[m.type];
   talentOnDeath(m);
-  // 殺怪金幣：越後面的波數給得越少（小數累積起來）
-  G.goldAcc += def.gold * ECON.killGold(G.wave);
+  // 殺怪算力：越後面的波數給得越少（小數累積起來）；ICE02／POI02／FIR02／BLT02：死前有那個狀態的多 15%
+  const gUp = (m.slowT > 0 || m.frozenT > 0 ? tal('iceGold') : 0) + (m.poison && m.poison.length ? tal('poisonGold') : 0) + (m.burnT > 0 ? tal('fireGold') : 0) + (m.zapT > 0 ? tal('boltGold') : 0);
+  G.goldAcc += def.gold * ECON.killGold(G.wave) * (1 + gUp);
   const kg = Math.floor(G.goldAcc);
   G.goldAcc -= kg; G.gold += kg;
   G.kills++;
-  const sh = def.boss ? bossShards(G.wave) : (SHARDS[m.type] || 0);
+  // 資料晶片：基礎 × 1.045^(波數−3) × 0.55 ×（1＋天賦晶片%）；CUR02 被詛咒的多 15%；小數累積
+  G.shardAcc = (G.shardAcc || 0) + (def.boss ? bossShards(G.wave) : (def.shard || 0)) * shardMul(G.wave) * (1 + tal('shardPct') + (m.curseT > 0 ? tal('curseShard') : 0));
+  const sh = Math.floor(G.shardAcc);
+  G.shardAcc -= sh;
+  if (def.boss) bossDown(m);
   if (sh > 0) {
     G.runShards += sh; META.shards += sh;
     const os = !def.boss && G.texts.find(t => t.shardSum && t.t > 0.6);
@@ -947,8 +1050,9 @@ function fire(w) {
       G.shots.push({ x: mz.x, y: fromY + rand(-2, 2), target: t, dmg, crit, src: w, st: s, spd: d.shotSpd || 600, kind: d.shotKind });
       break;
     case 'swarm': { // 三架小無人機各追一隻
+      // 工單14 追加：3 隻小蜂飛到後排，各打不同的怪（從最後面的往前挑）
       for (let i = 0; i < d.count; i++) {
-        const tg = targets[i % targets.length];
+        const tg = targets[Math.max(0, targets.length - 1 - (i % targets.length))];
         G.shots.push({ x: mz.x - 4, y: fromY - 6 + i * 6, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6), oy: (i - (d.count - 1) / 2) * 26 });
       }
       break;
@@ -1240,27 +1344,25 @@ function update(dt) {
         within(p.x, p.y, p.r, o => {
           if ((o.toxicCd || 0) > G.time) return;
           o.toxicCd = G.time + 1;
-          o.poison = o.poison || [];
-          o.poison.push({ dps: p.dps, t: ELEM_RULE.poisonTime });
-          const maxSt = ELEM_RULE.poisonStacks + tal('poisonStack');
-          if (o.poison.length > maxSt) { o.poison.sort((a, b) => b.dps - a.dps); o.poison.length = maxSt; }
-          o.poisonSrc = o.poisonSrc || p.src;
+          addPoison(o, p.dps, p.src);
         });
       }
       G.toxic = G.toxic.filter(p => p.t > 0);
     }
-    // 天賦「沙暴雷霆」：每 10 秒一道落雷打全場最多血的怪
+    // BLT14 沙暴雷霆（雷 3 級）：每 6 秒劈場上血最多的 3 隻
     if (G.stormDmg > 0) {
       G.stormT += dt;
-      if (G.stormT >= TALENT_RULE.sandStorm.every) {
-        const list = G.monsters.filter(m => m.hp > 0 && m.x < FIELD_W);
+      const TS = TALENT_RULE.thunderStorm;
+      if (G.stormT >= TS.every) {
+        const list = G.monsters.filter(m => m.hp > 0 && m.x < FIELD_W).sort((a, b) => b.hp - a.hp).slice(0, TS.n);
         if (list.length) {
           G.stormT = 0;
-          const tg = list.reduce((a, b) => (b.hp > a.hp ? b : a));
-          G.beams.push({ kind: 'storm', x1: tg.x, y1: tg.y, x2: tg.x, y2: tg.y, t: 0.55, max: 0.55 });
-          tg.zapT = 0.6;
           G.screenShake = Math.max(G.screenShake, 0.12);
-          damage(tg, G.stormDmg, false, null, false, ELEMS.bolt.color);
+          for (const tg of list) {
+            G.beams.push({ kind: 'storm', x1: tg.x, y1: tg.y, x2: tg.x, y2: tg.y, t: 0.55, max: 0.55 });
+            tg.zapT = 0.6;
+            damage(tg, G.stormDmg * elemMul(tg, 'bolt'), false, null, false, ELEMS.bolt.color);
+          }
         }
       }
     }
@@ -1273,13 +1375,14 @@ function update(dt) {
       if (m.burnT > 0) {
         m.burnT -= dt;
         m.burnTick = (m.burnTick || 0) + dt;
-        if (m.burnTick >= 1) { m.burnTick -= 1; damage(m, m.burnDps, false, m.burnSrc, true, ELEMS.fire.color); if (m.hp <= 0) continue; }
+        if (m.burnTick >= 1) { m.burnTick -= 1; damage(m, m.burnDps * elemMul(m, 'fire'), false, m.burnSrc, true, ELEMS.fire.color); if (m.hp <= 0) continue; }
       }
       if (m.poison && m.poison.length) {
         m.poisonTick = (m.poisonTick || 0) + dt;
         if (m.poisonTick >= 1) {
           m.poisonTick -= 1;
-          damage(m, m.poison.reduce((a, p) => a + p.dps, 0), false, m.poisonSrc, true, ELEMS.poison.color);
+          const full = m.poison.length >= TALENT_RULE.poisonStacks + tal('poisonStack'); // POI10 疊滿層毒傷 +35%
+          damage(m, m.poison.reduce((a, p) => a + p.dps, 0) * elemMul(m, 'poison') * (1 + tal('poisonDmg')) * (full ? 1 + tal('poisonMaxBonus') : 1), false, m.poisonSrc, true, ELEMS.poison.color);
           if (m.hp <= 0) continue;
         }
         for (const p of m.poison) p.t -= dt;
@@ -1288,13 +1391,13 @@ function update(dt) {
       if (m.curseT > 0) m.curseT -= dt;
       if (m.slowT > 0) m.slowT -= dt;
       if (G.berserk) { if (m.frozenT > 0) fxIceBreak(m); m.slowT = 0; m.frozenT = 0; m.stunT = 0; } // 狂暴的怪不怕變慢、冰凍、被咬停
-      if (m.frozenT > 0) { m.frozenT -= dt; if (m.frozenT <= 0) fxIceBreak(m); continue; } // 冰凍：不走也不打；解凍時冰晶碎掉
+      if (m.frozenT > 0) { m.frozenT -= dt; if (m.frozenT <= 0) { fxIceBreak(m); if (tal('frozenDmg')) m.slowT = TALENT_RULE.iceSlowTime + tal('slowTime'); } continue; } // 冰凍：不走也不打；解凍時冰晶碎掉（ICE10 解凍後減速重置）
       if (m.stunT > 0) { m.stunT -= dt; continue; } // 被機械狗咬到：停一下
       if (m.x < G.closestX) G.closestX = m.x;
       if (m.x > m.stopX) {
         if (m.attacking) attackers--;
-        const slow = m.slowT > 0 ? Math.max(0.1, ELEM_RULE.slowMul - tal('slowUp')) : 1; // 天賦「霜步」
-        const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;             // 天賦「沉重」
+        const slow = m.slowT > 0 ? Math.max(0.1, 1 - TALENT_RULE.iceSlow - tal('slowUp')) : 1; // ICE04 寒霜減速 35%（ICE06 再 +5%）
+        const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;             // CUR09 沉重枷鎖
         m.x -= m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * dt;
         m.attacking = false;
       } else if (!m.attacking && attackers >= BAL.gate) {
@@ -1308,9 +1411,10 @@ function update(dt) {
           m.hitT = def.hit * (G.berserk ? BAL.berserk.hit : 1);
           m.x -= 6; // 撲上去
           const B = BAL.berserk;
-          const atk = m.atk * (G.berserk ? B.atk + B.atkUp * Math.floor((G.waveT - BAL.berserkAt) / B.every) : 1);
+          // 受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪打基地 -10%
+          const atk = Math.round(m.atk * (G.berserk ? B.atk + B.atkUp * Math.floor((G.waveT - BAL.berserkAt) / B.every) : 1) * (1 - tal('dmgReduce')) * (m.curseT > 0 ? 1 - tal('curseWeakenAtk') : 1) * 10) / 10;
           const cap = Math.ceil(G.maxLife * SHIELD_SHARE);
-          if (!G.berserk && G.waveStartLife - G.life >= cap) {
+          if (!G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= cap) { // 前 5 波沒有緊急護盾
             // 緊急護盾擋下
             G.shield = 0.4;
             fxBaseHit(m, true);
@@ -1319,7 +1423,7 @@ function update(dt) {
             G.life -= atk;
             G.hurt = 0.25;
             fxBaseHit(m, false);
-            G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${atk}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
+            G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${fmtNum(atk)}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
             if (G.life <= 0) { lose(); return; }
           }
         }
@@ -1367,8 +1471,43 @@ function update(dt) {
   G.texts = G.texts.filter(t => t.t > 0);
 }
 
+// 打倒王：記下這一章打過了（新的王 → 天賦點亮上限 +6）；打完跳王的台詞
+function bossDown(m) {
+  const c = MONSTERS[m.type].ch;
+  if (!c) return;
+  if (!META.bossNew) META.bossNew = [];
+  const isNew = !META.bossNew.includes(c);
+  if (isNew) META.bossNew.push(c);
+  G.bossTalk = { c, isNew };
+  saveMeta();
+}
+// 王的對話框：一句一句，點一下換下一句；點「跳過」全部關掉
+function showBossTalk(c, isNew, then) {
+  const lines = BOSS_LINES[c];
+  const C = CHAPTERS[c];
+  if (!lines) { if (then) then(); return; }
+  let i = 0;
+  const box = $('bossTalk');
+  const draw = () => {
+    const [who, say] = lines[i];
+    const im = C.deadArt || C.art;
+    $('btImg').src = `img/${im}.png?v=${ART_V}`;
+    $('btHead').textContent = `第 ${c} 章　${C.name}　被打倒了`;
+    $('btWho').textContent = who;
+    $('btSay').textContent = say;
+    $('btWho').classList.toggle('me', who === '駭客');
+    $('btNew').textContent = isNew ? `新的王！天賦點亮上限 +${TALENT_RULES.litPerBoss}` : '';
+    $('btNext').textContent = i < lines.length - 1 ? `點一下繼續（${i + 1}/${lines.length}）` : '點一下關閉';
+  };
+  const close = () => { box.classList.add('hidden'); box.onclick = null; $('btSkip').onclick = null; if (then) then(); };
+  box.onclick = ev => { if (ev.target.id === 'btSkip') return; i++; if (i >= lines.length) close(); else draw(); };
+  $('btSkip').onclick = ev => { ev.stopPropagation(); close(); };
+  draw();
+  box.classList.remove('hidden');
+}
 function winWave() {
   if (isBossWave(G.wave)) META.bossBest = Math.max(META.bossBest, G.wave);
+  if (G.wave > CHAPTER_N * CHAPTER_WAVES) META.endlessBest = Math.max(META.endlessBest || 0, G.wave); // 無盡模式：記最高波數
   const bonus = ECON.waveBonus(G.wave);
   G.gold += bonus;
   G.banner = { text: `過關 +${bonus}`, t: 1.6, gold: true };
@@ -1395,21 +1534,27 @@ function winWave() {
     G.picks = rollPicks(kind);
     G.pickKind = kind;
     G.phase = 'pick';
-    showPick();
   } else {
     G.phase = 'shop';
   }
-  renderUI();
+  if (done === CHAPTER_N * CHAPTER_WAVES) G.banner = { text: '主線通關！開放無盡模式', t: 3, gold: true };
+  const talk = G.bossTalk;
+  G.bossTalk = null;
+  const after = () => { if (G.phase === 'pick') showPick(); renderUI(); };
+  if (talk) { renderUI(); showBossTalk(talk.c, talk.isNew, after); } else after();
 }
 
 // 三選一的三張：三種不一樣的；有 ELEM_PICK_CHANCE 的機率其中一張換成屬性特別選項（工單09）
+// 工單14：開局 2 個選項，天賦「戰術視野」→ 3 個；還沒解鎖暴擊時不出「暴擊提升」
+function pickCount() { return FORMULA.pickSlots + tal('pickSlots'); }
 function rollPicks(kind) {
-  const keys = Object.keys(REWARDS);
+  const keys = Object.keys(REWARDS).filter(k => k !== 'crit' || critOn());
+  const n = Math.min(keys.length, pickCount());
   const picks = [];
-  while (picks.length < 3) { const k = pick(keys); if (!picks.includes(k)) picks.push(k); }
+  while (picks.length < n) { const k = pick(keys); if (!picks.includes(k)) picks.push(k); }
   const boss = kind === 'boss';
-  const out = picks.map(k => (k === 'relic' ? { k, id: pickWeighted(BUF_IDS, G.wave), tier: Math.min(TIER_MAX, relicTier(G.wave) + (boss ? 1 : 0)) } : { k, boss }));
-  if (Math.random() < ELEM_PICK_CHANCE) out[Math.floor(Math.random() * 3)] = { k: 'elem', el: rollElemPick(), boss };
+  const out = picks.map(k => (k === 'relic' ? { k, id: pickWeighted(BUF_IDS, G.wave), tier: Math.min(maxTier(), relicTier(G.wave) + (boss ? 1 : 0)) } : { k, boss }));
+  if (Math.random() < ELEM_PICK_CHANCE) out[Math.floor(Math.random() * n)] = { k: 'elem', el: rollElemPick(), boss };
   return out;
 }
 // 屬性特別選項抽哪一個屬性：背包裡已經有這個屬性（武器自帶或屬性遺物）的，機會變 ELEM_PICK_HAVE 倍
@@ -1421,7 +1566,7 @@ function buildElems() {
 function rollElemPick() {
   const have = buildElems();
   const els = Object.keys(ELEM_PICKS);
-  const w = els.map(e => (have.has(e) ? ELEM_PICK_HAVE : 1));
+  const w = els.map(e => (have.has(e) ? ELEM_PICK_HAVE : 1) * (tal(`pickBias_${e}`) || 1)); // ICE03 等「導向」：×2.5
   let r = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < els.length; i++) { r -= w[i]; if (r < 0) return els[i]; }
   return els[0];
@@ -1431,7 +1576,7 @@ function rewardAmt(o) {
   const R = REWARDS[o.k];
   const m = o.boss ? 1.5 : 1;
   if (o.k === 'gold') return Math.round(rewardGold(G.wave) * m);
-  if (o.k === 'life') return { max: Math.round(R.val * m), heal: Math.round(R.heal * m) };
+  if (o.k === 'life') return { max: 0, heal: Math.round(G.maxLife * Math.min(1, R.heal * m) * 10) / 10 }; // 補一半的血（首領獎勵多一半＝補 75%）
   return R.val * m;
 }
 function applyReward(o) {
@@ -1440,7 +1585,7 @@ function applyReward(o) {
   if (o.k === 'atk') { G.bonus.dmg += v; g.atk = (g.atk || 0) + v; }
   if (o.k === 'rate') { G.bonus.rate += v; g.rate = (g.rate || 0) + v; }
   if (o.k === 'crit') { G.bonus.crit += v; g.crit = (g.crit || 0) + v; }
-  if (o.k === 'life') { G.maxLife += v.max; G.life = Math.min(G.maxLife, G.life + v.heal); g.life = (g.life || 0) + v.max; }
+  if (o.k === 'life') { G.life = Math.min(G.maxLife, G.life + v.heal); g.heal = (g.heal || 0) + v.heal; }
   if (o.k === 'gold') { G.gold += v; g.gold = (g.gold || 0) + v; }
 }
 
@@ -1450,10 +1595,10 @@ function choosePick(i) {
   if (o.k === 'relic') {
     const d = ITEMS[o.id];
     const spot = findSpot(o.id);
-    const twin = G.items.find(x => x.id === o.id && x.tier === o.tier && x.tier < TIER_MAX);
+    const twin = twinOf(o.id, o.tier);
     if (spot) { const it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot); it.flash = 1.5; G.items.push(it); G.selected = it.uid; }
     else if (twin) { twin.tier++; twin.flash = 1.5; mergeFx(twin); toast(`直接合成！${d.name} ${tierTxt(twin.tier)}`); }
-    else { const g = itemPrice(o.id, o.tier); G.gold += g; toast(`背包滿了，換成 ${g} 金`); }
+    else { const g = itemPrice(o.id, o.tier); G.gold += g; toast(`背包滿了，換成 ${g} 算力`); }
     G.gains.relic = (G.gains.relic || 0) + 1;
   } else if (o.k === 'elem' && ELEM_PICKS[o.el]) {
     G.elemPicks[o.el] = (G.elemPicks[o.el] || 0) + 1;
@@ -1489,22 +1634,22 @@ function pickInfo(o) {
       const tmp = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot);
       after = Math.round(totalPower([...G.items, tmp]));
     }
-    return { name: `${d.short}　${tierTxt(o.tier)}`, say: relicMain(o.id, o.tier), now: spot ? '放進背包空位' : '背包滿了：換成金幣', pw: up(pw, after), kind: 'buf' };
+    return { name: `${d.short}　${tierTxt(o.tier)}`, say: relicMain(o.id, o.tier), now: spot ? '放進背包空位' : '背包滿了：換成算力', pw: up(pw, after), kind: 'buf' };
   }
   const v = rewardAmt(o);
   let now = '';
   if (o.k === 'atk') now = `傷害 ${up(sgnPct(G.bonus.dmg), sgnPct(G.bonus.dmg + v))}`;
   if (o.k === 'rate') now = `攻速 ${up(sgnPct(G.bonus.rate), sgnPct(G.bonus.rate + v))}`;
   if (o.k === 'crit') now = `暴擊 ${up(sgnPct(G.bonus.crit), sgnPct(G.bonus.crit + v))}`;
-  if (o.k === 'life') now = `基地血量 ${up(G.maxLife, G.maxLife + v.max)}`;
-  if (o.k === 'gold') now = `金幣 ${up(fmtNum(G.gold), fmtNum(G.gold + v))}`;
+  if (o.k === 'life') now = `基地血量 ${up(fmtNum(Math.ceil(G.life)), fmtNum(Math.ceil(Math.min(G.maxLife, G.life + v.heal))))} / ${G.maxLife}`;
+  if (o.k === 'gold') now = `算力 ${up(fmtNum(G.gold), fmtNum(G.gold + v))}`;
   let after = pw;
   if (o.k === 'atk' || o.k === 'rate' || o.k === 'crit') {
     const b = Object.assign({}, G.bonus);
     b[o.k === 'atk' ? 'dmg' : o.k] += v;
     after = Math.round(totalPower(G.items, b));
   }
-  const say = o.k === 'life' ? `${R.say}（+${v.heal}）` : R.say;
+  const say = R.say;
   return { name: R.name, say, now, pw: after !== pw ? up(pw, after) : `${pw}`, kind: 'bonus' };
 }
 function sgnPct(v) { return `+${Math.round(v * 100)}%`; }
@@ -1588,12 +1733,16 @@ function lose() {
   clearSave();
   G.phase = 'lost';
   G.life = 0;
+  // 第一局打到第 3 波以上倒下：保底至少 10 資料晶片（剛好點得起第 1 圈天賦）
+  const F = FORMULA.firstRunFloor;
+  if (META.runs === 0 && G.wave >= F.wave && G.runShards < F.chips) { META.shards += F.chips - G.runShards; G.runShards = F.chips; G.floored = true; }
   META.best = Math.max(META.best, G.wave);
   META.runs++;
   saveMeta();
   const record = G.wave > G.startBest && G.startBest > 0;
-  $('loseSub').textContent = `撐到第 ${G.wave} 波`;
+  $('loseSub').textContent = `撐到第 ${G.wave} 波（第 ${Math.min(CHAPTER_N, chapterOf(G.wave))} 章${G.wave > CHAPTER_N * CHAPTER_WAVES ? '・無盡' : ''}）`;
   $('loseShards').textContent = `+${G.runShards}`;
+  $('loseNote').textContent = `${G.floored ? '第一局保底 10 資料晶片｜' : ''}共 ${META.shards} 資料晶片，回主畫面點「天賦」`;
   $('loseRecord').classList.toggle('hidden', !record);
   $('loseScreen').classList.remove('hidden');
   hideTip();
@@ -1649,7 +1798,7 @@ function drawField() {
   drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * 3 * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
   if (artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - 84 - 10, G.life, G.maxLife, G.time);
   // 緊急護盾（這一波已經扣到上限）
-  if (G.phase === 'fight' && !G.berserk && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
+  if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
     c.save();
     c.globalAlpha = 0.35 + 0.25 * Math.sin(G.time * 6) + (G.shield || 0);
     c.strokeStyle = '#8ff4ff'; c.lineWidth = 4; c.shadowColor = '#45e6ff'; c.shadowBlur = 16;
@@ -1850,7 +1999,10 @@ function drawNextWave(c) {
   c.textAlign = 'left'; c.textBaseline = 'middle';
   c.font = '900 15px -apple-system, sans-serif';
   c.fillStyle = boss ? '#ff4d6a' : '#ffd34d';
-  c.fillText(boss ? `第 ${G.wave} 波　首領來襲！` : `下一波：第 ${G.wave} 波`, x0 + 8, y0 + 13);
+  const chn = chapterOf(G.wave);
+  c.fillText(boss ? `第 ${G.wave} 波　${CHAPTERS[bossChapter(G.wave)].name}！` : `下一波：第 ${G.wave} 波`, x0 + 8, y0 + 13);
+  c.font = '800 11px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.textAlign = 'right';
+  c.fillText(chn > CHAPTER_N ? '無盡' : `第${chn}章`, x0 + w - 8, y0 + 13); c.textAlign = 'left';
   const kg = ECON.killGold(G.wave);
   G.nextHits = []; // 點得到的位置（點了跳怪物小卡片）
   types.forEach((k, i) => {
@@ -1867,7 +2019,7 @@ function drawNextWave(c) {
     c.lineWidth = 3; c.strokeStyle = '#000';
     c.strokeText(`×${cnt[k]}`, cx + 6, y0 + 46); c.fillStyle = '#fff'; c.fillText(`×${cnt[k]}`, cx + 6, y0 + 46);
     // 抗性：屬性小圖打叉
-    const rk = d.resist, ic = rk ? artImg(`ic_${rk}`) : null;
+    const rr = chResist(bossChapter(G.wave)), rk = Object.keys(rr).sort((a, b) => rr[b] - rr[a]).find(e => rr[e] > 0) || null, ic = rk ? artImg(`ic_${rk}`) : null;
     if (rk) {
       const ry = y0 + 68, rx = cx - 13;
       if (ic) { const s = 17, sw = s * ic.naturalWidth / ic.naturalHeight; c.drawImage(ic, rx - sw / 2, ry - s / 2, sw, s); }
@@ -2240,7 +2392,7 @@ function itemTipHTML(id, tier, it, sell) {
     const el = elemLines(s);
     if (el.length) src.push(el.join('<br>'));
     more += `<div class="tt-src">${src.length ? src.join('<br>') : '<span class="dim">沒有加成（放遺物在旁邊會變強）</span>'}</div>`;
-    if (tier >= TIER_MAX) more += `<div class="tt-next">已滿階</div>`;
+    if (tier >= maxTier()) more += `<div class="tt-next">${tier >= TIER_MAX ? '已滿階' : `合成上限 ${maxTier()} 階（點天賦解鎖）`}</div>`;
     else {
       const s2 = weaponStats(fake, lk, tier + 1);
       more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：每秒傷害 ${fmtNum(dps)} → ${UP(`<b>${fmtNum(weaponDps(fake, s2))}</b>`)}</div>`;
@@ -2251,7 +2403,7 @@ function itemTipHTML(id, tier, it, sell) {
       const n = lk.filter(([b]) => b === it).length;
       simple += `<div class="tt-say">${n ? `現在貼著 <b>${n}</b> 把武器` : '還沒貼著武器：放到武器旁邊才有用'}</div>`;
     } else simple += `<div class="tt-say">放在武器旁邊（貼著）才有用</div>`;
-    if (tier >= TIER_MAX) more += `<div class="tt-next">已滿階</div>`;
+    if (tier >= maxTier()) more += `<div class="tt-next">${tier >= TIER_MAX ? '已滿階' : `合成上限 ${maxTier()} 階（點天賦解鎖）`}</div>`;
     else more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：${RELIC_WORD[d.buff]}${d.buff === 'elem' ? ELEM_SPAN(d.elemOf, ELEMS[d.elemOf].name) + ' ' : ' '}${relicNum(id, tier)} → ${UP(`<b>${relicNum(id, tier + 1)}</b>`)}</div>`;
   }
   if (sell) more += `<div class="tt-sell">出售拿回 ${sellPrice(id, tier)} 金</div>`;
@@ -2304,7 +2456,7 @@ function showShopTip(i, cardEl) {
   const o = G.shop[i];
   if (!o) return;
   const cost = shopPrice(o);
-  tipEl.innerHTML = `${itemTipHTML(o.id, o.tier, null, true)}<button type="button" id="tipBuy" class="go" ${G.gold < cost ? 'disabled' : ''}>${G.gold < cost ? '金幣不夠' : `買　${cost} 金`}</button>`;
+  tipEl.innerHTML = `${itemTipHTML(o.id, o.tier, null, true)}<button type="button" id="tipBuy" class="go" ${G.gold < cost ? 'disabled' : ''}>${G.gold < cost ? '算力不夠' : `買　${cost} 算力`}</button>`;
   const r = cardEl.getBoundingClientRect();
   const p = toStage(r.left + r.width / 2, r.top);
   placeTip(p.x, p.y, false);
@@ -2322,7 +2474,7 @@ function showLockTip(x, y) {
     tipEl.innerHTML = `${iconHTML('ic_lock', '🔒')} 要貼著已開的格子才能開`;
   } else {
     const c = unlockCost();
-    tipEl.innerHTML = `${iconHTML('ic_lock', '🔒')} <button type="button" id="tipUnlock" class="go" ${G.gold < c ? 'disabled' : ''}>${G.gold < c ? '金幣不夠' : `解鎖　${c} 金`}</button>`;
+    tipEl.innerHTML = `${iconHTML('ic_lock', '🔒')} <button type="button" id="tipUnlock" class="go" ${G.gold < c ? 'disabled' : ''}>${G.gold < c ? '算力不夠' : `解鎖　${c} 算力`}</button>`;
     $('tipUnlock').addEventListener('click', () => { G.lockSel = null; unlock(x, y); });
   }
   placeTip(p.x, p.y, false);
@@ -2345,21 +2497,25 @@ function toast(msg, ms) {
 let lastSlots = -1;
 function renderUI() {
   $('sWave').textContent = `第${G.wave}波`;
-  $('sLife').textContent = fmtNum(Math.max(0, G.life));
+  $('sLife').textContent = fmtNum(Math.ceil(Math.max(0, G.life)));
   $('sGold').textContent = fmtNum(G.gold);
   $('sShards').textContent = fmtNum(G.runShards);
   document.body.classList.toggle('fighting', G.phase !== 'shop');
   const sel = selectedItem();
   $('btnRotate').disabled = !sel || G.phase !== 'shop';
   $('btnSell').disabled = !sel || G.phase !== 'shop';
-  $('btnMerge').disabled = G.phase !== 'shop' || !G.items.some(a => a.tier < TIER_MAX && G.items.some(b => b !== a && b.id === a.id && b.tier === a.tier));
+  $('btnMerge').disabled = G.phase !== 'shop' || !G.items.some(a => a.tier < maxTier() && G.items.some(b => b !== a && b.id === a.id && b.tier === a.tier));
   $('btnSpeed').textContent = `▶${speedMul}倍`;
   $('btnSpeed').classList.toggle('on', speedMul > 1);
   $('btnGo').disabled = G.phase !== 'shop';
   $('btnGo').textContent = G.phase === 'fight' ? '戰鬥中' : '開戰';
   const rc = rerollPrice();
   $('rerollCost').textContent = rc;
-  $('btnReroll').disabled = G.gold < rc;
+  const rOn = tal('rerollUnlock') > 0;
+  $('btnReroll').disabled = !rOn || G.gold < rc || G.rerolls >= rerollMax();
+  $('btnReroll').classList.toggle('locked-feat', !rOn);
+  $('rerollLeft').textContent = rOn ? `${Math.max(0, rerollMax() - G.rerolls)}次` : '天賦解鎖';
+  $('sWcap').textContent = `武器 ${weaponCount()}/${weaponCap()}`;
   // 商店格數變了（永久升級），通知排版重排卡片
   if (lastSlots !== G.slots) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); }
   // 商店卡片：每張是一個獨立零件
@@ -2374,7 +2530,10 @@ function renderUI() {
     if (!o) { card.classList.add('empty'); continue; }
     card.classList.add(ITEMS[o.id].kind === 'atk' ? 'k-atk' : 'k-buf');
     // 背包滿了但有同名同階的：標「合」
-    if (!findSpot(o.id) && G.items.some(x => x.id === o.id && x.tier === o.tier && x.tier < TIER_MAX)) card.classList.add('can-merge');
+    if (!findSpot(o.id) && twinOf(o.id, o.tier)) card.classList.add('can-merge');
+    const why = cantBuy(o);
+    if (why) { card.classList.add('blocked'); const nb = document.createElement('span'); nb.className = 'card-why'; nb.textContent = `武器已滿 ${weaponCount()}/${weaponCap()}`; card.appendChild(nb); }
+    else if (ITEMS[o.id].kind === 'atk' && weaponCount() >= weaponCap()) card.classList.add('can-merge'); // 到上限但能直接合成
     const cost = shopPrice(o);
     if (G.gold < cost) card.classList.add('poor');
     if (G.locks && G.locks[i]) card.classList.add('locked');
@@ -2492,7 +2651,7 @@ function startPressed() {
 function renderStart() {
   const box = $('startList');
   box.innerHTML = '';
-  const base = ECON.startGold;
+  const base = ECON.startGold + tal('startGold');
   for (const w of startChoices()) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -2527,7 +2686,7 @@ $('segFast').addEventListener('click', ev => {
 });
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
-  if (!confirm('清空碎片、天賦、最高紀錄？')) return;
+  if (!confirm('清空資料晶片、天賦、最高紀錄？')) return;
   META = freshMeta(); saveMeta(); toast('已清空');
 });
 
@@ -2583,7 +2742,7 @@ function statsHTML() {
   const n = Math.max(1, ws.length);
   const row = (k, v) => `<div class="st-row"><span>${k}</span><span>${v}</span></div>`;
   let h = `<div class="st-title">基地數值</div>`;
-  h += row('基地血量', `<b>${fmtNum(G.life)}</b> / ${fmtNum(G.maxLife)}`);
+  h += row('基地血量', `<b>${fmtNum(Math.ceil(G.life))}</b> / ${fmtNum(G.maxLife)}`);
   h += row('總戰力（每秒傷害）', `<b class="up">${fmtNum(pw)}</b>`);
   h += row('攻速（平均）', UP(`<b>+${pct(rateSum / n + G.bonus.rate)}</b>`));
   h += row('暴擊率（平均）', `<b>${pct(critSum / n)}</b>`);
@@ -2597,7 +2756,8 @@ function statsHTML() {
   if (g.rate) gl.push(UP(`攻速 +${pct(g.rate)}`));
   if (g.crit) gl.push(UP(`暴擊 +${pct(g.crit)}`));
   if (g.life) gl.push(UP(`基地血量 +${g.life}`));
-  if (g.gold) gl.push(UP(`金幣 +${fmtNum(g.gold)}`));
+  if (g.gold) gl.push(UP(`算力 +${fmtNum(g.gold)}`));
+  if (g.heal) gl.push(UP(`補血 +${fmtNum(g.heal)}`));
   if (g.relic) gl.push(UP(`免費遺物 ×${g.relic}`));
   for (const [el, n] of Object.entries(G.elemPicks || {})) gl.push(`<span style="color:${ELEMS[el].color}">${ELEM_PICKS[el].name}${n > 1 ? ` ×${n}` : ''}</span>`);
   h += `<div class="st-sub">三選一、首領獎勵</div><div class="st-list">${gl.length ? gl.join('、') : '<span class="dim">還沒有</span>'}</div>`;
@@ -2657,21 +2817,23 @@ function monSpeedWord(v) { return v < BAL.monSlow ? '慢' : v < BAL.monFast ? '�
 function monCardHTML(o) {
   const d = MONSTERS[o.type], w = G.wave;
   const live = o.m && G.monsters.includes(o.m);
-  const maxHp = live ? o.m.maxHp : Math.round(d.hp * hpScale(w));
+  const maxHp = live ? o.m.maxHp : monHp(o.type, w);
   const hp = live ? Math.max(0, Math.ceil(o.m.hp)) : maxHp;
-  const atk = live ? o.m.atk : d.atk + atkBonus(w);
+  const atk = live ? o.m.atk : monAtk(o.type, w);
+  const ch = live ? o.m.ch : bossChapter(w), res = live ? o.m.res : chResist(ch), wk = CHAPTERS[ch].weak;
   const spd = live ? o.m.spd : d.spd * spdScale(w);
   const gv = Math.round(d.gold * ECON.killGold(w) * 10) / 10;
   const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
-  const rk = d.resist;
   let h = `<div class="mc-head">${im}<div><b>${d.name.replace('（首領）', '')}</b>${d.boss ? '<span class="mc-boss">首領</span>' : ''}</div></div>`;
   const pct = maxHp ? hp / maxHp : 0;
   h += `<div class="mc-row"><span>血量</span><span><b>${fmtNum(hp)}</b> / ${fmtNum(maxHp)}</span></div>`;
   h += `<div class="mc-bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`;
-  h += `<div class="mc-row"><span>攻擊</span><span>打到基地一下扣 <b>${fmtNum(atk)}</b> 血（每 ${d.hit} 秒一下）</span></div>`;
+  h += `<div class="mc-row"><span>攻擊</span><span>打到基地一下扣 <b>${Math.round(atk * 10) / 10}</b> 血（每 ${d.hit} 秒一下）</span></div>`;
   h += `<div class="mc-row"><span>走路</span><span><b>${monSpeedWord(spd)}</b></span></div>`;
-  h += `<div class="mc-row"><span>抗性</span><span>${rk ? `${iconHTML(`ic_${rk}`, ELEMS[rk].name)}<b style="color:${ELEMS[rk].color}">抗${ELEMS[rk].name}</b>：${ELEMS[rk].name}屬性效果只剩 ${Math.round(ELEM_RULE.resist * 100)}%` : '沒有'}</span></div>`;
-  h += `<div class="mc-row"><span>金幣</span><span>打一隻給 ${iconHTML('ic_gold', '金')} <b>${gv}</b></span></div>`;
+  const rl = Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => `${iconHTML(`ic_${k}`, ELEMS[k].name)}<b style="color:${ELEMS[k].color}">${ELEMS[k].name} ${Math.round(v * 100)}%</b>`);
+  h += `<div class="mc-row"><span>抗性</span><span>${rl.length ? rl.join(' ') : '沒有'}</span></div>`;
+  h += `<div class="mc-row"><span>弱點</span><span>${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>（傷害 ×${FORMULA.weak}）</span></div>`;
+  h += `<div class="mc-row"><span>算力</span><span>打一隻給 ${iconHTML('ic_gold', '算')} <b>${gv}</b></span></div>`;
   if (d.boss) h += `<div class="mc-row"><span>招式</span><span>${d.moves || '普通攻擊'}</span></div>`;
   if (o.m && !live) h += `<div class="mc-dead">已經打倒了</div>`;
   return h;
@@ -2767,7 +2929,7 @@ function loop(now) {
   drawField();
   drawPack();
   const life = $('sLife');
-  if (life.textContent !== fmtNum(Math.max(0, G.life))) { life.textContent = fmtNum(Math.max(0, G.life)); }
+  if (life.textContent !== fmtNum(Math.ceil(Math.max(0, G.life)))) { life.textContent = fmtNum(Math.ceil(Math.max(0, G.life))); }
   if (G.gold !== lastGold) { lastGold = G.gold; renderUI(); }
   requestAnimationFrame(loop);
 }

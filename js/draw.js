@@ -490,9 +490,10 @@ function drawMonster(ctx, m, t) {
   ctx.fillStyle = def.boss ? '#ff2e4d' : '#ff6b6b';
   ctx.fillRect(x - bw / 2, by, bw * pct, 4);
   // 抗性：血條左邊一個屬性顏色的小圖（不寫字）
-  if (def.resist) {
+  const rk = m.res1; // 工單14：抗性看章節（spawn 時寫在 m.res1）
+  if (rk) {
     const rx = x - bw / 2 - 7, ry = by + 2, rr = def.boss ? 7 : 5.5;
-    const ic = typeof artImg === 'function' ? artImg(`ic_${def.resist}`) : null;
+    const ic = typeof artImg === 'function' ? artImg(`ic_${rk}`) : null;
     if (ic) { // A01 切出來的屬性圖示（縮小）
       const ih = rr * 2.6, iw = ih * ic.naturalWidth / ic.naturalHeight;
       ctx.drawImage(ic, rx - iw / 2 - 1, ry - ih / 2, iw, ih);
@@ -500,8 +501,8 @@ function drawMonster(ctx, m, t) {
     }
     ctx.beginPath(); ctx.arc(rx, ry, rr + 1.5, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fill();
-    ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.resist].color; ctx.stroke();
-    drawElemGlyph(ctx, def.resist, rx, ry, rr * 0.75, ELEMS[def.resist].color);
+    ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[rk].color; ctx.stroke();
+    drawElemGlyph(ctx, rk, rx, ry, rr * 0.75, ELEMS[rk].color);
   }
 }
 

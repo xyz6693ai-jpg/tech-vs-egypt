@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261209c'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261209d'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -32,8 +32,14 @@ const MONSTER_FIT = {
   scarab: { h: 1.75, foot: 0.8 },
   jackal: { h: 3.0, foot: 1.0 },
   mummy: { h: 2.75, foot: 1.0 },
-  anubis: { h: 3.1, foot: 1.1 },
 };
+// 工單14：每章的王、同章新怪（新怪還沒有圖，借用現有小怪的圖）
+for (let c = 1; c <= 12; c++) {
+  MONSTER_ART[`boss${c}`] = CHAPTERS[c].art;
+  MONSTER_FIT[`boss${c}`] = { h: CHAPTERS[c].art === 'b_bigscarab' ? 2.2 : 3.1, foot: 1.1 };
+  const nm = MONSTERS[`new${c}`];
+  if (nm) { MONSTER_ART[`new${c}`] = MONSTER_ART[nm.like]; MONSTER_FIT[`new${c}`] = MONSTER_FIT[nm.like]; }
+}
 
 function artLoad(name, file) {
   const im = new Image();
@@ -50,11 +56,11 @@ function artImg(name) {
 
 (function loadAll() {
   for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A99-top', 'A98-1'])) artLoad(n, `${n}.png`);
-  for (const n of Object.values(MONSTER_ART)) artLoad(n, `${n}.png`);
+  for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
     // 天賦樹用的（A01、A35 切出來的）
-    'ic_weapon', 'ic_shop', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal']) artLoad(n, `${n}.png`);
+    'ic_weapon', 'ic_shop', 'b_pharaoh2', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal']) artLoad(n, `${n}.png`);
   // 背景：第一張先載，其他的晚一點再載（手機省流量、開得快）
   artLoad('bg1', 'bg1.jpg');
   setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); }, 1500);
@@ -208,8 +214,8 @@ function drawMonsterArt(ctx, m, x, y, t) {
   for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0, lv: lvOf(k) });
   // 血條＋抗性小圖示
   const bar = fxHpBar(ctx, m, b.x, b.top - (st.includes('curse') ? (lvOf('curse') >= 2 ? 26 : 18) : 0)); // 頭上有骷髏：血條往上移（骷髏變大時移更多）
-  if (def.resist) {
-    const ic = artImg(`ic_${def.resist}`);
+  if (m.res1) { // 工單14：抗性看章節
+    const ic = artImg(`ic_${m.res1}`);
     if (ic) { const ih = def.boss ? 16 : 12, iw = ih * ic.naturalWidth / ic.naturalHeight; ctx.drawImage(ic, bar.x - iw - 1, bar.y + bar.h / 2 - ih / 2, iw, ih); }
   }
   return true;
