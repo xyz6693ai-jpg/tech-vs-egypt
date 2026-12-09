@@ -64,7 +64,7 @@ const ITEMS = {
   },
   sat: {
     kind: 'atk', name: '衛星光炮', short: '衛星', fire: 'sky', shape: ['XXX', '.X.'], price: 11, color: '#2b5fa8', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(40), every: 6.5,
+    dmg: tierVals(40), every: 6.5, sweepEvery: 5, // sweepEvery：每打幾次換一次 A98-1 橫掃（工單13 補做，數字之後交平衡）
     style: '全場轟擊', note: '冷卻很長，從天上打一道光，全場的怪一起扣血',
   },
   // 加強類：每升一階都比「兩件低一階」加起來多

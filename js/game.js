@@ -613,7 +613,7 @@ function startWave() {
   G.closestX = FIELD_W;
   G.selected = null;
   G.healWin = 0; G.healUsed = 0;
-  G.dogs = new Map(); G.drills = []; G.toxic = [];
+  G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = [];
   // 天賦「零錢」：每波開始多拿金幣
   if (tal('waveGold')) G.gold += tal('waveGold');
   // 天賦「沙暴雷霆」：每 10 秒一道落雷（傷害跟著這一波開打時的總戰力）
@@ -1008,16 +1008,25 @@ function fire(w) {
       const sp = weaponSpots().get(w.uid);
       const lane = t.lane;
       if (!G.drills) G.drills = [];
-      G.drills.push({ x: sp ? sp.x + sp.size * 0.5 : PLAYER_X + 30, lane, ly: ly(t), y0: sp ? sp.y - sp.size * 0.45 : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
+      // 工單13 補做：塔上的鑽頭（A99-top）飛出去，底座上再長一顆（fxDrawDrillWeapon 看 _drillShot）
+      w._drillShot = G.time; w._drillEvery = s.every;
+      G.drills.push({ x: sp ? sp.x + 13 : PLAYER_X + 30, lane, ly: ly(t), y0: sp ? sp.y - sp.size * 0.8 : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
       break;
     }
     case 'sky': { // 全場一起扣血
-      for (const m of [...G.monsters]) {
-        if (m.hp <= 0 || m.x > FIELD_W + 4) continue;
-        G.beams.push({ kind: 'sky', x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.5, max: 0.5 });
+      const list = G.monsters.filter(m => m.hp > 0 && m.x <= FIELD_W + 4);
+      w.skyN = (w.skyN || 0) + 1;
+      // 工單13 補做：每打 sweepEvery 次，換成 A98-1 飛下來從左往右橫掃一次（傷害一樣，雷射掃到才扣）
+      if (d.sweepEvery && w.skyN % d.sweepEvery === 0 && !G.sweeps.some(q => q.w === w)) {
+        G.sweeps.push({ w, t0: G.time, list, dmg, crit, st: s, done: new Set() });
+        break;
+      }
+      const sm = satMuzzle(w); // 砲口朝下：光從砲口打下去
+      for (const m of list) {
+        G.beams.push({ kind: 'sky', x0: sm.x, y0: sm.y, x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.5, max: 0.5 });
         hit(m, dmg, crit, w, s);
       }
-      G.flashSky = 0.35;
+      G.flashSky = 0.2;
       break;
     }
   }
@@ -1076,6 +1085,73 @@ function dogDrawSpot(p) {
   if (!dg) return null;
   if (Math.hypot(dg.x - p.x, dg.fy - p.y) < 1 && !dg.biteT) return null;
   return Object.assign({}, p, { x: dg.x, y: dg.fy - (dg.run > 0 && Math.hypot(dg.x - p.x, dg.fy - p.y) > 2 ? Math.abs(Math.sin(G.time * 22)) * 4 : 0), flip: dg.dir < 0, bite: dg.biteT });
+}
+/* ---------------- 衛星光炮（工單13 補做）：A98 平常從砲口往下射；每幾次換 A98-1 橫掃 ---------------- */
+const SWEEP_T = { down: 0.3, beam: 0.75, hold: 0.95, end: 1.3 }; // 幾秒時：飛到低處、雷射掃到底、掃完、飛回原位
+// 武器在戰場上畫多大（跟 fxDrawWeapon 同一個算法）
+function wBox(p, art) {
+  const im = artImg(art);
+  if (!im) return { w: p.size, h: p.size };
+  const ar = im.naturalWidth / im.naturalHeight;
+  let h = p.size, w = h * ar;
+  if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; }
+  return { w, h };
+}
+// 衛星現在在哪、長什麼樣（橫掃中會飛下來、換成 A98-1）
+function satSpot(w, p) {
+  const q = G.sweeps && G.sweeps.find(z => z.w === w);
+  if (!q) return null;
+  const a = G.time - q.t0;
+  const BIG = 1.6; // 飛下來時放大一點，看得出是 A98-1
+  const size = p.size * BIG;
+  const art = a < SWEEP_T.hold ? 'A98-1' : 'A98';
+  const b = wBox({ size, maxW: p.maxW * BIG }, art);
+  // 低處：砲口對齊路的中間
+  const lowY = (LANE_T + LANE_B) / 2 - b.h * (ART_PT.sweepMuzzle[1] - 0.5);
+  const lowX = Math.max(PLAYER_X + 10, p.x);
+  let k;
+  if (a < SWEEP_T.down) k = a / SWEEP_T.down;
+  else if (a < SWEEP_T.hold) k = 1;
+  else k = Math.max(0, 1 - (a - SWEEP_T.hold) / (SWEEP_T.end - SWEEP_T.hold));
+  k = k * k * (3 - 2 * k);
+  return Object.assign({}, p, { x: p.x + (lowX - p.x) * k, y: p.y + (lowY - p.y) * k, size: p.size + (size - p.size) * k, maxW: p.maxW * (1 + (BIG - 1) * k), art, sweepA: a });
+}
+function satMuzzle(w) {
+  const p0 = weaponSpots().get(w.uid);
+  muzzle(w); // 開火閃一下
+  if (!p0) return { x: PLAYER_X + 40, y: FLY_Y };
+  const p = satSpot(w, p0) || p0;
+  const b = wBox(p, p.art || fieldArtName(w.id));
+  const y = p.y + Math.sin(G.time * 2.4 + w.uid) * 3;
+  return { x: p.x, y: y - b.h / 2 + b.h * ART_PT.satMuzzle[1] };
+}
+function sweepMuzzle(p) {
+  const b = wBox(p, 'A98-1');
+  const y = p.y + Math.sin(G.time * 2.4 + p.it.uid) * 3;
+  return { x: p.x - b.w / 2 + b.w * ART_PT.sweepMuzzle[0], y: y - b.h / 2 + b.h * ART_PT.sweepMuzzle[1] };
+}
+// 雷射頭現在掃到哪（x）；沒在掃就回 null
+function sweepFront(q, mx) {
+  const a = G.time - q.t0;
+  if (a < SWEEP_T.down || a > SWEEP_T.hold) return null;
+  const f = Math.min(1, (a - SWEEP_T.down) / (SWEEP_T.beam - SWEEP_T.down));
+  return mx + (FIELD_W + 20 - mx) * f;
+}
+function updateSweeps() {
+  if (!G.sweeps || !G.sweeps.length) return;
+  for (const q of G.sweeps) {
+    const p0 = weaponSpots().get(q.w.uid);
+    const a = G.time - q.t0;
+    const p = p0 && satSpot(q.w, p0);
+    const fx = p ? sweepFront(q, sweepMuzzle(p).x) : null;
+    for (const m of q.list) {
+      if (q.done.has(m) || m.hp <= 0) continue;
+      // 雷射頭掃到就扣；掃完還沒扣到的（衛星不見了之類）一起扣
+      if ((fx != null && fx >= m.x - 8) || a >= SWEEP_T.hold) { q.done.add(m); hit(m, q.dmg, q.crit, q.w, q.st); }
+    }
+    if (a >= SWEEP_T.end || !p0) q.gone = true;
+  }
+  G.sweeps = G.sweeps.filter(q => !q.gone);
 }
 /* ---------------- 電漿鑽頭：射出去的電漿鑽 ---------------- */
 function updateDrills(dt) {
@@ -1156,6 +1232,7 @@ function update(dt) {
     }
     updateDogs(dt);
     updateDrills(dt);
+    updateSweeps();
     // 天賦「毒沼」：走過毒液的怪疊一層毒
     if (G.toxic && G.toxic.length) {
       for (const p of G.toxic) {
@@ -1305,7 +1382,7 @@ function winWave() {
   G.rerolls = 0;
   G.shots = [];
   G.shells = [];
-  G.drills = [];
+  G.drills = []; G.sweeps = [];
   G.toxic = [];
   if (G.dogs) for (const dg of G.dogs.values()) { dg.bites.length = 0; dg.target = null; } // 狗跑回家
   G.berserk = false;
@@ -1589,7 +1666,7 @@ function drawField() {
   const ents = [];
   for (const p0 of spots.values()) {
     if (!artImg(fieldArtName(p0.it.id))) continue;
-    const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置
+    const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && satSpot(p0.it, p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星橫掃時飛下來
     if (p.fly) fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick);
     else ents.push({ y: p.y, w: p });
   }
@@ -1648,6 +1725,15 @@ function drawField() {
       c.strokeStyle = col; c.lineWidth = 3 + 4 * b.heat; c.shadowColor = col; c.shadowBlur = 12;
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x2, b.y2, 4 + 5 * b.heat, 0, Math.PI * 2); c.fill();
+    } else if (b.kind === 'sky' && b.x0 != null) { // 衛星砲口往下打的光（工單13 補做）
+      const grd = c.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
+      grd.addColorStop(0, 'rgba(220,255,255,.95)'); grd.addColorStop(1, 'rgba(120,230,255,.85)');
+      c.strokeStyle = grd; c.lineCap = 'round'; c.shadowColor = '#5ff0ff'; c.shadowBlur = 12;
+      c.lineWidth = 7 * a; c.beginPath(); c.moveTo(b.x0, b.y0); c.lineTo(b.x1, b.y1); c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = 2.2 * a; c.beginPath(); c.moveTo(b.x0, b.y0); c.lineTo(b.x1, b.y1); c.stroke();
+      c.shadowBlur = 0;
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x1, b.y1, 9 * a, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(200,250,255,.9)'; c.beginPath(); c.arc(b.x0, b.y0, 5 * a, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'sky') { // 天上打下來的光
       const grd = c.createLinearGradient(0, 0, 0, b.y1);
       grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(1, 'rgba(180,240,255,.95)');
@@ -1683,7 +1769,16 @@ function drawField() {
     c.strokeStyle = '#ffd34d'; c.lineWidth = 1.5; c.stroke();
   }
   // 電漿鑽（往右衝，一路穿過整排）
-  if (G.drills) for (const p of G.drills) fxDrawDrill(c, p.x, p.y, G.time + p.spin, p.heat || 0);
+  if (G.drills) for (const p of G.drills) fxDrawDrillTop(c, p.x, p.y, G.time + p.spin, p.heat || 0, p.f);
+  // 衛星 A98-1 橫掃的雷射
+  if (G.sweeps) for (const q of G.sweeps) {
+    const p0 = weaponSpots().get(q.w.uid), p = p0 && satSpot(q.w, p0);
+    if (!p) continue;
+    const mz = sweepMuzzle(p), fx = sweepFront(q, mz.x);
+    if (fx == null) continue;
+    const a = G.time - q.t0, fade = a > SWEEP_T.beam ? 1 - (a - SWEEP_T.beam) / (SWEEP_T.hold - SWEEP_T.beam) : 1;
+    fxDrawSweep(c, mz.x, mz.y, fx, LANE_T - 4, LANE_B + 10, Math.max(0, fade), G.time);
+  }
   // 沙粒（冰晶是小菱形）
   for (const p of G.particles) {
     c.globalAlpha = Math.min(1, p.life * 1.5);

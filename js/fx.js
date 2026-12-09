@@ -168,7 +168,7 @@ function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
 }
 const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
 function fxDrawWeapon(ctx, p, t, born, kick) {
-  const art = typeof fieldArtName === 'function' ? fieldArtName(p.it.id) : ITEM_ART[p.it.id];
+  const art = p.art || (typeof fieldArtName === 'function' ? fieldArtName(p.it.id) : ITEM_ART[p.it.id]); // p.art：衛星橫掃時換成 A98-1
   const im = artImg(art);
   if (!im) return;
   const age = t - born;
@@ -206,6 +206,10 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     return;
   }
   ctx.drawImage(im, x - w / 2, top, w, h);
+  if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮
+    const tt = tinted(art, tierGlow[tier]);
+    if (tt) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.1 + 0.06 * tier; ctx.drawImage(tt, x - w / 2, top, w, h); ctx.restore(); }
+  }
   if (p.it.id === 'swarm') fxDrawHomeBees(ctx, p, t, x, top + h / 2, w, h); // 工單13：還沒飛出去的小蜂繞著母機
   if (kick > 0) { // 開火：槍口閃一下
     ctx.fillStyle = `rgba(255,255,220,${kick})`;
@@ -235,27 +239,55 @@ function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
     ctx.restore();
   }
 }
-// 電漿鑽頭（圖是鑽尖朝上）：轉 90 度朝右，一直轉（開火時轉更快、往後頓一下）
+// 電漿鑽頭（工單13 補做）：A99 底座站著，上面的鑽頭 A99-top 打出去之後，再從底座上放大淡入長回來
+// regrow：長回來要幾秒（跟著攻擊間隔，來得及在下一發之前長好）
 function fxDrawDrillWeapon(ctx, im, p, t, w, h, kick) {
-  const len = h, thick = w; // 橫過來之後：長度＝原本的高、粗細＝原本的寬
-  const cx = p.x - (kick || 0) * 4, cy = p.y - thick / 2 - 2;
+  const x = p.x - (kick || 0) * 2, top = p.y - h;
   ctx.fillStyle = 'rgba(0,0,0,.35)';
-  ctx.beginPath(); ctx.ellipse(cx, p.y, len * 0.4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-  const spin = Math.cos(t * (12 + (kick || 0) * 30) + p.it.uid);
+  ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.drawImage(im, x - w / 2, top, w, h);
+  const tp = artImg('A99-top');
+  if (!tp) return;
+  const it = p.it;
+  const since = it._drillShot == null ? 99 : t - it._drillShot;
+  const grow = Math.max(0.08, Math.min(0.3, (it._drillEvery || 0.3) * 0.7));
+  let k = Math.min(1, since / grow);
+  if (k <= 0) return;
+  k = 1 - (1 - k) * (1 - k); // 先快後慢
+  const [bx0, , bx1, by1] = ART_PT.drillTop;
+  const px = x - w / 2 + w * (bx0 + bx1) / 2, py = top + h * by1; // 從鑽頭底部中間長出來
   ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(Math.PI / 2);
-  ctx.scale(0.78 + 0.22 * Math.abs(spin), 1); // 繞著自己轉：一下寬一下窄
-  ctx.drawImage(im, -w / 2, -h / 2, w, h);
+  ctx.globalAlpha *= k;
+  ctx.translate(px, py); ctx.scale(k, k);
+  ctx.drawImage(tp, -w * (bx0 + bx1) / 2, -h * by1, w, h);
   ctx.restore();
-  // 轉動的亮紋
-  ctx.strokeStyle = `rgba(170,210,255,${0.35 + 0.3 * (kick || 0)})`; ctx.lineWidth = 1.5;
-  for (let i = 0; i < 3; i++) {
-    const f = ((t * 6 + i / 3) % 1);
-    const xx = cx - len * 0.3 + f * len * 0.7;
-    ctx.beginPath(); ctx.moveTo(xx, cy - thick * 0.3 * (1 - f * 0.6)); ctx.lineTo(xx + 3, cy + thick * 0.3 * (1 - f * 0.6)); ctx.stroke();
+}
+// 射出去的鑽頭（A99-top）：從塔上轉成鑽尖朝右，邊轉邊往前衝，後面拖一條光；越鑽越紅
+// age：飛了幾秒；L：鑽頭多長
+function fxDrawDrillTop(ctx, x, y, t, heat, age) {
+  const tp = artImg('A99-top');
+  if (!tp) return fxDrawDrill(ctx, x, y, t, heat);
+  const [bx0, by0, bx1, by1] = ART_PT.drillTop;
+  const L = 26;
+  const s = L / ((by1 - by0) * tp.naturalHeight);
+  const W = tp.naturalWidth * s, H = tp.naturalHeight * s;
+  const cw = (bx1 - bx0) * W; // 鑽頭多粗
+  const col = heat > 0.6 ? '#ff7ad9' : '#8fc8ff';
+  ctx.save();
+  const turn = Math.min(1, age / 0.12); // 一開始鑽尖朝上，轉成朝右
+  if (turn >= 1) { // 尾巴
+    const g = ctx.createLinearGradient(x - L - 40, 0, x - L * 0.5, 0);
+    g.addColorStop(0, 'rgba(120,180,255,0)'); g.addColorStop(1, heat > 0.6 ? 'rgba(255,120,220,.6)' : 'rgba(150,210,255,.6)');
+    ctx.fillStyle = g; ctx.fillRect(x - L - 40, y - cw * 0.35, 40 + L * 0.5, cw * 0.7);
   }
-  if (kick > 0) { ctx.fillStyle = `rgba(150,200,255,${kick})`; ctx.beginPath(); ctx.arc(cx + len * 0.5, cy, 3 + 5 * kick, 0, Math.PI * 2); ctx.fill(); }
+  ctx.translate(x - L / 2, y);
+  ctx.rotate(turn * Math.PI / 2);
+  const spin = Math.cos(t * 40);
+  ctx.scale(0.72 + 0.28 * Math.abs(spin), 1); // 繞著自己轉：一下寬一下窄
+  if (heat > 0) { ctx.shadowColor = col; ctx.shadowBlur = 6 + 10 * heat; }
+  // 鑽頭的中心放在原點
+  ctx.drawImage(tp, -W * (bx0 + bx1) / 2, -H * (by0 + by1) / 2, W, H);
+  ctx.restore();
 }
 // 射出去的電漿鑽：一根發光的鑽，鑽尖朝右，邊轉邊衝，後面拖一條光
 function fxDrawDrill(ctx, x, y, t, heat = 0) {
@@ -276,6 +308,25 @@ function fxDrawDrill(ctx, x, y, t, heat = 0) {
     ctx.beginPath(); ctx.moveTo(xx, y - hh); ctx.lineTo(xx + 5, y + hh); ctx.stroke();
   }
   ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - 2, y, 2.5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// 衛星光炮的 A98-1 橫掃：砲口朝右，一道雷射從左往右掃過整條路（f：雷射頭走到哪 0～1；a：亮度）
+function fxDrawSweep(ctx, mx, my, x2, top, bot, a, t) {
+  ctx.save();
+  ctx.globalAlpha *= a;
+  const fan = Math.min(80, Math.max(10, x2 - mx)); // 砲口出來先張開成整條路那麼寬
+  ctx.beginPath();
+  ctx.moveTo(mx, my - 3); ctx.lineTo(mx + fan, top); ctx.lineTo(x2, top); ctx.lineTo(x2, bot); ctx.lineTo(mx + fan, bot); ctx.lineTo(mx, my + 3); ctx.closePath();
+  const g = ctx.createLinearGradient(0, top, 0, bot);
+  g.addColorStop(0, 'rgba(90,220,255,0)'); g.addColorStop(0.5, 'rgba(160,245,255,.55)'); g.addColorStop(1, 'rgba(90,220,255,0)');
+  ctx.fillStyle = g; ctx.fill();
+  // 中間一條白芯（從砲口直直往右）
+  ctx.strokeStyle = '#eaffff'; ctx.lineWidth = 4 + Math.sin(t * 40) * 1; ctx.shadowColor = '#5ff0ff'; ctx.shadowBlur = 16;
+  ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(x2, my); ctx.stroke();
+  // 雷射頭、砲口
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x2, my, 7, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(mx, my, 4 + Math.sin(t * 50), 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 }
 

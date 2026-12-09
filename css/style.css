@@ -120,7 +120,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261209b) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261209c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }

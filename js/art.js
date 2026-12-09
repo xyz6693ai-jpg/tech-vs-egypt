@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261209b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261209c'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -10,18 +10,21 @@ const ART = {
 };
 
 // 每個道具用哪張圖
-// 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、蜂群 A97（檔名就是素材編號）
+// 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、特斯拉 A96、蜂群 A97、衛星 A98（檔名就是素材編號）
 const ITEM_ART = {
-  drone: 'A05a-01', dog: 'A94', laser: 'A95', tesla: 'it_tesla', mortar: 'A05e-01',
-  swarm: 'A97', frost: 'it_frost', sonic: 'it_sonic', drill: 'it_drill', sat: 'it_sat',
+  drone: 'A05a-01', dog: 'A94', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
+  swarm: 'A97', frost: 'it_frost', sonic: 'it_sonic', drill: 'it_drill', sat: 'A98',
   sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
   mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
   ra: 'it_ra', khonsu: 'it_khonsu', cobra: 'it_cobra', set: 'it_set', curse: 'it_curse',
 };
 // 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
-const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格
+const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true }, sat: { s: 0.96, dx: 0, dy: -0.18 } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
 // 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
-const FIELD_ART = { swarm: 'A97m' };
+// 鑽頭在戰場上是 A99 底座（A99-base），上面的鑽頭（A99-top）另外畫、會飛出去；背包還是 A09（it_drill）
+const FIELD_ART = { swarm: 'A97m', drill: 'A99-base' };
+// 圖上的位置（0～1，佔圖寬／圖高的幾成）：衛星砲口、A98-1 橫掃時的砲口、A99-top 鑽頭在圖上的框
+const ART_PT = { satMuzzle: [0.5, 0.97], sweepMuzzle: [0.668, 0.834], drillTop: [0.326, 0.015, 0.678, 0.36] };
 function fieldArtName(id) { return FIELD_ART[id] || ITEM_ART[id]; }
 const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
 // 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
@@ -46,7 +49,7 @@ function artImg(name) {
 }
 
 (function loadAll() {
-  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s'])) artLoad(n, `${n}.png`);
+  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A99-top', 'A98-1'])) artLoad(n, `${n}.png`);
   for (const n of Object.values(MONSTER_ART)) artLoad(n, `${n}.png`);
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
