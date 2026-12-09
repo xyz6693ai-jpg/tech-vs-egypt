@@ -688,6 +688,12 @@ function weaponSpots() {
   }
   return wspotMap;
 }
+// 蜂群：這台現在有幾隻小蜂飛在外面（母機旁邊就少畫幾隻）
+function swarmOut(it) {
+  let n = 0;
+  for (const s of G.shots) if (s.kind === 'mini' && s.src === it) n++;
+  return Math.min(3, n);
+}
 // 子彈從武器身上射出去
 function muzzle(w) {
   const p = weaponSpots().get(w.uid);
@@ -943,7 +949,7 @@ function fire(w) {
     case 'swarm': { // 三架小無人機各追一隻
       for (let i = 0; i < d.count; i++) {
         const tg = targets[i % targets.length];
-        G.shots.push({ x: mz.x - 4, y: fromY - 6 + i * 6, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6) });
+        G.shots.push({ x: mz.x - 4, y: fromY - 6 + i * 6, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6), oy: (i - (d.count - 1) / 2) * 26 });
       }
       break;
     }
@@ -1248,7 +1254,9 @@ function update(dt) {
 
   // 子彈
   for (const s of G.shots) {
-    const tx = s.target.x, ty = s.target.y;
+    const tx = s.target.x;
+    let ty = s.target.y;
+    if (s.oy) ty += s.oy * Math.min(1, Math.abs(tx - s.x) / 140); // 小蜂分開飛：離怪越近才越靠攏
     const dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy);
     const step = s.spd * dt;
     if (d <= step || s.target.hp <= 0) {
@@ -1580,7 +1588,7 @@ function drawField() {
   G.wfxReady = true;
   const ents = [];
   for (const p0 of spots.values()) {
-    if (!artImg(ITEM_ART[p0.it.id])) continue;
+    if (!artImg(fieldArtName(p0.it.id))) continue;
     const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置
     if (p.fly) fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick);
     else ents.push({ y: p.y, w: p });
@@ -1654,8 +1662,14 @@ function drawField() {
   }
   // 無人機子彈
   for (const s of G.shots) {
-    if (s.kind === 'mini') { // 小無人機
-      c.fillStyle = '#7fc8ff'; c.beginPath(); c.moveTo(s.x + 6, s.y); c.lineTo(s.x - 4, s.y - 4); c.lineTo(s.x - 4, s.y + 4); c.closePath(); c.fill();
+    if (s.kind === 'mini') { // 蜂群的小蜂（A97s，工單13）；圖沒載到就畫小三角
+      const bee = artImg('A97s');
+      if (bee) {
+        const bh = 13, bw = bh * bee.naturalWidth / bee.naturalHeight;
+        const left = s.target && s.target.x < s.x;
+        c.save(); c.translate(s.x, s.y); if (left) c.scale(-1, 1);
+        c.drawImage(bee, -bw / 2, -bh / 2, bw, bh); c.restore();
+      } else { c.fillStyle = '#7fc8ff'; c.beginPath(); c.moveTo(s.x + 6, s.y); c.lineTo(s.x - 4, s.y - 4); c.lineTo(s.x - 4, s.y + 4); c.closePath(); c.fill(); }
     } else if (s.kind === 'ice') {
       c.fillStyle = ELEMS.ice.color; c.shadowColor = '#bff'; c.shadowBlur = 8;
       c.beginPath(); c.arc(s.x, s.y, 4.5, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;

@@ -164,7 +164,8 @@ function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
 }
 const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
 function fxDrawWeapon(ctx, p, t, born, kick) {
-  const im = artImg(ITEM_ART[p.it.id]);
+  const art = typeof fieldArtName === 'function' ? fieldArtName(p.it.id) : ITEM_ART[p.it.id];
+  const im = artImg(art);
   if (!im) return;
   const age = t - born;
   const pop = age < 0.35 ? 0.4 + 0.6 * Math.sin((age / 0.35) * Math.PI / 2) * 1.08 : 1; // 剛放進來：跳出來
@@ -183,7 +184,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   const tier = p.it.tier || 1;
   if (tier >= 2) {
     const col = tierGlow[tier];
-    const glow = tinted(ITEM_ART[p.it.id], col);
+    const glow = tinted(art, col);
     if (glow) {
       ctx.save(); ctx.globalAlpha = (0.08 + 0.07 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid));
       const g = 1.08 + 0.04 * tier;
@@ -201,12 +202,35 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     return;
   }
   ctx.drawImage(im, x - w / 2, top, w, h);
+  if (p.it.id === 'swarm') fxDrawHomeBees(ctx, p, t, x, top + h / 2, w, h); // 工單13：還沒飛出去的小蜂繞著母機
   if (kick > 0) { // 開火：槍口閃一下
     ctx.fillStyle = `rgba(255,255,220,${kick})`;
     ctx.beginPath(); ctx.arc(x + w * 0.45, top + h * 0.45, 2 + 4 * kick, 0, Math.PI * 2); ctx.fill();
   }
 }
 
+// 蜂群母機旁邊的小蜂（A97s）：最多 3 隻，飛出去的不畫；飛回來的那隻從小變大、淡入
+function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
+  const bee = artImg('A97s');
+  if (!bee) return;
+  const out = typeof swarmOut === 'function' ? swarmOut(p.it) : 0;
+  const n = Math.max(0, 3 - out);
+  const it = p.it;
+  if (it._beeN == null) it._beeN = n;
+  if (n > it._beeN) it._beePop = t; // 有一隻回來了
+  it._beeN = n;
+  const bh = h * 0.42, bw = bh * bee.naturalWidth / bee.naturalHeight;
+  for (let i = 0; i < n; i++) {
+    const a = t * 2.2 + i * 2.094 + it.uid;
+    const bx = cx + Math.cos(a) * w * 0.62, by = cy + Math.sin(a) * h * 0.38 + Math.sin(t * 9 + i) * 1.2;
+    let k = 1;
+    if (i === n - 1 && it._beePop != null && t - it._beePop < 0.3) k = Math.max(0.05, (t - it._beePop) / 0.3);
+    ctx.save();
+    ctx.globalAlpha = k;
+    ctx.drawImage(bee, bx - (bw * k) / 2, by - (bh * k) / 2, bw * k, bh * k);
+    ctx.restore();
+  }
+}
 // 電漿鑽頭（圖是鑽尖朝上）：轉 90 度朝右，一直轉（開火時轉更快、往後頓一下）
 function fxDrawDrillWeapon(ctx, im, p, t, w, h, kick) {
   const len = h, thick = w; // 橫過來之後：長度＝原本的高、粗細＝原本的寬

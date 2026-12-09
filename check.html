@@ -27,20 +27,20 @@
 <div class="lead">紅框外有東西＝超出格子</div>
 <div class="sum" id="sum">檢查中…</div>
 <div id="out"></div>
-<script src="js/data.js?v=20261207d"></script>
-<script src="js/art.js?v=20261207d"></script>
+<script src="js/data.js?v=20261209a"></script>
+<script src="js/art.js?v=20261209a"></script>
 <script>
 // 圖片檢查頁（工單11）：只讀遊戲的道具表和圖，不改遊戲
 'use strict';
-// 素材編號（照 Drive「科技VS埃及神話 素材編號表」；A05 一張切成五個武器）
+// 素材編號（照 Drive「科技VS埃及神話 素材編號表」；工單13：A05 剪成單圖，機械狗 A94、雷射 A95、蜂群 A97；特斯拉的 A96 還沒有，先用 A05 第 4 件）
 const NO = {
-  drone: 'A05', dog: 'A05', laser: 'A05', tesla: 'A05', mortar: 'A05',
-  swarm: 'A06', frost: 'A07', sonic: 'A08', drill: 'A09', sat: 'A10',
+  drone: 'A05a-01', dog: 'A94', laser: 'A95', tesla: 'A05', mortar: 'A05e-01',
+  swarm: 'A97', frost: 'A07', sonic: 'A08', drill: 'A09', sat: 'A10',
   sun: 'A11', jar: 'A12', eye: 'A13', ankh: 'A14', beetle: 'A15', mask: 'A16', papyrus: 'A17', obelisk: 'A18',
   ra: 'A39', khonsu: 'A40', cobra: 'A41', set: 'A42', curse: 'A43',
 };
 const NO_NOTE = { ra: '編號表上寫 B02' };
-const ORDER = Object.keys(NO); // 已經照編號排好（A05 裡照原圖由左到右）
+const ORDER = Object.keys(NO); // 照武器、遺物的順序排
 const GROUPS = [
   ['武器', id => ITEMS[id].kind === 'atk'],
   ['加強遺物', id => ITEMS[id].kind === 'buf' && !ITEMS[id].elemOf],
@@ -55,9 +55,11 @@ function cellsOf(def) { return def.cells; }
 // 跟遊戲 drawItemArt 一樣的放法：整張圖等比縮進「形狀外框的長方形」，四邊留 0.14 格，置中
 function place(def, im, u) {
   const pad = u * 0.14, bw = def.w * u - pad * 2, bh = def.h * u - pad * 2;
-  const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight);
+  const id = Object.keys(ITEMS).find(k => ITEMS[k] === def);
+  const fit = (typeof ITEM_FIT === 'object' && ITEM_FIT[id]) || { s: 1, dx: 0, dy: 0 }; // 遊戲裡個別調整的（工單13）
+  const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight) * fit.s;
   const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
-  return { x: (def.w * u - dw) / 2, y: (def.h * u - dh) / 2, w: dw, h: dh };
+  return { x: (def.w * u - dw) / 2 + fit.dx * u, y: (def.h * u - dh) / 2 + fit.dy * u, w: dw, h: dh };
 }
 // 數框外（不在形狀格子裡）的不透明像素
 function countOver(def, im) {
