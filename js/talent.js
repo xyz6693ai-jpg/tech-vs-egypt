@@ -145,10 +145,13 @@ function isSeen(id) { const t = talState(); return t.lit.includes(id) || t.seen.
 function talCap() { const n = (META.bossNew || []).length; return Math.min(TALENT_RULES.litMax, TALENT_RULES.litStart + TALENT_RULES.litPerBoss * n); }
 function talCount() { return talState().lit.length - 1; }
 function talFull() { return talCount() >= talCap(); }
-// 點得到：看得到、還沒點、旁邊有已點亮的格子
+// 工單16 終極天賦：每條分支最後一顆（balance.js 的 ULT_TALENTS），主線通關（META.mainClear）才點得到
+function isUlt(id) { return ULT_TALENTS.includes(id); }
+function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear); }
+// 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
 function canReach(id) {
   const c = TALENT_BOARD.byId.get(id);
-  if (!c || isLit(id) || !isSeen(id)) return false;
+  if (!c || isLit(id) || !isSeen(id) || ultLocked(id)) return false;
   return c.nb.some(isLit);
 }
 function lightTalent(id) {
@@ -351,6 +354,39 @@ function talKeepVisible() {
   if (need > 0) TV.ty = TV.y - need;
 }
 function talCellColor(c) { return c.sector === 'combo' ? TALENT_COLOR[c.combo[0]] : TALENT_COLOR[c.sector]; }
+// 工單16（挑款 A）：黑底、晶片節點、直角青色電路線；還沒探索的地方用沙塵迷霧蓋住
+// 終極天賦在迷霧裡透出一圈發光的輪廓（看不到內容）；揭開後標「通關後解鎖」
+const TAL_LOOK = { line: '#24606a', lineOn: '#35e0e8', node: '#111821', nodeOn: '#14323a', edge: '#2c3850', fog: [170, 140, 90] };
+let talNoise = null;
+function talNoisePattern(ctx) {
+  if (talNoise) return talNoise;
+  const n = document.createElement('canvas'); n.width = n.height = 96;
+  const g = n.getContext('2d'), im = g.createImageData(96, 96);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const v = Math.random();
+    im.data[i] = TAL_LOOK.fog[0] + v * 40 - 20; im.data[i + 1] = TAL_LOOK.fog[1] + v * 34 - 17; im.data[i + 2] = TAL_LOOK.fog[2] + v * 26 - 13; im.data[i + 3] = 215 + v * 40;
+  }
+  g.putImageData(im, 0, 0);
+  talNoise = ctx.createPattern(n, 'repeat');
+  return talNoise;
+}
+// 晶片節點：圓角方塊＋四邊小針腳
+function talChip(ctx, x, y, r, fill, stroke, lw) {
+  const k = TV.k, pin = r * 0.28;
+  ctx.fillStyle = stroke;
+  for (const d of [-0.45, 0, 0.45]) {
+    ctx.fillRect(x + d * r - 1 * k, y - r - pin, 2 * k, pin); ctx.fillRect(x + d * r - 1 * k, y + r, 2 * k, pin);
+    ctx.fillRect(x - r - pin, y + d * r - 1 * k, pin, 2 * k); ctx.fillRect(x + r, y + d * r - 1 * k, pin, 2 * k);
+  }
+  const rr = r * 0.28;
+  ctx.beginPath();
+  ctx.moveTo(x - r + rr, y - r); ctx.lineTo(x + r - rr, y - r); ctx.quadraticCurveTo(x + r, y - r, x + r, y - r + rr);
+  ctx.lineTo(x + r, y + r - rr); ctx.quadraticCurveTo(x + r, y + r, x + r - rr, y + r);
+  ctx.lineTo(x - r + rr, y + r); ctx.quadraticCurveTo(x - r, y + r, x - r, y + r - rr);
+  ctx.lineTo(x - r, y - r + rr); ctx.quadraticCurveTo(x - r, y - r, x - r + rr, y - r); ctx.closePath();
+  ctx.fillStyle = fill; ctx.fill();
+  ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
+}
 function drawTalents() {
   if (!talCtx) return;
   const ctx = talCtx, now = performance.now() / 1000;
@@ -359,7 +395,12 @@ function drawTalents() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, TV.W, TV.H);
   const S = TV.S * TV.k, R = S * TAL_NODE;
-  // 連線：兩格都看得到才畫；兩格都點亮是金線
+  // 黑底＋淡淡的電路板格線：用 CSS 背景畫（#talCanvas），這裡只跟著拖動、縮放挪位置，不用每格重畫
+  const gs = S * 0.5, o = talPos({ px: 0, py: 0 });
+  const bgk = `${gs.toFixed(2)}|${o.x.toFixed(1)}|${o.y.toFixed(1)}`;
+  if (talCv.dataset.bg !== bgk) { talCv.dataset.bg = bgk; talCv.style.backgroundSize = `${gs}px ${gs}px`; talCv.style.backgroundPosition = `${o.x}px ${o.y}px`; }
+  // 連線：直角電路線（先橫再直）；兩格都看得到才畫；兩格都點亮是亮青色
+  ctx.lineJoin = 'miter';
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
     const p = talPos(c);
@@ -367,49 +408,123 @@ function drawTalents() {
       if (n < c.id || !isSeen(n)) continue;
       const q = talPos(TALENT_BOARD.byId.get(n));
       const both = isLit(c.id) && isLit(n);
-      ctx.strokeStyle = both ? 'rgba(255,211,77,.8)' : 'rgba(255,255,255,.16)';
-      ctx.lineWidth = (both ? 2.6 : 1.2) * TV.k;
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, p.y); ctx.lineTo(q.x, q.y);
+      if (both) { ctx.strokeStyle = 'rgba(53,224,232,.22)'; ctx.lineWidth = 7 * TV.k; ctx.stroke(); } // 光暈（不用 shadowBlur，手機比較不卡）
+      ctx.strokeStyle = both ? TAL_LOOK.lineOn : TAL_LOOK.line;
+      ctx.lineWidth = (both ? 2.6 : 1.4) * TV.k;
+      ctx.stroke();
+      if (both) { ctx.fillStyle = TAL_LOOK.lineOn; ctx.beginPath(); ctx.arc(q.x, p.y, 1.8 * TV.k, 0, Math.PI * 2); ctx.fill(); } // 轉角的焊點
     }
   }
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
     const p = talPos(c);
     if (p.x < -R * 2 || p.y < -R * 2 || p.x > TV.W + R * 2 || p.y > TV.H + R * 2) continue;
-    const lit = isLit(c.id), reach = canReach(c.id), col = talCellColor(c);
-    const r = c.id === 'T000' ? R * 1.3 : R;
+    const lit = isLit(c.id), reach = canReach(c.id), col = talCellColor(c), lock = ultLocked(c.id);
+    const r = (c.id === 'T000' ? R * 1.3 : R) * 0.9;
     ctx.save();
-    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = lit ? '#2b2540' : reach ? '#1d1930' : '#121019'; ctx.fill();
-    if (lit) { ctx.strokeStyle = col; ctx.lineWidth = 2.6 * TV.k; ctx.stroke(); }
-    else if (reach && !talFull()) {
-      ctx.shadowColor = col; ctx.shadowBlur = 5 + 4 * (0.5 + 0.5 * Math.sin(now * 3.5));
-      ctx.strokeStyle = col; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now * 3.5); ctx.lineWidth = 1.8 * TV.k; ctx.stroke();
-      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
-    } else { ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = 1 * TV.k; ctx.stroke(); }
-    if (c.sector === 'combo') { // 組合格：外圈第二個屬性的顏色
-      ctx.beginPath(); ctx.arc(p.x, p.y, r + 2.5 * TV.k, 0, Math.PI * 2); ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = lit ? 1 : 0.5; ctx.lineWidth = 1.6 * TV.k; ctx.stroke(); ctx.globalAlpha = 1;
-    }
+    if (lit) {
+      ctx.fillStyle = 'rgba(53,224,232,.16)'; ctx.fillRect(p.x - r * 1.45, p.y - r * 1.45, r * 2.9, r * 2.9); // 光暈
+      talChip(ctx, p.x, p.y, r, TAL_LOOK.nodeOn, TAL_LOOK.lineOn, 2.4 * TV.k);
+    } else if (reach && !talFull()) {
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now * 3.5);
+      talChip(ctx, p.x, p.y, r, '#0f1a24', col, 1.8 * TV.k);
+      ctx.globalAlpha = 1;
+    } else talChip(ctx, p.x, p.y, r, TAL_LOOK.node, lock ? '#b8902a' : TAL_LOOK.edge, 1.2 * TV.k);
+    // 屬性顏色：晶片左上角一個小色點（看得出是哪一流派）
+    if (c.id !== 'T000') { ctx.fillStyle = col; ctx.globalAlpha = lit ? 1 : 0.6; ctx.fillRect(p.x - r + 2 * TV.k, p.y - r + 2 * TV.k, 3.5 * TV.k, 3.5 * TV.k); ctx.globalAlpha = 1; }
+    if (c.sector === 'combo') { ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = lit ? 1 : 0.5; ctx.lineWidth = 1.4 * TV.k; ctx.strokeRect(p.x - r - 3 * TV.k, p.y - r - 3 * TV.k, (r + 3 * TV.k) * 2, (r + 3 * TV.k) * 2); ctx.globalAlpha = 1; }
     const im = typeof artImg === 'function' ? artImg(c.icon) : null;
     ctx.globalAlpha = lit ? 1 : reach ? 0.85 : 0.35;
-    const is = r * 1.55;
+    const is = r * 1.5;
     if (im) { const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, p.x - iw / 2, p.y - is / 2, iw, is); }
     ctx.globalAlpha = 1;
+    if (lock && TV.k >= 0.7) { // 終極天賦：揭開了但還沒通關
+      ctx.font = `900 ${Math.round(8.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
+      ctx.fillStyle = '#f2c14e'; ctx.fillText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
+    }
     // 點得到的格子：下面寫價錢
     if (reach && !lit && TV.k >= 0.8) {
       ctx.font = `900 ${Math.round(9.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const txt = c.cost >= 1000 ? `${Math.round(c.cost / 100) / 10}k` : `${c.cost}`;
-      const ty = p.y + r + 3 * TV.k; // 價錢貼在圓圈下緣
+      const ty = p.y + r + 11 * TV.k;
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(txt, p.x, ty);
       ctx.fillStyle = '#9fe8ff'; ctx.fillText(txt, p.x, ty);
     }
-    if (TV.sel === c.id) { ctx.beginPath(); ctx.arc(p.x, p.y, r + 3, 0, Math.PI * 2); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.stroke(); }
+    if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.strokeRect(p.x - r - 4, p.y - r - 4, (r + 4) * 2, (r + 4) * 2); }
     if (TV.glow && TV.glow.id === c.id) {
       const a = 1 - (performance.now() - TV.glow.t) / 700;
-      if (a > 0) { ctx.beginPath(); ctx.arc(p.x, p.y, r * (1 + (1 - a) * 0.6), 0, Math.PI * 2); ctx.strokeStyle = `rgba(255,255,255,${a})`; ctx.lineWidth = 4; ctx.stroke(); }
+      if (a > 0) { const g = r * (1 + (1 - a) * 0.6); ctx.strokeStyle = `rgba(53,224,232,${a})`; ctx.lineWidth = 4; ctx.strokeRect(p.x - g, p.y - g, g * 2, g * 2); }
     }
     ctx.restore();
   }
+  drawTalFog(ctx, now, dpr);
+}
+// 沙塵迷霧：整張蓋上沙色雜訊，已揭開的格子周圍挖洞；終極天賦在霧裡透出發光的輪廓
+// 霧只在「揭開的格子變了／縮放變了」時重畫一次（畫在盤面座標、低解析度），拖動時只是挪位置，手機比較不卡
+const talFog = { cv: null, key: '', ox: 0, oy: 0, fk: 0.5 };
+function talFogBuild() {
+  const S = TV.S * TV.k, t = talState();
+  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}`;
+  if (talFog.key === key && talFog.cv) return;
+  talFog.key = key;
+  const lim = TV.S * 9.5 * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
+  const fk = Math.min(0.5, 1000 / Math.max(hw, hh) / 2);
+  if (!talFog.cv) talFog.cv = document.createElement('canvas');
+  const cv = talFog.cv; cv.width = Math.ceil(hw * 2 * fk); cv.height = Math.ceil(hh * 2 * fk);
+  talFog.ox = hw; talFog.oy = hh; talFog.fk = fk;
+  const g = cv.getContext('2d');
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = talNoisePattern(g); g.fillRect(0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = 'destination-out';
+  const hole = S * 1.9 * fk;
+  for (const c of TALENT_BOARD.cells) {
+    if (!isSeen(c.id)) continue;
+    const x = (hw + c.px * S) * fk, y = (hh + c.py * S) * fk;
+    const gr = g.createRadialGradient(x, y, hole * 0.45, x, y, hole);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, hole, 0, Math.PI * 2); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+// 霧畫在疊在上面的另一張 canvas（#talFog），畫面沒拖動、沒縮放、沒點新格子就不重畫
+let talFogLayer = null, talFogView = '';
+function drawTalFog(ctx0, now, dpr) {
+  if (!talFogLayer) {
+    talFogLayer = document.createElement('canvas'); talFogLayer.id = 'talFog';
+    talCv.insertAdjacentElement('afterend', talFogLayer);
+  }
+  const W = TV.W, H = TV.H, S = TV.S * TV.k;
+  talFogBuild();
+  dpr = 1; // 霧本來就是模糊的沙塵，用 1 倍解析度就好（手機比較不卡）
+  const view = `${talFog.key}|${TV.x.toFixed(1)}|${TV.y.toFixed(1)}|${dpr}`;
+  if (view === talFogView) return;
+  talFogView = view;
+  const L = talFogLayer;
+  if (L.width !== Math.round(W * dpr) || L.height !== Math.round(H * dpr)) { L.width = Math.round(W * dpr); L.height = Math.round(H * dpr); }
+  const ctx = L.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const f = talFog, cx = W / 2 + TV.x, cy = H / 2 + TV.y; // 盤面中心在畫面上的位置
+  // 只取畫面看得到的那一塊來畫
+  const sx = (f.ox - cx) * f.fk, sy = (f.oy - cy) * f.fk;
+  ctx.drawImage(f.cv, sx, sy, W * f.fk, H * f.fk, 0, 0, W, H);
+  // 終極天賦：還沒揭開時，在霧裡透出一圈發光的輪廓（幾層半透明的圈，不用 shadowBlur）
+  const R = S * TAL_NODE * 0.9, pulse = 1;
+  ctx.save();
+  ctx.strokeStyle = '#ffd76a';
+  for (const id of ULT_TALENTS) {
+    if (isSeen(id)) continue;
+    const c = TALENT_BOARD.byId.get(id);
+    if (!c) continue;
+    const p = talPos(c);
+    if (p.x < -R * 3 || p.y < -R * 3 || p.x > W + R * 3 || p.y > H + R * 3) continue;
+    ctx.globalAlpha = 0.12 + 0.12 * pulse; ctx.lineWidth = 10 * TV.k; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.45, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 0.5 + 0.4 * pulse; ctx.lineWidth = 2.2 * TV.k; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.35, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
 }
 function renderTalCard() {
   const box = talEl('talCard');
@@ -424,11 +539,13 @@ function renderTalCard() {
   talEl('talCardTag').textContent = `${c.branch}｜第 ${c.ring} 圈`;
   let say = c.def.say;
   if (c.todo.length) say += '（效果還沒做）';
+  if (isUlt(id)) say += ultLocked(id) ? '（終極天賦：主線通關後解鎖）' : '（終極天賦）';
   else if (c.sector === 'combo') say += '（背包裡要同時有這兩種屬性的武器才生效）';
   talEl('talCardSay').textContent = say;
   const btn = talEl('btnTalLight');
   let label, ok = false;
   if (lit) label = id === 'T000' ? '起點' : '已點亮';
+  else if (ultLocked(id)) label = '🔒 通關後解鎖';
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';
   else { ok = META.shards >= c.cost; label = `點亮　${iconHTML('ic_shard', '💎')} ${c.cost}`; }

@@ -372,15 +372,20 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(item.tier), bx, by + 1);
   }
-  // 工單15：武器吸到旁邊屬性遺物的屬性 → 外框染成那個屬性的顏色（吸了兩種以上就分段畫）
+  // 工單16（挑款 B）：武器沾到旁邊屬性遺物的屬性 → 格子外框發那個屬性顏色的光（吸了兩種以上就分段發光）
   if (opts.absorb && opts.absorb.length) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    const pulse = 0.75 + 0.25 * Math.sin(now * 3.2);
     ctx.save();
     shapePath(ctx, cells, x, y, u, 2, u * 0.2);
     const n = opts.absorb.length, per = (w + h) * 2 * u / n;
     opts.absorb.forEach((el, i) => {
-      ctx.strokeStyle = ELEMS[el].color; ctx.lineWidth = 3;
+      const col = ELEMS[el].color;
       if (n > 1) { ctx.setLineDash([per * 0.5, per * (n - 0.5)]); ctx.lineDashOffset = -i * per; }
-      ctx.stroke();
+      ctx.strokeStyle = col; // 光暈用幾層半透明的粗線疊（不用 shadowBlur，手機比較不卡）
+      ctx.globalAlpha = 0.16 * pulse; ctx.lineWidth = 13; ctx.stroke();
+      ctx.globalAlpha = 0.38 * pulse; ctx.lineWidth = 7; ctx.stroke();  // 外面一圈光暈
+      ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.stroke();           // 亮邊
     });
     ctx.restore();
   }
@@ -520,13 +525,14 @@ function drawMonster(ctx, m, t) {
 
 // 玩家（左邊的駭客基地）
 function drawPlayer(ctx, x, y, t, hurt) {
-  const im = typeof artImg === 'function' ? artImg('base') : null;
-  if (im) { // A28 駭客基地
+  const bn = typeof baseArtName === 'function' ? baseArtName() : 'base';
+  const im = typeof artImg === 'function' ? (artImg(bn) || artImg('base')) : null;
+  if (im) { // 工單16：駭客基地 A103（外觀可換 A104），圖還沒載好先用 A28
     const dh = 84, dw = dh * im.naturalWidth / im.naturalHeight;
     const left = x - dw / 2, top = y + 24 - dh;
     ctx.drawImage(im, left, top, dw, dh);
     if (hurt > 0) {
-      const tt = tinted('base', '#ff2e4d');
+      const tt = tinted(artImg(bn) ? bn : 'base', '#ff2e4d');
       if (tt) { ctx.save(); ctx.globalAlpha = Math.min(0.32, hurt * 1.3); ctx.drawImage(tt, left, top, dw, dh); ctx.restore(); }
     }
     return;

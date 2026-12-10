@@ -9,7 +9,7 @@
     life:   { x: 80, y: 7, w: 58, h: 30 },
     gold:   { x: 138, y: 7, w: 80, h: 30 },
     shards: { x: 220, y: 7, w: 76, h: 30 },
-    odds:   { x: 297, y: 7, w: 22, h: 30 },
+    odds:   { x: 349, y: 597, w: 24, h: 24 }, // 工單16：圓形金色小問號，掛在商店右上角（最右邊那張卡的右上角）
     wcap:   { x: 322, y: 7, w: 64, h: 30 },  // 工單14 追加：武器數量／上限
     field:  { x: 0, y: 44, w: 390, h: 210 },
     speed:  { x: 306, y: 52, w: 76, h: 36 },
@@ -54,7 +54,7 @@
 
   // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
   const GROW = 194;
-  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'go'].includes(k);
+  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'go', 'odds'].includes(k);
   function apply() {
     const fk = (layoutOn() ? 0 : window.PHK_FK) || 0;
     for (const [k, el] of Object.entries(parts)) {

@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261209e'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261210a'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -12,11 +12,11 @@ const ART = {
 // 每個道具用哪張圖
 // 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、特斯拉 A96、蜂群 A97、衛星 A98（檔名就是素材編號）
 const ITEM_ART = {
-  drone: 'A05a-01', dog: 'A94', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
+  drone: 'A05a-01', dog: 'A94-01', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
   swarm: 'A97', frost: 'it_frost', sonic: 'it_sonic', drill: 'it_drill', sat: 'A98',
   sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
   mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
-  ra: 'it_ra', khonsu: 'it_khonsu', cobra: 'it_cobra', set: 'it_set', curse: 'it_curse',
+  ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
 };
 // 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
 const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true }, sat: { s: 0.96, dx: 0, dy: -0.18 } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
@@ -25,7 +25,9 @@ const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true }, sa
 const FIELD_ART = { swarm: 'A97m', drill: 'A99-base' };
 // 圖上的位置（0～1，佔圖寬／圖高的幾成）：衛星砲口、A98-1 橫掃時的砲口、A99-top 鑽頭在圖上的框
 const ART_PT = { satMuzzle: [0.5, 0.97], sweepMuzzle: [0.668, 0.834], drillTop: [0.326, 0.015, 0.678, 0.36] };
-function fieldArtName(id) { return FIELD_ART[id] || ITEM_ART[id]; }
+// 工單16：1～5 階新版升階圖（balance.js 的 TIER_ART，五張都齊的道具才有）：檔名「原編號-0階數」
+function itemArtName(id, tier) { const t = TIER_ART[id]; return t ? `${t}-0${Math.max(1, Math.min(5, tier || 1))}` : ITEM_ART[id]; }
+function fieldArtName(id, tier) { return FIELD_ART[id] || itemArtName(id, tier); }
 const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
 // 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
 const MONSTER_FIT = {
@@ -56,6 +58,8 @@ function artImg(name) {
 
 (function loadAll() {
   for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A99-top', 'A98-1'])) artLoad(n, `${n}.png`);
+  for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
+  for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
@@ -63,7 +67,7 @@ function artImg(name) {
     'ic_weapon', 'ic_shop', 'b_pharaoh2', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal']) artLoad(n, `${n}.png`);
   // 背景：第一張先載，其他的晚一點再載（手機省流量、開得快）
   artLoad('bg1', 'bg1.jpg');
-  setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); }, 1500);
+  setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); for (const n of new Set([...CHAPTER_BG.filter(b => b && !b.startsWith('bg')), ENDLESS_BG])) artLoad(n, `${n}.jpg`); }, 1500);
 })();
 
 /* ---------------- 道具框：四個角固定，中間的邊一段一段接上去 ---------------- */
@@ -126,7 +130,7 @@ function frameCanvas(kind, cells, u, dpr) {
 // 畫道具圖：照道具原本的方向畫好，再跟著道具一起轉
 function drawItemArt(ctx, item, x, y, u) {
   const def = ITEMS[item.id];
-  const im = artImg(ITEM_ART[item.id]);
+  const im = artImg(itemArtName(item.id, item.tier)) || artImg(ITEM_ART[item.id]);
   if (!im) return false;
   const rot = item.rot || 0;
   const w0 = def.w, h0 = def.h; // 沒轉之前的大小
@@ -221,5 +225,10 @@ function drawMonsterArt(ctx, m, x, y, t) {
   return true;
 }
 
-// 背景：1～10 波 A29、11～20 A30、21～30 A31、31～40 A32、41 以後 A33
-function bgForWave(w) { return `bg${Math.min(5, Math.floor((Math.max(1, w) - 1) / 10) + 1)}`; }
+// 背景（工單16）：照章節換（balance.js 的 CHAPTER_BG）；第 60 波以後是無盡冥界 A107
+function bgForWave(w) {
+  const c = Math.ceil(Math.max(1, w) / CHAPTER_WAVES);
+  return c > CHAPTER_N ? ENDLESS_BG : CHAPTER_BG[c] || 'bg1';
+}
+// 駭客基地外觀（工單16）：主畫面切換，存在 META.skin
+function baseArtName() { const k = (typeof META !== 'undefined' && META && META.skin) || 'A103'; return (SKINS[k] || SKINS.A103).img; }

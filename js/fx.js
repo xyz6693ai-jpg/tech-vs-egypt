@@ -135,40 +135,35 @@ function fxSparks(list, x, y, n, colors) {
 
 /* ---------------- 戰場上的武器 ---------------- */
 const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']);
-// 依背包裡的科技武器排位置：飛的在基地上方、地上的在基地前面；太多就縮小、排兩排
+// 工單16（挑款 B）：照背包裡的排法，一格一格擺在基地前面
+// 背包每一格對到戰場上一小格：背包左邊＝靠近基地，背包上面＝戰場上面；武器放在它在背包裡那塊的正中間
+// 飛的（無人機、蜂群、衛星）照樣上下飄；排不下就整塊縮小（FIELD_PACK 調大小、位置）
+const FIELD_PACK = { left: 30, right: 200, top: 18, cellMax: 26 };
 function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
-  const fly = [], ground = [];
-  for (const it of items) {
-    if (ITEMS[it.id].kind !== 'atk') continue;
-    (FLY_WEAPONS.has(it.id) ? fly : ground).push(it);
-  }
+  const ws = items.filter(it => ITEMS[it.id].kind === 'atk');
+  if (!ws.length) return [];
+  const cellsOfIt = it => (it.cells || [[0, 0]]).map(([cx, cy]) => [it.x + cx, it.y + cy]);
+  let x0 = 99, y0 = 99, x1 = -1, y1 = -1;
+  for (const it of ws) for (const [cx, cy] of cellsOfIt(it)) { x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy); }
+  const cols = x1 - x0 + 1, rows = y1 - y0 + 1;
+  const top = flyY - FIELD_PACK.top, bottom = groundY + 6;
+  const cs = Math.min(FIELD_PACK.cellMax, (FIELD_PACK.right - FIELD_PACK.left) / cols, (bottom - top) / rows);
+  const ox = baseX + FIELD_PACK.left, oy = bottom - rows * cs; // 整塊貼地，靠基地
   const out = [];
-  // 飛的：基地上方，從左邊排過去；一排放不下就兩排、再多就縮小
-  const fSize = fly.length > 8 ? 19 : fly.length > 4 ? 23 : 28;
-  const fPer = Math.max(1, Math.floor(100 / (fSize * 1.12)));
-  fly.forEach((it, i) => {
-    const row = Math.floor(i / fPer), col = i % fPer;
-    out.push({ it, fly: true, size: fSize, maxW: fSize * 1.12, x: 4 + fSize * 0.56 + col * fSize * 1.12 + (row % 2) * fSize * 0.5, y: flyY - row * fSize * 0.9 });
-  });
-  // 地上的：站在基地前面的地上（畫面最下面那條），平均分格子；一排放不下就排第二、三排（後排高一點）
-  const gRows = ground.length > 10 ? 3 : ground.length > 4 ? 2 : 1;
-  const gPer = Math.max(1, Math.ceil(ground.length / gRows));
-  const slotW = Math.min(36, 96 / gPer);
-  const gSize = Math.min(32, slotW * 1.1);
-  // 雷射砲塔又扁又長：排到最前排最右邊，才不會被基地和特斯拉擋住
-  ground.sort((a, b) => (a.id === 'laser') - (b.id === 'laser'));
-  const lastN = ground.length - (gRows - 1) * gPer; // 最前排有幾個（不滿就靠右排）
-  ground.forEach((it, i) => {
-    const row = Math.floor(i / gPer);
-    const col = i % gPer + (row === gRows - 1 && lastN > 0 ? gPer - lastN : 0);
-    const back = gRows - 1 - row; // 後排先排（畫在後面）
-    out.push({ it, fly: false, size: gSize, maxW: slotW * (it.id === 'laser' ? 1.6 : 1.15), x: 6 + slotW * (col + 0.5) + (back % 2) * slotW * 0.3, y: groundY + 14 - back * gSize * 0.45 });
-  });
+  for (const it of ws) {
+    const cl = cellsOfIt(it);
+    const cx = cl.reduce((a, p) => a + p[0], 0) / cl.length, cy = cl.reduce((a, p) => a + p[1], 0) / cl.length;
+    const bw = Math.max(...cl.map(p => p[0])) - Math.min(...cl.map(p => p[0])) + 1, bh = Math.max(...cl.map(p => p[1])) - Math.min(...cl.map(p => p[1])) + 1;
+    const x = ox + (cx - x0 + 0.5) * cs, ymid = oy + (cy - y0 + 0.5) * cs;
+    const size = Math.min(34, cs * Math.max(1, Math.min(bw, bh)) * 1.05);
+    const fly = FLY_WEAPONS.has(it.id);
+    out.push({ it, fly, size, maxW: cs * Math.max(bw, bh) * 1.1, x, y: fly ? ymid : ymid + size / 2 });
+  }
   return out;
 }
 const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
 function fxDrawWeapon(ctx, p, t, born, kick) {
-  const art = p.art || (typeof fieldArtName === 'function' ? fieldArtName(p.it.id) : ITEM_ART[p.it.id]); // p.art：衛星橫掃時換成 A98-1
+  const art = p.art || (typeof fieldArtName === 'function' ? fieldArtName(p.it.id, p.it.tier) : ITEM_ART[p.it.id]); // p.art：衛星橫掃時換成 A98-1
   const im = artImg(art);
   if (!im) return;
   const age = t - born;

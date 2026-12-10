@@ -120,7 +120,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261209e) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261210a) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -129,7 +129,11 @@ img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: n
 .pick-icon img.ic { height: 52px; vertical-align: middle; }
 .upg-buy img.ic { height: 20px; vertical-align: -4px; margin-right: 2px; }
 .gold b { color: #ffd34d; }
-.odds-btn { padding: 0; font-size: 16px; background: rgba(255,255,255,.08); box-shadow: none; }
+/* 工單16（挑款 A）：商店機率＝圓形金色小問號，掛在商店右上角 */
+.odds-btn { z-index: 6; padding: 0; width: 24px; height: 24px; border-radius: 50%; font-size: 16px; font-weight: 900; line-height: 1; color: #1a1200; background: radial-gradient(circle at 35% 30%, #ffe89a, #f2c14e 60%, #c48f1c); border: 2px solid #1a1200; box-shadow: 0 2px 0 #000, 0 0 8px rgba(242,193,78,.55); display: flex; align-items: center; justify-content: center; }
+.odds-tier { cursor: pointer; padding: 6px 4px; border-radius: 10px; border: 2px solid transparent; min-width: 54px; }
+.odds-tier.on { background: #203a44; border-color: #35e0e8; color: #35e0e8; box-shadow: 0 0 10px rgba(53,224,232,.5); }
+.odds-hint { text-align: center; font-size: 13px; color: #9a90b8; margin: -6px 0 10px; }
 .speed-btn { z-index: 3; padding: 0; font-size: 16px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.35); }
 .speed-btn.on { background: #ffd34d; color: #000; border-color: #ffd34d; }
 .act { font-size: 17px; padding: 0; }
@@ -223,7 +227,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .overlay.talent { z-index: 60; background: radial-gradient(circle at 50% 45%, #2b2040 0%, #0b0912 80%); display: block; padding: 0; }
 .overlay.talent .sub-head { position: absolute; left: 0; top: 10px; margin: 0; height: 50px; }
 .overlay.talent .head-shards img.ic { height: 24px; vertical-align: -4px; }
-#talCanvas { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; touch-action: none; }
+#talCanvas { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; touch-action: none; background-color: #060a10; background-image: linear-gradient(rgba(53,224,232,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(53,224,232,.06) 1px, transparent 1px); }
 .tal-reset { position: absolute; left: 10px; bottom: 12px; height: 52px; padding: 0 14px; font-size: 18px; border-radius: 14px; background: linear-gradient(#4a3a6a, #2e2446); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .tal-reset small { font-size: 12px; opacity: .8; font-weight: 700; }
 .tal-card { position: absolute; left: 12px; right: 12px; bottom: 74px; background: rgba(14,11,22,.97); border: 2px solid var(--tc, #ffd34d); border-radius: 16px; padding: 12px 14px; box-shadow: 0 0 18px rgba(0,0,0,.6); }
@@ -378,3 +382,38 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tut-hand { position: absolute; font-size: 40px; left: var(--ax); top: var(--ay); animation: tutDrag 2s ease-in-out infinite; filter: drop-shadow(0 2px 4px #000); }
 .tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
 @keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
+/* 工單16：主畫面 A108、標題《法老被駭了》、無盡冥界、造型切換 */
+.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261210a) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
+.overlay.home .home-title { font-size: 46px; color: #ffd76a; letter-spacing: 6px; text-shadow: 0 0 6px #000, 0 2px 0 #7a4b00, 0 0 22px rgba(53,224,232,.55); margin-bottom: auto; }
+.overlay.home .home-title::before, .overlay.home .home-title::after { color: #35e0e8; font-size: 34px; }
+.overlay.home .home-title::before { content: '《'; }
+.overlay.home .home-title::after { content: '》'; }
+.overlay.home .home-tiles { margin: 0; }
+.overlay.home .tile { height: 64px; background: rgba(13,10,24,.82); }
+.home-row { margin-bottom: 14px; }
+.home-row { display: flex; gap: 10px; align-items: center; }
+.endless-btn { background: linear-gradient(#3a1d5c, #1c0f30); border: 2px solid #8a5cff; color: #e5d4ff; }
+.endless-btn small { font-size: 13px; opacity: .8; }
+.skin-btn { height: 40px; padding: 0 12px 0 4px; font-size: 14px; border-radius: 12px; background: rgba(13,10,24,.85); border: 1px solid #3b3350; display: flex; align-items: center; gap: 6px; color: #ffe08a; }
+.skin-btn img { height: 34px; }
+.ld.skin b img.ic { height: 24px; vertical-align: -6px; }
+/* 工單16：主線通關成績單 */
+.overlay.clear { z-index: 85; background: radial-gradient(circle at 50% 35%, #1b3a2e 0%, #05040b 75%); }
+.clear-title { font-size: 58px; font-weight: 900; color: #7dffb0; letter-spacing: 8px; text-shadow: 0 0 20px rgba(125,255,176,.5); }
+.clear-name { font-size: 20px; font-weight: 900; color: #ffd76a; margin-top: 6px; }
+.clear-box .lose-sub { margin: 6px 0 18px; font-size: 18px; }
+.clear-box .lose-note { margin: 8px 0 14px; color: #b9b0cc; font-size: 14px; }
+.clear-box .lose-ads { display: flex; justify-content: center; margin-bottom: 14px; }
+/* 工單16：管理員權限動畫 */
+.overlay.admin { z-index: 86; background: #020804; }
+.admin-box { width: 340px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.admin-head { font-size: 28px; font-weight: 900; color: #7dffb0; text-shadow: 0 0 14px rgba(125,255,176,.6); min-height: 40px; margin-bottom: 18px; text-align: center; }
+.admin-lines p.al { font-size: 19px; margin: 10px 0; min-height: 26px; color: #9fe8ff; }
+.admin-lines p.al.lock { color: #6d7a86; }
+.admin-lines p.al .tail { color: #7dffb0; font-weight: 900; }
+.admin-lines p.al.lock .tail { color: #ffb347; }
+.overlay.admin .cut-next { text-align: center; margin-top: 30px; }
+/* 工單16：測試模式按鈕（透明、可以拖） */
+.test-btn { position: fixed; z-index: 999; width: 46px; height: 46px; padding: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.35); box-shadow: none; opacity: .55; touch-action: none; }
+.test-btn.rec { opacity: 1; background: rgba(255,60,80,.75); border-color: #fff; color: #fff; animation: eggFlash .6s steps(2) infinite; }
+#talFog { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; pointer-events: none; }

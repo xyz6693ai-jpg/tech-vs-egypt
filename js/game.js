@@ -172,7 +172,7 @@ function newGame(startWave = 1) {
 // 存檔格式（第 3 版）：{ v, wave, startWave, life, maxLife, gold, phase, open, cellsBought, slots, runShards, startBest, cheered,
 //   rerolls, kills, healAcc, goldAcc, bonus, gains, picks, pickKind, shop, next, items:[{id,tier,x,y,rot}] }
 function saveGame() {
-  if (!G || G.phase === 'lost' || G.phase === 'fight' || G.noSave) return;
+  if (!G || G.phase === 'lost' || G.phase === 'clear' || G.phase === 'fight' || G.noSave) return;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData())); } catch (e) { /* 存不了就算了 */ }
 }
 function saveData() {
@@ -462,10 +462,11 @@ function shopPrice(o) {
   const p = itemPrice(o.id, o.tier);
   return o.tier >= 2 ? Math.max(1, Math.round(p * (1 - tal('tierCut')))) : p;
 }
-// 商店鎖定（天賦「商店鎖定」解鎖）：鎖一次的價錢
-function lockPrice() { return Math.max(1, TALENT_RULE.lockPrice - tal('lockCheap')); }
+// 商店鎖定（工單16：一開始就能用，不用點天賦）：一格一格鎖、可以鎖好幾格，每鎖一格付一次算力
+// 價錢開局貴，天賦點越多越便宜（balance.js 的 SHOP_LOCK）；鎖住的格子刷新和下一波都不會變
+function lockPrice() { return Math.max(SHOP_LOCK.min, Math.round(SHOP_LOCK.base * (1 - SHOP_LOCK.perTalent * talCount()))); }
 function toggleLock(i) {
-  if (!tal('shopLock') || G.phase !== 'shop' || !G.shop[i]) return false;
+  if (G.phase !== 'shop' || !G.shop[i]) return false;
   if (G.locks[i]) { G.locks[i] = false; renderUI(); return true; } // 打開鎖：不用錢
   const c = lockPrice();
   if (G.gold < c) { toast('算力不夠'); return false; }
@@ -790,7 +791,7 @@ function fxDamageText(m, dmg, crit, color) {
 // 武器在戰場上的位置（背包換了才重排）
 let wspotKey = '', wspotMap = new Map();
 function weaponSpots() {
-  const key = G.items.filter(i => ITEMS[i.id].kind === 'atk').map(i => i.uid + i.id).join(',') + '|' + Math.round(PLAYER_Y);
+  const key = G.items.filter(i => ITEMS[i.id].kind === 'atk').map(i => `${i.uid}${i.id}@${i.x},${i.y},${i.rot}`).join(',') + '|' + Math.round(PLAYER_Y); // 工單16：照背包排法，搬動了就重排
   if (key !== wspotKey) {
     wspotKey = key; wspotMap = new Map();
     for (const p of fxWeaponLayout(G.items, PLAYER_X, PLAYER_Y + 24, FLY_Y)) wspotMap.set(p.it.uid, p);
@@ -1709,10 +1710,12 @@ function winWave() {
   } else {
     G.phase = 'shop';
   }
-  if (done === CHAPTER_N * CHAPTER_WAVES) G.banner = { text: '主線通關！開放無盡模式', t: 3, gold: true };
+  // 工單16：打倒第 12 章的王 = 主線通關（不再直接接無盡）：對話 → 結局動畫＋《起點》彩蛋 → 成績單 → 管理員動畫 → 主畫面
+  const isClear = done === CHAPTER_N * CHAPTER_WAVES;
+  if (isClear) { G.phase = 'clear'; G.picks = null; G.banner = { text: '主線通關！', t: 3, gold: true }; clearSave(); }
   const talk = G.bossTalk;
   G.bossTalk = null;
-  const after = () => { if (G.phase === 'pick') showPick(); renderUI(); };
+  const after = isClear ? showClear : () => { if (G.phase === 'pick') showPick(); renderUI(); };
   // 工單15 過場動畫：第 4 章（賽特）、第 8 章（荷魯斯）、第 12 章（結局）第一次打倒王、對話講完後播
   const cut = talk && talk.isNew ? Object.keys(CUTSCENES).find(k => CUTSCENES[k].after === talk.c) : null;
   const afterTalk = cut ? () => playCutscene(cut, after) : after;
@@ -1974,7 +1977,7 @@ function drawField() {
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
   drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * 3 * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
-  if (artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - 84 - 10, G.life, G.maxLife, G.time);
+  if (artImg(baseArtName()) || artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - 84 - 10, G.life, G.maxLife, G.time);
   // 緊急護盾（這一波已經扣到上限）
   if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
     c.save();
@@ -2839,7 +2842,7 @@ function renderUI() {
     pr.textContent = cost;
     card.appendChild(pr);
     // 商店鎖定：左下角一個小鎖頭（點了鎖住／打開）
-    if (tal('shopLock')) {
+    {
       const lk = document.createElement('button');
       lk.type = 'button';
       lk.className = 'card-lock' + (G.locks[i] ? ' on' : '');
@@ -2906,6 +2909,93 @@ function firstClearChips() {
   const cell = TALENT_BOARD.cells.find(c => c.ring === r);
   return cell ? cell.cost : 0;
 }
+/* ---------------- 工單16：主線通關成績單、管理員權限動畫、無盡冥界 ---------------- */
+function showClear() {
+  G.phase = 'clear'; G.paused = true;
+  clearSave();
+  const first = !META.mainClear;
+  META.mainClear = true;
+  META.best = Math.max(META.best, G.wave);
+  META.runs++;
+  saveMeta();
+  $('clearName').textContent = `稱號：${CLEAR_TITLE}`;
+  $('clearSub').textContent = `打倒第 ${CHAPTER_N} 章的王${first ? '・第一次通關' : ''}`;
+  $('clearShards').textContent = `+${G.runShards}`;
+  $('clearNote').textContent = `這局拿到 ${G.runShards} 資料晶片，共 ${META.shards}`;
+  renderClearAds();
+  $('clearScreen').classList.remove('hidden');
+  hideTip();
+  renderUI();
+}
+function renderClearAds() {
+  $('btnClearDouble').classList.toggle('hidden', !!G.doubled || !(G.runShards > 0));
+  $('btnClearDouble').innerHTML = `${adFree() ? '' : '📺 '}資料晶片翻倍<small>+${G.runShards}</small>`;
+}
+$('btnClearDouble').addEventListener('click', () => showAd('資料晶片翻倍', () => {
+  if (G.doubled) return;
+  META.shards += G.runShards; G.runShards *= 2; G.doubled = true; saveMeta();
+  $('clearShards').textContent = `+${G.runShards}`;
+  $('clearNote').textContent = `這局拿到 ${G.runShards} 資料晶片，共 ${META.shards}`;
+  renderClearAds();
+}));
+$('btnClearOk').addEventListener('click', () => { $('clearScreen').classList.add('hidden'); playAdmin(() => showScreen('homeScreen')); });
+// 管理員權限動畫：一行一行打字；第二行（奇點編譯）顯示上鎖；沒有選擇，打完點一下回主畫面
+let adminTimer = 0;
+function playAdmin(then) {
+  const box = $('adminScreen'), head = $('adminHead'), list = $('adminLines'), nx = $('adminNext');
+  head.textContent = ''; list.innerHTML = ''; nx.textContent = '';
+  box.classList.remove('hidden');
+  const steps = [{ el: head, txt: ADMIN_ANIM.head }].concat(ADMIN_ANIM.lines.map(l => {
+    const p = document.createElement('p'); p.className = `al ${l.open ? 'open' : 'lock'}`; list.appendChild(p);
+    return { el: p, txt: `> ${l.txt}`, tail: l.open ? '  ✔' : '  🔒 未解鎖' };
+  }));
+  let si = 0, ci = 0, done = false;
+  const tick = () => {
+    const s = steps[si];
+    if (!s) { done = true; nx.textContent = '點一下回主畫面'; return; }
+    ci++;
+    s.el.textContent = s.txt.slice(0, ci);
+    if (ci >= s.txt.length) {
+      if (s.tail) { const t = document.createElement('span'); t.className = 'tail'; t.textContent = s.tail; s.el.appendChild(t); }
+      si++; ci = 0; adminTimer = setTimeout(tick, ADMIN_ANIM.lineGap * 1000); return;
+    }
+    adminTimer = setTimeout(tick, 70);
+  };
+  clearTimeout(adminTimer);
+  adminTimer = setTimeout(tick, 400);
+  box.onclick = () => {
+    if (!done) { // 點一下直接打完
+      clearTimeout(adminTimer);
+      for (; si < steps.length; si++) { const s = steps[si]; s.el.textContent = s.txt; if (s.tail) { const t = document.createElement('span'); t.className = 'tail'; t.textContent = s.tail; s.el.appendChild(t); } }
+      done = true; nx.textContent = '點一下回主畫面'; return;
+    }
+    box.classList.add('hidden'); box.onclick = null;
+    if (then) then();
+  };
+}
+// 無盡冥界：主線通關後在主畫面開，第 61 波起的另一局，分開結算
+function endlessOn() { return !!META.mainClear; }
+function beginEndless() {
+  if (!endlessOn()) return;
+  if (hasRun() && !confirm('放棄現在這一局，開新的？')) return;
+  beginRun(CHAPTER_N * CHAPTER_WAVES + 1);
+}
+$('btnEndless').addEventListener('click', beginEndless);
+// 基地造型：預設 A103 駭客；第 7 天登入拿到 A104 埃及祭司
+function ownedSkins() { return Object.keys(SKINS).filter(k => SKINS[k].open || (META.skins || []).includes(k)); }
+function renderSkinBtn() {
+  const k = SKINS[META.skin] && ownedSkins().includes(META.skin) ? META.skin : 'A103';
+  $('skinImg').src = `img/${SKINS[k].img}.png?v=${ART_V}`;
+  $('skinName').textContent = `造型：${SKINS[k].name}`;
+}
+$('btnSkin').addEventListener('click', () => {
+  const own = ownedSkins();
+  if (own.length < 2) { toast('第 7 天登入可拿到「埃及祭司」造型'); return; }
+  const i = own.indexOf(META.skin || 'A103');
+  META.skin = own[(i + 1) % own.length]; saveMeta();
+  renderSkinBtn();
+  toast(`基地造型：${SKINS[META.skin].name}`);
+});
 // 輸了的畫面：看廣告回溯（回到這一波開打前、基地回半血）、看廣告晶片翻倍
 function renderLoseAds() {
   const canRw = !!G.rewindSnap && G.rewinds < rewindMax();
@@ -2962,14 +3052,19 @@ function checkLogin() {
   if (META.login.day === t) return false;
   META.login.day = t;
   META.login.n = (META.login.n % LOGIN_CHIPS.length) + 1;
-  const chips = LOGIN_CHIPS[META.login.n - 1];
+  // 工單16：第 7 天送 A104 埃及祭司造型（看廣告拿不到）；已經有了就照舊給晶片
+  if (!META.skins) META.skins = [];
+  const skinDay = META.login.n === LOGIN_CHIPS.length && !META.skins.includes(LOGIN_DAY7_SKIN);
+  const chips = skinDay ? 0 : LOGIN_CHIPS[META.login.n - 1];
   META.shards += chips;
+  if (skinDay) { META.skins.push(LOGIN_DAY7_SKIN); META.skin = LOGIN_DAY7_SKIN; }
+  const day7Skin = !META.skins.includes(LOGIN_DAY7_SKIN) || skinDay;
   // 買了去除廣告的：每天登入自動算看過一次「天賦第 2 頁」廣告
   if (META.noAds) talPageAdMark(true);
   saveMeta();
   const box = $('loginDays');
-  box.innerHTML = LOGIN_CHIPS.map((v, i) => `<div class="ld${i + 1 < META.login.n ? ' got' : i + 1 === META.login.n ? ' now' : ''}"><small>第${i + 1}天</small><b>${iconHTML('ic_shard', '💎')}${v}</b></div>`).join('');
-  $('loginSub').textContent = `今天是第 ${META.login.n} 天，拿到 ${chips} 資料晶片（斷掉不會歸零）`;
+  box.innerHTML = LOGIN_CHIPS.map((v, i) => `<div class="ld${i + 1 < META.login.n ? ' got' : i + 1 === META.login.n ? ' now' : ''}${i === LOGIN_CHIPS.length - 1 && day7Skin ? ' skin' : ''}"><small>第${i + 1}天</small><b>${i === LOGIN_CHIPS.length - 1 && day7Skin ? `<img class="ic" src="img/${SKINS[LOGIN_DAY7_SKIN].img}.png?v=${ART_V}" alt="">祭司` : iconHTML('ic_shard', '💎') + v}</b></div>`).join('');
+  $('loginSub').textContent = skinDay ? `今天是第 ${META.login.n} 天，拿到「${SKINS[LOGIN_DAY7_SKIN].name}」基地造型！（主畫面可以換）` : `今天是第 ${META.login.n} 天，拿到 ${chips} 資料晶片（斷掉不會歸零）`;
   $('loginScreen').classList.remove('hidden');
   return true;
 }
@@ -3057,7 +3152,7 @@ function showScreen(id) {
 function hasRun() {
   let saved = null;
   try { saved = localStorage.getItem(SAVE_KEY); } catch (e) { /* 無 */ }
-  return !!G && G.phase !== 'lost' && saved !== null;
+  return !!G && G.phase !== 'lost' && G.phase !== 'clear' && saved !== null;
 }
 function renderHome() {
   $('homeBest').textContent = META.best ? `第 ${META.best} 波` : '—';
@@ -3070,6 +3165,10 @@ function renderHome() {
   $('btnStart').classList.toggle('home-main', !cont);
   $('btnStart').classList.toggle('home-sub', cont);
   $('btnNoAds').classList.toggle('hidden', !!META.noAds);
+  if (!META.mainClear && (META.bossNew || []).includes(CHAPTER_N)) { META.mainClear = true; saveMeta(); } // 舊存檔：以前打倒過第 12 章的王，算已通關
+  $('btnEndless').classList.toggle('hidden', !endlessOn());
+  $('endlessBest').textContent = META.endlessBest ? `最高第 ${META.endlessBest} 波` : '';
+  renderSkinBtn();
 }
 function resume() {
   showScreen(null);
@@ -3148,9 +3247,9 @@ function showOdds() {
   const odds = tierOdds(G.wave, tal('tierLuck')); // 工單15：1～5 階基本機率表，天賦 tierLuck 可調高高階
   let h = `<div class="odds-title">第${G.wave}波 商店</div><div class="odds-tiers">`;
   odds.forEach((p, i) => {
-    h += `<div class="odds-tier${p > 0 ? '' : ' zero'}"><span class="tb t${i + 1}">${i + 1}</span>${(p * 100).toFixed(p > 0 && p < 0.1 ? 1 : 0)}%</div>`;
+    h += `<div class="odds-tier${p > 0 ? '' : ' zero'}${G.oddsTier === i + 1 ? ' on' : ''}" data-t="${i + 1}"><span class="tb t${i + 1}">${i + 1}</span>${(p * 100).toFixed(p > 0 && p < 0.1 ? 1 : 0)}%</div>`;
   });
-  h += '</div><div class="odds-items" id="oddsItems"></div>';
+  h += '</div><div class="odds-hint">點一階看看（點過的那一階會亮）</div><div class="odds-items" id="oddsItems"></div>';
   $('oddsBody').innerHTML = h;
   const grid = $('oddsItems');
   for (const id of [...ATK_IDS, ...BUF_IDS]) {
@@ -3175,7 +3274,11 @@ function showOdds() {
   $('oddsPanel').classList.remove('hidden');
 }
 $('btnOdds').addEventListener('click', ev => { ev.stopPropagation(); showOdds(); });
-$('oddsPanel').addEventListener('click', () => $('oddsPanel').classList.add('hidden'));
+$('oddsPanel').addEventListener('click', ev => {
+  const t = ev.target.closest('.odds-tier'); // 工單16：點 1～5 階其中一階，那一階亮起來（記住，下次打開還亮著）
+  if (t) { G.oddsTier = G.oddsTier === Number(t.dataset.t) ? 0 : Number(t.dataset.t); $('oddsPanel').querySelectorAll('.odds-tier').forEach(e => e.classList.toggle('on', Number(e.dataset.t) === G.oddsTier)); return; }
+  $('oddsPanel').classList.add('hidden');
+});
 
 /* ---------------- 數值面板（點基地打開） ---------------- */
 function statsHTML() {
@@ -3402,4 +3505,4 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath };
+window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave };
