@@ -127,17 +127,18 @@ const testMode = (() => {
     addEventListener('resize', place);
   }
   function unmount() { if (btn) { btn.remove(); btn = null; } }
+  function bodyFlag() { document.body.classList.toggle('test-on', on); if (typeof onTestChange === 'function') onTestChange(on); if (on && typeof cheatMount === 'function') cheatMount(); } // 工單18：測試模式才看得到的東西（.test-only）
   function set(v) {
     on = !!v;
     try { if (on) localStorage.setItem(TEST_MODE.key, '1'); else localStorage.removeItem(TEST_MODE.key); } catch (e) { /* 無 */ }
     if (on) mount(); else unmount();
-    renderSeg();
+    renderSeg(); bodyFlag();
   }
   function renderSeg() { const s = document.getElementById('segTest'); if (s) for (const b of s.children) b.classList.toggle('on', (b.dataset.v === '1') === on); }
   const seg = document.getElementById('segTest');
   if (seg) seg.addEventListener('click', ev => { if (ev.target.dataset.v) set(ev.target.dataset.v === '1'); });
   const sb = document.getElementById('btnSettings');
   if (sb) sb.addEventListener('click', renderSeg);
-  mount(); renderSeg();
+  mount(); renderSeg(); bodyFlag();
   return { get on() { return on; }, set, shot, stamp };
 })();

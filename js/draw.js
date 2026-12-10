@@ -172,6 +172,17 @@ function drawSymbol(ctx, id, cx, cy, s) {
 }
 
 // 階級顏色（二～五階）
+// 工單18：屬性顏色調亮、調淡（跟白色混）
+function paleElem(el, a = 0.3, mix = 0.45) {
+  const n = parseInt(ELEMS[el].color.slice(1), 16), m = v => Math.round(v + (255 - v) * mix);
+  return `rgba(${m(n >> 16)},${m((n >> 8) & 255)},${m(n & 255)},${a})`;
+}
+function roundRectPath(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function tierStar(g, x, y, r, fill) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+  g.closePath(); g.fillStyle = fill; g.fill();
+}
 const TIER_COLORS = [null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
 // 屬性小圖（白線，不寫字）：r 是半徑
 function drawElemGlyph(ctx, el, cx, cy, r, color) {
@@ -309,6 +320,12 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
       shapePath(ctx, cells, x, y, u, u * 0.2, u * 0.12);
       ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
     }
+    // 工單18（挑款 4A，調亮調淡）：自己的屬性＝整格淡淡的底色
+    const own = def.elemOf || (def.elem ? Object.keys(def.elem)[0] : null);
+    if (own) {
+      ctx.save(); shapePath(ctx, cells, x, y, u, pad + 1, u * 0.16); ctx.clip();
+      ctx.fillStyle = paleElem(own, 0.30); ctx.fillRect(x, y, w * u, h * u); ctx.restore();
+    }
     drawItemArt(ctx, item, x, y, u);
     if (opts.flash) {
       ctx.save(); shapePath(ctx, cells, x, y, u, pad, 10); ctx.clip();
@@ -345,49 +362,36 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   }
   drawSymbol(ctx, item.id, sx, sy, ss);
   }
-  // 武器自帶的屬性：左上角小圖
-  if (def.elem && !opts.noTier) {
-    const el = Object.keys(def.elem)[0];
-    const [cx0, cy0] = cells[0];
-    const rr = Math.max(5, Math.min(8, u * 0.16));
-    ctx.beginPath(); ctx.arc(x + cx0 * u + pad + rr + 2, y + cy0 * u + pad + rr + 2, rr + 1.5, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fill();
-    drawElemGlyph(ctx, el, x + cx0 * u + pad + rr + 2, y + cy0 * u + pad + rr + 2, rr * 0.8, ELEMS[el].color);
-  }
-  // 階級：最右下那一格的右下角數字徽章（一階不標）
-  if (item.tier > 1 && !opts.noTier) {
-    let br = cells[0];
-    for (const p of cells) if (p[1] > br[1] || (p[1] === br[1] && p[0] > br[0])) br = p;
-    const r = Math.max(8, Math.min(12, u * 0.2));
-    let bx = x + (br[0] + 1) * u - pad - r - 1, by = y + (br[1] + 1) * u - pad - r - 1;
-    const auto = typeof ITEM_FIT !== 'undefined' && ITEM_FIT[item.id] && ITEM_FIT[item.id].badgeAuto && badgeSpot(item, cells, u, pad, r);
-    if (auto) { bx = x + auto[0]; by = y + auto[1]; }
-    ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2);
-    ctx.fillStyle = TIER_COLORS[item.tier - 1];
-    if (item.tier === TIER_MAX) { ctx.shadowColor = '#fff'; ctx.shadowBlur = 10; }
-    ctx.fill(); ctx.shadowBlur = 0;
-    ctx.lineWidth = 2; ctx.strokeStyle = '#111'; ctx.stroke();
-    ctx.fillStyle = '#111';
-    ctx.font = `900 ${Math.round(r * 1.4)}px -apple-system, sans-serif`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(item.tier), bx, by + 1);
-  }
-  // 工單16（挑款 B）：武器沾到旁邊屬性遺物的屬性 → 格子外框發那個屬性顏色的光（吸了兩種以上就分段發光）
-  if (opts.absorb && opts.absorb.length) {
-    const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
-    const pulse = 0.75 + 0.25 * Math.sin(now * 3.2);
+  // 工單18（挑款 2A 改）：每件都放「★階數」，很小，放在左上角那一格的左上角
+  if (!opts.noTier) {
+    let tl = cells[0];
+    for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
+    const fs = Math.max(8, Math.min(10, u * 0.2)), bh = fs + 3, bw = fs * 1.75 + 2;
+    const bx = x + tl[0] * u + pad + 1, by = y + tl[1] * u + pad + 1;
     ctx.save();
-    shapePath(ctx, cells, x, y, u, 2, u * 0.2);
-    const n = opts.absorb.length, per = (w + h) * 2 * u / n;
-    opts.absorb.forEach((el, i) => {
-      const col = ELEMS[el].color;
-      if (n > 1) { ctx.setLineDash([per * 0.5, per * (n - 0.5)]); ctx.lineDashOffset = -i * per; }
-      ctx.strokeStyle = col; // 光暈用幾層半透明的粗線疊（不用 shadowBlur，手機比較不卡）
-      ctx.globalAlpha = 0.16 * pulse; ctx.lineWidth = 13; ctx.stroke();
-      ctx.globalAlpha = 0.38 * pulse; ctx.lineWidth = 7; ctx.stroke();  // 外面一圈光暈
-      ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.stroke();           // 亮邊
-    });
+    ctx.fillStyle = 'rgba(8,6,14,.62)'; roundRectPath(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
+    tierStar(ctx, bx + bh * 0.5, by + bh / 2, fs * 0.42, item.tier >= TIER_MAX ? '#fff3a0' : '#ffd34d');
+    ctx.fillStyle = '#fff'; ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(item.tier), bx + bh * 0.5 + fs * 0.45, by + bh / 2 + 0.5);
     ctx.restore();
+  }
+  // 工單18（挑款 4A）：吸到旁邊遺物的屬性＝右上角小圓點（一個屬性一顆）
+  if (opts.absorb && opts.absorb.length) {
+    let tr = cells[0];
+    for (const p of cells) if (p[1] < tr[1] || (p[1] === tr[1] && p[0] > tr[0])) tr = p;
+    const r = Math.max(3, Math.min(4.5, u * 0.09));
+    opts.absorb.forEach((el, i) => {
+      const dx = x + (tr[0] + 1) * u - pad - r - 2 - i * (r * 2 + 2), dy = y + tr[1] * u + pad + r + 2;
+      ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fillStyle = paleElem(el, 1, 0.25); ctx.fill();
+      ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(10,8,16,.9)'; ctx.stroke();
+    });
+  }
+  // 工單18：外框平常不發光；拖著遺物經過時，會被它影響的武器外框才亮
+  if (opts.hot) {
+    const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    ctx.save(); shapePath(ctx, cells, x, y, u, 2, u * 0.2); ctx.strokeStyle = opts.hot;
+    ctx.globalAlpha = 0.3 + 0.2 * Math.sin(now * 10); ctx.lineWidth = 8; ctx.stroke();
+    ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
   }
   if (opts.selected) {
     shapePath(ctx, cells, x, y, u, 1, 11);

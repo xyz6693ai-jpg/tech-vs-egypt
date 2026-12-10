@@ -398,7 +398,8 @@ function fxStar(ctx, x, y, r, col) {
   ctx.closePath(); ctx.fill();
 }
 // 一般數字：顏色＝屬性（火橘、冰藍、毒綠、雷黃、詛咒紫、一般白）
-const DMG_COLOR = { fire: '#ff9a3c', ice: '#8fe3ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#d08bff', none: '#ffffff' };
+const DMG_COLOR = { fire: '#ff5a3c', ice: '#5ec8ff', poison: '#5ce65c', bolt: '#ffe94d', curse: '#b56bff', none: '#ffffff' }; // 工單18（挑款 3C）：火紅、冰藍、毒綠、雷黃、詛咒紫
+const DMG_RES_COLOR = '#9a96a6'; // 打到抗性：灰色、縮小
 function fxMainElem(elem) {
   let best = 'none', bp = 0;
   for (const [k, p] of Object.entries(elem || {})) if (p > bp) { bp = p; best = k; }

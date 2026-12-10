@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>數值總表（js/balance.js 現在的值）</title>
+<style>
+  html, body { margin: 0; background: #14111d; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  body { padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 24px); }
+  .lead { font-size: 19px; font-weight: 900; text-align: center; padding: 10px 8px; border-radius: 12px; background: #1f2a20; color: #8fe0a6; margin-bottom: 6px; }
+  .sum { font-size: 14px; text-align: center; color: #cfc6e6; margin-bottom: 4px; }
+  details { background: #1f1a2c; border-radius: 12px; margin: 8px 0; padding: 2px 10px; border: 1px solid #2e2840; }
+  summary { font-size: 17px; font-weight: 800; color: #ffd27a; padding: 10px 0; cursor: pointer; }
+  summary small { color: #9a90b8; font-weight: 400; font-size: 13px; margin-left: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 8px; }
+  td, th { padding: 5px 4px; border-top: 1px solid #2e2840; vertical-align: top; text-align: left; }
+  th { color: #9a90b8; font-weight: 600; font-size: 12px; }
+  td.v { text-align: right; font-variant-numeric: tabular-nums; color: #fff; font-weight: 700; white-space: nowrap; }
+  td.k small { display: block; color: #8a82a6; font-size: 11px; word-break: break-all; }
+  h2 { font-size: 20px; margin: 24px 4px 8px; color: #ffd27a; }
+  .lg { background: #1f1a2c; border-radius: 10px; padding: 8px 10px; margin: 6px 0; border: 1px solid #2e2840; }
+  .lg .who { font-size: 12px; color: #9a90b8; }
+  .lg .what { font-size: 15px; margin: 2px 0 4px; }
+  .lg .from { color: #ff9aa8; } .lg .to { color: #8fe0a6; font-weight: 800; }
+  code { font-size: 12px; color: #b9e6ff; word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="lead">數值總表：直接讀 js/balance.js，顯示現在的值</div>
+<div class="sum" id="sum">讀取中…</div>
+<div id="out"></div>
+<h2>改動紀錄</h2>
+<div class="sum">每張工單改了數字就加在最上面（js/changelog.js）</div>
+<div id="log"></div>
+<script>
+// 工單18：數值總表。balance.js 每次都抓最新的（網址加時間，不吃快取）；不套用作弊面板改過的數字
+window.CHEAT_READONLY = true;
+const T = Date.now();
+for (const f of ['balance', 'cheat', 'changelog']) document.write(`<script src="js/${f}.js?t=${T}"><\/script>`);
+</script>
+<script>
+'use strict';
+(function () {
+  const out = document.getElementById('out');
+  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const lab = p => CHEAT_LABEL[p] ? `${esc(CHEAT_LABEL[p])}<small>${esc(p)}</small>` : esc(p);
+  const buckets = CHEAT_GROUPS.map(() => []); buckets.push([]);
+  for (const p of CHEAT.ALL) buckets[cheatGroupOf(p)].push(p);
+  let html = '';
+  CHEAT_GROUPS.forEach((g, i) => {
+    const list = i === 0 ? g.paths : buckets[i];
+    if (!list.length) return;
+    html += `<details${i < 2 ? ' open' : ''}><summary>${esc(g.name)}<small>${list.length} 個</small></summary><table>${list.map(p => `<tr><td class="k">${lab(p)}</td><td class="v">${CHEAT.get(p)}</td></tr>`).join('')}</table></details>`;
+  });
+  const rest = buckets[CHEAT_GROUPS.length];
+  if (rest.length) html += `<details><summary>其他<small>${rest.length} 個</small></summary><table>${rest.map(p => `<tr><td class="k">${lab(p)}</td><td class="v">${CHEAT.get(p)}</td></tr>`).join('')}</table></details>`;
+  // 單一常數（遊戲裡改不了，要改 balance.js）
+  const single = { ARMOR_CAP, CHAPTER_N, CHAPTER_WAVES };
+  html += `<details><summary>單一常數（作弊面板改不了）<small>${Object.keys(single).length} 個</small></summary><table>${Object.entries(single).map(([k, v]) => `<tr><td class="k">${k}</td><td class="v">${v}</td></tr>`).join('')}</table></details>`;
+  // 公式（寫成算式的）
+  const fx = [['FORMULA.waveBonus（過關獎金）', FORMULA.waveBonus, [1, 10, 30, 60]], ['FORMULA.killGoldDecay（殺怪算力衰減）', FORMULA.killGoldDecay, [1, 10, 30, 60]], ['FORMULA.bossShard（王給晶片）', FORMULA.bossShard, [5, 30, 60]], ['FORMULA.shardWave（晶片波數倍率）', FORMULA.shardWave, [1, 10, 30, 60]], ['FORMULA.cellPrice（舊：格子價錢）', FORMULA.cellPrice, [0, 5, 10]], ['REROLL_COST（同一波第 n 次刷新）', REROLL_COST, [0, 1, 2, 3, 4]], ['checkpointGold（從第幾波開打的開局算力）', checkpointGold, [6, 26, 56]]];
+  html += `<details><summary>公式<small>${fx.length} 條</small></summary><table>${fx.map(([n, f, xs]) => `<tr><td class="k">${esc(n)}<small><code>${esc(String(f).slice(0, 120))}</code></small></td><td class="v">${xs.map(x => `${x}→${Math.round(f(x) * 100) / 100}`).join('<br>')}</td></tr>`).join('')}</table></details>`;
+  // 天賦盤：照圈數統計格數和價錢
+  const rows = TALENT_ROWS.trim().split('\n').map(l => l.split('|'));
+  const ring = {};
+  for (const r of rows) { const k = r[1]; ring[k] = ring[k] || { n: 0, cost: new Set() }; ring[k].n++; ring[k].cost.add(r[5]); }
+  html += `<details><summary>天賦盤<small>共 ${rows.length} 格（含中心 T000）</small></summary><table><tr><th>圈</th><th>格數</th><th>價錢</th></tr>${Object.keys(ring).sort((a, b) => a - b).map(k => `<tr><td>${k}</td><td class="v">${ring[k].n}</td><td class="v">${[...ring[k].cost].join('、')}</td></tr>`).join('')}</table></details>`;
+  out.innerHTML = html;
+  document.getElementById('sum').textContent = `可以在遊戲裡改的數字 ${CHEAT.ALL.length} 個・天賦 ${rows.length} 格・改動紀錄 ${CHANGELOG.length} 筆`;
+  document.getElementById('log').innerHTML = CHANGELOG.map(r => `<div class="lg"><div class="who">${esc(r[0])}・${esc(r[1])}</div><div class="what">${esc(r[2])}</div><span class="from">${esc(r[3])}</span> → <span class="to">${esc(r[4])}</span></div>`).join('');
+})();
+</script>
+</body>
+</html>

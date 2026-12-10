@@ -92,7 +92,7 @@ function chResist(c) {
 
 /* ---------------- 開局 ---------------- */
 // 工單15：背包只靠天賦擴格（開局 5×4，每點一格 packRow 加一整排，最大 7×6），局內不買格子
-function packStep() { return Math.min(PACK_STEPS.length - 1, tal('packRow')); }
+function packStep() { if (typeof CHEAT !== 'undefined' && CHEAT.packStep != null) return CHEAT.packStep; return Math.min(PACK_STEPS.length - 1, tal('packRow')); } // 工單18：作弊面板可以直接指定背包大小
 function startOpenCells() {
   const R = packRect(packStep()), open = [];
   for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) open.push(cellKey(R.x + x, R.y + y));
@@ -776,7 +776,7 @@ function ensureFx() {
   if (G.screenShake == null) { G.screenShake = 0; G.baseShake = 0; }
 }
 // 傷害數字：同一隻怪 0.3 秒內同顏色的數字合在一起（畫面不會被數字蓋滿）
-function fxDamageText(m, dmg, crit, color) {
+function fxDamageText(m, dmg, crit, color, hk = null) {
   const b = monsterBox(m);
   if (crit) {
     // 暴擊數字同時最多 3 個；找一個不會跟別的暴擊數字（連同爆炸星）重疊的位置，找不到就不顯示
@@ -794,10 +794,11 @@ function fxDamageText(m, dmg, crit, color) {
     }
     return;
   }
-  const old = G.texts.find(t => t.mon === m && t.color === color && t.max - t.t < 0.3);
-  if (old) { old.val += dmg; old.txt = `${old.val}`; old.pop = 0.12; return; }
+  const old = G.texts.find(t => t.mon === m && t.color === color && t.hk === hk && t.max - t.t < 0.3);
+  if (old) { old.val += dmg; old.txt = `${old.val}`; old.pop = 0.12; if (hk === 'weak') old.shake = 0.3; return; }
   if (G.texts.length >= 40) return;
-  G.texts.push({ x: Math.min(FIELD_W - 14, m.x + rand(-7, 7)), y: b.top - 13, txt: `${dmg}`, val: dmg, mon: m, color, size: 14, t: 0.7, max: 0.7 });
+  const size = hk === 'weak' ? 20 : hk === 'res' ? 11 : 14;
+  G.texts.push({ x: Math.min(FIELD_W - 18, m.x + rand(-7, 7)), y: b.top - (hk === 'weak' ? 16 : 13), txt: `${dmg}`, val: dmg, mon: m, color, size, hk, shake: hk === 'weak' ? 0.3 : 0, t: hk === 'weak' ? 0.85 : 0.7, max: hk === 'weak' ? 0.85 : 0.7 });
 }
 // 武器在戰場上的位置（背包換了才重排）
 let wspotKey = '', wspotMap = new Map();
@@ -880,7 +881,12 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     const kb = def.boss ? 1.5 : Math.min(14, (dmg / m.maxHp) * 26); // 打得越痛退越多；小傷害幾乎不退（避免怪被一直推回去）
     if (!G.berserk) { m.x = Math.min(FIELD_W + 10, m.x + kb); m.attacking = false; } // 狂暴的怪不會被擊退
   }
-  fxDamageText(m, dmg, crit && !dot, color || (src && ITEMS[src.id].kind === 'atk' ? DMG_COLOR[fxMainElem(wstats(src).elem)] : '#fff'));
+  // 工單18（挑款 3C）：打到弱點變大＋「弱點」＋抖一下；打到抗性變灰、縮小
+  let el = null;
+  if (color) el = ELEM_KEYS.find(k => ELEMS[k].color === color) || null;
+  else if (src && ITEMS[src.id].kind === 'atk') { const me = fxMainElem(wstats(src).elem); el = me === 'none' ? null : me; }
+  const hk = el && m.weak === el ? 'weak' : el && m.res && m.res[el] > 0 ? 'res' : null;
+  fxDamageText(m, dmg, crit && !dot, hk === 'res' ? DMG_RES_COLOR : el ? DMG_COLOR[el] : (color || '#fff'), hk);
   if (m.hp <= 0) kill(m, src);
 }
 
@@ -1168,6 +1174,8 @@ function hurtBase(m, raw) {
 function fxMiss(m) {
   if (G.time - (m.missAt == null ? -9 : m.missAt) < MON_SKILL.missGap || G.texts.length >= 40) return;
   m.missAt = G.time;
+  const mx = Math.max(20, Math.min(FIELD_W - 24, m.x - 16)), my = monsterBox(m).top - 32;
+  if (G.texts.some(t => t.miss && t.t > 0.4 && Math.abs(t.x - mx) < 40 && Math.abs(t.y - my) < 18)) return; // 旁邊已經有一個 MISS：不疊
   G.texts.push({ x: Math.max(20, Math.min(FIELD_W - 24, m.x - 16)), y: monsterBox(m).top - 32, txt: 'MISS', color: '#e8f0ff', size: 16, t: 0.75, max: 0.75, pop: 0.14, miss: true });
 }
 // 沙暴打到的：戰場最前排（最靠右）那幾件武器
@@ -1229,6 +1237,42 @@ function monSkill(m, def, dt) {
   }
 }
 
+// 工單18（挑款 1B）：算力掉落＝青色發光小方塊從怪那裡直線飛到上面的算力數字（帶光尾巴），到了數字跳一下
+function goldCubes(x, y, n) {
+  if (!G.cubes) G.cubes = [];
+  const k = Math.min(GOLD_CUBE.max, n);
+  for (let i = 0; i < k && G.cubes.length < GOLD_CUBE.cap; i++) G.cubes.push({ fx: x, fy: y, t: -i * 0.05, wob: rand(0, 6) });
+}
+function tickCubes(dt) {
+  if (!G.cubes || !G.cubes.length) return;
+  for (const c of G.cubes) c.t += dt;
+  const before = G.cubes.length;
+  G.cubes = G.cubes.filter(c => c.t < GOLD_CUBE.flyT);
+  if (G.cubes.length < before) { const el = $('sGold').parentElement; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+}
+const fxTop = document.getElementById('fxTop'), fxTopCtx = fxTop.getContext('2d');
+let fxTopDirty = false;
+function drawFxTop() {
+  const g = fxTopCtx;
+  if (!G.cubes || !G.cubes.length) { if (fxTopDirty) { g.clearRect(0, 0, STAGE_W, 320); fxTopDirty = false; } return; }
+  fxTopDirty = true;
+  g.clearRect(0, 0, STAGE_W, 320);
+  const pf = $('pField'), ox = pf.offsetLeft, oy = pf.offsetTop;
+  const gi = $('sGold'), tx = gi.parentElement.offsetLeft + gi.offsetLeft + 8, ty = gi.parentElement.offsetTop + gi.offsetTop + gi.offsetHeight / 2;
+  for (const c of G.cubes) {
+    if (c.t < 0) continue;
+    const sx = c.fx + ox, sy = c.fy + oy;
+    const P = q => { const e = q * q; return [sx + (tx - sx) * e + Math.sin(c.wob) * 12 * (1 - q), sy + (ty - sy) * e + Math.cos(c.wob) * 8 * (1 - q)]; };
+    const f = Math.min(1, c.t / GOLD_CUBE.flyT), [x, y] = P(f), [x0, y0] = P(Math.max(0, f - 0.25));
+    const gr = g.createLinearGradient(x0, y0, x, y); gr.addColorStop(0, 'rgba(69,230,255,0)'); gr.addColorStop(1, 'rgba(140,245,255,.9)');
+    g.strokeStyle = gr; g.lineWidth = 3.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke();
+    g.save(); g.translate(x, y); g.rotate(0.785);
+    g.fillStyle = 'rgba(69,230,255,.3)'; g.fillRect(-5, -5, 10, 10);
+    g.fillStyle = '#45e6ff'; g.fillRect(-3, -3, 6, 6); g.fillStyle = '#e6feff'; g.fillRect(-3, -3, 2.5, 2.5);
+    g.restore();
+  }
+}
+
 function kill(m, src) {
   const def = MONSTERS[m.type];
   talentOnDeath(m);
@@ -1254,11 +1298,7 @@ function kill(m, src) {
     if (os) { os.val += sh; os.txt = `+${os.val}`; os.pop = 0.1; }
     else if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}`, val: sh, shardSum: !def.boss, icon: 'ic_shard', emoji: '💎', color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
   }
-  if (kg > 0) { // 金幣：短時間內打死很多隻，合成一個數字（不擋畫面）
-    const og = G.texts.find(t => t.goldSum && t.t > 0.5);
-    if (og) { og.val += kg; og.txt = `+${og.val}`; og.pop = 0.1; }
-    else G.texts.push({ x: m.x, y: m.y - 4, txt: `+${kg}`, val: kg, goldSum: true, color: '#ffd34d', size: 14, t: 0.9, icon: 'ic_gold' });
-  }
+  if (kg > 0) goldCubes(m.x, m.y - 10, kg); // 工單18（挑款 1B）：青色小方塊直線飛進算力數字
   // 散成沙（照預覽頁）：有圖就整隻一層一層變沙，太多同時死就用簡單的沙粒
   ensureFx();
   if (artImg(MONSTER_ART[m.type]) && G.corpses.length < 14) {
@@ -1297,9 +1337,7 @@ function kill(m, src) {
       const g = Math.floor(G.goldAcc);
       if (g > 0) {
         G.goldAcc -= g; G.gold += g;
-        const og = G.texts.find(t => t.goldSum && t.t > 0.5);
-        if (og) { og.val += g; og.txt = `+${og.val}`; og.pop = 0.1; }
-        else if (G.texts.length < 36) G.texts.push({ x: m.x + 10, y: m.y - 22, txt: `+${g}`, val: g, goldSum: true, icon: 'ic_gold', emoji: '🪲', color: '#ffd34d', size: 13, t: 0.9 });
+        goldCubes(m.x + 6, m.y - 16, g);
       }
     }
   }
@@ -1749,7 +1787,7 @@ function update(dt) {
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
   }
   G.particles = G.particles.filter(p => p.life > 0);
-  for (const t of G.texts) { t.t -= dt; t.y -= (t.crit ? 18 : 34) * dt; if (t.pop > 0) t.pop -= dt; }
+  for (const t of G.texts) { t.t -= dt; t.y -= (t.crit ? 18 : 34) * dt; if (t.pop > 0) t.pop -= dt; if (t.shake > 0) t.shake -= dt; }
   G.texts = G.texts.filter(t => t.t > 0);
 }
 
@@ -2253,7 +2291,11 @@ function drawField() {
     if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * 3)}px -apple-system, sans-serif`; // 合併／基地扣血：跳一下
     const ic = t.icon ? artImg(t.icon) : null;
     const txt = t.icon && !ic && t.emoji ? t.txt + t.emoji : t.txt;
-    const tx = ic ? t.x - t.size * 0.45 : t.x;
+    const tx = (ic ? t.x - t.size * 0.45 : t.x) + (t.shake > 0 ? Math.sin(t.shake * 80) * 3 * (t.shake / 0.3) : 0); // 弱點：剛出來左右抖一下
+    if (t.hk === 'weak') { // 「弱點」小字在數字上面
+      c.save(); c.font = '900 11px -apple-system, sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
+      c.strokeText('弱點', tx, t.y - t.size * 0.85); c.fillStyle = '#fff'; c.fillText('弱點', tx, t.y - t.size * 0.85); c.restore();
+    }
     c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.8)';
     c.strokeText(txt, tx, t.y); c.fillStyle = t.color; c.fillText(txt, tx, t.y);
     if (ic) { // 碎片、金幣、生命：數字後面放小圖
@@ -2495,6 +2537,14 @@ function drawPackRest(c, cols, rows, gx, gy) {
   for (const [b, a] of lk) { linked.add(a.uid); linked.add(b.uid); }
   const absorb = new Map(); // 工單15：武器吸到哪些屬性（外框染色）
   for (const [b, a] of lk) { const el = ITEMS[b.id].elemOf; if (!el) continue; const l = absorb.get(a.uid) || []; if (!l.includes(el)) l.push(el); absorb.set(a.uid, l); }
+  // 工單18：拖著遺物時，算出放在那裡會影響哪幾件武器
+  let hotSet = null, hotCol = null;
+  if (drag && drag.moved && ITEMS[drag.it.id].kind === 'buf') {
+    const tg = dropTarget(), d0 = ITEMS[drag.it.id];
+    const cs = drag.it.cells.map(([a, b]) => [tg.x + a, tg.y + b]);
+    hotCol = d0.elemOf ? paleElem(d0.elemOf, 1, 0.2) : '#ffe680';
+    hotSet = new Set(G.items.filter(o => o !== drag.it && ITEMS[o.id].kind === 'atk' && cellsOf(o).some(([x1, y1]) => cs.some(([x2, y2]) => Math.abs(x1 - x2) + Math.abs(y1 - y2) === 1))).map(o => o.uid));
+  }
   for (const it of G.items) {
     if (drag && drag.moved && drag.it === it) continue;
     const rf = G.relicFx && G.relicFx.get(it.uid);
@@ -2502,8 +2552,8 @@ function drawPackRest(c, cols, rows, gx, gy) {
     drawItem(c, it, gx + it.x * CELL, gy + it.y * CELL, CELL, {
       selected: G.selected === it.uid,
       flash: Math.max(it.flash > 0 ? Math.min(0.6, it.flash) : 0, rfl * 0.55),
-      glow: linked.has(it.uid) ? (ITEMS[it.id].kind === 'buf' ? '#ffe680' : '#8ff4ff') : null,
-      absorb: absorb.get(it.uid),
+      absorb: absorb.get(it.uid), // 工單18：吸到的屬性只畫小圓點，外框平常不發光
+      hot: hotSet && hotSet.has(it.uid) ? hotCol : null,  // 拖著遺物經過：會被影響的武器外框亮
     });
     if (G.phase === 'fight') fxPackDebuff(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, G.time); // 工單17 沙暴、毒霧
   }
@@ -3202,9 +3252,24 @@ function playAdmin(then) {
 function endlessOn() { return !!META.mainClear; }
 function beginEndless() {
   if (!endlessOn()) return;
-  if (hasRun() && !confirm('放棄現在這一局，開新的？')) return;
+  if (hasRun()) { askBox({ title: '開新的一局？', text: '現在這一局會放棄，不能再繼續。', ok: '開新的一局', danger: true }, () => beginRun(CHAPTER_N * CHAPTER_WAVES + 1)); return; }
   beginRun(CHAPTER_N * CHAPTER_WAVES + 1);
 }
+// 工單18：遊戲自己的確認視窗（全遊戲不用瀏覽器的 alert／confirm／prompt）
+function askBox(o, onOk, onNo) {
+  $('askTitle').textContent = o.title || '確定嗎？';
+  $('askText').textContent = o.text || '';
+  $('askOk').textContent = o.ok || '確定';
+  $('askNo').textContent = o.no || '取消';
+  $('askOk').classList.toggle('danger', !!o.danger);
+  $('askScreen').classList.remove('hidden');
+  const close = () => { $('askScreen').classList.add('hidden'); $('askOk').onclick = null; $('askNo').onclick = null; };
+  $('askOk').onclick = () => { close(); if (onOk) onOk(); };
+  $('askNo').onclick = () => { close(); if (onNo) onNo(); };
+}
+window.alert = msg => toast(String(msg)); // 萬一還有地方呼叫，也不跳瀏覽器視窗
+window.confirm = () => false;
+window.prompt = () => null;
 $('btnEndless').addEventListener('click', beginEndless);
 // 基地造型：預設 A103 駭客；第 7 天登入拿到 A104 埃及祭司
 function ownedSkins() { return Object.keys(SKINS).filter(k => SKINS[k].open || (META.skins || []).includes(k)); }
@@ -3214,6 +3279,7 @@ function renderSkinBtn() {
   $('skinName').textContent = `造型：${SKINS[k].name}`;
 }
 $('btnSkin').addEventListener('click', () => {
+  if (META.skinNew) { META.skinNew = false; saveMeta(); renderDots(); }
   const own = ownedSkins();
   if (own.length < 2) { toast('第 7 天登入可拿到「埃及祭司」造型'); return; }
   const i = own.indexOf(META.skin || 'A103');
@@ -3284,7 +3350,7 @@ function checkLogin() {
   const skinDay = META.login.n === LOGIN_CHIPS.length && !META.skins.includes(LOGIN_DAY7_SKIN);
   const chips = skinDay ? 0 : LOGIN_CHIPS[META.login.n - 1];
   META.shards += chips;
-  if (skinDay) { META.skins.push(LOGIN_DAY7_SKIN); META.skin = LOGIN_DAY7_SKIN; }
+  if (skinDay) { META.skins.push(LOGIN_DAY7_SKIN); META.skin = LOGIN_DAY7_SKIN; META.skinNew = true; }
   const day7Skin = !META.skins.includes(LOGIN_DAY7_SKIN) || skinDay;
   // 買了去除廣告的：每天登入自動算看過一次「天賦第 2 頁」廣告
   if (META.noAds) talPageAdMark(true);
@@ -3396,6 +3462,18 @@ function renderHome() {
   $('btnEndless').classList.toggle('hidden', !endlessOn());
   $('endlessBest').textContent = META.endlessBest ? `最高第 ${META.endlessBest} 波` : '';
   renderSkinBtn();
+  renderDots();
+}
+// 工單18 紅點提示：「有事可做」的地方（天賦有晶片點得起的格、拿到新造型還沒看）；點過或晶片不夠就消失
+function setDot(el, on) {
+  if (!el) return;
+  let d = el.querySelector(':scope > .rdot');
+  if (on && !d) { d = document.createElement('i'); d.className = 'rdot'; el.appendChild(d); }
+  if (!on && d) d.remove();
+}
+function renderDots() {
+  setDot($('btnUpg'), talAnyDot());
+  setDot($('btnSkin'), !!META.skinNew);
 }
 function resume() {
   showScreen(null);
@@ -3420,9 +3498,9 @@ function beginRun(w) {
   else tutStart();
 }
 function startPressed() {
-  if (hasRun() && !confirm('放棄現在這一局，開新的？')) return;
-  if (startChoices().length > 1) showScreen('startScreen');
-  else beginRun(1);
+  const go = () => { if (startChoices().length > 1) showScreen('startScreen'); else beginRun(1); };
+  if (hasRun()) askBox({ title: '開新的一局？', text: '現在這一局會放棄，不能再繼續。', ok: '開新的一局', danger: true }, go);
+  else go();
 }
 function renderStart() {
   const box = $('startList');
@@ -3463,8 +3541,7 @@ $('segFast').addEventListener('click', ev => {
 });
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
-  if (!confirm('清空資料晶片、天賦、最高紀錄？')) return;
-  META = freshMeta(); saveMeta(); toast('已清空');
+  askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveMeta(); toast('已清空'); });
 });
 
 /* ---------------- 機率查看 ---------------- */
@@ -3656,6 +3733,12 @@ document.addEventListener('touchend', e => {
   lastTouchEnd = now;
 }, { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
+// 工單18：去網頁感——長按不跳選單、不能反白、Ctrl+A 不選整頁、不能拖圖片（包成 App 後一樣）
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('selectstart', e => { if (!e.target.closest || !e.target.closest('textarea,input')) e.preventDefault(); });
+document.addEventListener('dragstart', e => e.preventDefault());
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !(e.target.closest && e.target.closest('textarea,input'))) e.preventDefault(); });
+document.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false }); // 電腦上 Ctrl+滾輪也不放大整頁
 // 點空白處關掉小框
 stageEl.addEventListener('pointerdown', ev => {
   if (ev.target.closest('#tip') || ev.target.closest('.card') || ev.target === packCanvas || ev.target.closest('.act')) return;
@@ -3672,6 +3755,7 @@ function fitStage() {
   stageEl.style.top = `${(vh - STAGE_H * stageK) / 2}px`;
   setupCanvas(fieldCanvas, fctx, FIELD_W, FIELD_HMAX);
   setupCanvas(packCanvas, pctx, PACK_W, PACK_H);
+  setupCanvas(fxTop, fxTopCtx, STAGE_W, 320);
   if (G) renderUI();
 }
 function setupCanvas(cv, ctx, w, h) {
@@ -3710,8 +3794,10 @@ function loop(now) {
   tickMonCard(dt);
   tickMergeFx(dt);
   tickElemLv(dt);
+  tickCubes(dt * (G.phase === 'fight' ? speedMul : 1));
   drawField();
   drawPack();
+  drawFxTop();
   const life = $('sLife');
   if (life.textContent !== fmtNum(Math.ceil(Math.max(0, G.life)))) { life.textContent = fmtNum(Math.ceil(Math.max(0, G.life))); }
   if (G.gold !== lastGold) { lastGold = G.gold; renderUI(); }

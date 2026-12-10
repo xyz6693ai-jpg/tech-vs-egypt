@@ -8,7 +8,8 @@
  * 內圈和機率操控格放在它連到的格子中間（自動排開，不會疊在一起）
  */
 const TAL_SECTOR = { ICE: { el: 'ice', a: 240 }, POI: { el: 'poison', a: 300 }, CUR: { el: 'curse', a: 0 }, FIR: { el: 'fire', a: 60 }, BLT: { el: 'bolt', a: 120 } };
-const TAL_R = [0, 1.65, 3.4, 5.0, 6.6, 8.1, 9.6, 10.9]; // 第 0～6 圈的半徑（一格約 1）
+const TAL_R = [0, 3.0, 6.0, 9.2, 11.0, 12.8, 14.6, 16.3]; // 第 0～6 圈的半徑（一格約 1）。工單18：整體拉開 1.35 倍，價錢字不再壓到隔壁
+const TAL_GAP = 1.6; // 工單18：同一圈兩格中心最少隔多遠（格子 0.8＋價錢字的寬度）
 const TALENT_BOARD = (() => {
   const cells = [], byId = new Map();
   for (const line of TALENT_ROWS.trim().split('\n')) {
@@ -51,10 +52,12 @@ const TALENT_BOARD = (() => {
   fix('T000', 0, 0);
   for (const [pre, S] of Object.entries(TAL_SECTOR)) {
     const t = S.a, P = n => `${pre}${String(n).padStart(2, '0')}`;
-    fix(P(1), t, TAL_R[3]); fix(P(2), t - 9, TAL_R[3]); fix(P(3), t + 9, TAL_R[3]);
-    fix(P(4), t, TAL_R[4]); fix(P(5), t - 10, TAL_R[4]); fix(P(6), t + 10, TAL_R[4]);
-    fix(P(7), t - 8, TAL_R[5]); fix(P(8), t - 17, TAL_R[5]); fix(P(11), t + 8, TAL_R[5]); fix(P(12), t + 17, TAL_R[5]);
-    fix(P(9), t - 11, TAL_R[6]); fix(P(10), t - 22, TAL_R[6]); fix(P(13), t + 11, TAL_R[6]); fix(P(14), t + 22, TAL_R[6]);
+    // 工單18：照「弧長」排（不是照角度），每格左右間隔 TAL_GAP；外兩圈跟第 5 圈同一條放射線，排起來是對齊的
+    const at = (n, u, ring) => fix(P(n), t + (u * TAL_GAP / TAL_R[ring]) * 180 / Math.PI, TAL_R[ring]);
+    at(1, 0, 3); at(2, -1, 3); at(3, 1, 3);
+    at(4, 0, 4); at(5, -1, 4); at(6, 1, 4);
+    at(7, -0.5, 5); at(8, -1.5, 5); at(11, 0.5, 5); at(12, 1.5, 5);
+    at(9, -0.5, 6); at(10, -1.5, 6); at(13, 0.5, 6); at(14, 1.5, 6);
   }
   fix('C01', 270, TAL_R[6]); fix('C02', 330, TAL_R[6]); fix('C03', 30, TAL_R[6]); fix('C04', 90, TAL_R[6]); fix('C05', 180, TAL_R[7]);
   // 削弱格：單數章一條（左下）、雙數章一條（右下），同一圈有幾格就左右排開
@@ -63,7 +66,7 @@ const TALENT_BOARD = (() => {
     const byRing = {};
     for (const c of arm) (byRing[c.ring] = byRing[c.ring] || []).push(c);
     for (const [r, list] of Object.entries(byRing)) {
-      const R = TAL_R[r], d = (0.95 / R) * 180 / Math.PI;
+      const R = TAL_R[r], d = (TAL_GAP / R) * 180 / Math.PI;
       list.forEach((c, j) => fix(c.id, base + (odd ? -1 : 1) * (j - (list.length - 1) / 2) * d, R));
     }
   }
@@ -85,21 +88,34 @@ const TALENT_BOARD = (() => {
     for (const [R, list0] of Object.entries(rings)) {
       const list = list0.slice();
       if (list.length < 2) continue;
-      const g = (1.0 / Number(R)) * 180 / Math.PI;
-      for (let k = 0; k < 60; k++) {
+      const g = (TAL_GAP / Number(R)) * 180 / Math.PI;
+      for (let k = 0; k < 120; k++) {
         list.sort((a, b) => ang.get(a.id) - ang.get(b.id));
         let moved = false;
         for (let i = 0; i < list.length; i++) {
           const a = list[i], b = list[(i + 1) % list.length];
           const d = (ang.get(b.id) - ang.get(a.id) + 360) % 360;
           if (d >= g) continue;
-          const need = (g - d) / 2 + 0.01;
-          ang.set(a.id, (ang.get(a.id) - need + 360) % 360);
-          ang.set(b.id, (ang.get(b.id) + need) % 360);
+          // 工單18：固定位置的格不動，只推自由格（以前兩邊各推一半，固定格下一輪又拉回來，FIR01／CTL04 才會疊在一起）
+          const fa = fixed.has(a.id), fb = fixed.has(b.id), need = g - d + 0.01;
+          const ma = fa && !fb ? 0 : fb && !fa ? need : need / 2, mb = need - ma;
+          ang.set(a.id, (ang.get(a.id) - ma + 360) % 360);
+          ang.set(b.id, (ang.get(b.id) + mb) % 360);
           moved = true;
         }
         if (!moved) break;
       }
+    }
+  }
+  // 工單18：最後再檢查一次：自由格如果還跟別格太近（夾在兩個固定格中間推不開），就往兩邊找最近的空位放
+  for (const [R, list] of Object.entries(rings)) {
+    const g = (TAL_GAP / Number(R)) * 180 / Math.PI, placed = list.filter(c => fixed.has(c.id)).map(c => ang.get(c.id));
+    const ok = a => placed.every(b => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d >= g - 0.01; });
+    for (const c of list.filter(c => !fixed.has(c.id)).sort((a, b) => ang.get(a.id) - ang.get(b.id))) {
+      const a0 = ang.get(c.id);
+      let best = a0;
+      for (let s = 0; s <= 180; s += 0.5) { if (ok(a0 + s)) { best = a0 + s; break; } if (ok(a0 - s)) { best = a0 - s; break; } }
+      best = (best + 360) % 360; ang.set(c.id, best); placed.push(best);
     }
   }
   for (const c of cells) { const [x, y] = xy(c.id); c.px = x; c.py = y; }
@@ -147,6 +163,13 @@ function talCount() { return talState().lit.length - 1; }
 function talFull() { return talCount() >= talCap(); }
 // 工單16 終極天賦：每條分支最後一顆（balance.js 的 ULT_TALENTS），主線通關（META.mainClear）才點得到
 function isUlt(id) { return ULT_TALENTS.includes(id); }
+// 工單18 紅點：晶片夠、點得到、還沒點過（點一下看過就消失；晶片不夠也不顯示）
+function talDot(id) {
+  const c = TALENT_BOARD.byId.get(id);
+  return !!c && canReach(id) && !talFull() && META.shards >= c.cost && !(META.dotSeen || []).includes(id);
+}
+function talAnyDot() { return TALENT_BOARD.cells.some(c => talDot(c.id)); }
+function talDotSeen(id) { if (!META.dotSeen) META.dotSeen = []; if (!META.dotSeen.includes(id)) { META.dotSeen.push(id); saveMeta(); } }
 function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear); }
 // 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
 function canReach(id) {
@@ -240,7 +263,8 @@ function renderTalPages() {
   for (let i = 0; i < TAL_PAGES.count; i++) {
     const open = talPageOpen(i);
     const tag = open ? '' : i === 1 ? (META.noAds ? ' 🔒' : ' 📺') : ' 購買';
-    h += `<button type="button" data-p="${i}" class="${i === P.cur ? 'on' : ''}${open ? '' : ' shut'}">第${i + 1}頁${tag}</button>`;
+    const dot = i === 1 && !open && !META.noAds ? '<i class="rdot"></i>' : ''; // 工單18：第 2 頁今天還沒看廣告開
+    h += `<button type="button" data-p="${i}" class="${i === P.cur ? 'on' : ''}${open ? '' : ' shut'}">第${i + 1}頁${tag}${dot}</button>`;
   }
   const perm = P.adCount >= TAL_PAGES.adNeed;
   h += `<span class="tp-note">${perm ? '第2頁已永久開' : `已累積 ${P.adCount}/${TAL_PAGES.adNeed}`}</span>`;
@@ -272,7 +296,7 @@ function talSetup() {
     if (talPtrs.size >= 2 && talPinch) {
       const [a, b] = [...talPtrs.values()];
       const d = Math.hypot(a.x - b.x, a.y - b.y);
-      const k = Math.max(0.5, Math.min(2.6, talPinch.k * d / Math.max(1, talPinch.d)));
+      const k = Math.max(TAL_ZOOM[0], Math.min(TAL_ZOOM[1], talPinch.k * d / Math.max(1, talPinch.d)));
       const mx = (talPinch.mx - talRect().left) / sc - TV.W / 2, my = (talPinch.my - talRect().top) / sc - TV.H / 2;
       const nx = ((a.x + b.x) / 2 - talRect().left) / sc - TV.W / 2, ny = ((a.y + b.y) / 2 - talRect().top) / sc - TV.H / 2;
       TV.k = k;
@@ -296,7 +320,10 @@ function talSetup() {
   };
   talCv.addEventListener('pointerup', up);
   talCv.addEventListener('pointercancel', up);
-  talCv.addEventListener('wheel', ev => { ev.preventDefault(); TV.k = Math.max(0.5, Math.min(2.6, TV.k * (ev.deltaY < 0 ? 1.1 : 0.9))); talClamp(); drawTalents(); }, { passive: false });
+  talCv.addEventListener('wheel', ev => { ev.preventDefault(); talZoom(ev.deltaY < 0 ? 1.1 : 0.9); }, { passive: false });
+  // 工單18：上面的 ＋／－ 鈕（以畫面中間為準放大縮小）
+  document.getElementById('talZoomIn').addEventListener('click', () => talZoom(1.25));
+  document.getElementById('talZoomOut').addEventListener('click', () => talZoom(0.8));
   talEl('btnTalLight').addEventListener('click', () => {
     const id = TV.sel;
     if (!id) return;
@@ -311,18 +338,25 @@ function talSetup() {
   talEl('talPages').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) talPageTap(Number(b.dataset.p)); });
   talEl('btnTalReset').addEventListener('click', () => {
     if (talentSpent() <= 0) { toast('還沒有點亮任何天賦'); return; }
-    if (!confirm('免費洗點：全部退回資料晶片（已揭開的格子還看得到）？')) return;
-    const back = resetTalents();
-    TV.sel = null;
-    toast(`${iconHTML('ic_shard', '💎')} 退回 ${back}`);
-    renderTalents();
+    askBox({ title: '免費洗點？', text: '點亮的天賦全部退回資料晶片（已揭開的格子還看得到）。', ok: '洗點' }, () => {
+      const back = resetTalents();
+      TV.sel = null;
+      toast(`${iconHTML('ic_shard', '💎')} 退回 ${back}`);
+      renderTalents();
+    });
   });
   window.addEventListener('resize', () => { if (!talEl('talentScreen').classList.contains('hidden')) renderTalents(); });
 }
 function talRect() { return talCv.getBoundingClientRect(); }
+const TAL_ZOOM = [0.4, 2.6]; // 最小（整個盤面看得到）、最大
+function talZoom(f) {
+  const k = Math.max(TAL_ZOOM[0], Math.min(TAL_ZOOM[1], TV.k * f));
+  TV.x *= k / TV.k; TV.y *= k / TV.k; TV.k = k; TV.ty = null;
+  talClamp(); drawTalents();
+}
 function talScale() { return talRect().width / TV.W; }
 function talClamp() {
-  const lim = TV.S * 9.5 * TV.k;
+  const lim = TV.S * 15.5 * TV.k; // 工單18：盤面拉開了，可以拖的範圍跟著放大
   TV.x = Math.max(-lim, Math.min(lim, TV.x));
   TV.y = Math.max(-lim, Math.min(lim, TV.y));
 }
@@ -338,6 +372,7 @@ function talTap(cx, cy) {
     if (d < bd) { bd = d; best = c; }
   }
   TV.sel = best && bd < TV.S * TV.k * TAL_NODE * 1.35 ? best.id : null;
+  if (TV.sel) talDotSeen(TV.sel);
   renderTalCard();
   talKeepVisible();
   drawTalents();
@@ -444,6 +479,11 @@ function drawTalents() {
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
       ctx.fillStyle = '#f2c14e'; ctx.fillText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
     }
+    if (talDot(c.id)) { // 工單18：紅點（右上角）
+      const dr = Math.max(3.5, 4.5 * TV.k);
+      ctx.fillStyle = '#ff3b4e'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, 1.3 * TV.k);
+      ctx.beginPath(); ctx.arc(p.x + r - dr * 0.2, p.y - r + dr * 0.2, dr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
     // 點得到的格子：下面寫價錢
     if (reach && !lit && TV.k >= 0.8) {
       ctx.font = `900 ${Math.round(9.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -469,7 +509,7 @@ function talFogBuild() {
   const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}`;
   if (talFog.key === key && talFog.cv) return;
   talFog.key = key;
-  const lim = TV.S * 9.5 * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
+  const lim = TV.S * 15.5 * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
   const fk = Math.min(0.5, 1000 / Math.max(hw, hh) / 2);
   if (!talFog.cv) talFog.cv = document.createElement('canvas');
   const cv = talFog.cv; cv.width = Math.ceil(hw * 2 * fk); cv.height = Math.ceil(hh * 2 * fk);
@@ -479,7 +519,7 @@ function talFogBuild() {
   g.globalCompositeOperation = 'source-over';
   g.fillStyle = talNoisePattern(g); g.fillRect(0, 0, cv.width, cv.height);
   g.globalCompositeOperation = 'destination-out';
-  const hole = S * 1.9 * fk;
+  const hole = S * 2.2 * fk; // 工單18：格子拉開了，揭霧的洞跟著大一點
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
     const x = (hw + c.px * S) * fk, y = (hh + c.py * S) * fk;
