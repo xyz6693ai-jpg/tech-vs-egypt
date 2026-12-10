@@ -3,71 +3,246 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>數值總表（js/balance.js 現在的值）</title>
+<title>數值總覽（直接讀遊戲資料）</title>
 <style>
   html, body { margin: 0; background: #14111d; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
-  body { padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 24px); }
-  .lead { font-size: 19px; font-weight: 900; text-align: center; padding: 10px 8px; border-radius: 12px; background: #1f2a20; color: #8fe0a6; margin-bottom: 6px; }
-  .sum { font-size: 14px; text-align: center; color: #cfc6e6; margin-bottom: 4px; }
-  details { background: #1f1a2c; border-radius: 12px; margin: 8px 0; padding: 2px 10px; border: 1px solid #2e2840; }
-  summary { font-size: 17px; font-weight: 800; color: #ffd27a; padding: 10px 0; cursor: pointer; }
-  summary small { color: #9a90b8; font-weight: 400; font-size: 13px; margin-left: 6px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 8px; }
+  body { padding: 0 10px calc(env(safe-area-inset-bottom) + 24px); }
+  .top { position: sticky; top: 0; z-index: 5; background: #14111d; padding: calc(env(safe-area-inset-top) + 8px) 0 6px; }
+  .lead { font-size: 17px; font-weight: 900; text-align: center; padding: 8px; border-radius: 12px; background: #1f2a20; color: #8fe0a6; }
+  .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; font: inherit; font-size: 14px; font-weight: 800; padding: 8px 12px; border-radius: 10px; border: 1px solid #3b3350; background: #1f1a2c; color: #cfc6e6; }
+  .tabs button.on { background: #ffd27a; color: #2a1a00; border-color: #fff3c4; }
+  .bar { display: flex; align-items: center; gap: 8px; margin: 10px 2px 4px; }
+  .bar .t { flex: 1; font-size: 13px; color: #9a90b8; }
+  .dl { font: inherit; font-size: 14px; font-weight: 800; padding: 8px 12px; border-radius: 10px; border: 0; background: #35e0e8; color: #062a2c; }
+  section { background: #1f1a2c; border-radius: 12px; margin: 10px 0; padding: 6px 10px 8px; border: 1px solid #2e2840; }
+  section h3 { font-size: 16px; color: #ffd27a; margin: 6px 0 2px; }
+  section .src { font-size: 11px; color: #8a82a6; margin-bottom: 6px; word-break: break-all; }
+  section .src b { color: #b9e6ff; font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
   td, th { padding: 5px 4px; border-top: 1px solid #2e2840; vertical-align: top; text-align: left; }
-  th { color: #9a90b8; font-weight: 600; font-size: 12px; }
-  td.v { text-align: right; font-variant-numeric: tabular-nums; color: #fff; font-weight: 700; white-space: nowrap; }
-  td.k small { display: block; color: #8a82a6; font-size: 11px; word-break: break-all; }
-  h2 { font-size: 20px; margin: 24px 4px 8px; color: #ffd27a; }
-  .lg { background: #1f1a2c; border-radius: 10px; padding: 8px 10px; margin: 6px 0; border: 1px solid #2e2840; }
+  th { color: #9a90b8; font-weight: 600; font-size: 12px; white-space: nowrap; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; color: #fff; font-weight: 700; white-space: nowrap; }
+  td:first-child { min-width: 6.5em; }
+  table.wide { width: auto; min-width: 100%; }
+  table.wide td { white-space: nowrap; }
+  table.wide td.w { white-space: normal; }
+  td.w > div { width: 14em; }
+  td.s { font-size: 11px; color: #a79fbb; }
+  tr.sum td { color: #8fe0a6; font-weight: 900; }
+  .big { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 8px 0; }
+  .big div { background: #221c33; border-radius: 10px; padding: 8px; text-align: center; }
+  .big b { display: block; font-size: 26px; color: #fff; font-variant-numeric: tabular-nums; }
+  .big small { color: #b9b0cc; font-size: 12px; }
+  .note { font-size: 12px; color: #b9b0cc; margin: 4px 2px; }
+  .lg { background: #221c33; border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
   .lg .who { font-size: 12px; color: #9a90b8; }
   .lg .what { font-size: 15px; margin: 2px 0 4px; }
   .lg .from { color: #ff9aa8; } .lg .to { color: #8fe0a6; font-weight: 800; }
-  code { font-size: 12px; color: #b9e6ff; word-break: break-all; }
 </style>
 </head>
 <body>
-<div class="lead">數值總表：直接讀 js/balance.js，顯示現在的值</div>
-<div class="sum" id="sum">讀取中…</div>
+<div class="top">
+  <div class="lead">數值總覽：全部從遊戲資料自動算，沒有手寫數字</div>
+  <div class="tabs" id="tabs"></div>
+</div>
+<div class="bar"><span class="t" id="tabNote"></span><button class="dl" id="dl" type="button">下載這頁（CSV）</button></div>
 <div id="out"></div>
-<h2>改動紀錄</h2>
-<div class="sum">每張工單改了數字就加在最上面（js/changelog.js）</div>
-<div id="log"></div>
 <script>
-// 工單18：數值總表。balance.js 每次都抓最新的（網址加時間，不吃快取）；不套用作弊面板改過的數字
+// 工單19：數值總覽（分頁）。每次都抓最新的檔（網址加時間，不吃快取）；不套用作弊面板改過的數字
 window.CHEAT_READONLY = true;
 const T = Date.now();
-for (const f of ['balance', 'cheat', 'changelog']) document.write(`<script src="js/${f}.js?t=${T}"><\/script>`);
+for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) document.write(`<script src="js/${f}.js?t=${T}"><\/script>`);
 </script>
 <script>
 'use strict';
 (function () {
-  const out = document.getElementById('out');
-  const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-  const lab = p => CHEAT_LABEL[p] ? `${esc(CHEAT_LABEL[p])}<small>${esc(p)}</small>` : esc(p);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const r2 = v => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v;
+  const pct = v => `${Math.round(v * 1000) / 10}%`;
+  const EN = { fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', none: '無屬性' };
+  const PAGES = [];
+  // 一頁＝好幾個表。sec(標題, 資料來源, 表頭, 列, 選項)
+  const sec = (title, src, head, rows, o = {}) => ({ title, src, head, rows, ...o });
+  const page = (name, secs, extra) => PAGES.push({ name, secs, extra });
+
+  /* ---------- 共用：從遊戲資料算 ---------- */
+  const TAL = TALENT_ROWS.trim().split('\n').map(l => { const a = l.split('|'); return { id: a[0], ring: +a[1], branch: a[2], name: a[3], say: a[4], price: +a[5], link: a[6], key: a[7] || '' }; });
+  const talKind = id => id === 'T000' ? '中心格' : /^WCAP/.test(id) ? '武器上限格' : /^PACK/.test(id) ? '背包格' : /^LOCK/.test(id) ? '鎖定格' : '天賦表格';
+  const KINDS = ['天賦表格', '武器上限格', '背包格', '鎖定格', '中心格'];
+  const KIND_SRC = { 天賦表格: '其他（不是下面四種的）', 武器上限格: ' WCAP 開頭', 背包格: ' PACK 開頭', 鎖定格: ' LOCK 開頭', 中心格: ' T000' };
+  const itemElem = d => d.elemOf || (d.elem && Object.keys(d.elem)[0]) || d.fam || 'none';
+  const IDS = Object.keys(ITEMS);
+  const bosses = MONSTER_IDS.filter(k => MONSTERS[k].boss);
+  const summons = MONSTER_IDS.filter(k => MONSTERS[k].summon);
+  // 每章實際會出的怪：照遊戲的 waveMix() 一波一波問（不是手寫）
+  const chMon = c => { const s = new Set(); for (let w = (c - 1) * CHAPTER_WAVES + 1; w <= c * CHAPTER_WAVES; w++) for (const [k, p] of Object.entries(waveMix(w))) if (p > 0) s.add(k); return [...s]; };
+  const spawnable = new Set(); for (let c = 1; c <= CHAPTER_N; c++) chMon(c).forEach(k => spawnable.add(k));
+  const normal = MONSTER_IDS.filter(k => !MONSTERS[k].boss && !MONSTERS[k].summon && spawnable.has(k));
+  const unused = MONSTER_IDS.filter(k => !MONSTERS[k].boss && !MONSTERS[k].summon && !spawnable.has(k));
+  const shopSlotMax = ECON.shopSlots + TAL.reduce((a, t) => a + ((t.key.match(/shopSlot:([\d.]+)/) || [])[1] * 1 || 0), 0);
+  const packMax = PACK_STEPS[PACK_STEPS.length - 1];
+  const moves = bosses.filter(k => MONSTERS[k].moves);
+  const tiers = Array.from({ length: TIER_MAX }, (_, i) => i + 1);
+  const tierCols = tiers.map(t => `${t}階`);
+
+  /* ---------- 1 總數 ---------- */
+  const kc = {}; KINDS.forEach(k => kc[k] = TAL.filter(t => talKind(t.id) === k));
+  const shopFrom = t => t === 1 ? 1 : SHOP_TIER.from[t];
+  const elemCount = {}; IDS.forEach(id => { const e = itemElem(ITEMS[id]); elemCount[e] = (elemCount[e] || 0) + 1; });
+  const totals = [
+    ['天賦盤總格數（含中心）', TAL.length, 'js/balance.js → TALENT_ROWS 的行數'],
+    ...KINDS.map(k => [`　└ ${k}`, kc[k].length, `TALENT_ROWS 裡${KIND_SRC[k]}的格子`]),
+    ['天賦終極格（主線通關才點得到）', ULT_TALENTS.length, 'js/balance.js → ULT_TALENTS'],
+    ['天賦點亮上限（開局／每隻新王＋／最多）', `${TALENT_RULES.litStart}／+${TALENT_RULES.litPerBoss}／${TALENT_RULES.litMax}`, 'js/balance.js → TALENT_RULES'],
+    ['道具總數', IDS.length, 'js/data.js → ITEMS'],
+    ['　└ 武器', ATK_IDS.length, 'js/data.js → ATK_IDS'],
+    ['　└ 遺物（加強類）', BUF_IDS.length, 'js/data.js → BUF_IDS'],
+    [`道具 × 階級（每件 1～${TIER_MAX} 階）`, IDS.length * TIER_MAX, 'ITEMS 件數 × TIER_MAX'],
+    ...Object.keys(elemCount).map(e => [`　└ 屬性：${EN[e] || e}`, elemCount[e], 'ITEMS 的 elemOf／elem／fam']),
+    ['怪物總數（一般怪＋召喚＋王）', normal.length + summons.length + bosses.length, 'js/data.js → MONSTERS（只算真的會出的）'],
+    ['　└ 一般怪', normal.length, 'MONSTERS 裡 waveMix() 會出的'],
+    ['　└ 召喚出來的（蟲巢小蟲）', summons.length, 'MONSTERS 裡 summon'],
+    ['　└ 精英', MONSTER_IDS.filter(k => MONSTERS[k].elite).length, 'MONSTERS 裡 elite：遊戲裡沒有精英怪'],
+    ['　└ 王', bosses.length, 'MONSTERS 裡 boss（每章 1 隻，CHAPTERS）'],
+    ['王招式（有寫招式的王）', moves.length, 'MONSTERS 的 moves：都沒寫，王只有普通攻擊'],
+    ['小怪技能種類', new Set(Object.values(MONSTERS).map(m => m.skill).filter(Boolean)).size, 'js/data.js → NEW_SKILL（數字在 MON_SKILL）'],
+    ['資料裡有、但不會出場的怪', unused.length, unused.length ? `MONSTERS 裡 ${unused.join('、')}（舊的同章新怪，出怪表沒排）` : '無'],
+    ['章節', CHAPTER_N, 'js/balance.js → CHAPTER_N'],
+    ['每章幾波／主線總波數', `${CHAPTER_WAVES}／${CHAPTER_N * CHAPTER_WAVES}`, 'CHAPTER_WAVES、CHAPTER_N'],
+    ['商店格數（開局／最多）', `${ECON.shopSlots}／${shopSlotMax}`, 'ECON.shopSlots＋天賦 shopSlot'],
+    ['背包最大格數', `${packMax[0]}×${packMax[1]}＝${packMax[0] * packMax[1]}`, 'js/balance.js → PACK_STEPS 最後一階'],
+    ['背包擴充階段', PACK_STEPS.length, 'PACK_STEPS'],
+    ['後備背包（開局／最多）', `${RESERVE.base}／${RESERVE.max}`, 'RESERVE'],
+    ['武器上限（開局／最多）', `${FORMULA.weaponCap}／${Math.min(FORMULA.weaponCapMax, FORMULA.weaponCap + kc['武器上限格'].length)}`, 'FORMULA.weaponCap＋WCAP 格數（上限 weaponCapMax）'],
+    ['商店鎖定次數（開局／最多）', `${SHOP_LOCK.start}／${SHOP_LOCK.max}`, 'SHOP_LOCK'],
+    ['三選一獎勵種類', Object.keys(REWARDS).length, 'js/data.js → REWARDS'],
+    ['屬性特別選項', Object.keys(ELEM_PICKS).length, 'js/data.js → ELEM_PICKS'],
+    ['屬性', ELEM_KEYS.length, 'js/data.js → ELEMS'],
+    ['七日登入天數（晶片天＋大獎）', `${LOGIN_CHIPS.length}＋1`, 'LOGIN_CHIPS、LOGIN_DAY7'],
+    ['基地造型（開放／全部）', `${Object.values(SKINS).filter(s => s.open).length}／${Object.keys(SKINS).length}`, 'SKINS'],
+    ['天賦分頁', TAL_PAGES.count, 'TAL_PAGES'],
+    ['戰場背景（章節用的＋冥界）', new Set(CHAPTER_BG.filter(Boolean)).size + 1, 'CHAPTER_BG、ENDLESS_BG'],
+    ['王的台詞（有台詞的王／句數）', `${Object.keys(BOSS_LINES).length}／${Object.values(BOSS_LINES).reduce((a, l) => a + l.length, 0)}`, 'BOSS_LINES'],
+    ['過場動畫', Object.keys(CUTSCENES).length, 'CUTSCENES'],
+    ['作弊面板能改的數字', CHEAT.ALL.length, 'js/cheat.js 掃 balance.js 的表'],
+  ];
+  const bigNums = [['天賦盤格數', TAL.length], ['道具', IDS.length], ['怪物（含王）', normal.length + summons.length + bosses.length], ['王', bosses.length]];
+  page('總數', [
+    sec('總數（每一項旁邊是資料來源）', '每次打開都重新算', ['項目', '現在', '資料來源'], totals, { num: [1], srcCol: 2 }),
+    sec('天賦盤格數拆開', 'js/balance.js → TALENT_ROWS', ['種類', '格數', '哪幾格'], [...KINDS.map(k => [k, kc[k].length, kc[k].length > 12 ? `${kc[k][0].id}…${kc[k][kc[k].length - 1].id}` : kc[k].map(t => t.id).join('、')]), ['合計', TAL.length, '']], { num: [1], sumLast: true }),
+    sec('道具按階級', 'js/data.js → ITEMS、TIER_MAX；balance.js → SHOP_TIER', ['階', '道具件數', '商店從第幾波賣'], tiers.map(t => [`${t} 階`, IDS.length, shopFrom(t) >= 9999 ? '不賣（只能合成）' : `第 ${shopFrom(t)} 波`]), { num: [1] }),
+    sec('道具按屬性', 'js/data.js → ITEMS', ['屬性', '武器', '遺物', '合計'], Object.keys(elemCount).map(e => [EN[e] || e, ATK_IDS.filter(i => itemElem(ITEMS[i]) === e).length, BUF_IDS.filter(i => itemElem(ITEMS[i]) === e).length, elemCount[e]]), { num: [1, 2, 3] }),
+    sec('怪物按章節（照 waveMix 算真的會出的）', 'js/data.js → waveMix()、MONSTERS', ['章', '一般怪', '王', '這章新出場'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, m = chMon(c), prev = new Set(); for (let j = 1; j < c; j++) chMon(j).forEach(k => prev.add(k)); return [`第 ${c} 章`, m.length, 1, m.filter(k => !prev.has(k)).map(k => MONSTERS[k].name).join('、') || '—']; }), { num: [1, 2] }),
+  ], `<div class="big">${bigNums.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>`);
+
+  /* ---------- 2 天賦 ---------- */
+  const rings = [...new Set(TAL.map(t => t.ring))].sort((a, b) => a - b);
+  page('天賦', [
+    sec('每一圈', 'js/balance.js → TALENT_ROWS', ['圈', '格數', '價錢'], [...rings.map(r => [r, TAL.filter(t => t.ring === r).length, [...new Set(TAL.filter(t => t.ring === r).map(t => t.price))].join('、')]), ['合計', TAL.length, '']], { num: [1], sumLast: true }),
+    sec('每一格', 'js/balance.js → TALENT_ROWS', ['編號', '圈', '名稱', '價錢', '效果', '程式Key'], TAL.map(t => [t.id, t.ring, t.name + (ULT_TALENTS.includes(t.id) ? '（終極）' : ''), t.price, t.say, t.key]), { num: [1, 3], wrap: [4] }),
+  ]);
+
+  /* ---------- 3 對帳 ---------- */
+  const SH = TALENT_SHEET.rows.trim().split('\n').map(l => { const a = l.split('|'); return { id: a[0], ring: +a[1], name: a[2], price: +a[3], key: a[4] || '' }; });
+  const shMap = new Map(SH.map(s => [s.id, s])), gMap = new Map(TAL.map(t => [t.id, t]));
+  const onlyGame = TAL.filter(t => !shMap.has(t.id)), onlySheet = SH.filter(s => !gMap.has(s.id));
+  const diff = [];
+  for (const t of TAL) { const s = shMap.get(t.id); if (!s) continue; for (const [f, n] of [['ring', '圈'], ['name', '名稱'], ['price', '價錢'], ['key', '程式Key']]) if (String(s[f]) !== String(t[f])) diff.push([t.id, n, s[f], t[f]]); }
+  page('天賦表對帳', [
+    sec(`遊戲有、試算表沒有（${onlyGame.length} 格）`, `遊戲：js/balance.js TALENT_ROWS（${TAL.length} 格）；試算表：${TALENT_SHEET.src}（${SH.length} 格，${TALENT_SHEET.at} 的快照 js/talent_sheet.js）`, ['編號', '圈', '名稱', '價錢'], onlyGame.map(t => [t.id, t.ring, t.name, t.price]), { num: [1, 3] }),
+    sec(`試算表有、遊戲沒有（${onlySheet.length} 格）`, TALENT_SHEET.src, ['編號', '圈', '名稱', '價錢'], onlySheet.map(t => [t.id, t.ring, t.name, t.price]), { num: [1, 3] }),
+    sec(`兩邊都有、但寫的不一樣（${diff.length} 處）`, '比對 圈／名稱／價錢／程式Key', ['編號', '哪一欄', '試算表', '遊戲'], diff),
+  ], '<div class="note">只列出來，不改試算表。試算表改了：施工線重新抓「天賦表v1」寫進 js/talent_sheet.js。</div>');
+
+  /* ---------- 4 武器道具 ---------- */
+  page('武器道具', [
+    sec('武器', 'js/data.js → ITEMS（dmg、every、shape）、itemPrice()', ['名稱', '屬性', '佔幾格', '每幾秒', ...tierCols.map(c => `傷害${c}`), ...tierCols.map(c => `價錢${c}`), '第幾波起'], ATK_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.every, ...tiers.map(t => r2(d.dmg[t - 1])), ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }),
+    sec('遺物（加強類）', 'js/data.js → ITEMS、itemPrice()', ['名稱', '屬性', '佔幾格', '加什麼', ...tierCols.map(c => `價錢${c}`), '第幾波起'], BUF_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.buff, ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 4, 5, 6, 7, 8, 9] }),
+    sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['賣出價＝價錢 ÷', FORMULA.sellDiv], ['價錢倍數', FORMULA.priceMul]], { num: [1] }),
+  ]);
+
+  /* ---------- 5 怪物和王 ---------- */
+  const resTxt = r => Object.entries(r || {}).map(([e, v]) => `${EN[e]}${pct(v)}`).join('、') || '—';
+  page('怪物和王', [
+    sec('一般怪（第 1 波的底數，之後照波數成長）', 'js/data.js → MONSTERS；balance.js → FORMULA.monBase、NEW_MON', ['名稱', '血', '攻擊', '幾秒打一次', '走速', '算力', '晶片', '護甲', '弱點', '抗性', '技能'], [...normal, ...summons].map(k => { const m = MONSTERS[k]; return [m.name + (m.summon ? '（召喚）' : ''), m.hp, m.atk, m.hit, m.spd, m.gold, m.shard, m.armor ? pct(m.armor) : '—', m.weak ? EN[m.weak] : '看章節', m.nmon ? resTxt(m.resist) : '看章節', m.say || '—']; }), { num: [1, 2, 3, 4, 5, 6], wrap: [10] }),
+    sec('王（每章一隻）', 'js/balance.js → CHAPTERS、FORMULA.bossFirst', ['章', '王', '場景', '弱點', '抗性', '攻擊', '首次血量 ×', '招式'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, C = CHAPTERS[c]; return [c, C.name, C.scene, EN[C.weak], resTxt(C.resist), C.bossAtk, FORMULA.bossFirst[c], MONSTERS[`boss${c}`].moves || '普通攻擊']; }), { num: [0, 5, 6] }),
+    sec('小怪技能', 'js/balance.js → MON_SKILL', ['技能', '數字'], Object.entries(MON_SKILL).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v])),
+    sec('成長', 'js/balance.js → FORMULA.hpGrowth', ['章', '每波血量 ×'], Object.entries(FORMULA.hpGrowth).map(([k, v]) => [k === 'endless' ? '無盡' : k, v]), { num: [1] }),
+  ]);
+
+  /* ---------- 6 經濟和商店 ---------- */
+  const ws = [1, 5, 10, 20, 30, 45, 60];
+  page('經濟和商店', [
+    sec('開局', 'js/data.js → ECON；balance.js → SHOP_LOCK', ['項目', '值'], [['開局算力', ECON.startGold], ['開局血量', ECON.startLife], ['商店格數', ECON.shopSlots], ['商店鎖定次數', SHOP_LOCK.start]], { num: [1] }),
+    sec('每波', 'FORMULA.waveBonus、killGoldDecay、checkpointGold()', ['波', '過關獎金', '殺怪算力倍數', '從這波開打的開局算力'], ws.map(w => [w, r2(FORMULA.waveBonus(w)), r2(FORMULA.killGoldDecay(w)), checkpointGold(w)]), { num: [0, 1, 2, 3] }),
+    sec('刷新價錢（同一波第 n 次）', 'js/balance.js → REROLL_COST', ['第幾次', '價錢'], [0, 1, 2, 3, 4, 5].map(n => [n + 1, REROLL_COST(n)]), { num: [0, 1] }),
+    sec('背包擴充', 'js/balance.js → PACK_STEPS', ['階段', '寬×高', '格數'], PACK_STEPS.map((p, i) => [i, `${p[0]}×${p[1]}`, p[0] * p[1]]), { num: [0, 2] }),
+    sec('七日登入', 'js/balance.js → LOGIN_CHIPS、LOGIN_DAY7', ['第幾天', '獎勵'], [...LOGIN_CHIPS.map((v, i) => [i + 1, `${v} 晶片`]), [LOGIN_CHIPS.length + 1, `${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`]], { num: [0] }),
+    sec('廣告和付費', 'js/balance.js → ADS、TAL_PAGES、NO_ADS_PRICE', ['項目', '值'], [...Object.entries(ADS), ['天賦第 2 頁永久解鎖要看幾次', TAL_PAGES.adNeed], ['天賦第 3 頁', TAL_PAGES.price], ['去除廣告', NO_ADS_PRICE]]),
+    sec('晶片', 'FORMULA.bossShard、shardWave、firstRunFloor', ['項目', '值'], [['王給晶片 第 5／30／60 波', [5, 30, 60].map(w => r2(FORMULA.bossShard(w))).join('／')], ['晶片波數倍率 第 1／30／60 波', [1, 30, 60].map(w => r2(FORMULA.shardWave(w))).join('／')], ['第一局保底', `第 ${FORMULA.firstRunFloor.wave} 波以上倒下給 ${FORMULA.firstRunFloor.chips}`]]),
+  ]);
+
+  /* ---------- 7 機率 ---------- */
+  page('機率', [
+    sec('商店每格出幾階（沒點天賦）', 'js/data.js → tierOdds()；balance.js → SHOP_TIER', ['波', ...tierCols], ws.map(w => [w, ...tierOdds(w).map(pct)]), { num: [0, 1, 2, 3, 4, 5] }),
+    sec('商店每格是哪一件（第 1／10／30 波）', 'js/data.js → itemOdds()', ['道具', '第1波', '第10波', '第30波'], IDS.map(id => [ITEMS[id].name, ...[1, 10, 30].map(w => pct(itemOdds(id, w)))]), { num: [1, 2, 3] }),
+    sec('三選一', 'js/data.js → ELEM_PICK_CHANCE、ELEM_PICK_HAVE、pickAfter()', ['項目', '值'], [['換成屬性特別選項的機率', pct(ELEM_PICK_CHANCE)], ['背包有這屬性時被抽到 ×', ELEM_PICK_HAVE], ['哪幾波打完有三選一（1～30 波）', Array.from({ length: 30 }, (_, i) => i + 1).filter(w => pickAfter(w)).join('、')]]),
+    sec('出怪比例（每章第 4 波）', 'js/data.js → waveMix()', ['章', '比例'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, m = waveMix(c * CHAPTER_WAVES - 1); return [c, Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, p]) => `${MONSTERS[k].name} ${pct(p)}`).join('、')]; }), { num: [0] }),
+  ]);
+
+  /* ---------- 8 冥界和奇點編譯 ---------- */
+  const sing = ADMIN_ANIM.lines.find(l => /奇點/.test(l.txt)) || {};
+  page('冥界和奇點編譯', [
+    sec('無盡冥界', 'js/balance.js → FORMULA.hpGrowth.endless、ADS、ENDLESS_BG', ['項目', '值'], [['從第幾波開始', CHAPTER_N * CHAPTER_WAVES + 1], ['每波血量 ×', FORMULA.hpGrowth.endless], ['回溯次數（每局）', ADS.rewindEndless], ['背景', ENDLESS_BG], ['出怪', '全部小怪都出（waveMix 的無盡規則）']]),
+    sec('奇點編譯', 'js/balance.js → ADMIN_ANIM、LOGIN_DAY7', ['項目', '值'], [['狀態', sing.open ? '已開放' : '還沒做（通關畫面那行上鎖）'], ['洗盤券從哪來', `七日登入第 ${LOGIN_CHIPS.length + 1} 天 ×${LOGIN_DAY7.ticket}`], ['什麼時候能用', LOGIN_DAY7.note]]),
+  ]);
+
+  /* ---------- 9 全部數字（作弊面板那批） ---------- */
+  const lab = p => CHEAT_LABEL[p] || '';
   const buckets = CHEAT_GROUPS.map(() => []); buckets.push([]);
   for (const p of CHEAT.ALL) buckets[cheatGroupOf(p)].push(p);
-  let html = '';
-  CHEAT_GROUPS.forEach((g, i) => {
-    const list = i === 0 ? g.paths : buckets[i];
-    if (!list.length) return;
-    html += `<details${i < 2 ? ' open' : ''}><summary>${esc(g.name)}<small>${list.length} 個</small></summary><table>${list.map(p => `<tr><td class="k">${lab(p)}</td><td class="v">${CHEAT.get(p)}</td></tr>`).join('')}</table></details>`;
-  });
-  const rest = buckets[CHEAT_GROUPS.length];
-  if (rest.length) html += `<details><summary>其他<small>${rest.length} 個</small></summary><table>${rest.map(p => `<tr><td class="k">${lab(p)}</td><td class="v">${CHEAT.get(p)}</td></tr>`).join('')}</table></details>`;
-  // 單一常數（遊戲裡改不了，要改 balance.js）
-  const single = { ARMOR_CAP, CHAPTER_N, CHAPTER_WAVES };
-  html += `<details><summary>單一常數（作弊面板改不了）<small>${Object.keys(single).length} 個</small></summary><table>${Object.entries(single).map(([k, v]) => `<tr><td class="k">${k}</td><td class="v">${v}</td></tr>`).join('')}</table></details>`;
-  // 公式（寫成算式的）
-  const fx = [['FORMULA.waveBonus（過關獎金）', FORMULA.waveBonus, [1, 10, 30, 60]], ['FORMULA.killGoldDecay（殺怪算力衰減）', FORMULA.killGoldDecay, [1, 10, 30, 60]], ['FORMULA.bossShard（王給晶片）', FORMULA.bossShard, [5, 30, 60]], ['FORMULA.shardWave（晶片波數倍率）', FORMULA.shardWave, [1, 10, 30, 60]], ['FORMULA.cellPrice（舊：格子價錢）', FORMULA.cellPrice, [0, 5, 10]], ['REROLL_COST（同一波第 n 次刷新）', REROLL_COST, [0, 1, 2, 3, 4]], ['checkpointGold（從第幾波開打的開局算力）', checkpointGold, [6, 26, 56]]];
-  html += `<details><summary>公式<small>${fx.length} 條</small></summary><table>${fx.map(([n, f, xs]) => `<tr><td class="k">${esc(n)}<small><code>${esc(String(f).slice(0, 120))}</code></small></td><td class="v">${xs.map(x => `${x}→${Math.round(f(x) * 100) / 100}`).join('<br>')}</td></tr>`).join('')}</table></details>`;
-  // 天賦盤：照圈數統計格數和價錢
-  const rows = TALENT_ROWS.trim().split('\n').map(l => l.split('|'));
-  const ring = {};
-  for (const r of rows) { const k = r[1]; ring[k] = ring[k] || { n: 0, cost: new Set() }; ring[k].n++; ring[k].cost.add(r[5]); }
-  html += `<details><summary>天賦盤<small>共 ${rows.length} 格（含中心 T000）</small></summary><table><tr><th>圈</th><th>格數</th><th>價錢</th></tr>${Object.keys(ring).sort((a, b) => a - b).map(k => `<tr><td>${k}</td><td class="v">${ring[k].n}</td><td class="v">${[...ring[k].cost].join('、')}</td></tr>`).join('')}</table></details>`;
-  out.innerHTML = html;
-  document.getElementById('sum').textContent = `可以在遊戲裡改的數字 ${CHEAT.ALL.length} 個・天賦 ${rows.length} 格・改動紀錄 ${CHANGELOG.length} 筆`;
-  document.getElementById('log').innerHTML = CHANGELOG.map(r => `<div class="lg"><div class="who">${esc(r[0])}・${esc(r[1])}</div><div class="what">${esc(r[2])}</div><span class="from">${esc(r[3])}</span> → <span class="to">${esc(r[4])}</span></div>`).join('');
+  page('全部數字', [...CHEAT_GROUPS.map((g, i) => { const l = i === 0 ? g.paths : buckets[i]; return sec(`${g.name}（${l.length} 個）`, 'js/cheat.js 掃 balance.js', ['數字', '說明', '值'], l.map(p => [p, lab(p), CHEAT.get(p)]), { num: [2] }); }),
+    sec(`其他（${buckets[CHEAT_GROUPS.length].length} 個）`, 'js/cheat.js', ['數字', '說明', '值'], buckets[CHEAT_GROUPS.length].map(p => [p, lab(p), CHEAT.get(p)]), { num: [2] }),
+    sec('單一常數（作弊面板改不了，要改 balance.js）', 'js/balance.js', ['名稱', '值'], [['ARMOR_CAP', ARMOR_CAP], ['CHAPTER_N', CHAPTER_N], ['CHAPTER_WAVES', CHAPTER_WAVES]], { num: [1] })]);
+
+  /* ---------- 10 改動紀錄 ---------- */
+  page('改動紀錄', [sec(`改動紀錄（${CHANGELOG.length} 筆）`, 'js/changelog.js（每張工單改了數字就加在最上面）', ['日期', '工單', '改了什麼', '原本', '改成'], CHANGELOG.map(r => r.slice(0, 5)), { log: true })]);
+
+  /* ---------- 畫出來 ---------- */
+  const out = document.getElementById('out'), tabs = document.getElementById('tabs');
+  let cur = 0;
+  function tableHTML(s) {
+    if (s.log) return s.rows.map(r => `<div class="lg"><div class="who">${esc(r[0])}・${esc(r[1])}</div><div class="what">${esc(r[2])}</div><span class="from">${esc(r[3])}</span> → <span class="to">${esc(r[4])}</span></div>`).join('');
+    const n = new Set(s.num || []);
+    const wr = new Set(s.wrap || []);
+    return `<div class="scroll"><table${s.head.length > 5 ? ' class="wide"' : ''}><tr>${s.head.map(h => `<th>${esc(h)}</th>`).join('')}</tr>${s.rows.map((r, i) => `<tr${s.sumLast && i === s.rows.length - 1 ? ' class="sum"' : ''}>${r.map((v, j) => `<td${n.has(j) ? ' class="n"' : s.srcCol === j ? ' class="s"' : wr.has(j) ? ' class="w"' : ''}>${wr.has(j) ? `<div>${esc(v)}</div>` : esc(v)}</td>`).join('')}</tr>`).join('')}${s.rows.length ? '' : `<tr><td colspan="${s.head.length}">（沒有）</td></tr>`}</table></div>`;
+  }
+  function show(i) {
+    cur = i;
+    [...tabs.children].forEach((b, j) => b.classList.toggle('on', j === i));
+    const P = PAGES[i];
+    out.innerHTML = (P.extra || '') + P.secs.map(s => `<section><h3>${esc(s.title)}</h3><div class="src">資料來源：<b>${esc(s.src)}</b></div>${tableHTML(s)}</section>`).join('');
+    document.getElementById('tabNote').textContent = `${P.name}：${P.secs.length} 個表，打開時從遊戲資料算`;
+    try { history.replaceState(null, '', `#${encodeURIComponent(P.name)}`); } catch (e) { /* 無 */ }
+    window.scrollTo(0, 0);
+  }
+  PAGES.forEach((P, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = P.name; b.onclick = () => show(i); tabs.appendChild(b); });
+  const csvCell = v => { const s = String(v == null ? '' : v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  document.getElementById('dl').onclick = () => {
+    const P = PAGES[cur];
+    const csv = P.secs.map(s => [[s.title], [`資料來源：${s.src}`], s.head, ...s.rows].map(r => r.map(csvCell).join(',')).join('\n')).join('\n\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `金字塔駭客數值_${P.name}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  const want = decodeURIComponent(location.hash.slice(1));
+  show(Math.max(0, PAGES.findIndex(p => p.name === want)));
+  addEventListener('hashchange', () => { const i = PAGES.findIndex(p => p.name === decodeURIComponent(location.hash.slice(1))); if (i >= 0 && i !== cur) show(i); });
+  window.VALUES_PAGES = PAGES; // 給檢查用
 })();
 </script>
 </body>

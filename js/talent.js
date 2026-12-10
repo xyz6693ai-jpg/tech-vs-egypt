@@ -331,7 +331,7 @@ function talSetup() {
     if (canReach(id) && talFull()) { toast('上限已滿'); return; }
     if (lightTalent(id)) {
       toast(`${iconHTML(c.icon, '★')} ${c.def.name} 點亮！`);
-      TV.glow = { id, t: performance.now() };
+      TV.glow = { id, from: c.nb.find(n => n !== id && isLit(n)) || null, t: performance.now() }; // 工單19 通電 C：從旁邊已點亮的格劈過來
       renderTalents();
     } else if (canReach(id) && META.shards < c.cost) toast('資料晶片不夠');
   });
@@ -422,6 +422,88 @@ function talChip(ctx, x, y, r, fill, stroke, lw) {
   ctx.fillStyle = fill; ctx.fill();
   ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
 }
+/* 工單19（挑款 4 接進遊戲）：①未點亮 B（去色、亮了用流派顏色發光）②通電 C（閃電沿線劈過去，之後淡淡的光像霧散開，沒有光圈）
+   ③外框「六角形晶片」（邊上針腳、中間晶片紋路）；有舊六角框的圖示改用裁掉框的 tc_*.png
+   ⑤底圖玻璃基板：等美術交圖，檔名填進 TAL_GLASS_ART 就會換（現在是 null，照舊黑底格線） */
+const TAL_GLASS_ART = null;
+const TAL_CROP_ICON = { ic_fire: 'tc_fire', ic_ice: 'tc_ice', ic_bolt: 'tc_bolt', ic_poison: 'tc_poison', ic_curse: 'tc_curse', ic_weapon: 'tc_weapon', ic_life: 'tc_life' };
+const talGrayCache = new Map(), talGlowCache = new Map();
+function talIcon(name) { const k = TAL_CROP_ICON[name]; return (k && typeof artImg === 'function' && artImg(k)) || (typeof artImg === 'function' ? artImg(name) : null); }
+// 去色版圖示：第一次用到時算一次，之後重複用（不用 ctx.filter，舊 iPhone 不支援）
+function talGray(name, im) {
+  let g = talGrayCache.get(name);
+  if (g) return g;
+  g = document.createElement('canvas'); g.width = im.naturalWidth; g.height = im.naturalHeight;
+  const x = g.getContext('2d'); x.drawImage(im, 0, 0);
+  try {
+    const d = x.getImageData(0, 0, g.width, g.height), a = d.data;
+    for (let i = 0; i < a.length; i += 4) { const v = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11; a[i] = a[i + 1] = a[i + 2] = v * 0.85 + 20; }
+    x.putImageData(d, 0, 0);
+  } catch (e) { /* 讀不到像素（本機檔案）就用原圖 */ }
+  talGrayCache.set(name, g);
+  return g;
+}
+// 流派顏色的光暈（一種顏色畫一張，之後只縮放貼上）
+function talGlow(col) {
+  let g = talGlowCache.get(col);
+  if (g) return g;
+  g = document.createElement('canvas'); g.width = g.height = 64;
+  const x = g.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, col + 'aa'); gr.addColorStop(0.45, col + '44'); gr.addColorStop(1, col + '00');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  talGlowCache.set(col, g);
+  return g;
+}
+function talHexPath(ctx, x, y, r) { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+// 六角形晶片：每條邊兩根針腳、裡面一圈細的內框＋三條短線路（晶片紋路）
+function talHexChip(ctx, x, y, r, fill, stroke, lw, pin, inner) {
+  const k = TV.k, pl = r * 0.2, pw = Math.max(1, 1.6 * k);
+  ctx.strokeStyle = pin; ctx.lineWidth = pw;
+  ctx.beginPath();
+  for (let e = 0; e < 6; e++) {
+    const a1 = Math.PI / 6 + e * Math.PI / 3, a2 = a1 + Math.PI / 3, nx = Math.cos(a1 + Math.PI / 6), ny = Math.sin(a1 + Math.PI / 6);
+    for (const f of [0.33, 0.67]) { const px = x + Math.cos(a1) * r * (1 - f) + Math.cos(a2) * r * f, py = y + Math.sin(a1) * r * (1 - f) + Math.sin(a2) * r * f; ctx.moveTo(px, py); ctx.lineTo(px + nx * pl, py + ny * pl); }
+  }
+  ctx.stroke();
+  talHexPath(ctx, x, y, r); ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke();
+  if (inner) {
+    ctx.globalAlpha *= 0.55; ctx.lineWidth = Math.max(0.8, 1 * k); ctx.strokeStyle = inner;
+    talHexPath(ctx, x, y, r * 0.78); ctx.stroke();
+    ctx.beginPath();
+    for (const a of [Math.PI / 6, Math.PI * 5 / 6, Math.PI * 1.5]) { const c1 = Math.cos(a), s1 = Math.sin(a); ctx.moveTo(x + c1 * r * 0.78, y + s1 * r * 0.78); ctx.lineTo(x + c1 * r * 0.92, y + s1 * r * 0.92); }
+    ctx.stroke();
+    ctx.globalAlpha /= 0.55;
+  }
+}
+// ② 通電 C：從 from 格沿著直角線劈一道閃電到新格（0～0.45 秒），之後淡淡的光像霧慢慢散開（～1.6 秒）
+function talPowerFx(ctx) {
+  const G = TV.glow;
+  if (!G) return;
+  const el = (performance.now() - G.t) / 1000;
+  if (el > 1.7) { TV.glow = null; return; }
+  const c = TALENT_BOARD.byId.get(G.id), col = talCellColor(c), q = talPos(c), k = TV.k;
+  const fromC = G.from && TALENT_BOARD.byId.get(G.from);
+  if (fromC && el < 0.6) {
+    const p = talPos(fromC), L1 = Math.abs(q.x - p.x), L = L1 + Math.abs(q.y - p.y), d = Math.min(1, el / 0.45) * L;
+    const at = s => s <= L1 ? [p.x + Math.sign(q.x - p.x) * s, p.y] : [q.x, p.y + Math.sign(q.y - p.y) * (s - L1)];
+    const seed = Math.floor(performance.now() / 50);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const [w, a, cc] of [[5 * k, 0.25, col], [1.8 * k, 1, '#fff6c0']]) {
+      ctx.beginPath(); ctx.moveTo(p.x, p.y);
+      for (let s = 8 * k; s < d; s += 8 * k) { const [x, y] = at(s), j = (Math.sin((s + seed * 13.1) * 12.9898) * 43758.5453 % 1) * 7 * k; ctx.lineTo(x + (s <= L1 ? 0 : j), y + (s <= L1 ? j : 0)); }
+      const e = at(d); ctx.lineTo(e[0], e[1]);
+      ctx.globalAlpha = a * (el < 0.45 ? 1 : 1 - (el - 0.45) / 0.15); ctx.strokeStyle = cc; ctx.lineWidth = w; ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (el > 0.4) { // 淡色光，像霧一樣變大、變淡
+    const f = (el - 0.4) / 1.3, R = TV.S * k * TAL_NODE * (1.4 + f * 2.6);
+    ctx.save(); ctx.globalAlpha = 0.55 * (1 - f) * Math.min(1, f * 6);
+    const g = talGlow(col); ctx.drawImage(g, q.x - R, q.y - R, R * 2, R * 2);
+    ctx.globalAlpha *= 0.6; ctx.drawImage(g, q.x - R * 0.7 + Math.sin(el * 3) * R * 0.15, q.y - R * 0.9, R * 1.6, R * 1.6);
+    ctx.restore();
+  }
+}
 function drawTalents() {
   if (!talCtx) return;
   const ctx = talCtx, now = performance.now() / 1000;
@@ -442,7 +524,8 @@ function drawTalents() {
     for (const n of c.nb) {
       if (n < c.id || !isSeen(n)) continue;
       const q = talPos(TALENT_BOARD.byId.get(n));
-      const both = isLit(c.id) && isLit(n);
+      const hotId = TV.glow && (performance.now() - TV.glow.t) < 450 ? TV.glow.id : null; // 工單19：閃電劈到之前，新格那條線先不亮
+      const both = isLit(c.id) && isLit(n) && c.id !== hotId && n !== hotId;
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, p.y); ctx.lineTo(q.x, q.y);
       if (both) { ctx.strokeStyle = 'rgba(53,224,232,.22)'; ctx.lineWidth = 7 * TV.k; ctx.stroke(); } // 光暈（不用 shadowBlur，手機比較不卡）
       ctx.strokeStyle = both ? TAL_LOOK.lineOn : TAL_LOOK.line;
@@ -456,24 +539,27 @@ function drawTalents() {
     const p = talPos(c);
     if (p.x < -R * 2 || p.y < -R * 2 || p.x > TV.W + R * 2 || p.y > TV.H + R * 2) continue;
     const lit = isLit(c.id), reach = canReach(c.id), col = talCellColor(c), lock = ultLocked(c.id);
-    const r = (c.id === 'T000' ? R * 1.3 : R) * 0.9;
-    ctx.save();
-    if (lit) {
-      ctx.fillStyle = 'rgba(53,224,232,.16)'; ctx.fillRect(p.x - r * 1.45, p.y - r * 1.45, r * 2.9, r * 2.9); // 光暈
-      talChip(ctx, p.x, p.y, r, TAL_LOOK.nodeOn, TAL_LOOK.lineOn, 2.4 * TV.k);
+    const r = (c.id === 'T000' ? R * 1.3 : R) * 1.02; // 六角形比方塊瘦，半徑放大一點
+    const hot = TV.glow && TV.glow.id === c.id && (performance.now() - TV.glow.t) < 450; // 閃電還沒劈到：先畫成還沒亮
+    const on = lit && !hot, ccol = c.id === 'T000' ? TAL_LOOK.lineOn : col;
+    if (on) {
+      const gr = r * 2.3; ctx.drawImage(talGlow(ccol), p.x - gr, p.y - gr, gr * 2, gr * 2); // ① B：亮了用流派顏色發光
+      talHexChip(ctx, p.x, p.y, r, '#1a1424', ccol, 2.4 * TV.k, ccol, ccol);
     } else if (reach && !talFull()) {
       ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now * 3.5);
-      talChip(ctx, p.x, p.y, r, '#0f1a24', col, 1.8 * TV.k);
+      talHexChip(ctx, p.x, p.y, r, '#14161c', col, 1.6 * TV.k, '#556070', '#3a4450');
       ctx.globalAlpha = 1;
-    } else talChip(ctx, p.x, p.y, r, TAL_LOOK.node, lock ? '#b8902a' : TAL_LOOK.edge, 1.2 * TV.k);
-    // 屬性顏色：晶片左上角一個小色點（看得出是哪一流派）
-    if (c.id !== 'T000') { ctx.fillStyle = col; ctx.globalAlpha = lit ? 1 : 0.6; ctx.fillRect(p.x - r + 2 * TV.k, p.y - r + 2 * TV.k, 3.5 * TV.k, 3.5 * TV.k); ctx.globalAlpha = 1; }
-    if (c.sector === 'combo') { ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = lit ? 1 : 0.5; ctx.lineWidth = 1.4 * TV.k; ctx.strokeRect(p.x - r - 3 * TV.k, p.y - r - 3 * TV.k, (r + 3 * TV.k) * 2, (r + 3 * TV.k) * 2); ctx.globalAlpha = 1; }
-    const im = typeof artImg === 'function' ? artImg(c.icon) : null;
-    ctx.globalAlpha = lit ? 1 : reach ? 0.85 : 0.35;
-    const is = r * 1.5;
-    if (im) { const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(im, p.x - iw / 2, p.y - is / 2, iw, is); }
-    ctx.globalAlpha = 1;
+    } else talHexChip(ctx, p.x, p.y, r, '#14161c', lock ? '#b8902a' : '#2e3440', 1.2 * TV.k, '#2a2e36', null);
+    // 流派小色點（沒亮的時候去色，看這顆知道是哪一派）
+    if (c.id !== 'T000' && !on) { ctx.fillStyle = col; ctx.globalAlpha = reach ? 0.8 : 0.45; ctx.beginPath(); ctx.arc(p.x - r * 0.62, p.y - r * 0.62, 2.2 * TV.k, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    if (c.sector === 'combo') { ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = on ? 1 : 0.5; ctx.lineWidth = 1.4 * TV.k; talHexPath(ctx, p.x, p.y, r + 5 * TV.k); ctx.stroke(); ctx.globalAlpha = 1; }
+    const im = talIcon(c.icon);
+    if (im) {
+      const src = on ? im : talGray(c.icon, im), is = r * 1.28;
+      ctx.globalAlpha = on ? 1 : reach ? 0.6 : 0.25;
+      const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is);
+      ctx.globalAlpha = 1;
+    }
     if (lock && TV.k >= 0.7) { // 終極天賦：揭開了但還沒通關
       ctx.font = `900 ${Math.round(8.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
@@ -492,13 +578,10 @@ function drawTalents() {
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(txt, p.x, ty);
       ctx.fillStyle = '#9fe8ff'; ctx.fillText(txt, p.x, ty);
     }
-    if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; ctx.strokeRect(p.x - r - 4, p.y - r - 4, (r + 4) * 2, (r + 4) * 2); }
-    if (TV.glow && TV.glow.id === c.id) {
-      const a = 1 - (performance.now() - TV.glow.t) / 700;
-      if (a > 0) { const g = r * (1 + (1 - a) * 0.6); ctx.strokeStyle = `rgba(53,224,232,${a})`; ctx.lineWidth = 4; ctx.strokeRect(p.x - g, p.y - g, g * 2, g * 2); }
-    }
+    if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; talHexPath(ctx, p.x, p.y, r + 5); ctx.stroke(); }
     ctx.restore();
   }
+  talPowerFx(ctx);
   drawTalFog(ctx, now, dpr);
 }
 // 沙塵迷霧：整張蓋上沙色雜訊，已揭開的格子周圍挖洞；終極天賦在霧裡透出發光的輪廓

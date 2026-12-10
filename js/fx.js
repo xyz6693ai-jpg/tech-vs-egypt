@@ -172,12 +172,16 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   let h = p.size, w = h * ar;
   if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; } // 太寬的（雷射砲塔）縮到格子裡
   h *= pop; w *= pop;
-  const bob = p.fly ? Math.sin(t * 2.4 + p.it.uid) * 3 : 0;
-  const x = p.x - (kick || 0) * 3, y = p.y + bob;
+  // 工單19 待機 C：無人機、蜂群畫 8 字慢慢飄（衛星照舊上下飄）；飛高影子變小變淡
+  const fig8 = p.it.id === 'drone' || p.it.id === 'swarm';
+  const bob = p.fly ? Math.sin(t * (fig8 ? 2.6 : 2.4) + p.it.uid) * (fig8 ? 3.2 : 3) : 0;
+  const sway = fig8 ? Math.sin(t * 1.3 + p.it.uid) * 3.5 : 0;
+  const x = p.x - (kick || 0) * 3 + sway, y = p.y + bob;
   if (p.it.id === 'drill') return fxDrawDrillWeapon(ctx, im, p, t, w, h, kick); // 電漿鑽頭：橫過來朝右，轉起來
-  // 影子
-  ctx.fillStyle = 'rgba(0,0,0,.35)';
-  ctx.beginPath(); ctx.ellipse(p.x, p.fly ? y + h * 0.8 : y, w * 0.35, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+  // 影子（會飛的：飛高一點影子小一點、淡一點）
+  const sk = p.fly ? 1 - (bob + 3.2) / 20 : 1;
+  ctx.fillStyle = `rgba(0,0,0,${0.35 * sk})`;
+  ctx.beginPath(); ctx.ellipse(x, p.fly ? p.y + h * 0.8 : y, w * 0.35 * sk, 2.5 * sk, 0, 0, Math.PI * 2); ctx.fill();
   const top = p.fly ? y - h / 2 : y - h;
   // 高階：身上發光（越高階越亮）
   const tier = p.it.tier || 1;
@@ -200,7 +204,11 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     ctx.restore();
     return;
   }
-  ctx.drawImage(im, x - w / 2, top, w, h);
+  if (p.it.id === 'dog') { // 工單19 待機 A：機械狗小小呼吸（腳底不動，身體一縮一放）
+    const br = Math.sin(t * 2.2 + p.it.uid) * 0.03;
+    ctx.save(); ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(im, -w / 2, top - y, w, h); ctx.restore();
+  } else ctx.drawImage(im, x - w / 2, top, w, h);
+  if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧
   if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮
     const tt = tinted(art, tierGlow[tier]);
     if (tt) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.1 + 0.06 * tier; ctx.drawImage(tt, x - w / 2, top, w, h); ctx.restore(); }
@@ -212,6 +220,75 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   }
 }
 
+// 工單19 待機 A：特斯拉線圈頂端亂閃（不規則，大約一半的時間有 2～3 條小電弧）
+function fxTeslaIdle(ctx, x, y, h, t, seed) {
+  const hs = i => { const v = Math.sin(i * 127.1 + seed * 31.7) * 43758.5453; return v - Math.floor(v); };
+  const f = Math.floor(t * 8);
+  const g = ctx.createRadialGradient(x, y, 0, x, y, h * 0.28);
+  const on = hs(f) > 0.55;
+  g.addColorStop(0, `rgba(160,240,255,${on ? 0.45 : 0.12})`); g.addColorStop(1, 'rgba(160,240,255,0)');
+  ctx.fillStyle = g; ctx.fillRect(x - h * 0.28, y - h * 0.28, h * 0.56, h * 0.56);
+  if (!on) return;
+  ctx.save(); ctx.strokeStyle = '#bff8ff'; ctx.lineWidth = 1; ctx.lineJoin = 'round';
+  for (let k = 0; k < 3; k++) {
+    ctx.beginPath(); let px = x, py = y; ctx.moveTo(px, py);
+    for (let j = 0; j < 3; j++) { px += (hs(f * 7 + k * 3 + j) - 0.5) * h * 0.22; py += (hs(f * 5 + k + j * 9) - 0.6) * h * 0.12; ctx.lineTo(px, py); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+// 工單19 待機 C：駭客打字（只對 A103 的圖：螢幕放在電腦螢幕正中間、裁在框裡；主機頂上的紅燈自己閃；鍵盤偶爾冒小火花）
+// 位置是 A103 原圖的像素（202×400）
+const HACKER_IDLE = { scr: [[152, 206], [180, 201], [179, 259], [150, 265]], lamp: [102, 11, 9], keys: [120, 290, 40] };
+function fxHackerIdle(ctx, left, top, dw, dh, t) {
+  const sx = dw / 202, sy = dh / 400, P = ([a, b]) => [left + a * sx, top + b * sy];
+  const q = HACKER_IDLE.scr.map(P);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(...q[0]); for (let i = 1; i < 4; i++) ctx.lineTo(...q[i]); ctx.closePath(); ctx.clip();
+  ctx.fillStyle = 'rgba(6,34,42,.82)'; ctx.fill();
+  const x0 = Math.min(q[0][0], q[3][0]), x1 = Math.max(q[1][0], q[2][0]), y0 = Math.min(q[0][1], q[1][1]), y1 = Math.max(q[2][1], q[3][1]);
+  const H = y1 - y0, step = Math.max(1.6, H / 9);
+  for (let i = 0; i < 12; i++) {
+    const yy = y0 + ((i * step - t * 10) % (H + step) + H + step) % (H + step);
+    const v = Math.sin((i + Math.floor(t * 2.75)) * 78.233) * 43758.5453, len = (0.25 + (v - Math.floor(v)) * 0.65) * (x1 - x0);
+    ctx.fillStyle = i % 3 ? '#7ff4ff' : '#7dff9a'; ctx.fillRect(x0 + 1, yy, len, Math.max(0.8, step * 0.45));
+  }
+  ctx.restore();
+  // 紅燈：自己一明一暗（不加別的東西）
+  const [lx, ly] = P(HACKER_IDLE.lamp), lr = HACKER_IDLE.lamp[2] * sx, on = (t % 1.2) < 0.6;
+  if (on) {
+    const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr * 2.4);
+    g.addColorStop(0, 'rgba(255,90,90,.85)'); g.addColorStop(0.4, 'rgba(255,40,40,.35)'); g.addColorStop(1, 'rgba(255,40,40,0)');
+    ctx.fillStyle = g; ctx.fillRect(lx - lr * 2.4, ly - lr * 2.4, lr * 4.8, lr * 4.8);
+  } else { ctx.fillStyle = 'rgba(40,0,0,.45)'; ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill(); }
+  // 鍵盤小火花
+  const f = Math.floor(t * 10), hv = Math.sin(f * 12.9898) * 43758.5453, r = hv - Math.floor(hv);
+  if (r > 0.6) { const [kx, ky] = P([HACKER_IDLE.keys[0] + r * HACKER_IDLE.keys[2], HACKER_IDLE.keys[1]]); ctx.fillStyle = '#ffe680'; ctx.fillRect(kx, ky, 1.5, 1.5); }
+}
+// 工單19 待機：牆上火把（款 B 快速抖動＋青光底座，加上往上飄的火星）；火焰之後會換美術素材
+// 位置是戰場比例（x：0～1，y：地平線以上的比例）
+const FIELD_TORCH = { on: true, xs: [0.36, 0.86], y: 0.52, size: 0.8 };
+function fxTorches(ctx, t, W, groundY) {
+  if (!FIELD_TORCH.on) return;
+  FIELD_TORCH.xs.forEach((fx, i) => {
+    const x = W * fx, y = groundY * FIELD_TORCH.y, s = FIELD_TORCH.size;
+    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+    const lg = ctx.createRadialGradient(0, -24, 0, 0, -24, 70);
+    lg.addColorStop(0, `rgba(255,170,60,${0.26 + 0.06 * Math.sin(t * 9 + i)})`); lg.addColorStop(1, 'rgba(255,170,60,0)');
+    ctx.fillStyle = lg; ctx.fillRect(-70, -94, 140, 140);
+    ctx.fillStyle = '#5a3a1a'; ctx.fillRect(-3, 0, 6, 24); ctx.fillStyle = '#c9a64a'; ctx.fillRect(-7, -3, 14, 6);
+    ctx.fillStyle = `rgba(53,224,232,${0.5 + 0.3 * Math.sin(t * 7 + i)})`; ctx.fillRect(-7, 3, 14, 1.6); // 科技火把：底座一條青光
+    const sway = Math.sin(t * 5 + i) * 0.08 + Math.sin(t * 13 + i * 2) * 0.04;
+    for (let k = 0; k < 3; k++) {
+      const fh = (24 - k * 6.5) * (1 + 0.12 * Math.sin(t * 11 + k + i)), fw = 8.5 - k * 2.2;
+      ctx.save(); ctx.translate(0, -3); ctx.rotate(sway * (1 + k * 0.4));
+      ctx.fillStyle = ['#ff5a1e', '#ffa53d', '#fff2a0'][k];
+      ctx.beginPath(); ctx.moveTo(-fw, 0); ctx.quadraticCurveTo(-fw, -fh * 0.6, 0, -fh); ctx.quadraticCurveTo(fw, -fh * 0.6, fw, 0); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    for (let k = 0; k < 5; k++) { const a = (t * 0.8 + k * 0.2 + i * 0.13) % 1; ctx.fillStyle = `rgba(255,200,90,${1 - a})`; ctx.fillRect(Math.sin(k * 5 + t * 3 + i) * 6, -22 - a * 38, 1.6, 1.6); } // 火星往上飄
+    ctx.restore();
+  });
+}
 // 蜂群母機旁邊的小蜂（A97s）：最多 3 隻，飛出去的不畫；飛回來的那隻從小變大、淡入
 function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
   const bee = artImg('A97s');
@@ -349,7 +426,7 @@ function fxCritText(ctx, style, txt, x, y, age, size = 24) {
   if (style === 2) fxCritBurst(ctx, age, size); // 數字後面炸開一團紅色爆炸（紅色爆裂星形＋碎片往外飛）
   ctx.scale(k, k);
   if (style === 2) ctx.rotate(-0.08);
-  ctx.font = `900 ${size}px -apple-system, "PingFang TC", sans-serif`;
+  ctx.font = `900 ${size}px ${typeof FONT_NUM !== 'undefined' ? FONT_NUM : '-apple-system, sans-serif'}`; // 工單19：暴擊數字用 Russo One
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 6; ctx.strokeStyle = '#1a0d00'; ctx.strokeText(txt, 0, 0);

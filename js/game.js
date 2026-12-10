@@ -1,5 +1,9 @@
 // 《金字塔駭客》主程式（原創）
 'use strict';
+// 工單19 字型 B：戰場大字用甜圓體、數字用 Russo One（子集在 fonts/；沒有的字自動退回系統字）
+const FONT_TITLE = "'PHK Title', -apple-system, \"PingFang TC\", sans-serif";
+const FONT_NUM = "'PHK Num', -apple-system, \"PingFang TC\", sans-serif";
+if (document.fonts && document.fonts.load) { document.fonts.load(`900 20px ${FONT_TITLE}`).catch(() => {}); document.fonts.load(`900 20px ${FONT_NUM}`).catch(() => {}); }
 
 const STAGE_W = 390, STAGE_H = 732;
 const FIELD_W = 390;
@@ -2119,6 +2123,7 @@ function drawField() {
   sand.addColorStop(0, '#7a5530'); sand.addColorStop(1, '#4a321c');
   c.fillStyle = sand; c.fillRect(0, GROUND_Y, FIELD_W, FIELD_H - GROUND_Y);
   }
+  fxTorches(c, G.time, FIELD_W, GROUND_Y); // 工單19 待機：牆上火把
   // 防線
   c.strokeStyle = 'rgba(108,199,255,.35)'; c.setLineDash([6, 6]); c.lineWidth = 2;
   c.beginPath(); c.moveTo(STOP_X, GROUND_Y + 2); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
@@ -2286,9 +2291,9 @@ function drawField() {
   c.textAlign = 'center';
   for (const t of G.texts) {
     c.globalAlpha = Math.min(1, t.t * 2);
-    c.font = `900 ${t.size}px -apple-system, sans-serif`;
+    c.font = `900 ${t.size}px ${FONT_NUM}`;
     if (t.crit) { fxCritText(c, FX.CRIT_STYLE, t.txt, t.x, t.y, t.max - t.t, t.size); continue; } // 暴擊：金色大字（樣式在 js/fx.js 的 CRIT_STYLE）
-    if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * 3)}px -apple-system, sans-serif`; // 合併／基地扣血：跳一下
+    if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * 3)}px ${FONT_NUM}`; // 合併／基地扣血：跳一下
     const ic = t.icon ? artImg(t.icon) : null;
     const txt = t.icon && !ic && t.emoji ? t.txt + t.emoji : t.txt;
     const tx = (ic ? t.x - t.size * 0.45 : t.x) + (t.shake > 0 ? Math.sin(t.shake * 80) * 3 * (t.shake / 0.3) : 0); // 弱點：剛出來左右抖一下
@@ -2320,9 +2325,9 @@ function drawField() {
   if (bannerText) {
     c.save();
     c.globalAlpha = Math.min(1, G.banner.t * 2);
-    c.font = '900 34px -apple-system, sans-serif';
+    c.font = `900 34px ${FONT_TITLE}`;
     const fs = Math.min(34, Math.floor(34 * (FIELD_W - 40) / c.measureText(bannerText).width)); // 太長就縮小（遠古機械神登場那句）
-    c.font = `900 ${fs}px -apple-system, sans-serif`;
+    c.font = `900 ${fs}px ${FONT_TITLE}`;
     c.textAlign = 'center';
     c.lineWidth = 6; c.strokeStyle = '#000';
     const by = Math.min(70 + 60 * fieldK, GROUND_Y - 20);
@@ -2330,7 +2335,7 @@ function drawField() {
     c.strokeText(bannerText, bx, by);
     c.fillStyle = G.banner.boss ? '#ff4d6a' : G.banner.gold ? '#ffd34d' : '#fff';
     c.fillText(bannerText, bx, by);
-    if (G.banner.sub) { c.font = '800 16px -apple-system, sans-serif'; c.lineWidth = 4; c.strokeText(G.banner.sub, bx, by + 24); c.fillStyle = '#ffd34d'; c.fillText(G.banner.sub, bx, by + 24); }
+    if (G.banner.sub) { c.font = `800 16px ${FONT_TITLE}`; c.lineWidth = 4; c.strokeText(G.banner.sub, bx, by + 24); c.fillStyle = '#ffd34d'; c.fillText(G.banner.sub, bx, by + 24); }
     c.restore();
   }
   // 下一波預告（買東西的時候）
@@ -3271,7 +3276,7 @@ window.alert = msg => toast(String(msg)); // 萬一還有地方呼叫，也不�
 window.confirm = () => false;
 window.prompt = () => null;
 $('btnEndless').addEventListener('click', beginEndless);
-// 基地造型：預設 A103 駭客；第 7 天登入拿到 A104 埃及祭司
+// 基地造型：預設 A103 駭客；A104 埃及祭司只有以前七日登入領過的人有（工單19 拿掉）
 function ownedSkins() { return Object.keys(SKINS).filter(k => SKINS[k].open || (META.skins || []).includes(k)); }
 function renderSkinBtn() {
   const k = SKINS[META.skin] && ownedSkins().includes(META.skin) ? META.skin : 'A103';
@@ -3281,7 +3286,7 @@ function renderSkinBtn() {
 $('btnSkin').addEventListener('click', () => {
   if (META.skinNew) { META.skinNew = false; saveMeta(); renderDots(); }
   const own = ownedSkins();
-  if (own.length < 2) { toast('第 7 天登入可拿到「埃及祭司」造型'); return; }
+  if (own.length < 2) { toast('目前只有這一款造型'); return; }
   const i = own.indexOf(META.skin || 'A103');
   META.skin = own[(i + 1) % own.length]; saveMeta();
   renderSkinBtn();
@@ -3337,31 +3342,55 @@ function placeAdReroll() {
 // 去除廣告：一次買斷
 $('btnNoAds').addEventListener('click', () => showPay('去除廣告（一次買斷）', NO_ADS_PRICE, () => { META.noAds = true; saveMeta(); toast('已去除廣告，獎勵直接給'); renderHome(); }));
 
-/* ---------------- 工單15：7 天登入（斷掉不歸零，第 7 天後再從第 1 天） ---------------- */
+/* ---------------- 工單15：7 天登入（斷掉不歸零，第 7 天後再從第 1 天） ----------------
+   工單19：第 1～6 天晶片、第 7 天奇點編譯洗盤券；主畫面有小按鈕（有東西可以領亮紅點），點進去看後面幾天
+   META.login = { day: 哪天輪到的, n: 第幾天, got: 這天領了沒 } */
 function todayStr() { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; }
+const LOGIN_DAYS = LOGIN_CHIPS.length + 1;
+function loginCanClaim() { return !!(META.login && META.login.n && META.login.got === false); }
 function checkLogin() {
   const t = todayStr();
   if (!META.login) META.login = { day: '', n: 0 };
+  if (META.login.got === undefined) META.login.got = true; // 舊存檔：以前一跳出來就自動給了
   if (META.login.day === t) return false;
   META.login.day = t;
-  META.login.n = (META.login.n % LOGIN_CHIPS.length) + 1;
-  // 工單16：第 7 天送 A104 埃及祭司造型（看廣告拿不到）；已經有了就照舊給晶片
-  if (!META.skins) META.skins = [];
-  const skinDay = META.login.n === LOGIN_CHIPS.length && !META.skins.includes(LOGIN_DAY7_SKIN);
-  const chips = skinDay ? 0 : LOGIN_CHIPS[META.login.n - 1];
-  META.shards += chips;
-  if (skinDay) { META.skins.push(LOGIN_DAY7_SKIN); META.skin = LOGIN_DAY7_SKIN; META.skinNew = true; }
-  const day7Skin = !META.skins.includes(LOGIN_DAY7_SKIN) || skinDay;
+  META.login.n = (META.login.n % LOGIN_DAYS) + 1;
+  META.login.got = false;
   // 買了去除廣告的：每天登入自動算看過一次「天賦第 2 頁」廣告
   if (META.noAds) talPageAdMark(true);
   saveMeta();
-  const box = $('loginDays');
-  box.innerHTML = LOGIN_CHIPS.map((v, i) => `<div class="ld${i + 1 < META.login.n ? ' got' : i + 1 === META.login.n ? ' now' : ''}${i === LOGIN_CHIPS.length - 1 && day7Skin ? ' skin' : ''}"><small>第${i + 1}天</small><b>${i === LOGIN_CHIPS.length - 1 && day7Skin ? `<img class="ic" src="img/${SKINS[LOGIN_DAY7_SKIN].img}.png?v=${ART_V}" alt="">祭司` : iconHTML('ic_shard', '💎') + v}</b></div>`).join('');
-  $('loginSub').textContent = skinDay ? `今天是第 ${META.login.n} 天，拿到「${SKINS[LOGIN_DAY7_SKIN].name}」基地造型！（主畫面可以換）` : `今天是第 ${META.login.n} 天，拿到 ${chips} 資料晶片（斷掉不會歸零）`;
-  $('loginScreen').classList.remove('hidden');
+  openLogin();
   return true;
 }
-$('btnLoginOk').addEventListener('click', () => { $('loginScreen').classList.add('hidden'); renderHome(); });
+function loginRewardHTML(i) {
+  return i === LOGIN_CHIPS.length ? `<span class="ld-ticket">🎟</span>${LOGIN_DAY7.short}` : iconHTML('ic_shard', '💎') + LOGIN_CHIPS[i];
+}
+function openLogin() {
+  if (!META.login) META.login = { day: '', n: 0, got: true };
+  const n = META.login.n || 0, can = loginCanClaim();
+  $('loginDays').innerHTML = Array.from({ length: LOGIN_DAYS }, (_, i) => {
+    const d = i + 1, got = d < n || (d === n && !can), now = d === n && can;
+    return `<div class="ld${got ? ' got' : now ? ' now' : ''}${i === LOGIN_CHIPS.length ? ' big' : ''}"><small>第${d}天</small><b>${loginRewardHTML(i)}</b></div>`;
+  }).join('');
+  const next = (n % LOGIN_DAYS) + 1;
+  $('loginSub').textContent = can
+    ? (n === LOGIN_DAYS ? `今天是第 ${n} 天：${LOGIN_DAY7.name}（${LOGIN_DAY7.note}）` : `今天是第 ${n} 天：${LOGIN_CHIPS[n - 1]} 晶片（斷掉不歸零）`)
+    : `今天的已經領了。明天是第 ${next} 天（${next === LOGIN_DAYS ? LOGIN_DAY7.name : `${LOGIN_CHIPS[next - 1]} 晶片`}）`;
+  $('loginNote').textContent = `第 7 天大獎：${LOGIN_DAY7.name}（${LOGIN_DAY7.note}）・你有 ${META.tickets || 0} 張`;
+  $('btnLoginOk').textContent = can ? '領取' : '關閉';
+  $('loginScreen').classList.remove('hidden');
+}
+function claimLogin() {
+  if (!loginCanClaim()) return;
+  const n = META.login.n;
+  if (n === LOGIN_DAYS) { META.tickets = (META.tickets || 0) + LOGIN_DAY7.ticket; toast(`拿到 ${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`); }
+  else { META.shards += LOGIN_CHIPS[n - 1]; toast(`拿到 ${LOGIN_CHIPS[n - 1]} 資料晶片`); }
+  META.login.got = true;
+  saveMeta();
+}
+$('btnLoginOk').addEventListener('click', () => { claimLogin(); $('loginScreen').classList.add('hidden'); renderHome(); });
+$('loginClose').addEventListener('click', () => { $('loginScreen').classList.add('hidden'); renderHome(); });
+$('btnLogin').addEventListener('click', openLogin);
 
 /* ---------------- 工單15：過場動畫（文字＋簡單畫面，可以跳過） ---------------- */
 function playCutscene(key, then) {
@@ -3474,6 +3503,7 @@ function setDot(el, on) {
 function renderDots() {
   setDot($('btnUpg'), talAnyDot());
   setDot($('btnSkin'), !!META.skinNew);
+  setDot($('btnLogin'), loginCanClaim());
 }
 function resume() {
   showScreen(null);

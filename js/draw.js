@@ -535,6 +535,7 @@ function drawPlayer(ctx, x, y, t, hurt) {
     const dh = 84, dw = dh * im.naturalWidth / im.naturalHeight;
     const left = x - dw / 2, top = y + 24 - dh;
     ctx.drawImage(im, left, top, dw, dh);
+    if (bn === 'A103' && typeof fxHackerIdle === 'function') fxHackerIdle(ctx, left, top, dw, dh, t); // 工單19 待機：駭客打字
     if (hurt > 0) {
       const tt = tinted(artImg(bn) ? bn : 'base', '#ff2e4d');
       if (tt) { ctx.save(); ctx.globalAlpha = Math.min(0.32, hurt * 1.3); ctx.drawImage(tt, left, top, dw, dh); ctx.restore(); }

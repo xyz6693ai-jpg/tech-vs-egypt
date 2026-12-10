@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261210c'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261210d'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -26,7 +26,7 @@ const FIELD_ART = { swarm: 'A97m', drill: 'A99-base' };
 // 圖上的位置（0～1，佔圖寬／圖高的幾成）：衛星砲口、A98-1 橫掃時的砲口、A99-top 鑽頭在圖上的框
 const ART_PT = { satMuzzle: [0.5, 0.97], sweepMuzzle: [0.668, 0.834], drillTop: [0.326, 0.015, 0.678, 0.36] };
 // 工單16：1～5 階新版升階圖（balance.js 的 TIER_ART，五張都齊的道具才有）：檔名「原編號-0階數」
-function itemArtName(id, tier) { const t = TIER_ART[id]; return t ? `${t}-0${Math.max(1, Math.min(5, tier || 1))}` : ITEM_ART[id]; }
+function itemArtName(id, tier) { if (id === 'drone' && (tier || 1) <= 1) return 'A05a-01h'; const t = TIER_ART[id]; return t ? `${t}-0${Math.max(1, Math.min(5, tier || 1))}` : ITEM_ART[id]; } // 工單19：最低階無人機改成橫的（機頭朝右）
 function fieldArtName(id, tier) { return FIELD_ART[id] || itemArtName(id, tier); }
 const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
 // 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
@@ -59,14 +59,16 @@ function artImg(name) {
 }
 
 (function loadAll() {
-  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A99-top', 'A98-1'])) artLoad(n, `${n}.png`);
+  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A99-top', 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
   for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
     // 天賦樹用的（A01、A35 切出來的）
-    'ic_weapon', 'ic_shop', 'b_pharaoh2', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal']) artLoad(n, `${n}.png`);
+    'ic_weapon', 'ic_shop', 'b_pharaoh2', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal',
+    // 工單19：天賦盤六角晶片框用的（舊圖示裁掉舊六角框）
+    'tc_fire', 'tc_ice', 'tc_bolt', 'tc_poison', 'tc_curse', 'tc_weapon', 'tc_life']) artLoad(n, `${n}.png`);
   // 背景：第一張先載，其他的晚一點再載（手機省流量、開得快）
   artLoad('bg1', 'bg1.jpg');
   setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); for (const n of new Set([...CHAPTER_BG.filter(b => b && !b.startsWith('bg')), ENDLESS_BG])) artLoad(n, `${n}.jpg`); }, 1500);

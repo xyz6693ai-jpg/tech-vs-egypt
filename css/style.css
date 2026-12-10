@@ -1,3 +1,6 @@
+/* 工單19：字型 B（甜圓體＋Russo One），只用在標題和數字；子集在 fonts/，授權看 fonts/LICENSES.md */
+@font-face { font-family: 'PHK Title'; src: url(../fonts/phk_title.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'PHK Num'; src: url(../fonts/phk_num.woff2) format('woff2'); font-display: swap; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
   margin: 0; height: 100%; overflow: hidden; position: fixed; inset: 0; /* 工單18：頁面不能拉動回彈 */
@@ -125,7 +128,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261210c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261210d) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -416,7 +419,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
 @keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
 /* 工單16：主畫面 A108、標題《法老被駭了》、無盡冥界、造型切換 */
-.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261210c) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
+.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261210d) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
 .overlay.home .home-title { font-size: 46px; color: #ffd76a; letter-spacing: 6px; text-shadow: 0 0 6px #000, 0 2px 0 #7a4b00, 0 0 22px rgba(53,224,232,.55); margin-bottom: auto; }
 .overlay.home .home-title::before, .overlay.home .home-title::after { color: #35e0e8; font-size: 34px; }
 .overlay.home .home-title::before { content: '《'; }
@@ -498,3 +501,29 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 /* 工單18：紅點提示 */
 .rdot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: #ff3b4e; border: 2px solid #fff; box-shadow: 0 0 6px rgba(255,59,78,.8); pointer-events: none; z-index: 2; }
 #btnUpg, #btnSkin, .tal-pages button { position: relative; }
+
+/* 工單19：七日登入小按鈕（位置之後用排版模式擺）、登入框 */
+.overlay.home .login-btn { position: absolute; right: 10px; top: 132px; width: 48px; height: 48px; padding: 0; border-radius: 14px; background: rgba(13,10,24,.85); border: 1.5px solid rgba(255,215,106,.7); color: #ffd76a; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; z-index: 3; box-shadow: 0 0 8px rgba(0,0,0,.6); }
+.overlay.home .login-btn span { font-size: 20px; }
+.overlay.home .login-btn small { font-size: 11px; font-weight: 800; margin-top: 2px; }
+.login-head { display: flex; align-items: center; gap: 10px; }
+.login-head .login-title { flex: 1; text-align: center; margin-right: 54px; }
+.login-days .ld.big { grid-column: span 2; background: linear-gradient(#3a2a10, #221c33); border-color: rgba(255,211,77,.5); }
+.login-days .ld.big.now { border-color: #ffd34d; }
+.ld-ticket { font-size: 18px; margin-right: 2px; }
+.login-note { font-size: 12px; color: #b9b0cc; }
+#btnLogin { position: absolute; }
+.sub-head > span:first-of-type { white-space: nowrap; } /* 工單19：「天賦」兩個字不要被點亮數字擠成直的 */
+
+/* 工單19：字型 B 套用。標題、大按鈕用甜圓體；數字用 Russo One；說明文字不動 */
+.home-title, .home-main, .home-sub, .sub-head > span:first-of-type, .login-title, .lose-title, .clear-title, .pick-title, .bt-head, .set-head, .tal-pages button { font-family: 'PHK Title', -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; }
+#sGold, #sShards, #homeBest, #homeShards, #talShards, #loseShards, .price { font-family: 'PHK Num', 'PHK Title', -apple-system, sans-serif; }
+/* 小標題：漸層＋描邊＋發光（不用 text-shadow，會透過漸層字變髒，改用 drop-shadow） */
+.sub-head > span:first-of-type, .login-title, .pick-title, .lose-title, .clear-title, .overlay.home .home-title {
+  background: linear-gradient(180deg, #fffbe0 0%, #ffd34d 52%, #e0891a 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-text-stroke: 1px rgba(70,35,0,.85); text-shadow: none;
+  filter: drop-shadow(0 2px 0 rgba(40,18,0,.9)) drop-shadow(0 0 8px rgba(53,224,232,.45));
+}
+.lose-title { background-image: linear-gradient(180deg, #ffd0d6 0%, #ff4d6a 55%, #a8122e 100%); }
+.clear-title { background-image: linear-gradient(180deg, #eafff2 0%, #7dffb0 55%, #1f9a55 100%); }
+.overlay.home .home-title { -webkit-text-stroke: 1.5px rgba(70,35,0,.9); }

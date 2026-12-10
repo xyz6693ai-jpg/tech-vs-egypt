@@ -10,7 +10,7 @@ const SCREEN_LAYOUT = { home: {} };
 const SCREEN_LAYOUT_PARTS = {
   home: {
     screen: 'homeScreen',
-    parts: { title: '.home-title', best: '.home-tiles .tile:nth-child(1)', shards: '.home-tiles .tile:nth-child(2)', cont: '#btnContinue', start: '#btnStart', talent: '#btnUpg', endless: '#btnEndless', skin: '#btnSkin', noads: '#btnNoAds', settings: '#btnSettings' },
+    parts: { title: '.home-title', best: '.home-tiles .tile:nth-child(1)', shards: '.home-tiles .tile:nth-child(2)', cont: '#btnContinue', start: '#btnStart', talent: '#btnUpg', endless: '#btnEndless', skin: '#btnSkin', noads: '#btnNoAds', settings: '#btnSettings', login: '#btnLogin' },
   },
 };
 const screenLayout = (() => {
