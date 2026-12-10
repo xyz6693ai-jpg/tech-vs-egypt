@@ -37,7 +37,7 @@ const TALENT_BOARD = (() => {
     else {
       c.sector = 'inner';
       const k = Object.keys(c.def.eff)[0] || '';
-      c.icon = { atk: 'ic_weapon', rate: 'ic_gear', lifePct: 'ic_life', dmgReduce: 'ic_life', startGold: 'ic_gold', shardPct: 'ic_shard', pickSlots: 'ic_blocks', packExpand: 'ic_pack', packRow: 'ic_pack', reservePack: 'ic_pack', rerollUnlock: 'ic_shop', rerollMax: 'ic_shop', shopSlot: 'ic_shop', critUnlock: 'ic_weapon', crit: 'ic_weapon', maxTierUp: 'ic_blocks' }[k] || 'ic_gear';
+      c.icon = { atk: 'ic_weapon', rate: 'ic_gear', lifePct: 'ic_life', dmgReduce: 'ic_life', startGold: 'ic_gold', shardPct: 'ic_shard', pickSlots: 'ic_blocks', packExpand: 'ic_pack', packRow: 'ic_pack', reservePack: 'ic_pack', rerollUnlock: 'ic_shop', rerollMax: 'ic_shop', lockN: 'ic_lock', shopSlot: 'ic_shop', critUnlock: 'ic_weapon', crit: 'ic_weapon', maxTierUp: 'ic_blocks' }[k] || 'ic_gear';
     }
   }
   // 組合格的「詛」：分支字是「組合/毒詛咒」這種，第二個屬性取最後一個字

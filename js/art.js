@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261210a'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261210b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -43,6 +43,8 @@ for (let c = 1; c <= 12; c++) {
   if (nm) { MONSTER_ART[`new${c}`] = MONSTER_ART[nm.like]; MONSTER_FIT[`new${c}`] = MONSTER_FIT[nm.like]; }
 }
 
+// 工單17：新小怪 N01～N12 的圖（臉朝左）；小蟲借甲蟲的圖
+for (const [k, n] of Object.entries(NEW_MON)) { MONSTER_ART[k] = n.art || k; MONSTER_FIT[k] = n.fit; }
 function artLoad(name, file) {
   const im = new Image();
   ART.total++;
@@ -216,6 +218,7 @@ function drawMonsterArt(ctx, m, x, y, t) {
   if (m.flash > 0) over('#ffffff', Math.min(0.92, m.flash * 7));
   ctx.restore();
   for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0, lv: lvOf(k) });
+  if (typeof fxMonSkill === 'function') fxMonSkill(ctx, m, b, t); // 工單17 新怪技能特效
   // 血條＋抗性小圖示
   const bar = fxHpBar(ctx, m, b.x, b.top - (st.includes('curse') ? (lvOf('curse') >= 2 ? 26 : 18) : 0)); // 頭上有骷髏：血條往上移（骷髏變大時移更多）
   if (m.res1) { // 工單14：抗性看章節

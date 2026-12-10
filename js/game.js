@@ -121,6 +121,7 @@ function newGame(startWave = 1) {
     freeReroll: 0, // 這一波看廣告免費刷新用了幾次
     slots: ECON.shopSlots + tal('shopSlot'), // 天賦「擴充攤位」
     locks: [], // 商店鎖定：哪幾格鎖住
+    lockPaid: [], lockUsed: 0, // 工單17：鎖定次數（這格扣過了沒、這局用了幾次）
     revived: false, // 黃金沙漏用過了沒
     runShards: 0,
     shardAcc: 0, // 資料晶片的小數（累積到 1 才進帳）
@@ -180,7 +181,7 @@ function saveData() {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
     open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
     rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
-    bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, revived: G.revived,
+    bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot })),
     reserve: G.reserve.map(i => (i ? { id: i.id, tier: i.tier, rot: i.rot } : null)), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled,
   };
@@ -216,6 +217,8 @@ function applySave(d) {
     });
     while (G.shop.length < G.slots) G.shop.push(null);
     G.locks = Array.isArray(d.locks) ? G.shop.map((o, i) => !!(o && d.locks[i])) : [];
+    G.lockPaid = Array.isArray(d.lockPaid) ? G.locks.map((l, i) => l && !!d.lockPaid[i]) : G.locks.slice(); // 舊存檔：鎖住的當作已經扣過
+    G.lockUsed = num(d.lockUsed, G.lockPaid.filter(Boolean).length);
     G.revived = !!d.revived;
     G.elemPicks = {};
     if (d.elemPicks && typeof d.elemPicks === 'object') for (const el of Object.keys(ELEM_PICKS)) { const n = num(d.elemPicks[el], 0) | 0; if (n > 0) G.elemPicks[el] = n; }
@@ -462,17 +465,19 @@ function shopPrice(o) {
   const p = itemPrice(o.id, o.tier);
   return o.tier >= 2 ? Math.max(1, Math.round(p * (1 - tal('tierCut')))) : p;
 }
-// 商店鎖定（工單16：一開始就能用，不用點天賦）：一格一格鎖、可以鎖好幾格，每鎖一格付一次算力
-// 價錢開局貴，天賦點越多越便宜（balance.js 的 SHOP_LOCK）；鎖住的格子刷新和下一波都不會變
-function lockPrice() { return Math.max(SHOP_LOCK.min, Math.round(SHOP_LOCK.base * (1 - SHOP_LOCK.perTalent * talCount()))); }
+// 商店鎖定（工單17：改成次數）：鎖不用錢；每局次數＝1＋天賦「鎖定次數 +1」（最多 5）
+// 鎖住後第一次刷新或進下一波（真的留住東西）才扣 1 次；之後再刷新不再扣；還沒扣就打開鎖，次數退回
+function lockMax() { return Math.min(SHOP_LOCK.max, SHOP_LOCK.start + tal('lockN')); }
+function lockPending() { return (G.locks || []).filter((l, i) => l && !(G.lockPaid && G.lockPaid[i])).length; }
+function lockLeft() { return Math.max(0, lockMax() - (G.lockUsed || 0) - lockPending()); }
+function allLocked() { return G.slots > 0 && G.shop.slice(0, G.slots).every((o, i) => o && G.locks[i]); }
 function toggleLock(i) {
   if (G.phase !== 'shop' || !G.shop[i]) return false;
-  if (G.locks[i]) { G.locks[i] = false; renderUI(); return true; } // 打開鎖：不用錢
-  const c = lockPrice();
-  if (G.gold < c) { toast('算力不夠'); return false; }
-  G.gold -= c;
-  G.locks[i] = true;
-  toast(`${iconHTML('ic_lock', '🔒')} 鎖住了，刷新和下一波都還在`);
+  if (!G.lockPaid) G.lockPaid = [];
+  if (G.locks[i]) { G.locks[i] = false; G.lockPaid[i] = false; renderUI(); return true; } // 打開鎖：還沒扣的次數退回
+  if (lockLeft() <= 0) { toast(`這一局的鎖定次數用完了（${lockMax()} 次，點天賦「鎖定次數」可以加）`); return false; }
+  G.locks[i] = true; G.lockPaid[i] = false;
+  toast(`${iconHTML('ic_lock', '🔒')} 鎖住了，刷新和下一波都還在（剩 ${lockLeft()} 次）`);
   renderUI();
   return true;
 }
@@ -486,10 +491,13 @@ function rollOne() {
 function rollShop() {
   const old = G.shop || [];
   if (!G.locks) G.locks = [];
+  if (!G.lockPaid) G.lockPaid = [];
   G.shop = [];
   for (let i = 0; i < G.slots; i++) {
-    if (G.locks[i] && old[i]) G.shop.push(old[i]); // 鎖住的那格不換
-    else { G.locks[i] = false; G.shop.push(rollOne()); }
+    if (G.locks[i] && old[i]) { // 鎖住的那格不換；第一次真的留住才扣 1 次
+      G.shop.push(old[i]);
+      if (!G.lockPaid[i]) { G.lockPaid[i] = true; G.lockUsed = (G.lockUsed || 0) + 1; }
+    } else { G.locks[i] = false; G.lockPaid[i] = false; G.shop.push(rollOne()); }
   }
   G.shopSel = -1;
 }
@@ -518,7 +526,7 @@ function buy(i) {
       G.gold -= cost;
       it = makeItem(o.id, o.tier, 0, 0);
       G.reserve[ri] = it;
-      G.shop[i] = null; if (G.locks) G.locks[i] = false; G.shopSel = -1;
+      G.shop[i] = null; if (G.locks) G.locks[i] = false; if (G.lockPaid) G.lockPaid[i] = false; G.shopSel = -1;
       toast('背包滿了，先放進後備背包');
       hideTip(); renderUI();
       return true;
@@ -537,6 +545,7 @@ function buy(i) {
   }
   G.shop[i] = null;
   if (G.locks) G.locks[i] = false;
+  if (G.lockPaid) G.lockPaid[i] = false;
   G.shopSel = -1;
   G.selected = it.uid;
   it.flash = 1;
@@ -553,6 +562,7 @@ function reroll() {
   if (G.phase !== 'shop') return;
   if (!tal('rerollUnlock')) { toast('要先點天賦「商店刷新 I」'); return; }
   if (G.rerolls >= rerollMax()) { toast(`這一波刷新 ${rerollMax()} 次用完了`); return; }
+  if (allLocked()) { toast('三格都鎖住了，先打開一格才能刷新'); return; }
   const cost = rerollPrice();
   if (G.gold < cost) { toast('算力不夠'); return; }
   G.gold -= cost;
@@ -720,6 +730,7 @@ function startWave() {
   if (!G.next || G.next.wave !== w) planWave();
   G.queue = G.next.queue.slice();
   G.spawnT = 0.6;
+  G.sandT = 0; G.fogT = 0; G.sandUids = null;
   const ent = isBossWave(w) && CHAPTERS[bossChapter(w)] && CHAPTERS[bossChapter(w)].enter;
   G.banner = { text: ent || (isBossWave(w) ? '首領來了！' : `第 ${w} 波`), t: ent ? 2.6 : 1.6, boss: isBossWave(w), sub: ent ? `${CHAPTERS[bossChapter(w)].name} 登場` : null };
   for (const it of G.items) it.cd = rand(0.1, 0.5);
@@ -736,16 +747,16 @@ function monHp(type, w) {
   return Math.max(1, Math.round(hp));
 }
 function monAtk(type, w) { return Math.round(MONSTERS[type].atk * atkScale(w) * 10) / 10; }
-function spawn(type) {
+function spawn(type, at = null) {
   const d = MONSTERS[type];
   const hp = monHp(type, G.wave);
-  const c = bossChapter(G.wave), res = chResist(c);
-  const lane = d.boss ? (BAL.bossLane - BAL.lane[0]) / (BAL.lane[1] - BAL.lane[0]) : Math.random();
+  const c = bossChapter(G.wave), res = d.nmon ? d.resist : chResist(c); // 工單17：新怪的弱點、抗性看自己
+  const lane = at ? at.lane : d.boss ? (BAL.bossLane - BAL.lane[0]) / (BAL.lane[1] - BAL.lane[0]) : Math.random();
   G.monsters.push({
-    type, hp, maxHp: hp, lane,
-    x: FIELD_W + 24, y: laneY(lane),
+    type, hp, maxHp: hp, lane, skT: 0, skN: 0, age: 0, hitN: 0,
+    x: at ? at.x : FIELD_W + 24, y: laneY(lane),
     spd: d.spd * spdScale(G.wave) * rand(0.92, 1.08),
-    atk: monAtk(type, G.wave), ch: c, res, weak: CHAPTERS[c].weak,
+    atk: monAtk(type, G.wave), ch: c, res, weak: d.nmon ? d.weak : CHAPTERS[c].weak,
     res1: Object.keys(res).sort((a, b) => res[b] - res[a]).find(k => res[k] > 0) || null,
     hitT: 0.15, // 一到門口馬上打第一下
     flash: 0, attacking: false, seed: Math.random() * 10, lungeT: 0, shakeT: 0, zapT: 0,
@@ -843,9 +854,25 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   }
   if (m.frozenT > 0) dmg *= 1 + tal('frozenDmg');                          // ICE10 絕對零度
   if (ps) dmg *= 1 + ps * tal('poisonVulnPerStack');                      // POI09 蝕骨腐化
-  dmg = Math.max(1, Math.round(dmg));
-  m.hp -= dmg;
   const def = MONSTERS[m.type];
+  // 工單17 新怪技能：護甲／守護光環減傷（燒、毒無視）、黃金飛鷹近戰 -20%、眼鏡蛇毒霧武器 -12%
+  if (!dot) {
+    const ar = (def.armor || 0) + (m.drT > 0 ? MON_SKILL.aura.dr : 0);
+    if (ar > 0) dmg *= 1 - Math.min(ARMOR_CAP, ar);
+    if (def.skill === 'dive' && src && ITEMS[src.id].range === 'melee') dmg *= 1 - MON_SKILL.dive.meleeDown;
+  }
+  if (G.fogT > 0 && src && ITEMS[src.id].kind === 'atk') dmg *= 1 - MON_SKILL.fog.dmgDown;
+  dmg = Math.max(1, Math.round(dmg));
+  if (m.shieldHp > 0) { // 石像護盾先吃傷害
+    const a = Math.min(m.shieldHp, dmg);
+    m.shieldHp -= a; dmg -= a; m.shieldHit = 0.15;
+    if (dmg <= 0) { if (!dot) m.flash = 0.08; return; }
+  }
+  m.hp -= dmg;
+  if (def.skill === 'shield' && !m.shieldUsed && m.hp > 0 && m.hp < m.maxHp * MON_SKILL.shield.at) { // 第一次掉到半血：開一次護盾
+    m.shieldUsed = true; m.shieldHp = m.maxHp * MON_SKILL.shield.hp; m.shieldPop = 0.4;
+    if (G.texts.length < 40) G.texts.push({ x: m.x, y: monsterBox(m).top - 26, txt: '護盾', color: '#9fd8ff', size: 14, t: 0.8, max: 0.8 });
+  }
   // CUR10：被詛咒的小怪血低於 12% 直接斬殺
   if (m.hp > 0 && m.curseT > 0 && !def.boss && tal('curseExec') && m.hp < m.maxHp * tal('curseExec')) m.hp = 0;
   if (!dot) {
@@ -1057,6 +1084,7 @@ function updateFireTalents(dt) {
 }
 function hit(m, dmg, crit, w, s, noJump = false) {
   if (m.hp <= 0) return;
+  if (MONSTERS[m.type].evade && Math.random() < MONSTERS[m.type].evade) { fxMiss(m); return; } // 工單17 N08 冥界黑貓：20% 閃避
   const R = ELEM_RULE, TR = TALENT_RULE;
   const slowed = m.slowT > 0 || m.frozenT > 0;
   dmg *= elemMul(m, s.main); // 弱點 ×1.5、抗性扣
@@ -1079,7 +1107,7 @@ function hit(m, dmg, crit, w, s, noJump = false) {
     m.zapT = 0.5; j.zapT = 0.5;
     last = j;
     let ad = dmg * pb * FORMULA.arcBase * (1 + tal('boltArcDmg')) * elemMul(j, 'bolt');
-    if (comboOk('combo_bolt_ice') && (j.slowT > 0 || j.frozenT > 0)) ad *= 1.45; // C05
+    if (comboOk('combo_bolt_ice') && (j.slowT > 0 || j.frozenT > 0)) ad *= FORMULA.c05Mul; // C05（平衡單06：×1.20）
     if (comboOk('combo_fire_bolt') && j.burnT > 0) { boom('boom', j.x, j.y, TR.overloadR); within(j.x, ly(j), TR.overloadR, o => damage(o, ad * FORMULA.overloadMul, false, w, true, '#fff')); } // C04 超載電漿
     damage(j, ad, false, w, true, ELEMS.bolt.color);
     if (jumps.full && i === jumps.length - 1 && tal('boltStun') && !G.berserk) j.stunT = Math.max(j.stunT || 0, tal('boltStun')); // BLT10
@@ -1119,9 +1147,96 @@ function hit(m, dmg, crit, w, s, noJump = false) {
   }
 }
 
+// 打基地（受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪 -10%）；第 6 波起一波扣太多會被緊急護盾擋；回傳 true＝基地死了
+function hurtBase(m, raw) {
+  const atk = Math.round(raw * (1 - tal('dmgReduce')) * (m.curseT > 0 ? 1 - tal('curseWeakenAtk') : 1) * 10) / 10;
+  const cap = Math.ceil(G.maxLife * SHIELD_SHARE);
+  if (!G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= cap) { // 前 5 波沒有緊急護盾
+    G.shield = 0.4;
+    fxBaseHit(m, true);
+    if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 56, txt: '擋', color: '#8ff4ff', size: 16, t: 0.6 });
+    return false;
+  }
+  G.life -= atk;
+  G.hurt = 0.25;
+  fxBaseHit(m, false);
+  G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${fmtNum(atk)}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
+  if (G.life <= 0) { lose(); return G.phase !== 'fight'; }
+  return false;
+}
+// 工單17：MISS 字（同一隻怪每秒最多一次）
+function fxMiss(m) {
+  if (G.time - (m.missAt == null ? -9 : m.missAt) < MON_SKILL.missGap || G.texts.length >= 40) return;
+  m.missAt = G.time;
+  G.texts.push({ x: Math.max(20, Math.min(FIELD_W - 24, m.x - 16)), y: monsterBox(m).top - 32, txt: 'MISS', color: '#e8f0ff', size: 16, t: 0.75, max: 0.75, pop: 0.14, miss: true });
+}
+// 沙暴打到的：戰場最前排（最靠右）那幾件武器
+function frontWeapons() {
+  const sp = [...weaponSpots().values()].filter(p => !p.fly);
+  const list = sp.length ? sp : [...weaponSpots().values()];
+  if (!list.length) return new Set();
+  const mx = Math.max(...list.map(p => p.x));
+  return new Set(list.filter(p => p.x >= mx - 22).map(p => p.it.uid));
+}
+// 工單17：新小怪的技能（數字在 balance.js 的 MON_SKILL）
+function monSkill(m, def, dt) {
+  const S = MON_SKILL;
+  m.age += dt;
+  if (m.drT > 0) m.drT -= dt;
+  if (m.dashT > 0) m.dashT -= dt;
+  if (m.fxT > 0) m.fxT -= dt;
+  const onField = m.x < FIELD_W - 10;
+  if (!onField) return;
+  m.skT += dt;
+  switch (def.skill) {
+    case 'hatch': // 噬魂蟲巢：每 7 秒孵 2 隻小蟲，最多 2 次
+      if (m.skN < S.hatch.max && m.skT >= S.hatch.every) {
+        m.skT = 0; m.skN++; m.fxT = 0.5; m.fxKind = 'hatch';
+        for (let i = 0; i < S.hatch.n; i++) spawn('bug', { x: m.x + rand(-4, 14), lane: Math.max(0, Math.min(1, m.lane + (i ? 0.16 : -0.16))) });
+        fxSparks(G.particles, m.x, m.y - 12, 12, ['#d86bff', '#ffb0ff', '#7a2cff']);
+        if (G.texts.length < 40) G.texts.push({ x: m.x, y: monsterBox(m).top - 14, txt: '孵化', color: '#e7a0ff', size: 14, t: 0.8, max: 0.8 });
+      }
+      break;
+    case 'sand': // 沙暴巨蛇：每 8 秒讓前排武器攻速 -20%，2.5 秒，不疊加
+      if (m.skT >= S.sand.every) {
+        m.skT = 0;
+        if (!(G.sandT > 0)) { G.sandT = S.sand.time; G.sandUids = frontWeapons(); m.fxT = 0.6; m.fxKind = 'sand'; }
+      }
+      break;
+    case 'dash': { // 雷紋胡狼：每 6 秒衝刺 1.5 秒（+40% 速度，最多 2 次）；減速、冰凍會打斷
+      const slowed = m.slowT > 0 || m.frozenT > 0;
+      if (slowed) m.dashT = 0;
+      else if (m.skN < S.dash.max && m.skT >= S.dash.every && !m.attacking) { m.skT = 0; m.skN++; m.dashT = S.dash.time; }
+      break;
+    }
+    case 'aura': // 詛咒石棺：每 7 秒讓旁邊 2 隻怪減傷 10%，3 秒
+      if (m.skT >= S.aura.every) {
+        m.skT = 0; m.fxT = 0.6; m.fxKind = 'aura';
+        for (const o of nearestList(m, S.aura.r, S.aura.n)) o.drT = S.aura.time;
+      }
+      break;
+    case 'heal': // 尼羅河巨鱷：每 6 秒回 6% 血（最多 3 次；燒、毒中減半）
+      if (m.skN < S.heal.max && m.skT >= S.heal.every && m.hp < m.maxHp) {
+        m.skT = 0; m.skN++;
+        const h = Math.round(m.maxHp * S.heal.pct * (m.burnT > 0 || (m.poison && m.poison.length) ? S.heal.dotHalf : 1));
+        m.hp = Math.min(m.maxHp, m.hp + h); m.fxT = 0.6; m.fxKind = 'heal';
+        if (G.texts.length < 40) G.texts.push({ x: m.x, y: monsterBox(m).top - 14, txt: `+${h}`, color: '#6dff8e', size: 14, t: 0.8, max: 0.8 });
+      }
+      break;
+    case 'fog': // 青金石眼鏡蛇：每 8 秒噴毒霧，全部武器傷害 -12%，2.5 秒
+      if (m.skT >= S.fog.every) { m.skT = 0; G.fogT = S.fog.time; m.fxT = 0.6; m.fxKind = 'fog'; }
+      break;
+  }
+}
+
 function kill(m, src) {
   const def = MONSTERS[m.type];
   talentOnDeath(m);
+  if (def.skill === 'deathBurn' && m.x <= MON_SKILL.deathBurn.x && G.phase === 'fight' && G.life > 0) { // 工單17 N04 冥火木乃伊：死在門口炸基地
+    G.beams.push({ kind: 'boom', x1: m.x, y1: m.y, x2: m.x, y2: m.y, r: 34, ry: 34 * laneK(), t: 0.35, max: 0.35 });
+    fxSparks(G.particles, m.x, m.y - 10, 10, ['#ff7a2e', '#ffd34d', '#7a2cff']);
+    hurtBase(m, m.atk * MON_SKILL.deathBurn.mul);
+  }
   // 殺怪算力：越後面的波數給得越少（小數累積起來）；ICE02／POI02／FIR02／BLT02：死前有那個狀態的多 15%
   const gUp = (m.slowT > 0 || m.frozenT > 0 ? tal('iceGold') : 0) + (m.poison && m.poison.length ? tal('poisonGold') : 0) + (m.burnT > 0 ? tal('fireGold') : 0) + (m.zapT > 0 ? tal('boltGold') : 0);
   G.goldAcc += def.gold * ECON.killGold(G.wave) * (1 + gUp);
@@ -1489,10 +1604,12 @@ function update(dt) {
       spawn(G.queue.shift());
       G.spawnT = spawnGap(G.wave) * rand(0.7, 1.3);
     }
+    if (G.sandT > 0) G.sandT -= dt;
+    if (G.fogT > 0) G.fogT -= dt;
     // 武器自動開火
     for (const w of G.items) {
       if (ITEMS[w.id].kind !== 'atk') continue;
-      w.cd -= dt;
+      w.cd -= dt * (G.sandT > 0 && G.sandUids && G.sandUids.has(w.uid) ? 1 - MON_SKILL.sand.rateDown : 1); // 工單17 沙暴：前排武器攻速 -20%
       if (w.cd <= 0) {
         if (fire(w)) w.cd = wstats(w).every;
         else w.cd = 0.1;
@@ -1559,6 +1676,7 @@ function update(dt) {
       if (G.berserk) { if (m.frozenT > 0) fxIceBreak(m); m.slowT = 0; m.frozenT = 0; m.stunT = 0; } // 狂暴的怪不怕變慢、冰凍、被咬停
       if (m.frozenT > 0) { m.frozenT -= dt; if (m.frozenT <= 0) { fxIceBreak(m); if (tal('frozenDmg')) m.slowT = TALENT_RULE.iceSlowTime + tal('slowTime'); } continue; } // 冰凍：不走也不打；解凍時冰晶碎掉（ICE10 解凍後減速重置）
       if (m.stunT > 0) { m.stunT -= dt; continue; } // 被機械狗咬到：停一下
+      if (def.skill || m.drT > 0) monSkill(m, def, dt);
       if (m.x < G.closestX) G.closestX = m.x;
       const blk = G.allies && G.allies.length ? G.allies.find(a => a.hp > 0 && m.x > a.x - 4 && m.x - a.x < 26 && Math.abs(ly(m) - a.ly) < 30) : null;
       if (blk && m.x > m.stopX) { // 被小木乃伊擋住：停下來打木乃伊
@@ -1570,7 +1688,7 @@ function update(dt) {
         if (m.attacking) attackers--;
         const slow = m.slowT > 0 ? Math.max(0.1, 1 - TALENT_RULE.iceSlow - tal('slowUp')) : 1; // ICE04 寒霜減速 35%（ICE06 再 +5%）
         const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;             // CUR09 沉重枷鎖
-        m.x -= m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * dt;
+        m.x -= m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * (m.dashT > 0 ? 1 + MON_SKILL.dash.spdUp : 1) * (def.skill === 'dive' && m.age < MON_SKILL.dive.time ? 1 + MON_SKILL.dive.spdUp : 1) * dt;
         m.attacking = false;
       } else if (!m.attacking && attackers >= BAL.gate) {
         m.waiting = true; // 排隊等
@@ -1584,20 +1702,12 @@ function update(dt) {
           m.x -= 6; // 撲上去
           const B = BAL.berserk;
           // 受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪打基地 -10%
-          const atk = Math.round(m.atk * (G.berserk ? B.atk + B.atkUp * Math.floor((G.waveT - BAL.berserkAt) / B.every) : 1) * (1 - tal('dmgReduce')) * (m.curseT > 0 ? 1 - tal('curseWeakenAtk') : 1) * 10) / 10;
-          const cap = Math.ceil(G.maxLife * SHIELD_SHARE);
-          if (!G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= cap) { // 前 5 波沒有緊急護盾
-            // 緊急護盾擋下
-            G.shield = 0.4;
-            fxBaseHit(m, true);
-            if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 56, txt: '擋', color: '#8ff4ff', size: 16, t: 0.6 });
-          } else {
-            G.life -= atk;
-            G.hurt = 0.25;
-            fxBaseHit(m, false);
-            G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${fmtNum(atk)}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
-            if (G.life <= 0) { lose(); return; }
+          let mul = 1;
+          if (def.skill === 'smash' && ++m.hitN % 3 === 0) { // 工單17 N01 黑曜石巨蠍：每第 3 下重擊 ×1.5
+            mul = MON_SKILL.smash.mul;
+            if (G.texts.length < 40) G.texts.push({ x: m.x - 6, y: monsterBox(m).top - 14, txt: '重擊', color: '#ff5a5a', size: 15, t: 0.7, max: 0.7, pop: 0.12 });
           }
+          if (hurtBase(m, m.atk * mul * (G.berserk ? B.atk + B.atkUp * Math.floor((G.waveT - BAL.berserkAt) / B.every) : 1))) return;
         }
       }
     }
@@ -1997,7 +2107,7 @@ function drawField() {
   for (const p0 of spots.values()) {
     if (!artImg(fieldArtName(p0.it.id))) continue;
     const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && satSpot(p0.it, p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星橫掃時飛下來
-    if (p.fly) fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick);
+    if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); }
     else ents.push({ y: p.y, w: p });
   }
   for (const m of G.monsters) { const d = MONSTERS[m.type]; ents.push({ y: m.y + d.size * (MONSTER_FIT[m.type] ? MONSTER_FIT[m.type].foot : 1), m }); }
@@ -2006,7 +2116,7 @@ function drawField() {
   ents.sort((a, b) => a.y - b.y);
   for (const e of ents) {
     if (e.m) { e.m.statusList = null; drawMonster(c, e.m, G.time); }
-    else if (e.w) fxDrawWeapon(c, e.w, G.time, G.wfx.get(e.w.it.uid).born, G.wfx.get(e.w.it.uid).kick);
+    else if (e.w) { fxDrawWeapon(c, e.w, G.time, G.wfx.get(e.w.it.uid).born, G.wfx.get(e.w.it.uid).kick); fxWeaponDebuff(c, e.w, G.time); }
     else if (e.al) drawAlly(c, e.al);
     else fxDrawCorpse(c, e.cp);
   }
@@ -2158,10 +2268,11 @@ function drawField() {
     c.save();
     c.strokeStyle = `rgba(255,40,60,${a})`; c.lineWidth = 8; c.strokeRect(4, 4, FIELD_W - 8, FIELD_H - 8);
     c.font = '900 18px -apple-system, sans-serif'; c.textAlign = 'left';
-    c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('🔥 狂暴', 10, 28);
-    c.fillStyle = '#ff4d6a'; c.fillText('🔥 狂暴', 10, 28);
+    c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('🔥 狂暴', 10, 76);
+    c.fillStyle = '#ff4d6a'; c.fillText('🔥 狂暴', 10, 76); // 工單17：讓開上面的進度條
     c.restore();
   }
+  fxProgressC(c, G.wave); // 工單17：戰場最上面的進度條（progress.html 的 C 款）
   // 大字
   const bannerText = G.banner ? G.banner.text : null;
   if (bannerText) {
@@ -2190,10 +2301,13 @@ function drawNextWave(c) {
   if (!G.next || G.next.wave !== G.wave) planWave();
   const cnt = {};
   for (const k of G.next.queue) cnt[k] = (cnt[k] || 0) + 1;
-  const types = MONSTER_IDS.filter(k => cnt[k]);
+  const all = MONSTER_IDS.filter(k => cnt[k]);
+  // 工單17：新怪變多，一波最多可能 10 種：照數量多的先放，最多 5 種（王一定放），其他寫「另 N 種」
+  const types = all.slice().sort((a, b) => (MONSTERS[b].boss ? 1e9 : cnt[b]) - (MONSTERS[a].boss ? 1e9 : cnt[a])).slice(0, 5);
+  const more = all.length - types.length;
   const boss = isBossWave(G.wave);
-  const colW = 52, x0 = 112, y0 = 6;
-  const w = Math.max(150, types.length * colW + 14), h = 100;
+  const colW = 56, y0 = 40; // 工單17：上面讓給進度條
+  const w = Math.max(150, types.length * colW + 14), h = 100, x0 = Math.min(112, FIELD_W - w - 4);
   c.save();
   roundRect(c, x0, y0, w, h, 10);
   c.fillStyle = 'rgba(10,8,16,.72)'; c.fill();
@@ -2204,7 +2318,7 @@ function drawNextWave(c) {
   const chn = chapterOf(G.wave);
   c.fillText(boss ? `第 ${G.wave} 波　${CHAPTERS[bossChapter(G.wave)].name}！` : `下一波：第 ${G.wave} 波`, x0 + 8, y0 + 13);
   c.font = '800 11px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.textAlign = 'right';
-  c.fillText(chn > CHAPTER_N ? '無盡' : `第${chn}章`, x0 + w - 8, y0 + 13); c.textAlign = 'left';
+  c.fillText((chn > CHAPTER_N ? '無盡' : `第${chn}章`) + (more > 0 ? `・還有 ${more} 種` : ''), x0 + w - 8, y0 + 13); c.textAlign = 'left';
   const kg = ECON.killGold(G.wave);
   G.nextHits = []; // 點得到的位置（點了跳怪物小卡片）
   types.forEach((k, i) => {
@@ -2221,7 +2335,7 @@ function drawNextWave(c) {
     c.lineWidth = 3; c.strokeStyle = '#000';
     c.strokeText(`×${cnt[k]}`, cx + 6, y0 + 46); c.fillStyle = '#fff'; c.fillText(`×${cnt[k]}`, cx + 6, y0 + 46);
     // 抗性：屬性小圖打叉
-    const rr = chResist(bossChapter(G.wave)), rk = Object.keys(rr).sort((a, b) => rr[b] - rr[a]).find(e => rr[e] > 0) || null, ic = rk ? artImg(`ic_${rk}`) : null;
+    const rr = d.nmon ? d.resist : chResist(bossChapter(G.wave)), rk = Object.keys(rr).sort((a, b) => rr[b] - rr[a]).find(e => rr[e] > 0) || null, ic = rk ? artImg(`ic_${rk}`) : null;
     if (rk) {
       const ry = y0 + 68, rx = cx - 13;
       if (ic) { const s = 17, sw = s * ic.naturalWidth / ic.naturalHeight; c.drawImage(ic, rx - sw / 2, ry - s / 2, sw, s); }
@@ -2391,6 +2505,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
       glow: linked.has(it.uid) ? (ITEMS[it.id].kind === 'buf' ? '#ffe680' : '#8ff4ff') : null,
       absorb: absorb.get(it.uid),
     });
+    if (G.phase === 'fight') fxPackDebuff(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, G.time); // 工單17 沙暴、毒霧
   }
   // 合成升階特效（畫在道具上面）
   if (G.mergeFx) for (const e of G.mergeFx) {
@@ -2440,6 +2555,96 @@ function packLocal(ev) {
   return { x: (ev.clientX - r.left) * (PACK_W / r.width), y: (ev.clientY - r.top) * (PACK_H / r.height) };
 }
 
+// 工單17：拖進背包時，這個方向放不下但轉了放得下 → 找手指那格附近、轉過的放法（只找空位，不推別的東西）
+function fitRotated(it, tgt, d) {
+  const { gx, gy } = gridOrigin();
+  const fx = Math.floor((d.px - gx) / CELL), fy = Math.floor((d.py - gy) / CELL);
+  const seen = new Set([cellsKey(it.cells)]);
+  let best = null;
+  for (let r = 1; r < 4; r++) {
+    const rot = (it.rot + r) % 4, nc = rotCells(ITEMS[it.id].cells, rot), k = cellsKey(nc);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    for (const [cx, cy] of nc) { // 讓手指那格剛好被蓋到
+      const x = fx - cx, y = fy - cy;
+      if (!canPlace(x, y, nc, it.uid)) continue;
+      const dist = Math.abs(x - tgt.x) + Math.abs(y - tgt.y) + r * 0.1;
+      if (!best || dist < best.dist) best = { x, y, rot, dist };
+    }
+  }
+  return best;
+}
+// 工單17：整理背包——把東西緊緊排好、空出整塊位置；整理前的樣子記住，可以「復原」一次
+function packLayoutKey() { return G.items.map(i => `${i.uid}@${i.x},${i.y},${i.rot}`).sort().join('|'); }
+function tryPack(order) {
+  const cols = PACK_COLS, rows = SETTINGS.rows;
+  const saved = G.items.map(i => ({ it: i, x: i.x, y: i.y, rot: i.rot }));
+  const placed = [];
+  const keep = G.items;
+  G.items = [];
+  let ok = true;
+  for (const it of order) {
+    let spot = null;
+    const seen = new Set();
+    for (let y = 0; y < rows && !spot; y++) for (let x = 0; x < cols && !spot; x++) {
+      for (let r = 0; r < 4; r++) {
+        const rot = (it.rot + r) % 4, nc = rotCells(ITEMS[it.id].cells, rot), k = cellsKey(nc) + x + ',' + y;
+        if (seen.has(k)) continue; seen.add(k);
+        if (canPlace(x, y, nc)) { spot = { x, y, rot }; break; }
+      }
+    }
+    if (!spot) { ok = false; break; }
+    setRot(it, spot.rot); it.x = spot.x; it.y = spot.y; G.items.push(it);
+    placed.push({ uid: it.uid, x: it.x, y: it.y, rot: it.rot });
+  }
+  G.items = keep;
+  for (const s of saved) { setRot(s.it, s.rot); s.it.x = s.x; s.it.y = s.y; }
+  return ok ? placed : null;
+}
+// 空出來最大的一整塊長方形有幾格（越大越好）
+function biggestHole(placed) {
+  const cols = PACK_COLS, rows = SETTINGS.rows;
+  const used = new Set();
+  for (const p of placed) { const it = G.items.find(i => i.uid === p.uid); for (const [a, b] of rotCells(ITEMS[it.id].cells, p.rot)) used.add(cellKey(p.x + a, p.y + b)); }
+  const free = (x, y) => inGrid(x, y) && isOpen(x, y) && !used.has(cellKey(x, y));
+  let best = 0;
+  for (let y0 = 0; y0 < rows; y0++) for (let x0 = 0; x0 < cols; x0++) for (let y1 = y0; y1 < rows; y1++) for (let x1 = x0; x1 < cols; x1++) {
+    let ok = true;
+    for (let y = y0; y <= y1 && ok; y++) for (let x = x0; x <= x1 && ok; x++) if (!free(x, y)) ok = false;
+    if (!ok) break;
+    best = Math.max(best, (x1 - x0 + 1) * (y1 - y0 + 1));
+  }
+  return best;
+}
+function tidyPack() {
+  if (G.phase !== 'shop' || !G.items.length) return false;
+  if (G.tidyUndo && G.tidyUndo.key === packLayoutKey()) return undoTidy();
+  const n = it => it.cells.length;
+  const orders = [
+    G.items.slice().sort((a, b) => n(b) - n(a) || b.h - a.h),
+    G.items.slice().sort((a, b) => b.w * b.h - a.w * a.h || n(b) - n(a)),
+    G.items.slice().sort((a, b) => a.y - b.y || a.x - b.x),
+    G.items.slice().sort((a, b) => b.h - a.h || n(b) - n(a)),
+  ];
+  let best = null, bestScore = -1;
+  for (const o of orders) { const pl = tryPack(o); if (!pl) continue; const sc = biggestHole(pl); if (sc > bestScore) { best = pl; bestScore = sc; } }
+  if (!best) { toast('整理不了'); return false; }
+  const before = G.items.map(i => ({ uid: i.uid, x: i.x, y: i.y, rot: i.rot }));
+  for (const p of best) { const it = G.items.find(i => i.uid === p.uid); setRot(it, p.rot); it.x = p.x; it.y = p.y; it.flash = 0.5; }
+  G.tidyUndo = { before, key: packLayoutKey() };
+  toast(`整理好了，空出 ${bestScore} 格（不滿意按「復原」）`);
+  renderUI();
+  return true;
+}
+function undoTidy() {
+  const u = G.tidyUndo;
+  G.tidyUndo = null;
+  if (!u || u.key !== packLayoutKey()) return false;
+  for (const p of u.before) { const it = G.items.find(i => i.uid === p.uid); if (it) { setRot(it, p.rot); it.x = p.x; it.y = p.y; it.flash = 0.5; } }
+  toast('已經復原成整理前的樣子');
+  renderUI();
+  return true;
+}
 function dropTarget() {
   const { gx, gy } = gridOrigin();
   const x = Math.round((drag.px - drag.offX - gx) / CELL);
@@ -2533,10 +2738,18 @@ function endPackDrag() {
     else if (d.fromRes != null) { // 從後備背包拿回背包
       if (ITEMS[d.it.id].kind === 'atk' && weaponCount() >= weaponCap()) toast(`武器已滿 ${weaponCount()}/${weaponCap()} 把`);
       else if (canPlace(tgt.x, tgt.y, d.it.cells, d.it.uid)) { G.reserve[d.fromRes] = null; d.it.x = tgt.x; d.it.y = tgt.y; G.items.push(d.it); G.selected = d.it.uid; }
-      else toast('放不下');
+      else {
+        const sp = fitRotated(d.it, tgt, d); // 工單17：自動轉向
+        if (sp) { G.reserve[d.fromRes] = null; setRot(d.it, sp.rot); d.it.x = sp.x; d.it.y = sp.y; G.items.push(d.it); G.selected = d.it.uid; d.it.flash = 0.6; toast('自動轉向放進去了'); }
+        else toast('放不下');
+      }
     }
     else if (canPlace(tgt.x, tgt.y, d.it.cells, d.it.uid)) { d.it.x = tgt.x; d.it.y = tgt.y; G.selected = d.it.uid; }
-    else if (tgt.x !== d.it.x || tgt.y !== d.it.y) toast('放不下');
+    else if (tgt.x !== d.it.x || tgt.y !== d.it.y) { // 工單17：這個方向放不下、轉一下放得下：自動轉（不推開別的東西）
+      const sp = fitRotated(d.it, tgt, d);
+      if (sp) { setRot(d.it, sp.rot); d.it.x = sp.x; d.it.y = sp.y; G.selected = d.it.uid; d.it.flash = Math.max(d.it.flash || 0, 0.6); toast('自動轉向放進去了'); }
+      else toast('放不下');
+    }
   } else {
     drag = null;
     G.selected = d.it.uid;
@@ -2784,6 +2997,13 @@ function renderUI() {
   document.body.classList.toggle('fighting', G.phase !== 'shop');
   const sel = selectedItem();
   $('btnRotate').disabled = !sel || G.phase !== 'shop';
+  { // 工單17：整理／復原（復原只在整理完、背包還沒動過的時候能按一次）
+    const canUndo = !!(G.tidyUndo && G.tidyUndo.key === packLayoutKey());
+    if (G.tidyUndo && !canUndo) G.tidyUndo = null;
+    $('btnTidy').textContent = canUndo ? '復原' : '整理';
+    $('btnTidy').classList.toggle('undo', canUndo);
+    $('btnTidy').disabled = G.phase !== 'shop' || !G.items.length;
+  }
   $('btnSell').disabled = !sel || G.phase !== 'shop';
   $('btnMerge').disabled = G.phase !== 'shop' || !G.items.some(a => a.tier < maxTier() && G.items.some(b => b !== a && b.id === a.id && b.tier === a.tier));
   if (!speedSteps().includes(speedMul)) speedMul = 1;
@@ -2794,7 +3014,10 @@ function renderUI() {
   const rc = rerollPrice();
   $('rerollCost').textContent = rc;
   const rOn = tal('rerollUnlock') > 0;
-  $('btnReroll').disabled = !rOn || G.gold < rc || G.rerolls >= rerollMax();
+  const aLk = G.phase === 'shop' && allLocked();
+  $('btnReroll').disabled = !rOn || G.gold < rc || G.rerolls >= rerollMax() || aLk; // 工單17：全部鎖住就不能刷新
+  $('btnReroll').classList.toggle('all-locked', aLk);
+  $('lockLeft').innerHTML = `<span>${iconHTML('ic_lock', '🔒')}鎖定</span><span>剩 <b>${lockLeft()}</b>/${lockMax()}</span>`;
   $('btnReroll').classList.toggle('locked-feat', !rOn);
   $('rerollLeft').textContent = rOn ? `${Math.max(0, rerollMax() - G.rerolls)}次` : '天賦解鎖';
   $('sWcap').textContent = `武器 ${weaponCount()}/${weaponCap()}`;
@@ -2846,7 +3069,8 @@ function renderUI() {
       const lk = document.createElement('button');
       lk.type = 'button';
       lk.className = 'card-lock' + (G.locks[i] ? ' on' : '');
-      lk.innerHTML = `${iconHTML('ic_lock', '🔒')}${G.locks[i] ? '' : `<i>${lockPrice()}</i>`}`;
+      lk.innerHTML = iconHTML('ic_lock', '🔒');
+      if (!G.locks[i] && lockLeft() <= 0) lk.classList.add('empty');
       lk.setAttribute('aria-label', G.locks[i] ? '打開鎖' : '鎖住');
       lk.addEventListener('click', ev => { ev.stopPropagation(); if (!G.paused) toggleLock(i); });
       card.appendChild(lk);
@@ -2866,6 +3090,7 @@ for (let i = 0; i < 5; i++) {
 }
 
 $('btnRotate').addEventListener('click', rotate);
+$('btnTidy').addEventListener('click', () => { if (!G.paused) tidyPack(); });
 $('btnSell').addEventListener('click', sell);
 $('btnGo').addEventListener('click', startWave);
 $('btnReroll').addEventListener('click', reroll);
@@ -3028,7 +3253,7 @@ $('btnDouble').addEventListener('click', () => showAd('資料晶片翻倍', () =
 }));
 // 每一波一次：看廣告免費刷新商店（不算在刷新次數裡）
 function adReroll() {
-  if (G.phase !== 'shop' || G.freeReroll >= ADS.freeRerollPerWave) return;
+  if (G.phase !== 'shop' || G.freeReroll >= ADS.freeRerollPerWave || allLocked()) return;
   showAd('免費刷新商店', () => { G.freeReroll++; rollShop(); hideTip(); renderUI(); });
 }
 $('btnAdReroll').addEventListener('click', ev => { ev.stopPropagation(); adReroll(); });
@@ -3036,9 +3261,11 @@ function placeAdReroll() {
   const b = $('btnAdReroll'), r = $('btnReroll');
   const show = G && G.phase === 'shop' && !G.paused && G.freeReroll < ADS.freeRerollPerWave && !r.classList.contains('hidden') && r.offsetParent;
   b.classList.toggle('hidden', !show);
-  if (!show) return;
+  b.disabled = !!(G && G.phase === 'shop' && allLocked());
+  if (!show) { r.style.paddingRight = ''; return; }
   const st = $('stage').getBoundingClientRect(), rr = r.getBoundingClientRect(), k = st.width / $('stage').offsetWidth || 1;
   const bw = Math.min(118, rr.width / k * 0.4), bh = Math.min(34, rr.height / k - 8); // 放在刷新按鈕裡面的右邊
+  r.style.paddingRight = `${bw + 12}px`; // 工單17：免費刷新蓋在右邊，「刷新／天賦解鎖」字移到左邊那塊，不會被蓋住
   b.style.width = `${bw}px`; b.style.height = `${bh}px`; b.style.left = `${(rr.right - st.left) / k - bw - 6}px`; b.style.top = `${(rr.top - st.top) / k + (rr.height / k - bh) / 2}px`;
 }
 // 去除廣告：一次買斷
@@ -3374,7 +3601,7 @@ function monCardHTML(o) {
   const maxHp = live ? o.m.maxHp : monHp(o.type, w);
   const hp = live ? Math.max(0, Math.ceil(o.m.hp)) : maxHp;
   const atk = live ? o.m.atk : monAtk(o.type, w);
-  const ch = live ? o.m.ch : bossChapter(w), res = live ? o.m.res : chResist(ch), wk = CHAPTERS[ch].weak;
+  const ch = live ? o.m.ch : bossChapter(w), res = live ? o.m.res : d.nmon ? d.resist : chResist(ch), wk = live ? o.m.weak : d.nmon ? d.weak : CHAPTERS[ch].weak; // 工單17：新怪看自己的
   const spd = live ? o.m.spd : d.spd * spdScale(w);
   const gv = Math.round(d.gold * ECON.killGold(w) * 10) / 10;
   const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
@@ -3384,9 +3611,12 @@ function monCardHTML(o) {
   h += `<div class="mc-bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`;
   h += `<div class="mc-row"><span>攻擊</span><span>打到基地一下扣 <b>${Math.round(atk * 10) / 10}</b> 血（每 ${d.hit} 秒一下）</span></div>`;
   h += `<div class="mc-row"><span>走路</span><span><b>${monSpeedWord(spd)}</b></span></div>`;
-  const rl = Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => `${iconHTML(`ic_${k}`, ELEMS[k].name)}<b style="color:${ELEMS[k].color}">${ELEMS[k].name} ${Math.round(v * 100)}%</b>`);
-  h += `<div class="mc-row"><span>抗性</span><span>${rl.length ? rl.join(' ') : '沒有'}</span></div>`;
-  h += `<div class="mc-row"><span>弱點</span><span>${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>（傷害 ×${FORMULA.weak}）</span></div>`;
+  // 工單17：怕什麼、抗什麼（屬性圖示）
+  const rl = Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => `<span class="mc-el no">${iconHTML(`ic_${k}`, ELEMS[k].name)}<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b> −${Math.round(v * 100)}%</span>`);
+  h += `<div class="mc-row mc-els"><span>怕</span><span><span class="mc-el yes">${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b> ×${FORMULA.weak}</span></span></div>`;
+  h += `<div class="mc-row mc-els"><span>抗</span><span>${rl.length ? rl.join(' ') : '沒有'}</span></div>`;
+  if (d.armor && !/護甲/.test(d.say || '')) h += `<div class="mc-row"><span>護甲</span><span>擋 <b>${Math.round(d.armor * 100)}%</b> 傷害（燒、毒不擋）</span></div>`;
+  if (d.say) h += `<div class="mc-row"><span>技能</span><span>${d.say}</span></div>`;
   h += `<div class="mc-row"><span>算力</span><span>打一隻給 ${iconHTML('ic_gold', '算')} <b>${gv}</b></span></div>`;
   if (d.boss) h += `<div class="mc-row"><span>招式</span><span>${d.moves || '普通攻擊'}</span></div>`;
   if (o.m && !live) h += `<div class="mc-dead">已經打倒了</div>`;
@@ -3505,4 +3735,4 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, toggleLock, shopPrice, lockPrice, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave };
+window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave };

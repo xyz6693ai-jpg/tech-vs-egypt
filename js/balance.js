@@ -103,7 +103,7 @@ C01|6|組合/冰毒|霜毒結晶|【需冰+毒裝】中毒且減速/冰凍的怪
 C02|6|組合/毒詛咒|瘟疫咒怨|【需毒+詛咒裝】毒與詛咒互相傳染，每層毒額外增加詛咒易傷 +1.5%（上限12層）|10240|POI14/CUR10|combo_poison_curse:1
 C03|6|組合/詛咒火|冥火焚魂|【需詛咒+火裝】被詛咒且燃燒的怪燃燒傷害 +20%，死亡必爆（半徑 55）1.8× 燃燒範圍傷|10240|CUR14/FIR10|combo_curse_fire:1;comboRadius:55
 C04|6|組合/火雷|超載電漿|【需火+雷裝】雷擊打中燃燒中的怪觸發超載電漿爆炸（半徑 80、2.6× 無屬性範圍傷）|10240|FIR14/BLT10|combo_fire_bolt:1;comboRadius:80
-C05|6|組合/雷冰|極地超導|【需雷+冰裝】電弧打中寒霜/冰凍怪傷害 ×1.45 且額外多跳 1 隻|10240|BLT14/ICE10|combo_bolt_ice:1
+C05|6|組合/雷冰|極地超導|【需雷+冰裝】電弧打中寒霜/冰凍怪傷害 ×1.20 且額外多跳 1 隻|10240|BLT14/ICE10|combo_bolt_ice:1
 W01a|2|削弱/第1章|破解：木乃伊王 I|第1章「木乃伊王」與同章新怪血量 -12%|40|I05/W01b|bossHpCut_1:0.12
 W01b|2|削弱/第1章|破解：木乃伊王 II|第1章「木乃伊王」與同章新怪血量 -12%|40|W01a/W03a|bossHpCut_1:0.12
 W02a|2|削弱/第2章|破解：阿努比斯 I|第2章「阿努比斯」與同章新怪的詛咒抗性 -35%|40|I06/W02b|chResistCut_2:0.35
@@ -155,6 +155,10 @@ WCAP3|4|內圈/武器上限|武器上限 III|背包裡武器總數上限 +1（6�
 WCAP4|5|內圈/武器上限|武器上限 IV|背包裡武器總數上限 +1（7→8 把）|2560|WCAP3|weaponCap:1
 PACK3|3|內圈/背包|背包擴充 III|背包多開一整排格子（6×5 → 7×5）|160|I08/PACK4|packRow:1
 PACK4|4|內圈/背包|背包擴充 IV|背包多開一整排格子（7×5 → 7×6）|640|PACK3|packRow:1
+LOCK1|2|內圈/鎖定|鎖定次數 I|商店鎖定每局多 1 次（1 → 2 次）|40|I10/I11/LOCK2|lockN:1
+LOCK2|4|內圈/鎖定|鎖定次數 II|商店鎖定每局多 1 次（2 → 3 次）|640|LOCK1/LOCK3|lockN:1
+LOCK3|5|內圈/鎖定|鎖定次數 III|商店鎖定每局多 1 次（3 → 4 次）|2560|LOCK2/LOCK4|lockN:1
+LOCK4|6|內圈/鎖定|鎖定次數 IV|商店鎖定每局多 1 次（4 → 5 次）|2560|LOCK3|lockN:1
 `;
 // 工單14 留下來的「還沒做」清單：工單15 全部做完了，清空
 const TALENT_LATER_KEYS = [];
@@ -190,10 +194,12 @@ const FORMULA = {
     boss:   { hp: 230, atk: 3, hit: 1.5, spd: 16, gold: 12 },
   },
   hpStart: 2.40,        // 第 1 波起始倍率
-  hpGrowth: { 1: 1.140, 2: 1.145, 3: 1.150, 4: 1.178, 5: 1.180, 6: 1.182, 7: 1.184, 8: 1.186, 9: 1.188, 10: 1.188, 11: 1.190, 12: 1.190, endless: 1.195 },
-  bossFirst: { 1: 1.60, 2: 1.35, 3: 1.35, 4: 24.0, 5: 16.5, 6: 29.0, 7: 4.20, 8: 26.0, 9: 6.00, 10: 13.2, 11: 7.50, 12: 5.80 }, // 平衡單05：依劇情王順序
+  hpGrowth: { 1: 1.195, 2: 1.095, 3: 1.150, 4: 1.178, 5: 1.180, 6: 1.182, 7: 1.184, 8: 1.186, 9: 1.188, 10: 1.188, 11: 1.190, 12: 1.190, endless: 1.195 },
+  bossFirst: { 1: 1.35, 2: 1.35, 3: 1.35, 4: 27.5, 5: 18.5, 6: 68.0, 7: 12.2, 8: 44.0, 9: 11.8, 10: 16.0, 11: 10.8, 12: 5.20 }, // 平衡單06（工單17）：依劇情王順序
   bossRepeat: 1.35,
-  atkPerWave: 0.03, atkPerCh: 0.12, earlyAtkWaves: 5, earlyAtkMul: 2.8,
+  atkPerWave: 0.03, atkPerCh: 0.12, earlyAtkWaves: 5, earlyAtkMul: 2.6, // 平衡單06：2.8 → 2.6
+  c05Mul: 1.20, // 平衡單06：C05 超導雷弧 ×1.45 → ×1.20
+ 
   berserkAt: 40, berserkHit: 0.7,  // 單波超過 40 秒狂暴（攻速 ×1.43）
   spdPerWave: 0.02, spdMax: 1.5,
   countBase: 6, countPerWave: 3.5, bossCountShare: 0.6, spanBase: 20, spanPerWave: 0.5, spanMax: 30,
@@ -351,7 +357,7 @@ const ADMIN_ANIM = {
 const ULT_TALENTS = ['ICE10', 'ICE14', 'POI10', 'POI14', 'CUR10', 'CUR14', 'FIR10', 'FIR14', 'BLT10', 'BLT14'];
 // 商店鎖定：每格各自鎖、可以鎖好幾格；每鎖一格付一次算力。開局貴，天賦點越多越便宜
 // 價錢 = max(min, round(base × (1 − perTalent × 已點亮天賦格數)))
-const SHOP_LOCK = { base: 8, perTalent: 0.02, min: 2 };
+const SHOP_LOCK = { start: 1, max: 5 }; // 工單17：改成次數。鎖不用錢；沒點天賦每局 1 次，天賦「鎖定次數 +1」4 格，最多 5 次
 // 駭客外觀：預設 A103；七日登入第 7 天送 A104（看廣告也拿不到）；A105、A106 先不開放
 const SKINS = {
   A103: { name: '駭客', img: 'A103', open: true },
@@ -363,3 +369,57 @@ const CHAPTER_BG = [null, 'bg1', 'bg2', 'bg3', 'bg4', 'bg5', 'A109', 'A109', 'A1
 const ENDLESS_BG = 'A107';
 // 升階圖換新版（工單16 第七項）：1～5 階五張都齊的才換（檔名「原編號-階數」）
 const TIER_ART = { drone: 'A05a', dog: 'A94', ra: 'A39', cobra: 'A41' };
+
+/* =====================================================================
+ * 工單17：新小怪 N01～N12（平衡單06 報告＋試算表「平衡單06新小怪」分頁）
+ * hp 血量、atk 攻擊、hit 幾秒打一次、spd 走路速度、gold 算力、shard 晶片（都跟舊怪一樣再乘波數成長）
+ * armor 固定護甲減傷（燒、毒的持續傷害不吃護甲；所有減傷加起來最多 ARMOR_CAP）
+ * weak 弱點（×1.5）、resist 抗性；新怪的弱點和抗性跟著怪走，不看章節
+ * size、fit：畫多大（h＝圖高是 size 的幾倍；foot＝腳底在路線下面 size 的幾倍）
+ * ===================================================================== */
+const ARMOR_CAP = 0.5;
+const NEW_MON = {
+  N05: { name: '金甲聖甲蟲', hp: 20, atk: 1.0, hit: 2.0, spd: 42, gold: 1, shard: 0.9, armor: 0.25, weak: 'fire', resist: { poison: 0.30 }, size: 15, fit: { h: 2.1, foot: 0.85 }, skill: '護甲 25%（燒、毒無視護甲）' },
+  N11: { name: '噬魂蟲巢', hp: 32, atk: 1.0, hit: 2.5, spd: 20, gold: 1.1, shard: 1, armor: 0, weak: 'bolt', resist: { ice: 0.25 }, size: 20, fit: { h: 2.0, foot: 0.8 }, skill: '每 7 秒孵 2 隻小蟲（最多 2 次）' },
+  N07: { name: '沙暴巨蛇', hp: 24, atk: 1.2, hit: 1.8, spd: 48, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { bolt: 0.50 }, size: 18, fit: { h: 2.6, foot: 0.9 }, skill: '每 8 秒沙暴：最前排武器攻速 -20%' },
+  N06: { name: '雷紋胡狼', hp: 18, atk: 1.1, hit: 1.5, spd: 66, gold: 1, shard: 0.9, armor: 0, weak: 'curse', resist: { bolt: 0.50 }, size: 16, fit: { h: 3.0, foot: 1.0 }, skill: '每 6 秒衝刺（最多 2 次，冰住或變慢會打斷）' },
+  N10: { name: '詛咒石棺', hp: 36, atk: 1.2, hit: 2.4, spd: 20, gold: 1.1, shard: 1, armor: 0.15, weak: 'curse', resist: { fire: 0.45 }, size: 18, fit: { h: 3.2, foot: 1.0 }, skill: '每 7 秒替旁邊 2 隻怪加 10% 減傷' },
+  N03: { name: '石像守衛', hp: 38, atk: 1.4, hit: 2.6, spd: 18, gold: 1.1, shard: 1, armor: 0.25, weak: 'poison', resist: { ice: 0.35 }, size: 20, fit: { h: 3.0, foot: 1.0 }, skill: '護甲 25%；殘血一次護盾' },
+  N04: { name: '冥火木乃伊', hp: 30, atk: 1.3, hit: 2.0, spd: 28, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { fire: 0.45 }, size: 18, fit: { h: 2.75, foot: 1.0 }, skill: '死在基地旁邊會燒基地' },
+  N08: { name: '冥界黑貓', hp: 18, atk: 1.4, hit: 1.4, spd: 64, gold: 1, shard: 1, armor: 0, weak: 'poison', resist: { curse: 0.30 }, size: 15, fit: { h: 2.5, foot: 1.0 }, skill: '20% 機率閃避' },
+  N09: { name: '黃金飛鷹', hp: 20, atk: 1.4, hit: 1.5, spd: 68, gold: 1.1, shard: 1, armor: 0, weak: 'curse', resist: { ice: 0.45 }, size: 16, fit: { h: 2.7, foot: 1.0 }, skill: '進場俯衝加速；近戰武器傷害 -20%' },
+  N12: { name: '尼羅河巨鱷', hp: 38, atk: 1.6, hit: 2.2, spd: 24, gold: 1.1, shard: 1.1, armor: 0.15, weak: 'fire', resist: { poison: 0.30 }, size: 18, fit: { h: 1.8, foot: 0.85 }, skill: '每 6 秒回血 6%（最多 3 次；燒、毒時減半）' },
+  N02: { name: '青金石眼鏡蛇', hp: 26, atk: 1.5, hit: 1.7, spd: 44, gold: 1.1, shard: 1.1, armor: 0, weak: 'curse', resist: { bolt: 0.50 }, size: 17, fit: { h: 2.9, foot: 1.0 }, skill: '每 8 秒毒霧：全部武器傷害 -12%' },
+  N01: { name: '黑曜石巨蠍', hp: 40, atk: 1.8, hit: 2.1, spd: 26, gold: 1.2, shard: 1.1, armor: 0.20, weak: 'poison', resist: { curse: 0.30 }, size: 19, fit: { h: 2.4, foot: 0.9 }, skill: '護甲 20%；每第 3 下重擊 ×1.5' },
+  bug: { name: '噬魂小蟲', hp: 5, atk: 0.5, hit: 1.8, spd: 56, gold: 0, shard: 0, armor: 0, weak: 'bolt', resist: {}, size: 8, fit: { h: 1.75, foot: 0.8 }, art: 'm_scarab', summon: true, skill: '蟲巢孵的，不給獎勵' },
+};
+// 技能數字（平衡單06；N08 閃避率董事長改回機率閃避 20%，暫定）
+const MON_SKILL = {
+  hatch: { every: 7, n: 2, max: 2 },                 // N11
+  sand: { every: 8, time: 2.5, rateDown: 0.20 },     // N07：最前排武器攻速 -20%（不疊加）
+  dash: { every: 6, time: 1.5, spdUp: 0.40, max: 2 },// N06
+  aura: { every: 7, time: 3, r: 60, n: 2, dr: 0.10 },// N10
+  shield: { at: 0.5, hp: 0.15 },                     // N03
+  deathBurn: { x: 140, mul: 0.8 },                   // N04
+  evade: 0.20,                                       // N08（暫定）
+  dive: { time: 3, spdUp: 0.25, meleeDown: 0.20 },   // N09
+  heal: { every: 6, pct: 0.06, max: 3, dotHalf: 0.5 },// N12
+  fog: { every: 8, time: 2.5, dmgDown: 0.12 },       // N02：全部武器傷害 -12%（不疊加）
+  smash: { every: 3, mul: 1.5 },                     // N01
+  missGap: 1,                                        // MISS 字：同一隻怪一秒最多跳一次
+};
+// 每章出怪比例（出怪表＋平衡單06）：[怪, 權重, 從第幾波開始]。還沒開始的怪，比例照比例分給其他怪
+// 「前章怪」的細分表上沒寫，先照：前一章主角多、越早的越少，舊怪第 6 章 8%、第 8 章 4%、第 10 章起不出
+const MON_MIX = {
+  1: null, // 第 1 章：W1 純甲蟲、W2 甲75 木25、W3～5 甲72 木28（MON_MIX_CH1）
+  2: [['scarab', 40, 6], ['jackal', 40, 6], ['mummy', 20, 6]],
+  3: [['N05', 32, 11], ['N11', 26, 12], ['scarab', 16.8, 0], ['jackal', 16.8, 0], ['mummy', 8.4, 0]],
+  4: [['N07', 30, 16], ['N06', 28, 17], ['N05', 10, 0], ['N11', 8, 0], ['scarab', 10, 0], ['jackal', 10, 0], ['mummy', 4, 0]],
+  5: [['N10', 28, 21], ['N03', 30, 22], ['N07', 9, 0], ['N06', 9, 0], ['N05', 6, 0], ['N11', 6, 0], ['scarab', 5, 0], ['jackal', 5, 0], ['mummy', 2, 0]],
+  6: [['N04', 32, 26], ['N08', 28, 27], ['N10', 8, 0], ['N03', 8, 0], ['N07', 6, 0], ['N06', 6, 0], ['N05', 2, 0], ['N11', 2, 0], ['scarab', 3, 0], ['jackal', 3, 0], ['mummy', 2, 0]],
+  8: [['N09', 30, 36], ['N12', 30, 37], ['N04', 8, 0], ['N08', 8, 0], ['N10', 5, 0], ['N03', 5, 0], ['N07', 4, 0], ['N06', 4, 0], ['N05', 1, 0], ['N11', 1, 0], ['scarab', 2, 0], ['jackal', 1, 0], ['mummy', 1, 0]],
+  10: [['N02', 30, 46], ['N01', 30, 47], ['N09', 8, 0], ['N12', 8, 0], ['N04', 5, 0], ['N08', 5, 0], ['N10', 4, 0], ['N03', 4, 0], ['N07', 2, 0], ['N06', 2, 0], ['N05', 1, 0], ['N11', 1, 0]],
+  12: [['N01', 7, 0], ['N02', 7, 0], ['N03', 7, 0], ['N04', 7, 0], ['N05', 7, 0], ['N06', 7, 0], ['N07', 7, 0], ['N08', 7, 0], ['N09', 7, 0], ['N10', 7, 0], ['N11', 7, 0], ['N12', 7, 0], ['scarab', 6, 0], ['jackal', 6, 0], ['mummy', 4, 0]],
+};
+MON_MIX[7] = MON_MIX[6]; MON_MIX[9] = MON_MIX[8]; MON_MIX[11] = MON_MIX[10];
+const MON_MIX_CH1 = { w1: { scarab: 1 }, w2: { scarab: 0.75, mummy: 0.25 }, rest: { scarab: 0.72, mummy: 0.28 } };

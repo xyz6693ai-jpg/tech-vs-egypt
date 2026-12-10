@@ -14,11 +14,13 @@
     field:  { x: 0, y: 44, w: 390, h: 210 },
     speed:  { x: 306, y: 52, w: 76, h: 36 },
     pack:   { x: 0, y: 254, w: 390, h: 280 },
-    rotate: { x: 10, y: 538, w: 78, h: 46 },
-    sell:   { x: 96, y: 538, w: 78, h: 46 },
-    merge:  { x: 182, y: 538, w: 84, h: 46 },
-    go:     { x: 274, y: 538, w: 106, h: 46 },
-    reroll: { x: 14, y: 682, w: 362, h: 42 },
+    rotate: { x: 10, y: 538, w: 64, h: 46 },
+    sell:   { x: 80, y: 538, w: 64, h: 46 },
+    merge:  { x: 150, y: 538, w: 76, h: 46 },
+    tidy:   { x: 232, y: 538, w: 64, h: 46 },  // 工單17：整理背包（整理完變「復原」，可以還原一次）
+    go:     { x: 302, y: 538, w: 78, h: 46 },
+    reroll: { x: 100, y: 682, w: 276, h: 42 },
+    lockleft: { x: 14, y: 682, w: 80, h: 42 }, // 工單17：商店鎖定還剩幾次（刷新按鈕左邊）
   };
   // 商店卡片：預設照商店有幾格平均排一列
   function cardBase(i) {
@@ -54,7 +56,7 @@
 
   // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
   const GROW = 194;
-  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'go', 'odds'].includes(k);
+  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft'].includes(k);
   function apply() {
     const fk = (layoutOn() ? 0 : window.PHK_FK) || 0;
     for (const [k, el] of Object.entries(parts)) {

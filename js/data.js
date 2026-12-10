@@ -191,7 +191,7 @@ let MELEE_X = 200;
 // 戰場規則
 const BAL = {
   monSlow: 30, monFast: 55,
-  monCardShopTop: 150,           // 怪物小卡片：買東西時放在畫面上方第幾點（下一波預告的下面）      // 怪物小卡片：走路速度低於 monSlow 寫「慢」、到 monFast 以上寫「快」（只是顯示，不影響遊戲）
+  monCardShopTop: 188,           // 怪物小卡片：買東西時放在畫面上方第幾點（下一波預告的下面）      // 怪物小卡片：走路速度低於 monSlow 寫「慢」、到 monFast 以上寫「快」（只是顯示，不影響遊戲）
   rangeX: 320,          // 遠程武器：怪走進這條線以內才打得到
   stopX: 74,            // 怪物停下來打基地的位置
   gate: Infinity,       // 工單14 公式總表：擠到基地前的怪全部同時攻擊（沒有人數上限）
@@ -231,6 +231,11 @@ for (let c = 1; c <= 12; c++) {
     // 新怪的算力、晶片表上沒寫：先照胡狼、木乃伊（1 算力、1 晶片），問總控
     MONSTERS[`new${c}`] = { name: C.newMon.name, short: C.newMon.name.slice(-2), hp: C.newMon.hp, spd: C.newMon.spd, atk: C.newMon.atk, hit: like.hit, gold: 1, shard: 1, size: like.size, color: like.color, ch: c, like: NEW_MON_LIKE[C.newArt] };
   }
+}
+// 工單17：新小怪 N01～N12＋蟲巢孵的小蟲（數字在 balance.js 的 NEW_MON）
+const NEW_SKILL = { N05: 'armor', N11: 'hatch', N07: 'sand', N06: 'dash', N10: 'aura', N03: 'shield', N04: 'deathBurn', N08: 'evade', N09: 'dive', N12: 'heal', N02: 'fog', N01: 'smash' };
+for (const [k, n] of Object.entries(NEW_MON)) {
+  MONSTERS[k] = { name: n.name, short: n.name.slice(-2), hp: n.hp, spd: n.spd, atk: n.atk, hit: n.hit, gold: n.gold, shard: n.shard, size: n.size, color: '#3a3330', armor: n.armor, weak: n.weak, resist: n.resist, nmon: true, summon: !!n.summon, skill: NEW_SKILL[k] || null, say: n.skill || '', evade: k === 'N08' ? MON_SKILL.evade : 0 };
 }
 const MONSTER_IDS = Object.keys(MONSTERS);
 
@@ -342,13 +347,14 @@ function spawnSpan(w) { return Math.min(FORMULA.spanMax, FORMULA.spanBase + w * 
 function spawnGap(w) { return spawnSpan(w) / waveCount(w); }
 // 這一波各種怪的出現比例
 // 工單14 出怪表：W1 純甲蟲、W2 甲75 胡25、第 1 章其他波 甲55 胡27 木18；第 2 章起 甲45 胡30 同章新怪25
+// 工單17（平衡單06）：第 1 章只出甲蟲、木乃伊；第 2 章加胡狼；第 3 章起每章兩種新怪當主角（MON_MIX）
 function waveMix(w) {
-  if (w <= 1) return WAVE_MIX.w1;
-  if (w === 2) return WAVE_MIX.w2;
   const c = bossChapter(w);
-  if (c === 1) return WAVE_MIX.ch1;
-  const L = WAVE_MIX.later;
-  return { scarab: L.scarab, jackal: L.jackal, [`new${c}`]: L.newMon };
+  if (c === 1) return w <= 1 ? MON_MIX_CH1.w1 : w === 2 ? MON_MIX_CH1.w2 : MON_MIX_CH1.rest;
+  const list = MON_MIX[c].filter(([, , from]) => w > CHAPTER_N * CHAPTER_WAVES || w >= from); // 無盡：全部都出
+  const sum = list.reduce((a, e) => a + e[1], 0), out = {};
+  for (const [k, v] of list) out[k] = v / sum;
+  return out;
 }
 
 // 商店機率：前幾波只出一階；後期 3、4 階越來越多（工單15：1～5 階的基礎表在 balance.js 的 SHOP_TIER）

@@ -952,3 +952,143 @@ function fxDrawMerge(c, e) {
   }
   c.restore();
 }
+
+/* ---------------- 工單17：新小怪技能特效（全部程式畫，不用新圖） ---------------- */
+function fxMonSkill(ctx, m, b, t) {
+  const cx = b.x, cy = (b.top + b.bottom) / 2, rw = b.dw * 0.62, rh = b.dh * 0.62;
+  // 石像護盾：一圈石色＋青光的泡泡，被打會亮一下；剛開時跳出來
+  if (m.shieldHp > 0) {
+    const pop = m.shieldPop > 0 ? 1 + m.shieldPop * 0.6 : 1; if (m.shieldPop > 0) m.shieldPop -= 1 / 60;
+    const k = m.shieldHit > 0 ? 1 : 0.6; if (m.shieldHit > 0) m.shieldHit -= 1 / 60;
+    ctx.save();
+    ctx.fillStyle = `rgba(150,210,255,${0.16 * k})`;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rw * pop, rh * pop, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = `rgba(200,190,160,${0.85 * k})`; ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(160,235,255,${0.9 * k})`;
+    ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 20; ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+  }
+  // 守護光環（被詛咒石棺罩住）：腳下一圈金紫色的環
+  if (m.drT > 0) {
+    ctx.save(); ctx.globalAlpha = Math.min(1, m.drT * 2) * 0.9;
+    ctx.strokeStyle = '#c98bff'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(cx, b.bottom - 1, b.dw * 0.48, 5, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1; ctx.setLineDash([3, 4]); ctx.lineDashOffset = t * 12;
+    ctx.beginPath(); ctx.ellipse(cx, b.bottom - 1, b.dw * 0.56, 7, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  // 雷紋胡狼衝刺：身後幾條藍白色速度線
+  if (m.dashT > 0) {
+    ctx.save(); ctx.strokeStyle = 'rgba(160,230,255,.85)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const yy = b.top + b.dh * (0.25 + i * 0.18), len = 14 + ((t * 60 + i * 7) % 12);
+      const x0 = cx + b.dw * 0.42;
+      ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + len, yy); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // 放技能的瞬間：蟲巢紫光、沙暴沙圈、毒霧綠煙、回血綠光、光環擴散
+  if (m.fxT > 0) {
+    const f = 1 - m.fxT / 0.6, col = { hatch: '216,107,255', sand: '226,190,120', fog: '90,220,120', heal: '110,255,140', aura: '200,140,255' }[m.fxKind] || '255,255,255';
+    ctx.save(); ctx.strokeStyle = `rgba(${col},${0.9 * (1 - f)})`; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rw * (0.7 + f * 1.1), rh * (0.7 + f * 1.1), 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+}
+// 武器被沙暴罩住（一層沙＋沙粒）、被毒霧弄綠
+function fxWeaponDebuff(ctx, p, t) {
+  if (typeof G === 'undefined') return;
+  const sand = G.sandT > 0 && G.sandUids && G.sandUids.has(p.it.uid);
+  const fog = G.fogT > 0;
+  if (!sand && !fog) return;
+  const h = p.size, w = p.size * 0.95, top = p.fly ? p.y - h / 2 : p.y - h, x0 = p.x - w / 2;
+  ctx.save();
+  if (fog) {
+    const a = Math.min(1, G.fogT * 2) * 0.38;
+    ctx.fillStyle = `rgba(80,220,90,${a})`;
+    ctx.beginPath(); ctx.ellipse(p.x, top + h / 2, w * 0.6, h * 0.58, 0, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 3; i++) { // 冒綠泡泡
+      const ph = (t * 0.8 + i / 3 + p.it.uid * 0.13) % 1;
+      ctx.fillStyle = `rgba(150,255,120,${0.7 * (1 - ph)})`;
+      ctx.beginPath(); ctx.arc(x0 + w * (0.25 + i * 0.25), top + h * (0.9 - ph * 0.9), 2.2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (sand) {
+    const a = Math.min(1, G.sandT * 2);
+    ctx.fillStyle = `rgba(214,170,96,${0.5 * a})`;
+    ctx.beginPath(); ctx.ellipse(p.x, top + h * 0.55, w * 0.62, h * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(245,215,150,${0.95 * a})`;
+    for (let i = 0; i < 14; i++) { // 沙粒橫著吹
+      const ph = (t * 1.6 + i * 0.137) % 1, yy = top + h * ((i * 0.61) % 1);
+      ctx.fillRect(x0 - 8 + (w + 16) * (1 - ph), yy, 2.4, 1.6);
+    }
+  }
+  ctx.restore();
+}
+// 背包格子上的沙、毒霧（跟戰場上同一件武器對得上）
+function fxPackDebuff(ctx, it, x, y, w, h, t) {
+  if (typeof G === 'undefined' || ITEMS[it.id].kind !== 'atk') return;
+  const sand = G.sandT > 0 && G.sandUids && G.sandUids.has(it.uid), fog = G.fogT > 0;
+  if (!sand && !fog) return;
+  ctx.save();
+  if (fog) { ctx.fillStyle = `rgba(80,220,90,${Math.min(1, G.fogT * 2) * 0.3})`; ctx.fillRect(x, y, w, h); }
+  if (sand) {
+    const a = Math.min(1, G.sandT * 2);
+    ctx.fillStyle = `rgba(214,170,96,${0.45 * a})`; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = `rgba(250,220,160,${0.9 * a})`;
+    for (let i = 0; i < 10; i++) { const ph = (t * 1.3 + i * 0.173) % 1; ctx.fillRect(x + w * (1 - ph), y + h * ((i * 0.37) % 1), 2, 1.5); }
+  }
+  ctx.restore();
+}
+
+/* ---------------- 工單17：進度條 C 款「沙漏能量條」（照 progress.html，右邊讓開 2倍 按鈕） ---------------- */
+function fxRR(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function fxBossHead(g, x, y, r, done, fill) { // 王頭：小小的法老頭巾（程式畫）
+  g.save(); g.translate(x, y);
+  g.fillStyle = done ? '#6b5a2a' : fill || '#f2c14e';
+  g.beginPath(); g.moveTo(-r, r * 0.9); g.lineTo(-r * 0.75, -r * 0.5); g.quadraticCurveTo(0, -r * 1.35, r * 0.75, -r * 0.5); g.lineTo(r, r * 0.9); g.closePath(); g.fill();
+  g.fillStyle = done ? '#2a2530' : '#1a3a8a'; g.fillRect(-r * 0.55, -r * 0.25, r * 1.1, r * 0.2); g.fillRect(-r * 0.55, r * 0.2, r * 1.1, r * 0.2);
+  g.fillStyle = done ? '#3a3340' : '#d9a066'; g.beginPath(); g.ellipse(0, r * 0.15, r * 0.42, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+  if (done) { g.strokeStyle = '#7dffb0'; g.lineWidth = 2; g.beginPath(); g.moveTo(-r * 0.5, 0); g.lineTo(-r * 0.1, r * 0.4); g.lineTo(r * 0.6, -r * 0.4); g.stroke(); }
+  g.restore();
+}
+function fxLockIcon(g, x, y, s, open) { // 無盡冥界：主線打完就開鎖
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#2a1640'; g.strokeStyle = '#8a5cff'; g.lineWidth = 2;
+  g.beginPath(); g.arc(0, 0, s, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.strokeStyle = '#cdb6ff'; g.lineWidth = 2; g.beginPath(); g.arc(open ? -s * 0.3 : 0, -s * 0.15, s * 0.32, Math.PI, open ? -0.4 : 0); g.stroke();
+  g.fillStyle = '#cdb6ff'; g.fillRect(-s * 0.42, -s * 0.15, s * 0.84, s * 0.6);
+  g.restore();
+}
+// 進度條只在波數變了才重畫（畫在一張小圖上，每一格直接貼，手機比較不卡）
+let fxProgCache = null;
+function fxProgressC(g, wave) {
+  const open = !!(typeof META !== 'undefined' && META && META.mainClear), key = `${wave}|${open}`;
+  if (!fxProgCache || fxProgCache.key !== key) {
+    const cv = fxProgCache ? fxProgCache.cv : document.createElement('canvas');
+    cv.width = 300 * 2; cv.height = 44 * 2;
+    const c2 = cv.getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0); c2.clearRect(0, 0, 300, 44);
+    fxProgressDraw(c2, wave);
+    fxProgCache = { cv, key };
+  }
+  g.drawImage(fxProgCache.cv, 0, 0, 300, 44);
+}
+function fxProgressDraw(g, wave) {
+  const N = CHAPTER_N * CHAPTER_WAVES, BOSS = CHAPTER_WAVES, endless = wave > N, w = Math.min(wave, N);
+  const L = 18, R = 258, y = 16, h = 8, x = v => L + (R - L) * (v - 0.5) / N;
+  g.save();
+  g.fillStyle = 'rgba(20,14,6,.7)'; fxRR(g, L - 3, y - h / 2 - 3, R - L + 6, h + 6, 7); g.fill();
+  const gr = g.createLinearGradient(L, 0, R, 0); gr.addColorStop(0, '#b8862a'); gr.addColorStop(1, '#ffe08a');
+  g.fillStyle = gr; fxRR(g, L, y - h / 2, Math.max(h, (endless ? R : x(w)) - L), h, 4); g.fill();
+  for (let b = BOSS; b <= N; b += BOSS) { g.fillStyle = b < wave ? '#ffe08a' : 'rgba(255,255,255,.35)'; g.fillRect(x(b) - 0.75, y - h / 2, 1.5, h); }
+  for (let b = BOSS * 3; b <= N; b += BOSS * 3) fxBossHead(g, x(b), y - 1, 5.5, b < wave, '#ffd76a');
+  if (!endless) { // 白色小箭頭：在條下面往上指
+    g.fillStyle = '#fff'; g.beginPath(); const ax = x(w), ay = y + h / 2 + 1; g.moveTo(ax, ay); g.lineTo(ax - 5, ay + 7); g.lineTo(ax + 5, ay + 7); g.closePath(); g.fill();
+  }
+  fxLockIcon(g, R + 18, y, 11, endless || (typeof META !== 'undefined' && META && META.mainClear));
+  const txt = endless ? `無盡冥界 第 ${wave - N} 波` : `第 ${wave} 波／共 ${N} 波`;
+  g.font = '900 12px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(txt, (L + R) / 2, y + 17);
+  g.fillStyle = '#fff'; g.fillText(txt, (L + R) / 2, y + 17);
+  g.restore();
+}
