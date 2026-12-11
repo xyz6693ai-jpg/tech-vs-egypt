@@ -59,7 +59,7 @@ const CHEAT_LABEL = {
   'SHOP_TIER07.t4.from': '4 階從第幾波', 'SHOP_TIER07.t4.cap': '4 階上限', 'SHOP_TIER07.t4.noLuck': '4 階沒點 LUCK 時 ×', 'SHOP_TIER07.t5.from': '5 階從第幾波', 'SHOP_TIER07.t5.cap': '5 階上限',
   'SELL_REFUND.base': '賣出回收：開局', 'SELL_REFUND.max': '賣出回收：最多', 'HELL.startGold': '冥界開局算力',
   'HOTKEYS.c.cd': 'Ctrl+C 冷卻秒', 'HOTKEYS.z.cd': 'Ctrl+Z 冷卻秒', 'HOTKEYS.z.back': 'Ctrl+Z 倒回幾秒', 'HOTKEYS.b.cd': 'Backspace 冷卻秒', 'HOTKEYS.b.back': 'Backspace 拉回幾秒的路',
-  'COMPILE.chance': '色邊：武器帶色邊機率', 'COMPILE.boostMul': '色邊：編譯加速 ×', 'COMPILE.mainMul': '主屬性倍率', 'COMPILE.subMul': '副屬性倍率', 'COMPILE.subMax': '副屬性最多幾種',
+  'COMPILE.chance': '色邊：武器帶色邊機率', 'COMPILE.boostMul': '色邊：編譯加速 ×', 'COMPILE.mainMul': '主屬性倍率', 'COMPILE.flatDmg.0': '非色邊屬性遺物傷害 1 階 +', 'COMPILE.flatDmg.1': '非色邊 2 階 +', 'COMPILE.flatDmg.2': '非色邊 3 階 +', 'COMPILE.flatDmg.3': '非色邊 4 階 +', 'COMPILE.flatDmg.4': '非色邊 5 階 +',
   'SYNC.tiers.0': '同頻 1 階格數', 'SYNC.tiers.1': '同頻 2 階格數', 'SYNC.tiers.2': '同頻 3 階格數', 'SYNC.main.0': '同頻 1 階主線 +', 'SYNC.main.1': '同頻 2 階主線 +', 'SYNC.main.2': '同頻 3 階主線 +', 'SYNC.hell.0': '同頻 1 階冥界 +', 'SYNC.hell.1': '同頻 2 階冥界 +', 'SYNC.hell.2': '同頻 3 階冥界 +',
   'FROST_SLOW.pct': '冷凍砲減速 %', 'FROST_SLOW.time': '冷凍砲減速秒數',
   'TALENT_RULES.litStart': '天賦點亮上限：開局', 'TALENT_RULES.litPerBoss': '每首殺一王 +', 'TALENT_RULES.litMax': '天賦點亮上限：最多',
@@ -121,6 +121,8 @@ function cheatOpen() {
     <div class="ch-act"><span>跳到第幾波</span><input type="number" id="chWave" value="${runOn ? G.wave : 1}" min="1"><button type="button" data-a="wave">開打</button></div>
     <div class="ch-act"><span>跳到第幾章</span><input type="number" id="chCh" value="1" min="1" max="${CHAPTER_N}"><button type="button" data-a="ch">開打</button></div>
     <div class="ch-act"><span>天賦</span><button type="button" data-a="talAll">全部點亮</button><button type="button" data-a="talNone">全部洗掉</button></div>
+    <div class="ch-act ch-fast"><span>測試加速</span><button type="button" data-a="fast" data-v="1" class="${SETTINGS.fastTest ? 'on' : ''}">開（1～10 倍）</button><button type="button" data-a="fast" data-v="0" class="${SETTINGS.fastTest ? '' : 'on'}">關</button></div>
+    <div class="ch-act"><span>每局紀錄</span><button type="button" data-a="runlog">匯出最近 10 局（複製）</button></div>
     <div class="ch-act"><span>無盡冥界</span><button type="button" data-a="hell">解鎖</button><button type="button" data-a="hellOff">關回去</button></div>
     <div class="ch-act ch-pack"><span>背包大小</span>${PACK_STEPS.map((s, i) => `<button type="button" data-a="pack" data-v="${i}" class="${CHEAT.packStep === i ? 'on' : ''}">${s[0]}×${s[1]}</button>`).join('')}<button type="button" data-a="pack" data-v="" class="${CHEAT.packStep == null ? 'on' : ''}">照天賦</button></div>
   </details>`;
@@ -168,6 +170,7 @@ function cheatOpen() {
     if (a === 'talAll' || a === 'talNone') {
       const t = talState();
       if (a === 'talAll') { t.lit = [...TALENT_BOARD.byId.keys()]; t.seen = [...TALENT_BOARD.byId.keys()]; } else t.lit = ['T000'];
+      if (live && Array.isArray(G.talLit)) { G.talLit = t.lit.slice(); G.statCache = new Map(); renderUI(); } // 工單23：作弊面板改天賦這一局馬上生效（一般點天賦是下一局）
       saveMeta(); say(a === 'talAll' ? `天賦 ${t.lit.length - 1} 格全部點亮` : '天賦全部洗掉了');
     }
     if (a === 'hell' || a === 'hellOff') { META.mainClear = a === 'hell'; saveMeta(); if (typeof renderHome === 'function') renderHome(); say(a === 'hell' ? '無盡冥界解鎖了' : '無盡冥界關回去了'); }
@@ -175,6 +178,14 @@ function cheatOpen() {
       CHEAT.packStep = ev.target.dataset.v === '' ? null : Number(ev.target.dataset.v);
       ov.querySelectorAll('[data-a=pack]').forEach(b => b.classList.toggle('on', b === ev.target));
       say('背包大小下一局生效（按「套用」也會重開）');
+    }
+    if (a === 'runlog' && typeof exportRunLog === 'function') exportRunLog();
+    if (a === 'fast') { // 工單23：測試加速開關（跟設定後台同一個）
+      SETTINGS.fastTest = ev.target.dataset.v === '1';
+      if (!speedSteps().includes(speedMul)) { speedMul = 1; try { localStorage.setItem(SPEED_KEY, '1'); } catch (e) { /* 無 */ } }
+      saveSettings(); renderUI();
+      ov.querySelectorAll('[data-a=fast]').forEach(b => b.classList.toggle('on', b === ev.target));
+      say(SETTINGS.fastTest ? '測試加速開了（1～10 倍）' : '測試加速關了');
     }
     if (a === 'reset') { CHEAT.reset(); say('全部回預設，重新載入…'); setTimeout(() => location.reload(), 300); }
     if (a === 'apply') { if (typeof saveGame === 'function' && live) try { saveGame(); } catch (e) { /* 無 */ } location.reload(); }

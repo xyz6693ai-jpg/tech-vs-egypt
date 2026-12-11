@@ -128,7 +128,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261211c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261212a) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -142,7 +142,7 @@ img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: n
 .odds-tier { cursor: pointer; padding: 6px 4px; border-radius: 10px; border: 2px solid transparent; min-width: 54px; }
 .odds-tier.on { background: #203a44; border-color: #35e0e8; color: #35e0e8; box-shadow: 0 0 10px rgba(53,224,232,.5); }
 .odds-hint { text-align: center; font-size: 13px; color: #9a90b8; margin: -6px 0 10px; }
-.speed-btn { z-index: 3; padding: 0; font-size: 16px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.35); }
+.speed-btn { z-index: 3; padding: 0; font-size: 12.5px; white-space: nowrap; letter-spacing: -.3px; background: rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.35); }
 .speed-btn.on { background: #ffd34d; color: #000; border-color: #ffd34d; }
 .act { font-size: 17px; padding: 0; }
 .act.go { font-size: 22px; }
@@ -419,7 +419,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
 @keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
 /* 工單16：主畫面 A108、標題《法老被駭了》、無盡冥界、造型切換 */
-.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261211c) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
+.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261212a) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
 .overlay.home .home-title { font-size: 46px; color: #ffd76a; letter-spacing: 6px; text-shadow: 0 0 6px #000, 0 2px 0 #7a4b00, 0 0 22px rgba(53,224,232,.55); margin-bottom: auto; }
 .overlay.home .home-title::before, .overlay.home .home-title::after { color: #35e0e8; font-size: 34px; }
 .overlay.home .home-title::before { content: '《'; }
@@ -601,3 +601,16 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .sync-pips i { width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--ec); opacity: .7; }
 .sync-pips i.on { background: var(--ec); opacity: 1; box-shadow: 0 0 4px var(--ec); }
 .sync-next { font-size: 10px; color: rgba(255,255,255,.8); overflow: hidden; text-overflow: ellipsis; }
+/* 工單23：商店商品拖到背包 */
+.shop-ghost { position: fixed; z-index: 900; pointer-events: none; left: -999px; top: -999px; filter: drop-shadow(0 0 6px rgba(255,255,255,.6)); }
+.lose-note.tal-shard { margin-top: -12px; font-size: 14px; color: #a8f0ff; }
+.clear-box .lose-note.tal-shard { margin-top: -8px; }
+/* 工單23：下一波預告詳細 */
+#monCard .nw-ch { margin-left: 6px; font-size: 11px; color: #b9b0cc; font-weight: 700; }
+#monCard .nw-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,.08); }
+#monCard .nw-img { width: 30px; height: 30px; object-fit: contain; flex: none; }
+#monCard .nw-txt { display: flex; flex-direction: column; gap: 1px; font-size: 12px; line-height: 1.35; }
+#monCard .nw-txt span { color: #cfc6e6; }
+#monCard .nw-txt img.ic { width: auto; height: 14px; vertical-align: -3px; }
+.speed-btn .sp-tv { font-size: 10px; margin-right: 1px; vertical-align: 1px; }
+body.cheat-open .toast { z-index: 99; } /* 工單23：作弊面板開著時提示字不要被面板蓋住 */

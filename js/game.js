@@ -102,17 +102,27 @@ function startOpenCells() {
   for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) open.push(cellKey(R.x + x, R.y + y));
   return open;
 }
-// 後備背包格數（開局 2，I09 +4）
-function reserveN() { return Math.min(RESERVE.max, RESERVE.base + tal('reservePack')); }
+// 工單23：暫放區（後備背包）開局 0 格、看不到；點天賦「備用背包」I09 才打開 RESERVE.max 格
+// 不看形狀、只數格數：一件佔幾格就用掉幾格（G.reserve 只放道具，沒有空位）
+function reserveN() { return tal('reservePack') > 0 ? RESERVE.max : RESERVE.base; }
+function resUsed() { return (G.reserve || []).reduce((s, i) => s + i.cells.length, 0); }
+function resFits(it) { return resUsed() + it.cells.length <= reserveN(); }
+function resSlots() { const out = []; let s = 0; for (const it of G.reserve || []) { out.push({ it, s, k: it.cells.length }); s += it.cells.length; } return out; }
+function resItemAt(i) { const r = resSlots().find(o => i >= o.s && i < o.s + o.k); return r ? r.it : null; }
+function resFullMsg(it) { return reserveN() ? `暫放區只剩 ${reserveN() - resUsed()} 格，這件要 ${it.cells.length} 格` : '背包放不下'; }
 // 回溯（看廣告）：主線每局 1 次、無盡每局 3 次
 function rewindMax() { return G.wave > CHAPTER_N * CHAPTER_WAVES ? ADS.rewindEndless : ADS.rewindMain; }
 function cellKey(x, y) { return y * PACK_COLS + x; }
 
 function newGame(startWave = 1) {
+  // 工單23：開局把點亮的天賦拍一張快照，這一局只用快照（局中點的下一局才生效）
+  const talLit = talState().lit.slice();
+  G = { talLit };
   const life = Math.round(ECON.startLife * (1 + tal('lifePct'))); // 天賦「基地加固」（工單14：最大血量只靠天賦）
   G = {
     wave: startWave,
     startWave,
+    talLit,
     life,
     maxLife: life,
     gold: startWave > CHAPTER_N * CHAPTER_WAVES ? HELL.startGold + tal('startGold') : ECON.startGold + tal('startGold') + jumpGold(startWave), // 天賦「開局算力」；工單20 冥界開局 3,200（平衡單08）
@@ -165,7 +175,6 @@ function newGame(startWave = 1) {
   };
   const R0 = packRect(packStep());
   G.items.push(makeItem('drone', 1, R0.x, R0.y + 1));
-  while (G.reserve.length < reserveN()) G.reserve.push(null);
   rollShop();
   planWave();
   hideTip();
@@ -186,10 +195,10 @@ function saveData() {
   return {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
     open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
-    rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
+    talLit: G.talLit, talShard: G.talShard || 0, rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
     bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot, edge: i.edge || undefined })),
-    reserve: G.reserve.map(i => (i ? { id: i.id, tier: i.tier, rot: i.rot, edge: i.edge || undefined } : null)), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled,
+    reserve: G.reserve.map(i => ({ id: i.id, tier: i.tier, rot: i.rot, edge: i.edge || undefined })), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled,
   };
 }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無 */ } }
@@ -211,6 +220,8 @@ function applySave(d) {
       d.cellsBought = Math.max(0, d.open.length - 12);
     }
     newGame();
+    G.talShard = num(d.talShard, 0);
+    if (Array.isArray(d.talLit)) G.talLit = d.talLit.filter(id => TALENT_BOARD.byId.has(id)); // 工單23：這一局開局時的天賦快照
     const wave = Math.max(1, Math.floor(num(d.wave, 1)));
     const maxLife = Math.max(1, num(d.maxLife, G.maxLife));
     Object.assign(G, {
@@ -234,9 +245,17 @@ function applySave(d) {
     if (!G.items.length) { const R0 = packRect(packStep()); G.items.push(makeItem('drone', 1, R0.x, R0.y + 1)); }
     // 工單15：背包格子改成看天賦（舊存檔用金幣開的格子收掉、錢退回；放不下的道具先放後備背包，再放不下換成算力）
     G.open = startOpenCells();
-    G.reserve = Array.isArray(d.reserve) ? d.reserve.slice(0, reserveN()).map(o => (o && ITEMS[o.id] ? makeItem(o.id, Math.min(TIER_MAX, Math.max(1, o.tier | 0)), 0, 0, o.rot | 0) : null)) : [];
-    if (Array.isArray(d.reserve)) d.reserve.slice(0, reserveN()).forEach((o, k) => { const e = o && ITEMS[o.id] ? cleanEdge(o.id, o.edge) : null; if (e && G.reserve[k]) G.reserve[k].edge = e; });
-    while (G.reserve.length < reserveN()) G.reserve.push(null);
+    // 工單23：暫放區只數格數；放不下的先塞回背包，再放不下換成算力
+    G.reserve = [];
+    for (const o of Array.isArray(d.reserve) ? d.reserve : []) {
+      if (!o || !ITEMS[o.id]) continue;
+      const it = makeItem(o.id, Math.min(TIER_MAX, Math.max(1, o.tier | 0)), 0, 0, o.rot | 0);
+      const e = cleanEdge(o.id, o.edge); if (e) it.edge = e;
+      if (resFits(it)) { G.reserve.push(it); continue; }
+      const sp = findSpot(it.id);
+      if (sp && !(ITEMS[it.id].kind === 'atk' && weaponCount() >= weaponCap())) { it.x = sp.x; it.y = sp.y; setRot(it, sp.rot); G.items.push(it); }
+      else G.gold += sellPrice(it.id, it.tier);
+    }
     if (d.v < 6 && G.cellsBought > 0) { for (let k = 0; k < G.cellsBought; k++) G.gold += cellPrice(k); G.cellsBought = 0; }
     G.rewinds = num(d.rewinds, 0); G.adSpeed = !!d.adSpeed; G.freeReroll = num(d.freeReroll, 0); G.doubled = !!d.doubled;
     if (d.next && Array.isArray(d.next.queue) && d.next.wave === G.wave && d.next.queue.every(k => MONSTERS[k])) G.next = d.next; else planWave();
@@ -285,9 +304,8 @@ function fitRows() {
     if (it.y + it.h <= rows && cellsOf(it).every(([x, y]) => isOpen(x, y))) continue;
     G.items = G.items.filter(i => i !== it);
     const sp = findSpot(it.id);
-    const ri = G.reserve ? G.reserve.findIndex(o => !o) : -1;
     if (sp) { it.x = sp.x; it.y = sp.y; setRot(it, sp.rot); G.items.push(it); }
-    else if (ri >= 0) G.reserve[ri] = it; // 放不下：先放後備背包
+    else if (G.reserve && resFits(it)) G.reserve.push(it); // 放不下：先放暫放區
     else G.gold += sellPrice(it.id, it.tier);
   }
 }
@@ -357,17 +375,17 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   const d = ITEMS[w.id];
   const s = { dmgUp: 0, rateUp: 0, crit: 0, heal: 0, critMult: CRIT_MULT, gold: 0, areaUp: 0, dmgDown: 0, obMult: 0, elem: {}, relics: [], relicElem: {}, absorbed: {} };
   for (const [el, p] of Object.entries(d.elem || {})) s.elem[el] = p;
-  // 工單22：屬性遺物貼在同色色邊上＝主屬性（全額）；其他＝副屬性（減半，最多一種）
+  // 工單23：屬性遺物貼在同色色邊上＝主屬性（全額、出特效）；其他貼在旁邊的屬性遺物只加純傷害（沒有特效）
   const ce = weaponElems(w, lk);
   for (const [el, p] of Object.entries(ce.elem)) { s.elem[el] = (s.elem[el] || 0) + p; s.absorbed[el] = true; }
-  s.relicElem = ce.relicElem; s.prim = ce.prim; s.sub = ce.sub; s.edgeLit = ce.edgeLit;
+  s.relicElem = ce.relicElem; s.prim = ce.prim; s.edgeLit = ce.edgeLit; s.elemFlat = ce.flat; s.dmgUp += ce.flat;
   for (const [b, a] of lk) {
     if (a.uid !== w.uid) continue;
     const bd = ITEMS[b.id];
     const v = bd.val[b.tier - 1];
     s.relics.push(b);
     switch (bd.buff) {
-      case 'elem': break; // 工單22：屬性遺物改在下面 weaponElems 算（主屬性／副屬性）
+      case 'elem': break; // 工單23：屬性遺物在上面 weaponElems 算（主屬性／純傷害）
       case 'dmg': s.dmgUp += v; break;
       case 'rate': s.rateUp += v; break;
       case 'crit': s.crit += v; s.critMult = Math.max(s.critMult, bd.critMult[b.tier - 1]); break;
@@ -385,7 +403,7 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   const bo = Object.assign({ dmg: 0, rate: 0, crit: 0 }, bonus || {});
   if (!critOn()) { s.crit = 0; s.obMult = 0; s.talCrit = 0; bo.crit = 0; }
   // 這把武器的主屬性（屬性傷害 +%、弱點、抗性都看它）
-  // 工單22：主屬性只看色邊（沒貼對色就沒有主屬性；副屬性不吃屬性天賦、不算弱點抗性）
+  // 工單23：主屬性只看亮起來的色邊（沒有就沒有主屬性：沒有特效、不算弱點抗性、不吃屬性天賦）
   s.main = s.prim;
   s.heal += tal('killHeal');
   s.base = d.dmg[tier - 1];
@@ -457,7 +475,6 @@ function ctlWeight(id) {
   const d = ITEMS[id];
   const el = d.kind === 'buf' ? d.elemOf : weaponFam(id);
   if (d.kind === 'buf' && el && tal(`banElem_${el}`)) return 0;
-  if (d.kind === 'buf' && d.buff === 'elem' && !compileOn()) return 0; // 工單22：屬性遺物要點了「編譯系統」才出現
   let k = 1;
   if (el && tal(`boostElem_${el}`)) k *= tal(`boostElem_${el}`);
   if (tal(`boostItem_${id}`)) k *= tal(`boostItem_${id}`);
@@ -530,18 +547,18 @@ function buy(i) {
   if (!spot) {
     // 背包滿了（或武器到上限）：如果有同名同階的，直接買下來合成
     const twin = twinOf(o.id, o.tier);
-    const ri = G.reserve.findIndex(x => !x);
-    if (!twin && ri >= 0) { // 工單15：背包放不下就放後備背包
+    const probe = makeItem(o.id, o.tier, 0, 0);
+    if (!twin && resFits(probe)) { // 工單15：背包放不下就放暫放區（工單23：只數格數）
       G.gold -= cost;
-      it = makeItem(o.id, o.tier, 0, 0);
+      it = probe;
       if (o.edge) it.edge = Object.assign({}, o.edge);
-      G.reserve[ri] = it;
+      G.reserve.push(it);
       G.shop[i] = null; if (G.locks) G.locks[i] = false; if (G.lockPaid) G.lockPaid[i] = false; G.shopSel = -1;
-      toast('背包滿了，先放進後備背包');
+      toast('背包滿了，先放進暫放區');
       hideTip(); renderUI();
       return true;
     }
-    if (!twin) { toast('背包放不下'); return false; }
+    if (!twin) { toast(resFullMsg(probe)); return false; }
     G.gold -= cost;
     twin.tier++;
     twin.flash = 1.5;
@@ -1183,6 +1200,7 @@ function hurtBase(m, raw) {
     return false;
   }
   G.life -= atk;
+  G.killer = m.type; // 工單23：每局紀錄「被誰打倒」
   G.hurt = 0.25;
   fxBaseHit(m, false);
   G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${fmtNum(atk)}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
@@ -1198,6 +1216,12 @@ function fxMiss(m) {
   G.texts.push({ x: Math.max(20, Math.min(FIELD_W - 24, m.x - 16)), y: monsterBox(m).top - 32, txt: 'MISS', color: '#e8f0ff', size: 16, t: 0.75, max: 0.75, pop: 0.14, miss: true });
 }
 // 沙暴打到的：戰場最前排（最靠右）那幾件武器
+// 工單23：自動排好後最前面（最右邊）那把；地上的優先，沒有才算飛的
+function frontMost() {
+  const all = [...weaponSpots().values()], gr = all.filter(p => !p.fly), list = gr.length ? gr : all;
+  if (!list.length) return null;
+  return list.reduce((a, b) => (b.x > a.x ? b : a)).it;
+}
 function frontWeapons() {
   const sp = [...weaponSpots().values()].filter(p => !p.fly);
   const list = sp.length ? sp : [...weaponSpots().values()];
@@ -1311,6 +1335,7 @@ function kill(m, src) {
   G.kills++;
   // 資料晶片：基礎 × 1.045^(波數−3) × 0.55 ×（1＋天賦晶片%）；CUR02 被詛咒的多 15%；小數累積
   G.shardAcc = (G.shardAcc || 0) + (def.boss ? bossShards(G.wave) : (def.shard || 0)) * shardMul(G.wave) * (1 + tal('shardPct') + (m.curseT > 0 ? tal('curseShard') : 0));
+  G.talShard = (G.talShard || 0) + (def.boss ? bossShards(G.wave) : (def.shard || 0)) * shardMul(G.wave) * talOnly('shardPct'); // 工單23：天賦多拿的（結算顯示）
   const sh = Math.floor(G.shardAcc);
   G.shardAcc -= sh;
   if (def.boss) bossDown(m);
@@ -1406,7 +1431,9 @@ function fire(w) {
     }
     case 'pierce': { // 貫穿整排
       const band = d.band * s.area;
-      G.beams.push({ kind: 'laser', x1: mz.x, y1: t.y, y0: mz.y, x2: FIELD_W, y2: t.y, w: band * laneK(), t: 0.2, max: 0.2 });
+      // 工單23：光束從砲口一直線打向那隻怪，延長到戰場右邊（不再拐直角彎）
+      const ex = FIELD_W + 10, ey = mz.y + (t.y - mz.y) * (ex - mz.x) / Math.max(20, t.x - mz.x);
+      G.beams.push({ kind: 'laser', x1: mz.x, y1: mz.y, x2: ex, y2: ey, w: band * laneK(), t: 0.2, max: 0.2 });
       for (const m of targets) if (Math.abs(ly(m) - ly(t)) <= band) hit(m, dmg, crit, w, s);
       break;
     }
@@ -1828,7 +1855,7 @@ function bossDown(m) {
   if (!META.bossNew) META.bossNew = [];
   const isNew = !META.bossNew.includes(c);
   let chips = 0;
-  if (isNew) { META.bossNew.push(c); chips = firstClearChips(); META.shards += chips; }
+  if (isNew) { META.bossNew.push(c); chips = firstClearChips(); META.shards += chips; G.firstChips = (G.firstChips || 0) + chips; }
   G.bossTalk = { c, isNew, chips };
   saveMeta();
 }
@@ -2081,6 +2108,50 @@ function cheer() {
   }
 }
 
+/* ---------------- 工單23：每局紀錄（每局結束自動存一筆，最多留 30 筆；設定後台／作弊面板「匯出最近 10 局」一鍵複製） ---------------- */
+const RUNLOG_KEY = 'phk-runlog-v1', RUNLOG_MAX = 30;
+function runLogs() { try { const a = JSON.parse(localStorage.getItem(RUNLOG_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function saveRunLog(end) {
+  try {
+    if (G.noSave || G.logged) return;
+    G.logged = true;
+    const it = i => ({ id: i.id, tier: i.tier, edge: i.edge ? i.edge.el : null });
+    const rec = {
+      at: Date.now(), ver: typeof ART_V !== 'undefined' ? ART_V : '', end, wave: G.wave, startWave: G.startWave,
+      killer: end === 'lost' && G.killer ? G.killer : null, items: G.items.map(it), reserve: (G.reserve || []).map(it),
+      talents: (G.talLit || []).filter(id => id !== 'T000'), gold: Math.floor(G.gold), chips: G.runShards || 0, firstChips: G.firstChips || 0, talShard: Math.round(G.talShard || 0),
+    };
+    const a = runLogs(); a.push(rec);
+    localStorage.setItem(RUNLOG_KEY, JSON.stringify(a.slice(-RUNLOG_MAX)));
+  } catch (e) { /* 存不下就算了 */ }
+}
+function runLogText(n = 10) {
+  const a = runLogs().slice(-n).reverse();
+  if (!a.length) return '還沒有紀錄（打完一局會自動存）';
+  const pad = v => String(v).padStart(2, '0');
+  const itTxt = o => `${ITEMS[o.id] ? ITEMS[o.id].name : o.id}${o.tier}階${o.edge && ELEMS[o.edge] ? `（${ELEMS[o.edge].name}色邊）` : ''}`;
+  const talName = id => { const c = TALENT_BOARD.byId.get(id); return c ? `${id}${c.def.name}` : id; };
+  return `法老被駭了 最近 ${a.length} 局（新的在上面）\n` + a.map((r, k) => {
+    const d = new Date(r.at);
+    const ch = Math.min(CHAPTER_N, chapterOf(r.wave));
+    return [
+      `#${k + 1}　${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}　版本 ${r.ver}`,
+      `打到：第 ${r.wave} 波（第 ${ch} 章${r.startWave > 1 ? `，從第 ${r.startWave} 波開局` : ''}）　${r.end === 'clear' ? '主線通關' : `被 ${r.killer && MONSTERS[r.killer] ? MONSTERS[r.killer].name : '—'} 打倒`}`,
+      `背包：${r.items.length ? r.items.map(itTxt).join('、') : '沒有'}`,
+      ...(r.reserve && r.reserve.length ? [`暫放區：${r.reserve.map(itTxt).join('、')}`] : []),
+      `天賦（${r.talents.length} 格）：${r.talents.length ? r.talents.map(talName).join('、') : '沒點'}`,
+      `剩算力：${r.gold}　晶片：+${r.chips}（其中首通獎勵 +${r.firstChips}、天賦多拿 ${r.talShard}）`,
+    ].join('\n');
+  }).join('\n\n');
+}
+function copyText(t) {
+  const ok = () => toast('已複製最近 10 局，貼給總工就可以');
+  const fb = () => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;left:-999px;top:0'; document.body.appendChild(ta); ta.select(); let r = false; try { r = document.execCommand('copy'); } catch (e) { r = false; } ta.remove(); if (r) ok(); else toast('這台複製不了，請長按選取'); };
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, fb); else fb(); } catch (e) { fb(); }
+}
+function exportRunLog() { copyText(runLogText(10)); }
+// 工單23：結算頁一行「天賦多拿了 X 個晶片」（天賦「資料萃取」那 20%）
+function talShardLine() { return `天賦多拿了 ${Math.round(G.talShard || 0)} 個晶片`; }
 function lose() {
   // 天賦「黃金沙漏」：每局第一次死掉，基地回一半血復活
   if (tal('hourglass') && !G.revived) {
@@ -2101,10 +2172,13 @@ function lose() {
   META.best = Math.max(META.best, G.wave);
   META.runs++;
   saveMeta();
+  saveRunLog('lost'); // 工單23
+  hideMonCard();
   const record = G.wave > G.startBest && G.startBest > 0;
   $('loseSub').textContent = `撐到第 ${G.wave} 波（第 ${Math.min(CHAPTER_N, chapterOf(G.wave))} 章${G.wave > CHAPTER_N * CHAPTER_WAVES ? '・無盡' : ''}）`;
   $('loseShards').textContent = `+${G.runShards}`;
   $('loseNote').textContent = `${G.floored ? '第一局保底 10 資料晶片｜' : ''}共 ${META.shards} 資料晶片，回主畫面點「天賦」`;
+  $('loseTalShard').textContent = talShardLine(); // 工單23
   $('loseDmg').innerHTML = runDmgHtml(); // 工單20：整局輸出排行＋屬性比例
   $('loseRecord').classList.toggle('hidden', !record);
   renderLoseAds();
@@ -2212,7 +2286,7 @@ function drawField() {
       c.strokeStyle = '#fff'; c.lineWidth = 3 + 4 * a; c.stroke();
     } else if (b.kind === 'laser') {
       c.strokeStyle = '#7ff6ff'; c.lineWidth = (4 + 10 * a) * Math.min(3, (b.w || 26) / 26); c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
-      c.beginPath(); if (b.y0 != null) { c.moveTo(b.x1, b.y0); c.lineTo(b.x1 + 24, b.y1); } else c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
+      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke(); // 工單23：一直線
       c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
     } else if (b.kind === 'bite') {
       c.strokeStyle = '#ff9a3c'; c.lineWidth = 3; c.shadowColor = '#ff6a00'; c.shadowBlur = 10;
@@ -2381,66 +2455,74 @@ function drawField() {
   c.restore();
 }
 
-// 下一波預告：有哪些怪（小圖＋數量）、抗什麼屬性（屬性小圖打叉）、打一隻給多少金幣；首領波紅框＋「首領來襲」
-function drawNextWave(c) {
+// 下一波預告：只放怪物小圖＋數量（工單23：拿掉金幣數字、抗性，框變小）；點一下跳詳細（掉多少算力、怕什麼、抗什麼）；首領波紅框
+function nextWaveTypes() {
   if (!G.next || G.next.wave !== G.wave) planWave();
   const cnt = {};
   for (const k of G.next.queue) cnt[k] = (cnt[k] || 0) + 1;
-  const all = MONSTER_IDS.filter(k => cnt[k]);
-  // 工單17：新怪變多，一波最多可能 10 種：照數量多的先放，最多 5 種（王一定放），其他寫「另 N 種」
-  const types = all.slice().sort((a, b) => (MONSTERS[b].boss ? 1e9 : cnt[b]) - (MONSTERS[a].boss ? 1e9 : cnt[a])).slice(0, 5);
+  const all = MONSTER_IDS.filter(k => cnt[k]).sort((a, b) => (MONSTERS[b].boss ? 1e9 : cnt[b]) - (MONSTERS[a].boss ? 1e9 : cnt[a]));
+  return { cnt, all };
+}
+function drawNextWave(c) {
+  const { cnt, all } = nextWaveTypes();
+  // 工單17：一波最多可能 10 種：照數量多的先放，最多 5 種（王一定放），其他寫「+N」
+  const types = all.slice(0, 5);
   const more = all.length - types.length;
   const boss = isBossWave(G.wave);
-  const colW = 56, y0 = 40; // 工單17：上面讓給進度條
-  const w = Math.max(150, types.length * colW + 14), h = 100, x0 = Math.min(112, FIELD_W - w - 4);
-  c.save();
-  roundRect(c, x0, y0, w, h, 10);
-  c.fillStyle = 'rgba(10,8,16,.72)'; c.fill();
-  c.lineWidth = boss ? 3 : 1.5; c.strokeStyle = boss ? '#ff4d6a' : 'rgba(255,255,255,.25)'; c.stroke();
-  c.textAlign = 'left'; c.textBaseline = 'middle';
-  c.font = '900 15px -apple-system, sans-serif';
-  c.fillStyle = boss ? '#ff4d6a' : '#ffd34d';
+  const colW = 44, y0 = 40, h = 56; // 工單17：上面讓給進度條
   const chn = chapterOf(G.wave);
-  c.fillText(boss ? `第 ${G.wave} 波　${CHAPTERS[bossChapter(G.wave)].name}！` : `下一波：第 ${G.wave} 波`, x0 + 8, y0 + 13);
-  c.font = '800 11px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.textAlign = 'right';
-  c.fillText((chn > CHAPTER_N ? '無盡' : `第${chn}章`) + (more > 0 ? `・還有 ${more} 種` : ''), x0 + w - 8, y0 + 13); c.textAlign = 'left';
-  const kg = ECON.killGold(G.wave);
-  G.nextHits = []; // 點得到的位置（點了跳怪物小卡片）
+  const title = boss ? `第 ${G.wave} 波 ${CHAPTERS[bossChapter(G.wave)].name}！` : `下一波：第 ${G.wave} 波`;
+  c.save();
+  c.font = '900 12px -apple-system, sans-serif'; const tw = c.measureText(title).width;
+  c.font = '800 10px -apple-system, sans-serif'; const hw = c.measureText('點看詳細 ⓘ').width;
+  const w = Math.min(FIELD_W - 8, Math.max(tw + hw + 22, types.length * colW + 12 + (more > 0 ? 22 : 0))), x0 = Math.max(4, Math.min(112, FIELD_W - w - 90)); // 右邊讓開加速鈕
+  roundRect(c, x0, y0, w, h, 9);
+  c.fillStyle = 'rgba(10,8,16,.72)'; c.fill();
+  c.lineWidth = boss ? 2.5 : 1.2; c.strokeStyle = boss ? '#ff4d6a' : 'rgba(255,255,255,.25)'; c.stroke();
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  c.font = '900 12px -apple-system, sans-serif';
+  c.fillStyle = boss ? '#ff4d6a' : '#ffd34d';
+  c.fillText(title, x0 + 7, y0 + 10);
+  c.font = '800 10px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.6)'; c.textAlign = 'right';
+  c.fillText('點看詳細 ⓘ', x0 + w - 7, y0 + 10); c.textAlign = 'left';
+  G.nextHits = [{ x0, x1: x0 + w, y0, y1: y0 + h }]; // 點框裡任何地方：跳詳細
   types.forEach((k, i) => {
     const d = MONSTERS[k];
-    const cx = x0 + 8 + i * colW + colW / 2 - 4;
-    G.nextHits.push({ k, x0: x0 + 4 + i * colW, x1: x0 + 4 + (i + 1) * colW, y0: y0 + 20, y1: y0 + h });
+    const cx = x0 + 6 + i * colW + colW / 2;
     const im = artImg(MONSTER_ART[k]);
-    const ih = d.boss ? 34 : 28;
-    if (im) {
-      const iw = ih * im.naturalWidth / im.naturalHeight;
-      c.drawImage(im, cx - iw / 2 - 6, y0 + 24, iw, ih);
-    }
-    c.font = '900 14px -apple-system, sans-serif'; c.textAlign = 'left';
+    const ih = d.boss ? 30 : 24;
+    if (im) { const iw = Math.min(30, ih * im.naturalWidth / im.naturalHeight); c.drawImage(im, cx - iw / 2 - 7, y0 + 38 - ih / 2, iw, ih); }
+    c.font = '900 12px -apple-system, sans-serif'; c.textAlign = 'left';
     c.lineWidth = 3; c.strokeStyle = '#000';
-    c.strokeText(`×${cnt[k]}`, cx + 6, y0 + 46); c.fillStyle = '#fff'; c.fillText(`×${cnt[k]}`, cx + 6, y0 + 46);
-    // 抗性：屬性小圖打叉
-    const rr = d.nmon ? d.resist : chResist(bossChapter(G.wave)), rk = Object.keys(rr).sort((a, b) => rr[b] - rr[a]).find(e => rr[e] > 0) || null, ic = rk ? artImg(`ic_${rk}`) : null;
-    if (rk) {
-      const ry = y0 + 68, rx = cx - 13;
-      if (ic) { const s = 17, sw = s * ic.naturalWidth / ic.naturalHeight; c.drawImage(ic, rx - sw / 2, ry - s / 2, sw, s); }
-      else { c.fillStyle = ELEMS[rk].color; c.beginPath(); c.arc(rx, ry, 6, 0, Math.PI * 2); c.fill(); }
-      // 禁止符號（紅圈＋斜線）：抗這個屬性
-      c.strokeStyle = '#ff4d6a'; c.lineWidth = 2;
-      c.beginPath(); c.arc(rx, ry, 10.5, 0, Math.PI * 2); c.stroke();
-      c.beginPath(); c.moveTo(rx - 7.4, ry - 7.4); c.lineTo(rx + 7.4, ry + 7.4); c.stroke();
-      c.font = '800 11px -apple-system, sans-serif'; c.fillStyle = '#ff8a9a'; c.fillText('抗', rx + 13, ry + 1);
-    }
-    // 打一隻給幾金
-    const gv = Math.round(d.gold * kg * 10) / 10;
-    const gy = y0 + 89;
-    const gi = artImg('ic_gold');
-    if (gi) c.drawImage(gi, cx - 22, gy - 7, 12, 14);
-    c.font = '800 12px -apple-system, sans-serif';
-    c.fillStyle = gv > 0 ? '#ffd34d' : 'rgba(255,255,255,.45)';
-    c.fillText(gv > 0 ? `${gv}` : '0', cx - 8, gy);
+    c.strokeText(`×${cnt[k]}`, cx + 3, y0 + 44); c.fillStyle = '#fff'; c.fillText(`×${cnt[k]}`, cx + 3, y0 + 44);
   });
+  if (more > 0) { c.font = '800 11px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillText(`+${more}`, x0 + 6 + types.length * colW, y0 + 40); }
   c.restore();
+}
+// 點預告框：這一波每種怪的掉落、怕什麼、抗什麼（工單23）
+function nextWaveHTML() {
+  const { cnt, all } = nextWaveTypes(), w = G.wave, kg = ECON.killGold(w);
+  const chn = chapterOf(w);
+  let h = `<div class="mc-head"><div><b>第 ${w} 波</b>${isBossWave(w) ? '<span class="mc-boss">首領</span>' : ''}<small class="nw-ch">${chn > CHAPTER_N ? '無盡' : `第${chn}章`}・共 ${G.next.queue.length} 隻</small></div></div>`;
+  for (const k of all) {
+    const d = MONSTERS[k], ch = bossChapter(w);
+    const res = d.nmon ? d.resist : chResist(ch), wk = d.nmon ? d.weak : CHAPTERS[ch].weak;
+    const gv = Math.round(d.gold * kg * 10) / 10;
+    const im = MONSTER_ART[k] ? `<img class="nw-img" src="img/${MONSTER_ART[k]}.png?v=${ART_V}" alt="">` : '';
+    const rl = Object.entries(res).filter(([, v]) => v > 0).map(([e, v]) => `${iconHTML(`ic_${e}`, ELEMS[e].name)}<b style="color:${ELEMS[e].color}">${ELEMS[e].name}</b>−${Math.round(v * 100)}%`);
+    h += `<div class="nw-row">${im}<div class="nw-txt"><b>${d.name.replace('（首領）', '')}</b> ×${cnt[k]}`
+      + `<span>掉 ${iconHTML('ic_gold', '算')}<b>${gv}</b>／隻</span>`
+      + `<span>怕 ${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>　抗 ${rl.length ? rl.join(' ') : '沒有'}</span></div></div>`;
+  }
+  return h;
+}
+function showNextWave() {
+  hideTip();
+  monCardOf = { m: null, type: null, wave: true };
+  monCard.innerHTML = nextWaveHTML();
+  monCard.style.left = ''; monCard.style.right = '8px';
+  monCard.style.top = `${BAL.monCardShopTop - 44}px`;
+  monCard.classList.remove('hidden');
 }
 
 /* ---------------- 畫背包 ---------------- */
@@ -2450,11 +2532,13 @@ let drag = null; // { it, offX, offY, px, py, moved, sx, sy }
 const RES_GAP = 14;
 function gridOrigin() {
   const { cols, rows } = packSize();
-  return { gx: Math.round((PACK_W - cols * CELL - RES_GAP - CELL) / 2), gy: Math.round((PACK_H - rows * CELL) / 2) };
+  const side = reserveN() > 0 ? RES_GAP + CELL : 0; // 工單23：沒有暫放區就不留位置
+  return { gx: Math.round((PACK_W - cols * CELL - side) / 2), gy: Math.round((PACK_H - rows * CELL) / 2) };
 }
 function resOrigin() { const { gx, gy } = gridOrigin(); return { rx: gx + PACK_COLS * CELL + RES_GAP, ry: gy, rs: Math.min(CELL, Math.floor((PACK_H - 2 * gy) / RESERVE.max)) }; }
 // 手指在第幾格後備背包（不在就 -1）
 function resSlotAt(p) {
+  if (!reserveN()) return -1;
   const { rx, ry, rs } = resOrigin();
   if (p.x < rx - 8 || p.x > rx + rs + 8) return -1;
   const i = Math.floor((p.y - ry) / rs);
@@ -2462,12 +2546,14 @@ function resSlotAt(p) {
 }
 function drawReserve(c, bgOnly) {
   const { rx, ry, rs } = resOrigin(), n = reserveN();
-  if (!bgOnly) { // 底圖在快取裡：這裡只畫道具
-    for (let i = 0; i < n; i++) {
-      const it = G.reserve[i];
-      if (!it || (drag && drag.moved && drag.it === it)) continue;
-      const u = (rs - 6) / Math.max(it.w, it.h);
-      drawItem(c, it, rx + (rs - it.w * u) / 2, ry + i * rs + (rs - it.h * u) / 2, u, { selected: G.selected === it.uid, alpha: 0.9 });
+  if (!n) return; // 工單23：沒點 I09 整個不出現
+  if (!bgOnly) { // 底圖在快取裡：這裡只畫道具（一件佔幾格就畫在連續幾格裡）
+    for (const { it, s, k } of resSlots()) {
+      const bx = rx + 3, by = ry + s * rs + 3, bw = rs - 6, bh = k * rs - 6;
+      roundRect(c, bx, by, bw, bh, 7); c.fillStyle = 'rgba(60,50,85,.55)'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.6)'; c.lineWidth = 1.2; c.stroke();
+      if (drag && drag.moved && drag.it === it) continue;
+      const u = Math.min(bw / it.w, bh / it.h) * 0.92;
+      drawItem(c, it, bx + (bw - it.w * u) / 2, by + (bh - it.h * u) / 2, u, { selected: G.selected === it.uid, alpha: 0.9 });
     }
     return;
   }
@@ -2480,10 +2566,10 @@ function drawReserve(c, bgOnly) {
     c.fillStyle = '#17131f'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.35)'; c.lineWidth = 1.2; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
   }
   c.save(); c.font = '700 10px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(201,185,143,.8)';
-  c.fillText('後備', rx + rs / 2, ry - 11 < 8 ? ry + rs * RESERVE.max + 18 : ry - 11); c.restore();
+  c.fillText('暫放', rx + rs / 2, ry - 11 < 8 ? ry + rs * RESERVE.max + 18 : ry - 11); c.restore();
 }
 // 把道具從背包或後備背包拿出來
-function takeOut(it) { G.items = G.items.filter(i => i !== it); if (G.reserve) G.reserve = G.reserve.map(o => (o === it ? null : o)); }
+function takeOut(it) { G.items = G.items.filter(i => i !== it); if (G.reserve) G.reserve = G.reserve.filter(o => o !== it); }
 
 function drawLock(c, cx, cy, r, alpha) {
   c.save();
@@ -2578,9 +2664,9 @@ function drawPackRest(c, cols, rows, gx, gy) {
   const lk = drag && drag.moved ? [] : links();
   const linked = new Set();
   for (const [b, a] of lk) { linked.add(a.uid); linked.add(b.uid); }
-  const absorb = new Map(); // 工單22：武器吃到的屬性（小圓點）＝主屬性＋副屬性
-  const si = drag && drag.moved ? { prim: {}, sub: {}, lit: {} } : syncInfo();
-  for (const it of G.items) { const l = [si.prim[it.uid], si.sub[it.uid]].filter(Boolean); if (l.length) absorb.set(it.uid, l); }
+  const absorb = new Map(); // 工單23：武器的主屬性（小圓點）
+  const si = drag && drag.moved ? { prim: {}, lit: {} } : syncInfo();
+  for (const it of G.items) if (si.prim[it.uid]) absorb.set(it.uid, [si.prim[it.uid]]);
   // 工單18：拖著遺物時，算出放在那裡會影響哪幾件武器
   let hotSet = null, hotCol = null;
   if (drag && drag.moved && ITEMS[drag.it.id].kind === 'buf') {
@@ -2779,8 +2865,8 @@ packCanvas.addEventListener('pointerdown', ev => {
   const { gx, gy } = gridOrigin();
   const ri = resSlotAt(p);
   if (ri >= 0) { // 後備背包
-    const rit = G.reserve[ri];
-    if (!rit) { if (ri >= reserveN()) toast('點天賦「備用背包」後備背包變 6 格'); return; }
+    const rit = resItemAt(ri);
+    if (!rit) return;
     G.lockSel = null;
     drag = { it: rit, fromRes: ri, offX: CELL / 2, offY: CELL / 2, px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
     return;
@@ -2815,28 +2901,25 @@ packCanvas.addEventListener('pointermove', ev => {
   }
 });
 function endPackDrag() {
-  if (!drag) return;
+  if (!drag || drag.fromShop != null) return; // 工單23：商店拖過來的由 shopDragEnd 處理
   const d = drag;
   if (d.moved) {
     const tgt = dropTarget();
     const ri = resSlotAt({ x: d.px, y: d.py });
     drag = null;
     if (ri >= 0) { // 放進後備背包（空的那格；手指那格有東西就找別的空格）
-      if (d.fromRes != null) { if (ri < reserveN() && !G.reserve[ri]) { G.reserve[d.fromRes] = null; G.reserve[ri] = d.it; } }
-      else {
-        const k = ri < reserveN() && !G.reserve[ri] ? ri : G.reserve.findIndex(o => !o);
-        const twin = G.reserve[ri];
-        if (twin && twin.id === d.it.id && twin.tier === d.it.tier) tryMerge(d.it, twin);
-        else if (k < 0) toast('後備背包滿了');
-        else { takeOut(d.it); G.reserve[k] = d.it; G.selected = null; }
-      }
+      const twin = resItemAt(ri);
+      if (twin && twin !== d.it && twin.id === d.it.id && twin.tier === d.it.tier) tryMerge(d.it, twin);
+      else if (d.fromRes != null) { /* 本來就在暫放區：不動 */ }
+      else if (!resFits(d.it)) toast(resFullMsg(d.it));
+      else { takeOut(d.it); G.reserve.push(d.it); G.selected = null; }
     } else if (tgt.merge) tryMerge(d.it, tgt.merge);
     else if (d.fromRes != null) { // 從後備背包拿回背包
       if (ITEMS[d.it.id].kind === 'atk' && weaponCount() >= weaponCap()) toast(`武器已滿 ${weaponCount()}/${weaponCap()} 把`);
-      else if (canPlace(tgt.x, tgt.y, d.it.cells, d.it.uid)) { G.reserve[d.fromRes] = null; d.it.x = tgt.x; d.it.y = tgt.y; G.items.push(d.it); G.selected = d.it.uid; }
+      else if (canPlace(tgt.x, tgt.y, d.it.cells, d.it.uid)) { takeOut(d.it); d.it.x = tgt.x; d.it.y = tgt.y; G.items.push(d.it); G.selected = d.it.uid; }
       else {
         const sp = fitRotated(d.it, tgt, d); // 工單17：自動轉向
-        if (sp) { G.reserve[d.fromRes] = null; setRot(d.it, sp.rot); d.it.x = sp.x; d.it.y = sp.y; G.items.push(d.it); G.selected = d.it.uid; d.it.flash = 0.6; toast('自動轉向放進去了'); }
+        if (sp) { takeOut(d.it); setRot(d.it, sp.rot); d.it.x = sp.x; d.it.y = sp.y; G.items.push(d.it); G.selected = d.it.uid; d.it.flash = 0.6; toast('自動轉向放進去了'); }
         else toast('放不下');
       }
     }
@@ -2859,7 +2942,7 @@ packCanvas.addEventListener('pointerup', ev => {
   if (twist) { if (packPtrs.size === 0) twist = null; drag = null; return; }
   endPackDrag();
 });
-packCanvas.addEventListener('pointercancel', ev => { packPtrs.delete(ev.pointerId); drag = null; if (!packPtrs.size) twist = null; });
+packCanvas.addEventListener('pointercancel', ev => { packPtrs.delete(ev.pointerId); if (!drag || drag.fromShop == null) drag = null; if (!packPtrs.size) twist = null; });
 
 /* ---------------- 說明小框 ---------------- */
 const tipEl = $('tip');
@@ -2905,7 +2988,7 @@ function edgeTipHTML(w, s) {
     out.push(s.prim === el ? `${ELEM_SPAN(el, `${N.color[el]}色${N.edge}亮了`)}：${N.main} ${ELEM_SPAN(el, ELEMS[el].name)}（全額）`
       : `有${ELEM_SPAN(el, `${N.color[el]}色${N.edge}`)}：貼上${ELEM_SPAN(el, `${ELEMS[el].name}遺物${rel ? `（${ITEMS[rel].name}）` : ''}`)}變成${ELEM_SPAN(el, `${ELEMS[el].name}屬性`)}`);
   }
-  if (s.sub) out.push(`${N.sub} ${ELEM_SPAN(s.sub, ELEMS[s.sub].name)}（減半）`);
+  if (s.elemFlat) out.push(`沒貼在${N.edge}上的屬性遺物：傷害 ${UP(`+${pct(s.elemFlat)}`)}（沒有特效）`);
   if (s.prim && s.reso > 1) out.push(`${ELEMS[s.prim].name}${N.sync} ${syncTier(syncCount()[s.prim])} 階：傷害 ${UP(`+${pct(s.reso - 1)}`)}`);
   return out.length ? `<div class="tt-say">${out.join('<br>')}</div>` : '';
 }
@@ -2937,7 +3020,7 @@ function relicMain(id, tier) {
     case 'elem': {
       const el = d.elemOf;
       const t = { fire: `帶火：每秒燒 <b>${pct(v)}</b>`, ice: `帶冰：變慢、多受 <b>${pct(v)}</b> 傷害`, poison: `帶毒：每層每秒 <b>${pct(v)}</b>`, bolt: `帶雷：電跳旁邊的怪 <b>${pct(v)}</b>`, curse: `帶詛咒：怪受傷 <b>+${pct(v)}</b>` }[el];
-      return `旁邊武器${ELEM_SPAN(el, t)}`;
+      return `貼在${ELEM_SPAN(el, `${COMPILE.names.color[el]}色${COMPILE.names.edge}`)}上的武器${ELEM_SPAN(el, t)}`;
     }
   }
   return d.note;
@@ -2965,7 +3048,7 @@ function itemTipHTML(id, tier, it, sell, edge) {
     simple = `<div class="tt-head"><b class="k-atk">${d.name}</b> <span class="tt-tier">${tierTxt(tier)}</span></div>`;
     simple += `<div class="tt-dps">每秒傷害 <b>${fmtNum(dps)}</b></div>`;
     simple += `<div class="tt-say">${weaponSay(id, s)}</div>`;
-    simple += edgeTipHTML(fake, s); // 工單22：色邊、主屬性、副屬性
+    simple += edgeTipHTML(fake, s); // 工單22／23：色邊、主屬性、非色邊純傷害
     const speedUp = s.rateUp + G.bonus.rate + s.talRate;
     more += `<div class="tt-row"><span>攻速</span><span>每 <b>${Math.round(s.every * 100) / 100}</b> 秒一下${speedUp ? `（${speedUp > 0 ? UP(`快 ${pct(speedUp)}`) : DOWN(`慢 ${pct(-speedUp)}`)}）` : ''}</span></div>`;
     const dmgTxt = fmtNum(Math.round(s.dmg * 10) / 10);
@@ -2973,7 +3056,7 @@ function itemTipHTML(id, tier, it, sell, edge) {
     more += `<div class="tt-row"><span>暴擊</span><span><b>${pct(s.crit)}</b> 機率，打 ×${Math.round(s.critMult * 10) / 10}</span></div>`;
     const src = [];
     const rl = [];
-    if (s.dmgUp) rl.push(UP(`傷害 +${pct(s.dmgUp)}`));
+    if (s.dmgUp - (s.elemFlat || 0) > 1e-9) rl.push(UP(`傷害 +${pct(s.dmgUp - (s.elemFlat || 0))}`));
     if (s.rateUp) rl.push(UP(`攻速 +${pct(s.rateUp)}`));
     if (s.dmgDown) rl.push(DOWN(`傷害 −${pct(s.dmgDown)}`));
     if (s.relicCrit) rl.push(UP(`暴擊 +${pct(s.relicCrit)}`));
@@ -3006,7 +3089,7 @@ function itemTipHTML(id, tier, it, sell, edge) {
       const n = lk.filter(([b]) => b === it).length;
       simple += `<div class="tt-say">${n ? `現在貼著 <b>${n}</b> 把武器` : '還沒貼著武器：放到武器旁邊才有用'}</div>`;
     } else simple += `<div class="tt-say">放在武器旁邊（貼著）才有用</div>`;
-    if (d.buff === 'elem') simple += `<div class="tt-say">貼在${ELEM_SPAN(d.elemOf, `${COMPILE.names.color[d.elemOf]}色${COMPILE.names.edge}`)}上＝${COMPILE.names.main}（全額）；貼在別的地方＝${COMPILE.names.sub}（減半，一把最多一種）</div>`;
+    if (d.buff === 'elem') simple += `<div class="tt-say">貼在${ELEM_SPAN(d.elemOf, `${COMPILE.names.color[d.elemOf]}色${COMPILE.names.edge}`)}上＝${COMPILE.names.main}（全額、有特效）；貼在別的地方＝只加傷害 ${UP(`+${pct(COMPILE.flatDmg[tier - 1])}`)}（沒有特效）</div>`;
     if (tier >= maxTier()) more += `<div class="tt-next">${tier >= TIER_MAX ? '已滿階' : `合成上限 ${maxTier()} 階（點天賦解鎖）`}</div>`;
     else more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：${RELIC_WORD[d.buff]}${d.buff === 'elem' ? ELEM_SPAN(d.elemOf, ELEMS[d.elemOf].name) + ' ' : ' '}${relicNum(id, tier)} → ${UP(`<b>${relicNum(id, tier + 1)}</b>`)}</div>`;
   }
@@ -3117,7 +3200,8 @@ function renderUI() {
   $('btnSell').disabled = !sel || G.phase !== 'shop';
   $('btnMerge').disabled = G.phase !== 'shop' || !G.items.some(a => a.tier < maxTier() && G.items.some(b => b !== a && b.id === a.id && b.tier === a.tier));
   if (!speedSteps().includes(speedMul)) speedMul = 1;
-  $('btnSpeed').textContent = speedSteps().length === 1 ? (adFree() ? '▶2倍？' : '📺2倍') : `▶${speedMul}倍`;
+  // 工單23：字寫清楚「▶▶ 2倍速」；要看廣告才有的，前面一個小電視
+  $('btnSpeed').innerHTML = speedSteps().length === 1 ? `${adFree() ? '' : '<small class="sp-tv">📺</small>'}▶▶ 2倍速` : `${speedMul > 1 ? '▶▶' : '▶'} ${speedMul}倍速`;
   $('btnSpeed').classList.toggle('on', speedMul > 1);
   $('btnGo').disabled = G.phase !== 'shop';
   $('btnGo').textContent = G.phase === 'fight' ? '戰鬥中' : '開戰';
@@ -3192,12 +3276,123 @@ function renderUI() {
 for (let i = 0; i < 5; i++) {
   $(`card${i}`).addEventListener('click', () => {
     if (G.paused || !G.shop[i] || i >= G.slots) return;
+    if (lastShopDrag && lastShopDrag.noClick) { lastShopDrag = null; return; } // 工單23：剛拖完不算點
     G.shopSel = i;
     G.selected = null;
     renderUI();
     showShopTip(i, $(`card${i}`));
   });
 }
+
+// 工單23：商店商品直接拖到背包想放的位置，放下就買並放在那裡（點一下購買保留）
+// 拖的時候另一隻手指點一下（或按 R）轉方向；算力不夠、放不下、武器滿了：彈回商品格並跳提示
+let shopDrag = null; // { i, pid, sx, sy, on, ghost }
+function buyPlace(i, it, tgt, toRes) {
+  const o = G.shop[i];
+  if (!o || G.phase !== 'shop') return '';
+  const cost = shopPrice(o), d = ITEMS[o.id];
+  if (G.gold < cost) return '算力不夠';
+  if (tgt && tgt.merge) {
+    const tw = tgt.merge;
+    if (tw.tier >= maxTier()) return maxTier() < TIER_MAX ? `合成上限 ${maxTier()} 階（點天賦可以解鎖）` : '已經是最高階';
+    G.gold -= cost; tw.tier++; tw.flash = 1.5; mergeFx(tw); mergeEdge(tw, o); G.selected = tw.uid;
+    toast(`買來直接合成！${d.name} ${tierTxt(tw.tier)}`);
+  } else {
+    if (o.edge) it.edge = Object.assign({}, o.edge);
+    if (toRes) {
+      if (!resFits(it)) return resFullMsg(it);
+      G.gold -= cost; G.reserve.push(it); G.selected = null;
+    } else {
+      if (d.kind === 'atk' && weaponCount() >= weaponCap()) return `武器已滿 ${weaponCount()}/${weaponCap()} 把`;
+      let p = canPlace(tgt.x, tgt.y, it.cells, it.uid) ? { x: tgt.x, y: tgt.y, rot: it.rot } : fitRotated(it, tgt, drag);
+      if (!p) return '放不下';
+      if (p.rot !== it.rot) toast('自動轉向放進去了');
+      G.gold -= cost; setRot(it, p.rot); it.x = p.x; it.y = p.y; G.items.push(it); G.selected = it.uid; it.flash = 1;
+    }
+  }
+  G.shop[i] = null;
+  if (G.locks) G.locks[i] = false;
+  if (G.lockPaid) G.lockPaid[i] = false;
+  G.shopSel = -1;
+  hideTip();
+  return null;
+}
+function shopGhostDraw() {
+  const g = shopDrag && shopDrag.ghost; if (!g) return;
+  const it = drag.it, k = packCanvas.getBoundingClientRect().width / PACK_W, u = CELL * k * 0.9;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  g.width = it.w * u * dpr; g.height = it.h * u * dpr; g.style.width = `${it.w * u}px`; g.style.height = `${it.h * u}px`;
+  const cx = g.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, it.w * u, it.h * u);
+  drawItem(cx, it, 0, 0, u, { alpha: 0.9, glow: '#fff' });
+}
+function shopGhostMove(ev) {
+  const g = shopDrag.ghost, it = drag.it, k = packCanvas.getBoundingClientRect().width / PACK_W, u = CELL * k * 0.9;
+  g.style.left = `${ev.clientX - it.w * u / 2}px`; g.style.top = `${ev.clientY - it.h * u / 2}px`;
+  const r = packCanvas.getBoundingClientRect();
+  g.style.opacity = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom ? '0' : '1'; // 在背包上：背包自己畫
+}
+function shopDragRotate() {
+  if (!shopDrag || !shopDrag.on) return;
+  setRot(drag.it, drag.it.rot + 1);
+  drag.offX = drag.it.w * CELL / 2; drag.offY = drag.it.h * CELL / 2;
+  shopGhostDraw();
+}
+function shopDragEnd(ev, cancel) {
+  const sd = shopDrag; shopDrag = null;
+  if (!sd || !sd.on) return;
+  sd.noClick = true; lastShopDrag = sd;
+  const p = packLocal(ev);
+  drag.px = p.x; drag.py = p.y;
+  const r = packCanvas.getBoundingClientRect();
+  const inPack = !cancel && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+  let why = '放到背包格子上才會買';
+  if (inPack) {
+    const ri = resSlotAt(p);
+    if (ri >= 0) { const tw = resItemAt(ri); why = buyPlace(sd.i, drag.it, tw && tw.id === drag.it.id && tw.tier === drag.it.tier ? { merge: tw } : null, !(tw && tw.id === drag.it.id && tw.tier === drag.it.tier)); }
+    else why = buyPlace(sd.i, drag.it, dropTarget(), false);
+  }
+  drag = null;
+  const g = sd.ghost;
+  if (why == null) { g.remove(); renderUI(); return; }
+  if (why) toast(why);
+  // 彈回商品格
+  const cr = $(`card${sd.i}`).getBoundingClientRect();
+  g.style.opacity = '1'; g.style.transition = 'left .22s ease-out, top .22s ease-out, opacity .22s';
+  requestAnimationFrame(() => { g.style.left = `${cr.left + cr.width / 2 - g.offsetWidth / 2}px`; g.style.top = `${cr.top + cr.height / 2 - g.offsetHeight / 2}px`; g.style.opacity = '0.2'; });
+  setTimeout(() => g.remove(), 260);
+  renderUI();
+}
+let lastShopDrag = null;
+for (let i = 0; i < 5; i++) {
+  const card = $(`card${i}`);
+  card.addEventListener('pointerdown', ev => {
+    if (G.paused || G.phase !== 'shop' || !G.shop[i] || i >= G.slots || shopDrag) return;
+    if (ev.target.closest && ev.target.closest('.card-lock')) return;
+    shopDrag = { i, pid: ev.pointerId, sx: ev.clientX, sy: ev.clientY, on: false };
+    lastShopDrag = null;
+  });
+}
+window.addEventListener('pointerdown', ev => { // 拖著商品時另一隻手指點一下：轉方向
+  if (shopDrag && shopDrag.on && ev.pointerId !== shopDrag.pid) { ev.stopPropagation(); ev.preventDefault(); shopDragRotate(); }
+}, true);
+window.addEventListener('keydown', ev => { if (shopDrag && shopDrag.on && (ev.key === 'r' || ev.key === 'R')) shopDragRotate(); });
+window.addEventListener('pointermove', ev => {
+  if (!shopDrag || ev.pointerId !== shopDrag.pid) return;
+  if (!shopDrag.on) {
+    if (Math.hypot(ev.clientX - shopDrag.sx, ev.clientY - shopDrag.sy) < 10 || drag || G.phase !== 'shop') return;
+    const o = G.shop[shopDrag.i]; if (!o) { shopDrag = null; return; }
+    const it = makeItem(o.id, o.tier, 0, 0); if (o.edge) it.edge = Object.assign({}, o.edge);
+    drag = { it, fromShop: shopDrag.i, offX: it.w * CELL / 2, offY: it.h * CELL / 2, px: -999, py: -999, sx: 0, sy: 0, moved: true };
+    const g = document.createElement('canvas'); g.className = 'shop-ghost'; document.body.appendChild(g);
+    shopDrag.on = true; shopDrag.ghost = g; G.shopSel = -1; G.selected = null; hideTip();
+    shopGhostDraw();
+    toast('拖到背包放下就買；另一隻手指點一下可以轉方向');
+  }
+  const p = packLocal(ev); drag.px = p.x; drag.py = p.y;
+  shopGhostMove(ev);
+});
+window.addEventListener('pointerup', ev => { if (shopDrag && ev.pointerId === shopDrag.pid) { if (shopDrag.on) shopDragEnd(ev); else shopDrag = null; } });
+window.addEventListener('pointercancel', ev => { if (shopDrag && ev.pointerId === shopDrag.pid) { if (shopDrag.on) shopDragEnd(ev, true); else shopDrag = null; } });
 
 $('btnRotate').addEventListener('click', rotate);
 $('btnTidy').addEventListener('click', () => { if (!G.paused) tidyPack(); });
@@ -3237,9 +3432,9 @@ function showPay(what, price, done) {
   $('payOk').onclick = () => { $('payScreen').classList.add('hidden'); done(); };
   $('payNo').onclick = () => $('payScreen').classList.add('hidden');
 }
-// 首通獎勵：夠點「下一圈」的一格（看這一頁天賦點到第幾圈）
+// 首通獎勵：夠點「下一圈」的一格（看這一頁天賦點到第幾圈；工單23：看這一局開局時的天賦，局中點的不算）
 function firstClearChips() {
-  const lit = talState().lit.map(id => TALENT_BOARD.byId.get(id)).filter(Boolean);
+  const lit = (runTalLit() || talState().lit).map(id => TALENT_BOARD.byId.get(id)).filter(Boolean);
   const r = Math.min(6, Math.max(0, ...lit.map(c => c.ring)) + 1);
   const cell = TALENT_BOARD.cells.find(c => c.ring === r);
   return cell ? cell.cost : 0;
@@ -3253,10 +3448,12 @@ function showClear() {
   META.best = Math.max(META.best, G.wave);
   META.runs++;
   saveMeta();
+  saveRunLog('clear'); // 工單23
   $('clearName').textContent = `稱號：${CLEAR_TITLE}`;
   $('clearSub').textContent = `打倒第 ${CHAPTER_N} 章的王${first ? '・第一次通關' : ''}`;
   $('clearShards').textContent = `+${G.runShards}`;
   $('clearNote').textContent = `這局拿到 ${G.runShards} 資料晶片，共 ${META.shards}`;
+  $('clearTalShard').textContent = talShardLine(); // 工單23
   $('clearDmg').innerHTML = runDmgHtml(); // 工單20
   renderClearAds();
   $('clearScreen').classList.remove('hidden');
@@ -3625,6 +3822,7 @@ $('segFast').addEventListener('click', ev => {
   if (!speedSteps().includes(speedMul)) { speedMul = 1; try { localStorage.setItem(SPEED_KEY, '1'); } catch (e) { /* 無 */ } }
   saveSettings(); renderSettings(); renderUI();
 });
+$('btnRunLog').addEventListener('click', exportRunLog); // 工單23
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
   askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveMeta(); toast('已清空'); });
@@ -3738,7 +3936,7 @@ fieldCanvas.addEventListener('pointerdown', ev => {
   if (x > PLAYER_X - 36 && x < PLAYER_X + 40 && y > PLAYER_Y - 76 && y < PLAYER_Y + 28) { ev.stopPropagation(); hideMonCard(); showStats(); return; }
   if ((G.phase === 'shop' || G.phase === 'pick') && G.nextHits && fieldK < 0.05) {
     const h = G.nextHits.find(o => x >= o.x0 && x <= o.x1 && y >= o.y0 && y <= o.y1);
-    if (h) { ev.stopPropagation(); showMonCard({ type: h.k }, ev.clientX); return; }
+    if (h) { ev.stopPropagation(); showNextWave(); return; }
   }
   if (G.phase === 'fight') {
     let best = null, bd = MON_TAP_R;

@@ -96,7 +96,7 @@ function bossStartCharge(m, mv) {
   m.charge = { kind: mv.kind, t: 0, len: mv.charge, every: mv.every, ctrlC: mv.ctrlC !== false, name: mv.name, dealt: 0 };
   if (mv.kind === 'absorb') m.absorbed = 0;
   if (mv.kind === 'delete' || mv.kind === 'freezeTop') m.charge.target = topWeapon();
-  if (mv.kind === 'bite') { const f = [...frontWeapons()]; m.charge.target = G.items.find(i => i.uid === f[0]) || topWeapon(); }
+  if (mv.kind === 'bite') { m.charge.target = frontMost() || topWeapon(); } // 工單23：咬自動排好後最前面（最右邊）那把地上的武器
   if (mv.kind === 'swap') m.charge.pair = swapPair();
   // 第一次看到王蓄力：教 Ctrl+C
   if (m.charge.ctrlC && !META.tutCtrlC && hotkeyOn('c')) { META.tutCtrlC = true; saveMeta(); G.banner = { text: '王在蓄力！按 Ctrl+C 打斷', t: 2.4, boss: true }; }

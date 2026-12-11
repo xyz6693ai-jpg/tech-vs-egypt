@@ -106,23 +106,23 @@ const ITEMS = {
   // ---- 工單05 屬性遺物：貼在哪台武器旁邊，那台就帶上這個屬性，屬性越疊越強 ----
   ra: {
     kind: 'buf', name: '拉神之焰', short: '拉神', buff: 'elem', shape: ['X'], price: 6, color: '#c2410c', elemOf: 'fire', from: 6,
-    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '旁邊的武器帶火：打到的怪燒 3 秒',
+    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在紅色色邊上：武器帶火，打到的怪燒 3 秒；貼在別的地方只加傷害',
   },
   khonsu: {
     kind: 'buf', name: '孔蘇冰鏡', short: '孔蘇', buff: 'elem', shape: ['X'], price: 6, color: '#1e7fa8', elemOf: 'ice', from: 6,
-    val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '旁邊的武器帶冰：怪變慢，三階起有機會冰凍',
+    val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '貼在藍色色邊上：武器帶冰，怪變慢、有機會冰凍；貼在別的地方只加傷害',
   },
   cobra: {
     kind: 'buf', name: '眼鏡蛇冠', short: '眼鏡蛇', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#3f8a1f', elemOf: 'poison', from: 6,
-    val: [0.06, 0.14, 0.3, 0.66, 1.45], note: '旁邊的武器帶毒：毒會一層一層疊上去',
+    val: [0.06, 0.14, 0.3, 0.66, 1.45], note: '貼在綠色色邊上：武器帶毒，一層一層疊上去；貼在別的地方只加傷害',
   },
   set: {
     kind: 'buf', name: '賽特雷杖', short: '賽特', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#a88a00', elemOf: 'bolt', from: 6,
-    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '旁邊的武器帶雷：打到的怪會電跳到旁邊幾隻',
+    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在黃色色邊上：武器帶雷，電跳到旁邊幾隻；貼在別的地方只加傷害',
   },
   curse: {
     kind: 'buf', name: '法老詛咒', short: '詛咒', buff: 'elem', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
-    val: [0.14, 0.34, 0.72, 1.45, 2.90], note: '旁邊的武器帶詛咒：被詛咒的怪受到的傷害變多', // 平衡單05
+    val: [0.14, 0.34, 0.72, 1.45, 2.90], note: '貼在紫色色邊上：武器帶詛咒，怪受到的傷害變多；貼在別的地方只加傷害', // 平衡單05
   },
 };
 // 形狀 → 格子；順便算出寬高（沒轉的時候）
@@ -178,8 +178,9 @@ const ELEM_RULE = {
   poisonStacks: FORMULA.elemBase.poisonStacks, poisonTime: FORMULA.elemBase.poisonTime, boltRange: 90, curseTime: FORMULA.elemBase.curseTime, resist: 0.25,
 };
 function boltJumps(p) { return Math.min(4, 2 + Math.floor(p / 1.5)); }
-// 近戰：怪走到這條線以內才打得到（遠程是 RANGE_X）
-let MELEE_X = 200;
+// 近戰（機械狗、聲波塔、電漿鑽頭）：怪走到這條線以內就衝出去打（遠程是 RANGE_X）
+// 工單23：200 → 290。200 時怪還沒走到就被遠程打死，機械狗整局幾乎 0 傷害；290＝怪一走進畫面右邊四分之一就衝
+let MELEE_X = 290;
 
 
 /* =====================================================================

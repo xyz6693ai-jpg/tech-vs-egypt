@@ -138,9 +138,12 @@ function talState() {
 let talCacheKey = '', talCache = {};
 // 天賦效果：同一種加在一起，例如 tal('fireDmg') → 0.15（不含留工單15、還沒做的效果）
 function tal(key) { return talOnly(key) + runPickEff(key); }
+// 工單23：一局進行中只看開局快照 G.talLit；沒在玩（輸了、通關、還沒開局）才看現在點亮的
+function runTalLit() { return typeof G !== 'undefined' && G && Array.isArray(G.talLit) && !G.noSave && G.phase !== 'lost' && G.phase !== 'clear' ? G.talLit : null; }
+function talNextRun(id) { const r = runTalLit(); return !!r && isLit(id) && !r.includes(id); } // 局中點的：下一局生效
 function talOnly(key) {
   if (typeof META === 'undefined' || !META) return 0;
-  const lit = talState().lit;
+  const lit = runTalLit() || talState().lit;
   const k = lit.join(',');
   if (k !== talCacheKey) {
     talCacheKey = k; talCache = {};
@@ -337,7 +340,7 @@ function talSetup() {
     const c = TALENT_BOARD.byId.get(id);
     if (canReach(id) && talFull()) { toast('上限已滿'); return; }
     if (lightTalent(id)) {
-      toast(`${iconHTML(c.icon, '★')} ${c.def.name} 點亮！`);
+      toast(`${iconHTML(c.icon, '★')} ${c.def.name} 點亮！${runTalLit() ? '下一局生效' : ''}`); // 工單23
       TV.glow = { id, from: c.nb.find(n => n !== id && isLit(n)) || null, t: performance.now() }; // 工單19 通電 C：從旁邊已點亮的格劈過來
       renderTalents();
     } else if (canReach(id) && META.shards < c.cost) toast('資料晶片不夠');
@@ -380,6 +383,7 @@ function talTap(cx, cy) {
   }
   TV.sel = best && bd < TV.S * TV.k * TAL_NODE * 1.35 ? best.id : null;
   if (TV.sel) talDotSeen(TV.sel);
+  if (TV.sel && talNextRun(TV.sel)) toast('這格是這局中點的：下一局生效'); // 工單23
   renderTalCard();
   talKeepVisible();
   drawTalents();
@@ -567,6 +571,11 @@ function drawTalents() {
       const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is);
       ctx.globalAlpha = 1;
     }
+    if (talNextRun(c.id) && TV.k >= 0.55) { // 工單23：局中點的，下一局才生效
+      ctx.font = `900 ${Math.round(Math.max(8, 8.5 * TV.k))}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('下一局生效', p.x, p.y + r + 4 * TV.k);
+      ctx.fillStyle = '#ffe680'; ctx.fillText('下一局生效', p.x, p.y + r + 4 * TV.k);
+    }
     if (lock && TV.k >= 0.7) { // 終極天賦：揭開了但還沒通關
       ctx.font = `900 ${Math.round(8.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
       ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
@@ -710,7 +719,7 @@ function renderTalCard() {
   talEl('talCardSay').textContent = say;
   const btn = talEl('btnTalLight');
   let label, ok = false;
-  if (lit) label = id === 'T000' ? '起點' : '已點亮';
+  if (lit) label = id === 'T000' ? '起點' : talNextRun(id) ? '已點亮・下一局生效' : '已點亮';
   else if (ultLocked(id)) label = '🔒 通關後解鎖';
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';

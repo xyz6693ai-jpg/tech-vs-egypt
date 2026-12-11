@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>挑款 6（工單23）</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; overflow: hidden; }
+  .top { position: fixed; left: 0; right: 0; top: 0; z-index: 3; padding: calc(env(safe-area-inset-top) + 6px) 10px 6px; background: rgba(16,13,24,.96); border-bottom: 1px solid #2e2840; }
+  .top b { font-size: 17px; color: #ffd27a; } .top small { color: #9a90b8; margin-left: 6px; font-size: 12px; }
+  .dots { display: flex; gap: 5px; margin-top: 5px; }
+  .dots i { flex: 1; height: 4px; border-radius: 2px; background: #2e2840; } .dots i.on { background: #35e0e8; }
+  .pages { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .pages::-webkit-scrollbar { display: none; }
+  .page { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 62px) 10px calc(env(safe-area-inset-bottom) + 40px); }
+  .page h2 { font-size: 18px; margin: 4px 2px 2px; color: #9fe8ff; } .page .say { font-size: 13px; color: #b9b0cc; margin: 0 2px 6px; }
+  .card { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; margin: 8px 0; overflow: hidden; }
+  .card .lab { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px; }
+  .card .lab b { width: 26px; height: 26px; border-radius: 8px; background: #35e0e8; color: #062226; display: grid; place-items: center; font-size: 16px; flex: none; }
+  .card canvas { display: block; width: 100%; height: 190px; }
+  .card canvas.tall { height: 640px; }
+  .fps { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 22px); font-size: 11px; color: #776e92; }
+  .hint { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 6px); left: 0; right: 0; text-align: center; font-size: 12px; color: #776e92; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="top"><b id="ttl"></b><small id="num"></small><div class="dots" id="dots"></div></div>
+<div class="pages" id="pages"></div>
+<div class="fps" id="fps"></div>
+<div class="hint">← 左右滑換下一頁 →　點一下畫面重播</div>
+<script>
+// 工單23 挑款 6（預覽頁，不改遊戲）：無人機飛法 3 款、衛星懸空 2 款、迫擊砲特效 3 款、戰鬥時版面 3 款
+// 手機不卡：只畫正在看的那一頁；粒子數有上限；不用 shadowBlur、不用 ctx.filter
+'use strict';
+const IMG = {};
+for (const n of ['A05a-01h', 'A97', 'A98', 'A05e-01', 'A95', 'A94-01', 'it_frost', 'it_drill', 'A96', 'm_scarab', 'm_jackal', 'm_mummy', 'bg1', 'ic_life', 'ic_gold', 'ic_shard']) {
+  const im = new Image(); im.src = `img/${n}.${n.startsWith('bg') ? 'jpg' : 'png'}`; IMG[n] = im;
+}
+const ok = im => im && im.complete && im.naturalWidth;
+const TAU = Math.PI * 2;
+function hash(i) { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+function drawImg(c, n, x, y, h, a = 1, rot = 0, sx = 1) { const im = IMG[n]; if (!ok(im)) return; const w = h * im.naturalWidth / im.naturalHeight; c.save(); c.globalAlpha *= a; c.translate(x, y); c.rotate(rot); c.scale(sx, 1); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore(); }
+function fitImg(c, n, x, y, w, h, a = 1) { const im = IMG[n]; if (!ok(im)) return; const k = Math.min(w / im.naturalWidth, h / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k; c.save(); c.globalAlpha *= a; c.drawImage(im, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); c.restore(); }
+const glowCache = new Map();
+function glow(col) { let g = glowCache.get(col); if (g) return g; g = document.createElement('canvas'); g.width = g.height = 64; const x = g.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, col + 'ff'); gr.addColorStop(0.35, col + '66'); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowCache.set(col, g); return g; }
+function glowAt(c, col, x, y, R, a) { c.save(); c.globalAlpha *= a; c.drawImage(glow(col), x - R, y - R, R * 2, R * 2); c.restore(); }
+function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+/* ---------- 共用小戰場：背景、地面、往左走的怪（打到沒血就倒，下一隻變最前面） ---------- */
+function scene(W, H) {
+  const gy = H - 34;
+  const mons = [];
+  for (let i = 0; i < 5; i++) mons.push({ k: ['m_jackal', 'm_scarab', 'm_mummy'][i % 3], x: W * 0.62 + i * 52, hp: 1, die: 0 });
+  return {
+    gy, mons,
+    front() { return mons.filter(m => m.hp > 0).sort((a, b) => a.x - b.x)[0] || null; },
+    step(dt) { for (const m of mons) { if (m.hp > 0) m.x -= 16 * dt; else m.die += dt; if (m.x < W * 0.18) { m.x = W + 30 + Math.random() * 40; m.hp = 1; m.die = 0; } } },
+    hit(m, d) { m.hp -= d; m.flash = 0.12; if (m.hp <= 0) { m.die = 0; setTimeout(() => { m.x = W + 30 + Math.random() * 60; m.hp = 1; m.die = 0; }, 900); } },
+    draw(c) {
+      const bg = IMG.bg1;
+      if (ok(bg)) { const k = Math.max(W / bg.naturalWidth, H / bg.naturalHeight); c.globalAlpha = 0.55; c.drawImage(bg, (W - bg.naturalWidth * k) / 2, (H - bg.naturalHeight * k) * 0.7, bg.naturalWidth * k, bg.naturalHeight * k); c.globalAlpha = 1; }
+      else { c.fillStyle = '#2a1f18'; c.fillRect(0, 0, W, H); }
+      c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, gy, W, H - gy);
+      for (const m of mons) {
+        const a = m.hp > 0 ? 1 : Math.max(0, 1 - m.die * 2);
+        if (a <= 0) continue;
+        const h = m.k === 'm_scarab' ? 24 : 40;
+        c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(m.x, gy + 2, 13, 3.5, 0, 0, TAU); c.fill();
+        drawImg(c, m.k, m.x, gy - h / 2 + Math.sin(m.x * 0.3) * 1, h, a);
+        if (m.flash > 0) { glowAt(c, '#ffffff', m.x, gy - h / 2, 20, m.flash * 5); m.flash -= 1 / 60; }
+      }
+      // 基地（左邊）
+      c.fillStyle = '#35e0e8'; c.globalAlpha = 0.5; c.fillRect(8, gy - 46, 14, 46); c.globalAlpha = 1;
+    },
+  };
+}
+function boom(parts, x, y, cols, n, sp = 90) { for (let i = 0; i < n && parts.length < 160; i++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random()); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.4 + Math.random() * 0.4, t: 0, col: cols[i % cols.length] }); } }
+function drawParts(c, parts, dt, g = 220) {
+  for (const p of parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += g * dt; }
+  for (let i = parts.length - 1; i >= 0; i--) if (parts[i].t >= parts[i].life) parts.splice(i, 1);
+  for (const p of parts) { c.globalAlpha = 1 - p.t / p.life; c.fillStyle = p.col; c.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); }
+  c.globalAlpha = 1;
+}
+
+/* =========================================================
+ * 一、無人機飛法：飛到最前面那隻怪的上空、跟著牠、往下打
+ * ========================================================= */
+function drone(v) {
+  let S = null, last = 0, parts = [], shots = [], ds = [];
+  return (c, t, W, H) => {
+    if (!S) { S = scene(W, H); const n = v === 'C' ? 4 : 1; for (let i = 0; i < n; i++) ds.push({ x: 50, y: 40, cd: i * 0.12, ph: i / n }); }
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    S.step(dt); S.draw(c);
+    const f = S.front();
+    const tx = f ? f.x : W * 0.6, ty = 46;
+    ds.forEach((d, i) => {
+      let gx = tx, gyy = ty;
+      if (v === 'A') { gx = tx + Math.sin(t * 1.4) * 6; gyy = ty + Math.sin(t * 3) * 3; } // A：穩穩停在頭上、輕輕晃
+      if (v === 'B') { const a = t * 2.4; gx = tx + Math.cos(a) * 26; gyy = ty + Math.sin(a) * 9; } // B：在頭上繞小圈（盤旋），邊繞邊打
+      if (v === 'C') { const a = t * 1.3 + d.ph * TAU; gx = tx + Math.cos(a) * 34; gyy = ty + 4 + Math.sin(a) * 12; } // C：好幾架散成一圈，圍著那隻怪轉
+      const k = 1 - Math.pow(0.02, dt); d.x = lerp(d.x, gx, k * 1.6 > 1 ? 1 : k * 1.6); d.y = lerp(d.y, gyy, k * 1.6 > 1 ? 1 : k * 1.6);
+      const tilt = clamp((gx - d.x) * 0.02, -0.35, 0.35);
+      drawImg(c, v === 'C' ? 'A05a-01h' : 'A05a-01h', d.x, d.y, v === 'C' ? 16 : 22, 1, tilt);
+      d.cd -= dt;
+      if (f && d.cd <= 0 && Math.abs(d.x - f.x) < 50) { d.cd = v === 'C' ? 0.5 : 0.32; shots.push({ x: d.x, y: d.y + 8, tx: f.x + (Math.random() - 0.5) * 8, ty: S.gy - 14, t: 0, m: f }); }
+    });
+    for (const s of shots) {
+      s.t += dt * 4.5; const k = Math.min(1, s.t), x = lerp(s.x, s.tx, k), y = lerp(s.y, s.ty, k);
+      c.strokeStyle = '#7ff4ff'; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x, y); c.stroke();
+      if (k >= 1 && !s.done) { s.done = true; boom(parts, x, y, ['#7ff4ff', '#ffffff'], 6, 60); if (s.m.hp > 0) S.hit(s.m, v === 'C' ? 0.12 : 0.2); }
+    }
+    shots = shots.filter(s => !s.done);
+    drawParts(c, parts, dt);
+  };
+}
+
+/* =========================================================
+ * 二、衛星懸空：停在畫面上方，不在地上
+ * ========================================================= */
+function sat(v) {
+  let S = null, last = 0, parts = [], cd = 0.6, beam = null;
+  return (c, t, W, H) => {
+    if (!S) S = scene(W, H);
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    S.step(dt); S.draw(c);
+    const f = S.front();
+    let sx, sy;
+    if (v === 'A') { sx = W * 0.32; sy = 30 + Math.sin(t * 1.6) * 4; } // A：固定在左上方的天空，上下輕輕浮
+    else { sx = W * 0.5 + Math.sin(t * 0.5) * W * 0.3; sy = 26 + Math.sin(t * 1.1) * 3; } // B：沿著天上慢慢左右巡航
+    // 懸浮光暈＋下面一圈淡淡的光（表示在天上）
+    glowAt(c, '#9fe8ff', sx, sy, 30, 0.35 + 0.1 * Math.sin(t * 3));
+    drawImg(c, 'A98', sx, sy, 34, 1, v === 'B' ? Math.sin(t * 0.5) * 0.08 : 0);
+    cd -= dt;
+    if (f && cd <= 0) { cd = 1.3; beam = { x: f.x, t: 0, m: f, warn: v === 'B' ? 0.45 : 0 }; }
+    if (beam) {
+      beam.t += dt;
+      const gx = beam.m.hp > 0 ? beam.m.x : beam.x, gy = S.gy - 10;
+      if (beam.t < beam.warn) { // B：先在地上出現瞄準圈，再打下來
+        c.strokeStyle = `rgba(255,80,100,${0.5 + 0.5 * Math.sin(t * 30)})`; c.lineWidth = 2; c.beginPath(); c.ellipse(gx, S.gy, 16, 5, 0, 0, TAU); c.stroke();
+      } else {
+        const k = (beam.t - beam.warn) / 0.35;
+        if (k < 1) {
+          c.globalAlpha = 1 - k;
+          c.strokeStyle = '#9fe8ff'; c.lineWidth = 7 * (1 - k) + 2; c.beginPath(); c.moveTo(sx, sy + 12); c.lineTo(gx, gy); c.stroke();
+          c.strokeStyle = '#ffffff'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx, sy + 12); c.lineTo(gx, gy); c.stroke();
+          c.globalAlpha = 1;
+          if (!beam.hit) { beam.hit = true; boom(parts, gx, gy, ['#9fe8ff', '#ffffff'], 14, 90); if (beam.m.hp > 0) S.hit(beam.m, 0.5); }
+          glowAt(c, '#9fe8ff', gx, gy, 26, 1 - k);
+        } else beam = null;
+      }
+    }
+    drawParts(c, parts, dt);
+  };
+}
+
+/* =========================================================
+ * 三、迫擊砲特效
+ * ========================================================= */
+function mortar(v) {
+  let S = null, last = 0, parts = [], shells = [], booms = [], cd = 0.3;
+  const MX = 46;
+  return (c, t, W, H) => {
+    if (!S) S = scene(W, H);
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    S.step(dt); S.draw(c);
+    drawImg(c, 'A05e-01', MX, S.gy - 14, 30);
+    const f = S.front();
+    cd -= dt;
+    if (f && cd <= 0) {
+      cd = 1.4;
+      if (v === 'B') shells.push({ kind: 'sky', tx: f.x - 10, t: 0, warn: 0.5, m: f }); // B：從天上直直砸下來，先出紅色警告圈
+      else shells.push({ kind: 'arc', x0: MX + 8, y0: S.gy - 26, tx: f.x - 12, t: 0, m: f, split: v === 'C' });
+    }
+    for (const s of shells) {
+      s.t += dt;
+      if (s.kind === 'arc') {
+        const k = Math.min(1, s.t / 0.9), x = lerp(s.x0, s.tx, k), y = lerp(s.y0, S.gy - 6, k) - Math.sin(k * Math.PI) * 110;
+        // 拖尾
+        for (let j = 1; j <= 5; j++) { const kk = Math.max(0, k - j * 0.025), xx = lerp(s.x0, s.tx, kk), yy = lerp(s.y0, S.gy - 6, kk) - Math.sin(kk * Math.PI) * 110; c.globalAlpha = 0.5 - j * 0.08; c.fillStyle = '#ffb35c'; c.beginPath(); c.arc(xx, yy, 3.5 - j * 0.4, 0, TAU); c.fill(); }
+        c.globalAlpha = 1; c.fillStyle = '#2b2b2b'; c.beginPath(); c.arc(x, y, 4.5, 0, TAU); c.fill(); c.strokeStyle = '#ffd34d'; c.lineWidth = 1; c.stroke();
+        if (s.split && k > 0.55 && !s.didSplit) { // C：飛到一半裂成 3 顆小彈
+          s.didSplit = true; s.done = true;
+          for (let j = 0; j < 3; j++) shells.push({ kind: 'mini', x0: x, y0: y, tx: s.tx - 26 + j * 26, t: 0, m: s.m });
+        }
+        if (k >= 1 && !s.done) { s.done = true; booms.push({ x: s.tx, y: S.gy - 4, t: 0, kind: 'ring' }); boom(parts, s.tx, S.gy - 6, ['#ffb35c', '#ff7a2e', '#d9b27a'], 22, 120); if (s.m.hp > 0) S.hit(s.m, 0.6); }
+      } else if (s.kind === 'mini') {
+        const k = Math.min(1, s.t / 0.35), x = lerp(s.x0, s.tx, k), y = lerp(s.y0, S.gy - 6, k * k);
+        c.fillStyle = '#ffd34d'; c.beginPath(); c.arc(x, y, 2.6, 0, TAU); c.fill();
+        if (k >= 1 && !s.done) { s.done = true; booms.push({ x: s.tx, y: S.gy - 4, t: 0, kind: 'small' }); boom(parts, s.tx, S.gy - 6, ['#ffd34d', '#d9b27a'], 9, 80); if (s.m.hp > 0) S.hit(s.m, 0.25); }
+      } else if (s.kind === 'sky') {
+        if (s.t < s.warn) { const a = 0.5 + 0.5 * Math.sin(s.t * 40); c.strokeStyle = `rgba(255,70,90,${a})`; c.lineWidth = 2; c.beginPath(); c.ellipse(s.tx, S.gy, 22, 6, 0, 0, TAU); c.stroke(); c.beginPath(); c.moveTo(s.tx - 6, S.gy); c.lineTo(s.tx + 6, S.gy); c.stroke(); }
+        else {
+          const k = Math.min(1, (s.t - s.warn) / 0.28), y = lerp(-10, S.gy - 6, k * k);
+          c.strokeStyle = 'rgba(255,200,120,.6)'; c.lineWidth = 3; c.beginPath(); c.moveTo(s.tx, y - 26); c.lineTo(s.tx, y); c.stroke();
+          c.fillStyle = '#2b2b2b'; c.beginPath(); c.arc(s.tx, y, 5, 0, TAU); c.fill();
+          if (k >= 1 && !s.done) { s.done = true; booms.push({ x: s.tx, y: S.gy - 4, t: 0, kind: 'pillar' }); boom(parts, s.tx, S.gy - 6, ['#ff7a2e', '#ffd34d', '#ffffff'], 26, 140); if (s.m.hp > 0) S.hit(s.m, 0.6); }
+        }
+      }
+    }
+    shells = shells.filter(s => !s.done);
+    for (const b of booms) {
+      b.t += dt;
+      if (b.kind === 'ring') { const k = b.t / 0.45; c.globalAlpha = 1 - k; glowAt(c, '#ff9a3c', b.x, b.y - 8, 34 * (0.5 + k), 1); c.strokeStyle = '#ffd34d'; c.lineWidth = 3; c.beginPath(); c.ellipse(b.x, b.y, 40 * k, 12 * k, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; } // A：火球＋地上一圈衝擊環
+      if (b.kind === 'small') { const k = b.t / 0.3; c.globalAlpha = 1 - k; glowAt(c, '#ffd34d', b.x, b.y - 6, 18, 1); c.globalAlpha = 1; } // C：三個小爆炸
+      if (b.kind === 'pillar') { const k = b.t / 0.5; c.globalAlpha = 1 - k; c.fillStyle = '#ffb35c'; c.fillRect(b.x - 9 * (1 - k * 0.5), b.y - 70 * (1 - k * 0.3), 18 * (1 - k * 0.5), 70 * (1 - k * 0.3)); glowAt(c, '#ff7a2e', b.x, b.y - 20, 40, 1); c.globalAlpha = 1; } // B：火柱往上衝
+    }
+    booms = booms.filter(b => b.t < 0.5);
+    drawParts(c, parts, dt, 260);
+  };
+}
+
+/* =========================================================
+ * 四、戰鬥時的版面：打仗時背包縮小（只能看），三個按鍵＋統計移到下面、變大；買東西時背包回到正常大小
+ * 一定要看得到：阿波菲斯交叉箭頭、托特掃描框、色邊發光
+ * ========================================================= */
+const PACK = [ // 背包示意（7×6）：[art, x, y, w, h, 色邊顏色]
+  ['A95', 0, 0, 3, 1, '#ff7a2e'], ['A05a-01h', 3, 0, 1, 1, null], ['A98', 4, 0, 3, 2, null], ['A94-01', 0, 1, 2, 1, null],
+  ['A96', 2, 1, 1, 2, '#ffe94d'], ['it_frost', 3, 1, 1, 1, '#7fd8ff'], ['A05e-01', 0, 2, 2, 2, null], ['it_drill', 6, 2, 1, 2, null],
+];
+function drawPack(c, x, y, cell, t, opt) {
+  const cols = 7, rows = 6;
+  rr(c, x - 4, y - 4, cols * cell + 8, rows * cell + 8, 8); c.fillStyle = '#0d0b14'; c.fill(); c.strokeStyle = '#3b3350'; c.lineWidth = 1.5; c.stroke();
+  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { rr(c, x + i * cell + 1, y + j * cell + 1, cell - 2, cell - 2, 3); c.fillStyle = '#17131f'; c.fill(); }
+  for (const [art, ix, iy, w, h, edge] of PACK) {
+    const bx = x + ix * cell + 1, by = y + iy * cell + 1, bw = w * cell - 2, bh = h * cell - 2;
+    rr(c, bx, by, bw, bh, 4); c.fillStyle = '#1d2733'; c.fill(); c.strokeStyle = '#35e0e8'; c.lineWidth = 1; c.stroke();
+    fitImg(c, art, bx + 2, by + 2, bw - 4, bh - 4);
+    if (edge) { // 色邊發光（亮著）
+      c.save(); c.globalAlpha = 0.65 + 0.35 * Math.sin(t * 4); c.strokeStyle = edge; c.lineWidth = Math.max(2, cell * 0.12);
+      c.beginPath(); c.moveTo(bx + bw, by + 2); c.lineTo(bx + bw, by + bh - 2); c.stroke(); glowAt(c, edge, bx + bw, by + bh / 2, cell * 0.6, 0.5); c.restore();
+    }
+  }
+  // 阿波菲斯交叉箭頭（兩件道具被交換的提示）
+  const a1 = { x: x + 1 * cell, y: y + 1.5 * cell }, a2 = { x: x + 3.5 * cell, y: y + 1.5 * cell };
+  c.save(); c.strokeStyle = '#c06bff'; c.fillStyle = '#c06bff'; c.lineWidth = Math.max(1.5, cell * 0.08); c.globalAlpha = 0.75 + 0.25 * Math.sin(t * 6);
+  const arrow = (p, q, bend) => { const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2 + bend; c.beginPath(); c.moveTo(p.x, p.y); c.quadraticCurveTo(mx, my, q.x, q.y); c.stroke(); const an = Math.atan2(q.y - my, q.x - mx), s = cell * 0.22; c.beginPath(); c.moveTo(q.x, q.y); c.lineTo(q.x - Math.cos(an - 0.5) * s, q.y - Math.sin(an - 0.5) * s); c.lineTo(q.x - Math.cos(an + 0.5) * s, q.y - Math.sin(an + 0.5) * s); c.closePath(); c.fill(); };
+  arrow(a1, a2, -cell * 0.6); arrow(a2, a1, cell * 0.6); c.restore();
+  // 托特掃描框（綠色虛線框，一條掃描線上下跑）
+  const sx = x + 4 * cell, sy = y + 0 * cell, sw = 3 * cell, sh = 2 * cell;
+  c.save(); c.strokeStyle = '#3dff8c'; c.lineWidth = Math.max(1.5, cell * 0.07); c.setLineDash([cell * 0.2, cell * 0.12]); c.lineDashOffset = -t * 20; c.strokeRect(sx + 1, sy + 1, sw - 2, sh - 2); c.setLineDash([]);
+  const ly = sy + (0.5 + 0.5 * Math.sin(t * 2.5)) * sh; c.globalAlpha = 0.7; c.fillStyle = '#3dff8c'; c.fillRect(sx + 2, ly - 1, sw - 4, 2); c.restore();
+  if (opt && opt.view) { c.fillStyle = 'rgba(255,255,255,.6)'; c.font = `800 ${Math.max(9, cell * 0.32)}px sans-serif`; c.textAlign = 'right'; c.textBaseline = 'bottom'; c.fillText('戰鬥中只能看', x + cols * cell, y - 6); c.textAlign = 'left'; }
+}
+function keycap(c, x, y, w, h, top, sub, col) {
+  rr(c, x, y, w, h, 10); c.fillStyle = '#232036'; c.fill(); c.strokeStyle = col || '#5a5278'; c.lineWidth = 2; c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = col || '#f3ead7';
+  let fs = Math.round(h * 0.3); c.font = `900 ${fs}px sans-serif`; const tw = c.measureText(top).width; if (tw > w - 10) { fs = Math.floor(fs * (w - 10) / tw); c.font = `900 ${fs}px sans-serif`; } // 字太長（Backspace）縮小，不超出按鍵
+  c.fillText(top, x + w / 2, y + h * (sub ? 0.38 : 0.5));
+  if (sub) { c.font = `800 ${Math.round(h * 0.22)}px sans-serif`; c.fillStyle = '#b9b0cc'; c.fillText(sub, x + w / 2, y + h * 0.72); }
+  c.textAlign = 'left';
+}
+function layout(v) {
+  let S = null, last = 0, shots = [];
+  return (c, t, W, H) => {
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    const k = Math.min(W / 390, H / 844); // 照手機 390×844 等比例縮小，整個放得下
+    const ox = (W - 390 * k) / 2, oy = (H - 844 * k) / 2;
+    c.save(); c.translate(ox, oy); c.scale(k, k);
+    c.save(); rr(c, 0, 0, 390, 844, 18); c.fillStyle = '#0b0912'; c.fill(); c.clip();
+    const cyc = t % 8, fight = cyc < 5.2; // 0～5.2 秒：戰鬥；之後：買東西（背包回到正常大小）
+    const mix = clamp(fight ? (cyc < 0.4 ? cyc / 0.4 : 1) : 1 - (cyc - 5.2) / 0.4, 0, 1); // 切換動畫
+    // 上面一排
+    c.fillStyle = '#15111f'; c.fillRect(0, 0, 390, 52); c.fillStyle = '#ffd27a'; c.font = '900 18px sans-serif'; c.textBaseline = 'middle'; c.fillText('第12波', 50, 26);
+    fitImg(c, 'ic_life', 120, 14, 22, 22); c.fillStyle = '#fff'; c.fillText('26', 146, 26); fitImg(c, 'ic_gold', 180, 14, 22, 22); c.fillText('48', 206, 26);
+    // 戰場：戰鬥時變高
+    const fieldH = lerp(310, v === 'C' ? 470 : 400, mix);
+    const fieldY = 52;
+    c.save(); c.beginPath(); c.rect(0, fieldY, 390, fieldH); c.clip();
+    if (!S || S.H !== fieldH) { const old = S; S = scene(390, fieldH); S.H = fieldH; if (old) S.mons.forEach((m, i) => { m.x = old.mons[i].x; m.hp = old.mons[i].hp; }); }
+    c.translate(0, fieldY); S.step(dt); S.draw(c);
+    drawImg(c, 'A98', 120, 40, 30); drawImg(c, 'A05a-01h', S.front() ? S.front().x : 250, 52 + Math.sin(t * 3) * 3, 20);
+    const gy = S.gy;
+    drawImg(c, 'A95', 70, gy - 12, 22); drawImg(c, 'A05e-01', 104, gy - 14, 26); drawImg(c, 'A96', 132, gy - 16, 30); drawImg(c, 'A94-01', 168, gy - 10, 22);
+    c.restore();
+    c.fillStyle = 'rgba(255,255,255,.75)'; c.font = '800 12px sans-serif'; c.textAlign = 'center'; c.fillText(fight ? '▶ 戰鬥中' : '🛒 買東西（背包正常大小）', 195, fieldY + 14); c.textAlign = 'left';
+    // 背包＋按鍵
+    const top = fieldY + fieldH + 6, rest = 844 - top - 8;
+    const normalCell = 50;
+    if (v === 'A') { // A：背包縮小置中，下面一排四顆大按鍵
+      const cell = lerp(normalCell, 34, mix);
+      const px = (390 - 7 * cell) / 2;
+      drawPack(c, px, top + 8, cell, t, { view: fight });
+      if (mix > 0.05) { c.globalAlpha = mix; const ky = top + 8 + 6 * cell + 14, kw = 88, kh = 62, g = (390 - 4 * kw) / 5; ['Ctrl+C|打斷', 'Ctrl+Z|第3章', 'Backspace|第6章', '統計|'].forEach((s, i) => { const [a, b] = s.split('|'); keycap(c, g + i * (kw + g), ky, kw, kh, a, b, i === 3 ? '#ffd34d' : null); }); c.globalAlpha = 1; }
+    } else if (v === 'B') { // B：背包縮小靠左，右邊直排四顆大按鍵
+      const cell = lerp(normalCell, 36, mix);
+      drawPack(c, lerp((390 - 7 * normalCell) / 2, 10, mix), top + 8, cell, t, { view: fight });
+      if (mix > 0.05) { c.globalAlpha = mix; const kx = 7 * 36 + 26, kw = 390 - kx - 10, kh = 50; ['Ctrl+C|打斷', 'Ctrl+Z|第3章', 'Backspace|第6章', '統計|'].forEach((s, i) => { const [a, b] = s.split('|'); keycap(c, kx, top + 6 + i * (kh + 6), kw, kh, a, b, i === 3 ? '#ffd34d' : null); }); c.globalAlpha = 1; }
+    } else { // C：戰場最高；背包縮成左下角小圖，右下兩排大按鍵
+      const cell = lerp(normalCell, 26, mix);
+      drawPack(c, lerp((390 - 7 * normalCell) / 2, 10, mix), top + 10, cell, t, { view: fight });
+      if (mix > 0.05) { c.globalAlpha = mix; const kx = 7 * 26 + 24, kw = (390 - kx - 16) / 2, kh = 70; ['Ctrl+C|打斷', 'Ctrl+Z|第3章', 'Backspace|第6章', '統計|'].forEach((s, i) => { const [a, b] = s.split('|'); keycap(c, kx + (i % 2) * (kw + 6), top + 8 + Math.floor(i / 2) * (kh + 8), kw, kh, a, b, i === 3 ? '#ffd34d' : null); }); c.globalAlpha = 1; }
+    }
+    if (!fight && mix < 0.95) { // 買東西：下面是商店
+      c.globalAlpha = 1 - mix; const sy = top + 8 + 6 * normalCell + 18;
+      for (let i = 0; i < 3; i++) { rr(c, 14 + i * 124, sy, 114, 76, 10); c.fillStyle = '#1b1726'; c.fill(); c.strokeStyle = '#45e6ff'; c.lineWidth = 2; c.stroke(); fitImg(c, ['A95', 'A96', 'it_frost'][i], 28 + i * 124, sy + 14, 86, 50); }
+      c.globalAlpha = 1;
+    }
+    c.restore(); c.restore();
+  };
+}
+
+/* ---------- 頁面 ---------- */
+const PAGES = [
+  { t: '無人機怎麼飛', say: '飛到最前面那隻怪的上空，跟著牠移動，往下打；那隻倒了就飛去下一隻', f: drone, v: ['A', 'B', 'C'] },
+  { t: '衛星懸空', say: '衛星停在戰場上方的天空，不放在地上', f: sat, v: ['A', 'B'] },
+  { t: '迫擊砲特效', say: '三款差很多：拋物線火球／天上砸下來／空中裂成三顆', f: mortar, v: ['A', 'B', 'C'] },
+  { t: '戰鬥時的版面', say: '打仗時背包縮小（只能看），Ctrl+C／Ctrl+Z／Backspace 和「統計」移到下面、變大；買東西時背包回到正常大小。每 8 秒自動切一次', f: layout, v: ['A', 'B', 'C'], tall: true },
+];
+const VAR_SAY = {
+  0: { A: '一架停在那隻怪頭上，輕輕晃、一直往下打', B: '在那隻怪頭上繞小圈（盤旋），邊繞邊往下打', C: '好幾架散成一圈，圍著那隻怪轉、輪流往下打' },
+  1: { A: '固定停在左上方天空，上下輕輕浮；光束斜斜打下去', B: '沿著天空慢慢左右巡航；地上先出紅色瞄準圈，再打下來' },
+  2: { A: '拋物線火球（有拖尾）→ 地上一圈衝擊環＋沙土噴起', B: '地上先閃紅色警告圈 → 砲彈從天上直直砸下 → 火柱往上衝', C: '飛到一半裂成三顆小彈 → 三個小爆炸（範圍比較寬）' },
+  3: { A: '背包縮小置中；下面一排四顆大按鍵', B: '背包縮小靠左；右邊直排四顆大按鍵', C: '戰場最高；背包縮成左下角小圖；右下兩排大按鍵' },
+};
+const box = document.getElementById('pages'), cvs = [];
+PAGES.forEach((P, i) => {
+  const pg = document.createElement('div'); pg.className = 'page'; pg.dataset.i = i;
+  let h = `<h2>${P.t}</h2><div class="say">${P.say}</div>`;
+  for (const v of P.v) h += `<div class="card"><div class="lab"><b>${v}</b>${VAR_SAY[i][v]}</div><canvas data-v="${v}"${P.tall ? ' class="tall"' : ''}></canvas></div>`;
+  pg.innerHTML = h; box.appendChild(pg);
+  pg.querySelectorAll('canvas').forEach(cv => { const o = { cv, page: i, v: cv.dataset.v, mk: P.f, f: P.f(cv.dataset.v), t0: 0 }; cvs.push(o); cv.addEventListener('click', () => { o.f = o.mk(o.v); o.t0 = performance.now(); }); });
+});
+const dots = document.getElementById('dots'); dots.innerHTML = PAGES.map(() => '<i></i>').join('');
+let cur = 0;
+function setCur() {
+  cur = Math.round(box.scrollLeft / box.clientWidth);
+  document.getElementById('ttl').textContent = PAGES[cur].t;
+  document.getElementById('num').textContent = `${cur + 1}／${PAGES.length}`;
+  [...dots.children].forEach((d, i) => d.classList.toggle('on', i === cur));
+}
+box.addEventListener('scroll', setCur, { passive: true });
+setCur();
+const q = new URLSearchParams(location.search), qp = q.get('p'); if (qp) { box.scrollLeft = (Number(qp) - 1) * box.clientWidth; setCur(); }
+const dpr = Math.min(2, window.devicePixelRatio || 1), T0 = performance.now();
+let fr = 0, fl = performance.now();
+function loop(now) {
+  for (const o of cvs) {
+    if (o.page !== cur) continue; // 只畫正在看的那頁
+    const t = (now - (o.t0 || T0)) / 1000;
+    const W = o.cv.clientWidth, H = o.cv.clientHeight;
+    if (o.cv.width !== Math.round(W * dpr)) { o.cv.width = Math.round(W * dpr); o.cv.height = Math.round(H * dpr); }
+    const c = o.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    try { o.f(c, t, W, H); } catch (e) { if (!o.err) { o.err = 1; console.error(e); } }
+  }
+  fr++; if (now - fl > 1000) { document.getElementById('fps').textContent = `${fr} 張/秒`; fr = 0; fl = now; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

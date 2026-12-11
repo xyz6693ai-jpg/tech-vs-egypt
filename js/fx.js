@@ -135,40 +135,61 @@ function fxSparks(list, x, y, n, colors) {
 
 /* ---------------- 戰場上的武器 ---------------- */
 const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']);
-// 工單16（挑款 B）：照背包裡的排法，一格一格擺在基地前面
-// 背包每一格對到戰場上一小格：背包左邊＝靠近基地，背包上面＝戰場上面；武器放在它在背包裡那塊的正中間
-// 飛的（無人機、蜂群、衛星）照樣上下飄；排不下就整塊縮小（FIELD_PACK 調大小、位置）
-const FIELD_PACK = { left: 30, right: 200, top: 18, cellMax: 26 };
+// FIELD_PACK：武器排在基地右邊 left～right 這一段；size＝武器高度；maxAr＝最寬幾倍；兩排時後排高 rowGap；衛星懸在飛行高度再往上 skyUp（最高到 skyY）
+const FIELD_PACK = { left: 46, right: 230, size: 34, maxAr: 2.6, gap: 4, rowGap: 24, overlap: 0.62, skyY: 40, skyUp: 70 };
+// 工單23：戰場上武器自動排整齊，不再跟著背包格子位置（背包擺位只管色邊和遺物相鄰）
+// 地上的：遠程排後（靠基地）、近戰排前（靠怪）；無人機、蜂群飛在半空一排；衛星懸在戰場最上面往下打
+// 全部機頭朝右（圖的原本朝向在 ART_FACE，畫的時候轉正）
 function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
   const ws = items.filter(it => ITEMS[it.id].kind === 'atk');
   if (!ws.length) return [];
-  const cellsOfIt = it => (it.cells || [[0, 0]]).map(([cx, cy]) => [it.x + cx, it.y + cy]);
-  let x0 = 99, y0 = 99, x1 = -1, y1 = -1;
-  for (const it of ws) for (const [cx, cy] of cellsOfIt(it)) { x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy); }
-  const cols = x1 - x0 + 1, rows = y1 - y0 + 1;
-  const top = flyY - FIELD_PACK.top, bottom = groundY + 6;
-  const cs = Math.min(FIELD_PACK.cellMax, (FIELD_PACK.right - FIELD_PACK.left) / cols, (bottom - top) / rows);
-  const ox = baseX + FIELD_PACK.left, oy = bottom - rows * cs; // 整塊貼地，靠基地
+  const L = FIELD_PACK, x0 = baseX + L.left, x1 = baseX + L.right, span = x1 - x0;
+  const byUid = (a, b) => a.uid - b.uid;
+  const sats = ws.filter(it => it.id === 'sat').sort(byUid);
+  const fly = ws.filter(it => FLY_WEAPONS.has(it.id) && it.id !== 'sat').sort(byUid);
+  const ground = ws.filter(it => !FLY_WEAPONS.has(it.id)).sort((a, b) => (ITEMS[a.id].range === 'melee') - (ITEMS[b.id].range === 'melee') || byUid(a, b));
   const out = [];
-  for (const it of ws) {
-    const cl = cellsOfIt(it);
-    const cx = cl.reduce((a, p) => a + p[0], 0) / cl.length, cy = cl.reduce((a, p) => a + p[1], 0) / cl.length;
-    const bw = Math.max(...cl.map(p => p[0])) - Math.min(...cl.map(p => p[0])) + 1, bh = Math.max(...cl.map(p => p[1])) - Math.min(...cl.map(p => p[1])) + 1;
-    const x = ox + (cx - x0 + 0.5) * cs, ymid = oy + (cy - y0 + 0.5) * cs;
-    const size = Math.min(34, cs * Math.max(1, Math.min(bw, bh)) * 1.05);
-    const fly = FLY_WEAPONS.has(it.id);
-    out.push({ it, fly, size, maxW: cs * Math.max(bw, bh) * 1.1, x, y: fly ? ymid : ymid + size / 2 });
-  }
-  return out;
+  // 圖畫出來多寬（看圖的長寬比，機頭轉正後）
+  const arOf = it => { const art = typeof fieldArtName === 'function' ? fieldArtName(it.id, it.tier) : ITEM_ART[it.id]; const im = artImg(art); if (!im) return 1; return artTurn(art) ? im.naturalHeight / im.naturalWidth : im.naturalWidth / im.naturalHeight; };
+  // 一排：照順序從左往右擠，排不下就整排縮小；stag＝前後交錯（後面那把高 rowGap、可以疊一點）
+  const lay = (list, size, y, isFly, stag) => {
+    if (!list.length) return;
+    const wd = list.map(it => Math.min(size * arOf(it), size * L.maxAr));
+    const adv = wd.map((w, i) => (i === list.length - 1 ? w : w * (stag ? L.overlap : 1) + L.gap));
+    const tot = adv.reduce((a, v) => a + v, 0);
+    const k = Math.min(1, span / tot);
+    let x = x0 + Math.max(0, span - tot * k) * (isFly ? 0.5 : 0);
+    list.forEach((it, i) => {
+      const w = wd[i] * k;
+      out.push({ it, fly: isFly, size: size * k, maxW: size * k * L.maxAr, x: x + w / 2, y: y - (stag && i % 2 ? L.rowGap : 0) });
+      x += adv[i] * k;
+    });
+  };
+  // 地上：遠程在左（後）、近戰在右（前）；超過 3 把前後交錯排（一把低一把高）
+  lay(ground, L.size, groundY + 6, false, ground.length > 3);
+  lay(fly, L.size * 0.85, flyY, true, false);
+  // 衛星：懸在戰場最上面
+  sats.forEach((it, i) => out.push({ it, fly: true, sky: true, size: L.size, maxW: L.size * L.maxAr, x: x0 + span * (sats.length === 1 ? 0.55 : 0.2 + 0.7 * i / (sats.length - 1)), y: Math.max(L.skyY, flyY - L.skyUp) }));
+  return out.sort((a, b) => a.y - b.y); // 畫的順序：上面的先畫
 }
 const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
+// 工單23：每張戰場武器圖的機頭原本朝哪（right 不用寫）。up＝畫的時候順時針轉 90 度，變成朝右
+// 無人機 ★2～★5 是俯視圖、機頭朝上；特斯拉線圈、衛星沒有機頭（衛星砲口朝下，懸在上空往下打）
+const ART_FACE = { 'A05a-02': 'up', 'A05a-03': 'up', 'A05a-04': 'up', 'A05a-05': 'up' };
+function artTurn(art) { return ART_FACE[art] === 'up' ? Math.PI / 2 : 0; }
+// 畫一張圖到 (bx,by,bw,bh) 這個框（轉正後的大小）；rot≠0 時先轉
+function drawTurned(ctx, img, bx, by, bw, bh, rot) {
+  if (!rot) { ctx.drawImage(img, bx, by, bw, bh); return; }
+  ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(rot); ctx.drawImage(img, -bh / 2, -bw / 2, bh, bw); ctx.restore();
+}
 function fxDrawWeapon(ctx, p, t, born, kick) {
   const art = p.art || (typeof fieldArtName === 'function' ? fieldArtName(p.it.id, p.it.tier) : ITEM_ART[p.it.id]); // p.art：衛星橫掃時換成 A98-1
   const im = artImg(art);
   if (!im) return;
   const age = t - born;
   const pop = age < 0.35 ? 0.4 + 0.6 * Math.sin((age / 0.35) * Math.PI / 2) * 1.08 : 1; // 剛放進來：跳出來
-  const ar = im.naturalWidth / im.naturalHeight;
+  const turn = artTurn(art); // 工單23：機頭轉正朝右
+  const ar = turn ? im.naturalHeight / im.naturalWidth : im.naturalWidth / im.naturalHeight;
   let h = p.size, w = h * ar;
   if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; } // 太寬的（雷射砲塔）縮到格子裡
   h *= pop; w *= pop;
@@ -191,7 +212,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     if (glow) {
       ctx.save(); ctx.globalAlpha = (0.08 + 0.07 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid));
       const g = 1.08 + 0.04 * tier;
-      ctx.drawImage(glow, x - (w * g) / 2, top - (h * (g - 1)) / 2, w * g, h * g);
+      drawTurned(ctx, glow, x - (w * g) / 2, top - (h * (g - 1)) / 2, w * g, h * g, turn);
       ctx.restore();
     }
   }
@@ -207,7 +228,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   if (p.it.id === 'dog') { // 工單19 待機 A：機械狗小小呼吸（腳底不動，身體一縮一放）
     const br = Math.sin(t * 2.2 + p.it.uid) * 0.03;
     ctx.save(); ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(im, -w / 2, top - y, w, h); ctx.restore();
-  } else ctx.drawImage(im, x - w / 2, top, w, h);
+  } else drawTurned(ctx, im, x - w / 2, top, w, h, turn);
   if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧
   if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮
     const tt = tinted(art, tierGlow[tier]);

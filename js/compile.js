@@ -1,7 +1,7 @@
 /* 《金字塔駭客》工單22：編譯系統、色邊、同頻（屬性系統改版）
-   - 數字、名字都在 js/balance.js：COMPILE（色邊機率、主副屬性倍率、名字）、SYNC（同頻分階）、FROST_SLOW
+   - 數字、名字都在 js/balance.js：COMPILE（色邊機率、主屬性倍率、非色邊純傷害、名字）、SYNC（同頻分階）、FROST_SLOW
    - 武器本身全部無屬性；點了天賦「編譯系統」後，商店刷出的武器有機率在外框帶一段「色邊」
-   - 屬性遺物貼在同色的色邊上＝主屬性（全額）；貼在其他邊＝副屬性（減半，一把最多一種）
+   - 屬性遺物貼在同色的色邊上＝主屬性（全額、出特效）；其他貼在旁邊的屬性遺物只加純傷害（工單23，副屬性拿掉）
    - 同頻：主屬性一樣的武器，所佔格數加起來分階加傷
    放在 talent.js 後面、game.js 前面載入 */
 'use strict';
@@ -56,25 +56,22 @@ function onEdge(w, b) {
   return cellsOf(b).some(([x, y]) => x === tx && y === ty);
 }
 
-/* ---------------- 主屬性／副屬性 ---------------- */
-// 一把武器吃到的屬性。主屬性：同色遺物貼在色邊上（全額；同色遺物貼在別的邊也算進主屬性，但減半）
-// 副屬性：其他顏色的屬性遺物（減半），最多 COMPILE.subMax 種：取貼著件數最多的，平手取先買的（uid 小的）
+/* ---------------- 主屬性（工單23 定案） ---------------- */
+// 一把武器只有一個主屬性：同色屬性遺物貼在它的色邊上、色邊亮起來才算（全額，出特效、算同頻／弱點抗性、吃屬性天賦）
+// 其他貼在旁邊的屬性遺物（不在色邊上、或顏色不對）：只加純傷害 COMPILE.flatDmg（沒有特效）
 function weaponElems(w, lk) {
-  const out = { elem: {}, relicElem: {}, prim: null, sub: null, edgeLit: false };
-  const by = {};
+  const out = { elem: {}, relicElem: {}, prim: null, edgeLit: false, flat: 0, flatN: 0 };
   for (const [b, a] of lk) {
     if (a.uid !== w.uid) continue;
     const bd = ITEMS[b.id];
     if (bd.buff !== 'elem') continue;
-    const el = bd.elemOf, v = bd.val[b.tier - 1], hit = !!(w.edge && w.edge.el === el && onEdge(w, b));
-    const g = by[el] || (by[el] = { n: 0, first: b.uid, list: [], full: 0, half: 0 });
-    g.n++; g.first = Math.min(g.first, b.uid); g.list.push(b);
-    if (hit) { g.full += v; out.edgeLit = true; } else g.half += v;
+    const el = bd.elemOf;
+    if (w.edge && w.edge.el === el && onEdge(w, b)) {
+      out.prim = el; out.edgeLit = true;
+      out.elem[el] = (out.elem[el] || 0) + bd.val[b.tier - 1] * COMPILE.mainMul;
+      (out.relicElem[el] = out.relicElem[el] || []).push(b);
+    } else { out.flat += COMPILE.flatDmg[b.tier - 1]; out.flatN++; }
   }
-  for (const [el, g] of Object.entries(by)) if (g.full > 0) out.prim = el;
-  if (out.prim) { const g = by[out.prim]; out.elem[out.prim] = g.full * COMPILE.mainMul + g.half * COMPILE.subMul; out.relicElem[out.prim] = g.list; }
-  const rest = Object.entries(by).filter(([el]) => el !== out.prim).sort((a, b) => b[1].n - a[1].n || a[1].first - b[1].first).slice(0, COMPILE.subMax);
-  for (const [el, g] of rest) { out.elem[el] = (g.full + g.half) * COMPILE.subMul; out.relicElem[el] = g.list; if (!out.sub) out.sub = el; }
   return out;
 }
 
@@ -84,14 +81,13 @@ let syncMemo = { key: '', v: null };
 function syncInfo(items = G.items) {
   const key = items.map(i => `${i.uid}:${i.id}:${i.x},${i.y},${i.rot},${i.tier},${i.edge ? i.edge.el + i.edge.cell + i.edge.dir : ''}`).join('|');
   if (items === G.items && syncMemo.v && key === syncMemo.key) return syncMemo.v;
-  const lk = linksOf(items), n = {}, prim = {}, sub = {}, lit = {};
+  const lk = linksOf(items), n = {}, prim = {}, lit = {};
   for (const w of items) if (ITEMS[w.id].kind === 'atk') {
     const r = weaponElems(w, lk);
     if (r.prim) { n[r.prim] = (n[r.prim] || 0) + w.cells.length; prim[w.uid] = r.prim; }
-    if (r.sub) sub[w.uid] = r.sub;
     if (r.edgeLit) lit[w.uid] = true;
   }
-  const v = { n, prim, sub, lit };
+  const v = { n, prim, lit };
   if (items === G.items) syncMemo = { key, v };
   return v;
 }
@@ -221,7 +217,7 @@ function renderSync() {
   let h = `<button class="sync-head" type="button">${nm.sync}${syncOpen ? ' ▴' : ''}</button>`;
   if (!syncOpen) h += (act.length ? act : []).map(chip).join('') || '<div class="sync-none">—</div>';
   else {
-    h += `<div class="sync-panel"><div class="sync-say">${nm.main}一樣的武器，格數加起來（1 格武器算 1、4 格算 4；${nm.sub}不算）。${SYNC.tiers.join('／')} 格進 1／2／3 階</div>`;
+    h += `<div class="sync-panel"><div class="sync-say">${nm.main}一樣的武器，格數加起來（1 格武器算 1、4 格算 4；沒亮色邊的不算）。${SYNC.tiers.join('／')} 格進 1／2／3 階</div>`;
     h += rows.map(r => {
       const pips = SYNC.tiers.map((_, i) => `<i class="${i < r.t ? 'on' : ''}"></i>`).join('');
       const now = r.t ? `現在 +${Math.round(r.cur * 100)}%` : '還沒有';
