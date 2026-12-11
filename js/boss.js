@@ -218,7 +218,7 @@ function topElement() {
   for (const [k, v] of Object.entries((G.dmgWave && G.dmgWave.el) || {})) e[k] = (e[k] || 0) + v * 2;
   let best = null, bv = 0;
   for (const k of ELEM_KEYS) if ((e[k] || 0) > bv) { bv = e[k]; best = k; }
-  if (!best) { for (const w of G.items) { const f = weaponFam(w.id); if (f) return f; } }
+  if (!best) { const pr = Object.values(syncInfo().prim); if (pr.length) return pr[0]; }
   return best || pick(ELEM_KEYS); // 還沒有任何屬性傷害：隨便挑一種
 }
 // 阿波菲斯：挑兩件換得過去的道具（換完兩件都要放得下）
@@ -507,22 +507,16 @@ function drawWeaponOff(c, p) {
 function drawPackBossFx(c, gx, gy, cell) {
   const t = G.time;
   const box = it => ({ x: gx + it.x * cell, y: gy + it.y * cell, w: it.w * cell, h: it.h * cell });
-  // 共鳴
-  const rs = resonance();
+  // 工單22：同頻（取代共鳴光框）：主屬性有進階的武器，外框內側一圈該色的光（外框留給色邊）
+  const si = syncInfo();
   for (const it of G.items) {
-    const el = itemElem(it);
-    if (!el || !rs[el]) continue;
+    const el = si.prim[it.uid];
+    if (!el || !syncTier(si.n[el])) continue;
     const r = box(it);
-    c.save(); c.strokeStyle = ELEMS[el].color; c.shadowColor = ELEMS[el].color; c.shadowBlur = 10 + 4 * Math.sin(t * 4);
-    c.globalAlpha = 0.75 + 0.2 * Math.sin(t * 4); c.lineWidth = 2.5; roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 7); c.stroke(); c.restore();
+    c.save(); c.strokeStyle = ELEMS[el].color; c.shadowColor = ELEMS[el].color; c.shadowBlur = 8 + 3 * Math.sin(t * 4);
+    c.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4); c.lineWidth = 2; roundRect(c, r.x + 5, r.y + 5, r.w - 10, r.h - 10, 6); c.stroke(); c.restore();
   }
-  for (const p of G.resPops || []) {
-    const it = G.items.find(i => i.uid === p.uid); if (!it) continue;
-    const r = box(it), a = Math.min(1, p.t / 0.4);
-    c.save(); c.globalAlpha = a; c.font = `900 ${12 + (1 - Math.min(1, (1.2 - p.t) * 5)) * 4}px -apple-system, sans-serif`; c.textAlign = 'center';
-    c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText('共鳴', r.x + r.w / 2, r.y + 6 - (1.2 - p.t) * 14); c.fillStyle = ELEMS[p.el].color; c.fillText('共鳴', r.x + r.w / 2, r.y + 6 - (1.2 - p.t) * 14);
-    c.restore();
-  }
+  drawEdgeFx(c, gx, gy, cell);
   if (G.phase !== 'fight') return;
   for (const it of G.items) {
     if (!(it.offT > 0)) continue;
@@ -684,37 +678,9 @@ function initHotkeys() {
   });
 }
 
-/* ---------------- 共鳴 ---------------- */
-function itemElem(it) { const d = ITEMS[it.id]; return d.kind === 'atk' ? weaponFam(it.id) : (d.elemOf || null); }
-function resonance(items = G.items) {
-  const n = {};
-  for (const it of items) { const e = itemElem(it); if (e) n[e] = (n[e] || 0) + 1; }
-  const out = {};
-  for (const e of Object.keys(n)) if (n[e] >= RESONANCE.need) out[e] = n[e];
-  return out;
-}
-function resonanceRate() { return G && G.wave > CHAPTER_N * CHAPTER_WAVES ? RESONANCE.hell : RESONANCE.main; }
-// weaponStats 用：這把武器吃不吃共鳴
-function resonanceMul(w, items) {
-  const fam = weaponFam(w.id);
-  if (!fam) return 1;
-  const rs = resonance(items || G.items);
-  return rs[fam] ? 1 + resonanceRate() : 1;
-}
-// 背包變了：新的共鳴跳「共鳴」小字
-function resonanceWatch(dt) {
-  const rs = resonance(), key = Object.keys(rs).sort().join(',');
-  if (G.resKey != null && key !== G.resKey) {
-    const before = new Set((G.resKey || '').split(',').filter(Boolean));
-    for (const e of Object.keys(rs)) if (!before.has(e)) {
-      if (!G.resPops) G.resPops = [];
-      for (const it of G.items) if (itemElem(it) === e) G.resPops.push({ uid: it.uid, el: e, t: 1.2 });
-      toast(`${ELEMS[e].name}共鳴！同屬性武器傷害 +${Math.round(resonanceRate() * 100)}%`);
-    }
-  }
-  G.resKey = key;
-  if (G.resPops) { for (const p of G.resPops) p.t -= dt; G.resPops = G.resPops.filter(p => p.t > 0); }
-}
+/* ---------------- 共鳴（工單22 拿掉，改成 js/compile.js 的「同頻」） ---------------- */
+// 舊名字留著給測試用：resonance() 現在回傳每種顏色同頻的格數
+function resonance(items = G.items) { return syncCount(items); }
 
 /* ---------------- 輸出統計 ---------------- */
 function dmgRecord(src, amount, el) {
@@ -723,7 +689,7 @@ function dmgRecord(src, amount, el) {
   if (!G.dmgRun) G.dmgRun = { el: {} };
   if (!G.dmgMeta) G.dmgMeta = {};
   const key = src && src.uid != null ? src.uid : 'other';
-  const e = el || (src && ITEMS[src.id] ? weaponFam(src.id) : null) || 'none';
+  const e = el || (src && src.uid != null && ITEMS[src.id] && ITEMS[src.id].kind === 'atk' && G.phase === 'fight' && G.statCache ? wstats(src).main : null) || 'none';
   if (src && src.uid != null) { const mt = G.dmgMeta[key] || (G.dmgMeta[key] = { els: {} }); mt.id = src.id; mt.tier = src.tier; mt.els[e] = (mt.els[e] || 0) + amount; }
   for (const D of [G.dmgWave, G.dmgRun]) { D[key] = (D[key] || 0) + amount; D.el[e] = (D.el[e] || 0) + amount; }
 }
@@ -796,7 +762,7 @@ function lockCodeDrop(m) {
   }
 }
 
-function initBossModule() { initBossUi(); initHotkeys(); initDmgUi(); }
+function initBossModule() { initBossUi(); initHotkeys(); initDmgUi(); initSyncUi(); }
 
 /* ---------------- 掉落動畫（pick5 掉落 B）：沙先鼓起來 → 晶片轉著衝出來（翻面）→ 落地揚起一圈沙塵 → 晃兩下 ---------------- */
 const DROP_FX = { bulge: 0.18, up: 0.5, hold: 0.55, fade: 0.25, h: 56, dx: 18, max: 8 };

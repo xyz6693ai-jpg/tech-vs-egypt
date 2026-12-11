@@ -13,7 +13,7 @@ function tierVals(base, mult = TIER_MULT) {
 // kind: 'atk' 攻擊（科技武器，青色外框）／ 'buf' 加強（被駭的古埃及遺物，金色外框）
 // shape: 形狀（X 是一格），價錢是一階的價錢
 // range: 'melee' 近戰（怪走到 MELEE_X 以內才打得到）／ 'ranged' 遠程；area: 'single' 單體／ 'area' 範圍
-// elem: 武器自帶的小屬性（數字＝屬性強度，跟一階屬性遺物差不多）
+// 工單22：武器本身全部無屬性（屬性只靠屬性遺物＋色邊）；fam＝商店機率用的「系」（CTL 專精池），不是屬性
 // from: 第幾波開始會在商店出現（新道具第 6 波後慢慢變多）
 const ITEMS = {
   drone: {
@@ -23,8 +23,8 @@ const ITEMS = {
   },
   dog: {
     kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'single',
-    dmg: tierVals(14), every: 1.1, elem: { fire: 0.29 }, run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒
-    style: '撲咬＋燒灼', note: '從基地前跑出去撲咬最前面的怪，被咬到的怪停一下，自帶一點火（之後 3 秒每秒再燒一次）',
+    dmg: tierVals(14), every: 1.1, fam: 'fire', run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒（工單22：拿掉自帶的火）
+    style: '撲咬', note: '從基地前跑出去撲咬最前面的怪，被咬到的怪停一下',
   },
   laser: {
     kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
@@ -33,7 +33,7 @@ const ITEMS = {
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7], fam: 'bolt', // fam：武器屬於哪一系（相鄰加成、天賦機率控制看它）
+    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7], fam: 'bolt', // fam：商店機率用的系（CTL 專精池看它）；工單22 起不是屬性
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
@@ -49,8 +49,8 @@ const ITEMS = {
   },
   frost: {
     kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(4), every: 0.8, elem: { ice: 0.15 }, shotSpd: 520, shotKind: 'ice',
-    style: '冰凍', note: '打到的怪變慢 2 秒，傷害低（自帶冰）',
+    dmg: tierVals(4), every: 0.8, fam: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', // 工單22：拿掉自帶的冰，減速變成它自己的效果（不吃冰天賦）
+    style: '減速', note: '打到的怪變慢 2 秒，傷害低（不算冰屬性）',
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,

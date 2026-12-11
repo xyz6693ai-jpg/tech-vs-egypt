@@ -128,7 +128,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261211b) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261211c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -419,7 +419,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
 @keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
 /* 工單16：主畫面 A108、標題《法老被駭了》、無盡冥界、造型切換 */
-.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261211b) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
+.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261211c) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
 .overlay.home .home-title { font-size: 46px; color: #ffd76a; letter-spacing: 6px; text-shadow: 0 0 6px #000, 0 2px 0 #7a4b00, 0 0 22px rgba(53,224,232,.55); margin-bottom: auto; }
 .overlay.home .home-title::before, .overlay.home .home-title::after { color: #35e0e8; font-size: 34px; }
 .overlay.home .home-title::before { content: '《'; }
@@ -582,3 +582,22 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .bp-skill { font-size: 13px; line-height: 1.5; color: #e8e0f0; text-align: left; background: rgba(255,255,255,.06); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; }
 .bp-skill b { color: #ffb347; }
 .bp-box .go { width: 100%; }
+
+/* 工單22：同頻欄（戰場左上；收起＝一色一顆小圖示「格數/下一階」，點開＝面板） */
+.sync-bar { z-index: 4; overflow: visible; pointer-events: auto; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.sync-head { padding: 1px 6px; font-size: 10px; font-weight: 900; color: #e8dcff; background: rgba(10,8,20,.72); border: 1.5px solid rgba(200,180,255,.55); border-radius: 8px; line-height: 15px; white-space: nowrap; }
+.sync-chip { display: flex; align-items: center; gap: 2px; padding: 1px 5px 1px 3px; height: 18px; background: rgba(10,8,20,.72); border: 1.5px solid color-mix(in srgb, var(--ec) 55%, transparent); border-radius: 9px; color: #fff; font-size: 11px; font-weight: 900; white-space: nowrap; }
+.sync-chip i { width: 10px; height: 10px; border-radius: 3px; background: var(--ec); opacity: .55; transform: rotate(45deg); }
+.sync-chip.on { border-color: var(--ec); box-shadow: 0 0 6px var(--ec); }
+.sync-chip.on i { opacity: 1; }
+.sync-chip small { font-size: 9px; color: rgba(255,255,255,.6); font-weight: 700; }
+.sync-none { font-size: 10px; color: rgba(255,255,255,.5); padding-left: 6px; }
+.sync-panel { width: 262px; padding: 7px 8px; background: rgba(10,8,20,.9); border: 1.5px solid rgba(200,180,255,.55); border-radius: 10px; display: flex; flex-direction: column; gap: 4px; }
+.sync-say { font-size: 10px; line-height: 14px; color: rgba(255,255,255,.75); margin-bottom: 2px; }
+.sync-row { display: grid; grid-template-columns: 18px 30px 34px 1fr; gap: 4px; align-items: center; font-size: 11px; color: #fff; white-space: nowrap; }
+.sync-el { color: var(--ec); font-weight: 900; }
+.sync-n { font-weight: 900; text-align: right; }
+.sync-pips { display: flex; gap: 2px; }
+.sync-pips i { width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--ec); opacity: .7; }
+.sync-pips i.on { background: var(--ec); opacity: 1; box-shadow: 0 0 4px var(--ec); }
+.sync-next { font-size: 10px; color: rgba(255,255,255,.8); overflow: hidden; text-overflow: ellipsis; }

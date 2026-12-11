@@ -73,7 +73,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   const talKind = id => id === 'T000' ? '中心格' : /^WCAP/.test(id) ? '武器上限格' : /^PACK/.test(id) ? '背包格' : /^LOCK/.test(id) ? '鎖定格' : '天賦表格';
   const KINDS = ['天賦表格', '武器上限格', '背包格', '鎖定格', '中心格'];
   const KIND_SRC = { 天賦表格: '其他（不是下面四種的）', 武器上限格: ' WCAP 開頭', 背包格: ' PACK 開頭', 鎖定格: ' LOCK 開頭', 中心格: ' T000' };
-  const itemElem = d => d.elemOf || (d.elem && Object.keys(d.elem)[0]) || d.fam || 'none';
+  const itemElem = d => d.elemOf || (d.elem && Object.keys(d.elem)[0]) || 'none'; // 工單22：武器都沒屬性（fam 只是商店分系）
   const IDS = Object.keys(ITEMS);
   const bosses = MONSTER_IDS.filter(k => MONSTERS[k].boss);
   const summons = MONSTER_IDS.filter(k => MONSTERS[k].summon);
@@ -101,7 +101,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     ['　└ 武器', ATK_IDS.length, 'js/data.js → ATK_IDS'],
     ['　└ 遺物（加強類）', BUF_IDS.length, 'js/data.js → BUF_IDS'],
     [`道具 × 階級（每件 1～${TIER_MAX} 階）`, IDS.length * TIER_MAX, 'ITEMS 件數 × TIER_MAX'],
-    ...Object.keys(elemCount).map(e => [`　└ 屬性：${EN[e] || e}`, elemCount[e], 'ITEMS 的 elemOf／elem／fam']),
+    ...Object.keys(elemCount).map(e => [`　└ 屬性：${EN[e] || e}`, elemCount[e], 'ITEMS 的 elemOf（工單22 起武器都沒屬性）']),
     ['怪物總數（一般怪＋召喚＋王）', normal.length + summons.length + bosses.length, 'js/data.js → MONSTERS（只算真的會出的）'],
     ['　└ 一般怪', normal.length, 'MONSTERS 裡 waveMix() 會出的'],
     ['　└ 召喚出來的（蟲巢小蟲）', summons.length, 'MONSTERS 裡 summon'],
@@ -163,7 +163,19 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     sec('武器', 'js/data.js → ITEMS（dmg、every、shape）、itemPrice()', ['名稱', '屬性', '佔幾格', '每幾秒', ...tierCols.map(c => `傷害${c}`), ...tierCols.map(c => `價錢${c}`), '第幾波起'], ATK_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.every, ...tiers.map(t => r2(d.dmg[t - 1])), ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }),
     sec('遺物（加強類）', 'js/data.js → ITEMS、itemPrice()', ['名稱', '屬性', '佔幾格', '加什麼', ...tierCols.map(c => `價錢${c}`), '第幾波起'], BUF_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.buff, ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 4, 5, 6, 7, 8, 9] }),
     sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA、TIER_PRICE、SELL_REFUND', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['階級價錢倍數 1～5 階（平衡單07）', TIER_PRICE.join('／')], ['賣出回收（開局／最多，天賦 SELL 每格 +5%）', `${pct(SELL_REFUND.base)}／${pct(SELL_REFUND.max)}`], ['價錢倍數', FORMULA.priceMul]], { num: [1] }),
-    sec('共鳴（工單20，平衡單07）', 'js/balance.js → RESONANCE', ['項目', '值'], [['同屬性幾件以上', RESONANCE.need], ['主線：同屬性武器傷害 +', pct(RESONANCE.main)], ['冥界：同屬性武器傷害 +', pct(RESONANCE.hell)], ['怎麼算件數', '武器看自己的系（狗＝火…），遺物看屬性；背包裡（後備不算）']]),
+    sec('編譯系統、色邊（工單22，數字暫定，等平衡單11）', 'js/balance.js → COMPILE、FROST_SLOW；天賦 CMP1、ICE03／POI03／CUR03／FIR03／BLT03', ['項目', '值'], [
+      ['解鎖', `天賦「${COMPILE.names.talent}」（CMP1，第 2 圈，40 晶片）；沒點：武器沒有${COMPILE.names.edge}、商店和三選一不出屬性遺物`],
+      [`武器帶${COMPILE.names.edge}機率`, `${pct(COMPILE.chance)}（商店刷出武器時抽；一把最多一段，在隨機一個朝外的邊）`],
+      ['五色權重', ELEM_KEYS.map(e => `${COMPILE.names.color[e]} ${COMPILE.colorW[e]}`).join('、') + '（被 CTL 封鎖的屬性不出）'],
+      ...ELEM_KEYS.map(e => [`「${COMPILE.names.boost[e]}」`, `${COMPILE.names.color[e]}色權重 ×${COMPILE.boostMul}（只點一色：那色佔 ${pct(COMPILE.boostMul / (COMPILE.boostMul + 4))}）`]),
+      [COMPILE.names.main, `同色屬性遺物貼在${COMPILE.names.edge}上：效果 ×${COMPILE.mainMul}（全額）；吃屬性天賦、弱點／抗性、${COMPILE.names.sync}`],
+      [COMPILE.names.sub, `其他屬性遺物（或同色但沒貼在${COMPILE.names.edge}上）：效果 ×${COMPILE.subMul}；一把最多 ${COMPILE.subMax} 種（貼著件數最多的，平手取先買的）`],
+      ['合成', `留下來的那件（被疊上去的）有${COMPILE.names.edge}就用它的；沒有才拿另一件的`],
+      ['機械狗', '沒有火了；撲咬讓怪停一下照舊'],
+      ['冷凍砲', `沒有冰了；打到的怪變慢 ${pct(FROST_SLOW.pct)}、${FROST_SLOW.time} 秒（不算冰屬性，不吃冰天賦；跟冰的寒霜取比較慢的）`],
+    ]),
+    sec('同頻（工單22，取代共鳴；數字暫定）', 'js/balance.js → SYNC', ['階', '要幾格', '主線 +', '冥界 +'], SYNC.tiers.map((n, i) => [`${i + 1} 階`, n, pct(SYNC.main[i]), pct(SYNC.hell[i])]), { num: [1] }),
+    sec('同頻怎麼算', '', ['項目', '值'], [['格數', `${COMPILE.names.main}一樣的武器，所佔格數加起來（1 格武器算 1、4 格算 4）；${COMPILE.names.sub}不算；後備背包不算`], ['加在哪', '那幾把武器的傷害'], ['舊的共鳴', '拿掉（RESONANCE 留在 balance.js 但不用了）']]),
     sec('聖甲蟲（多拿算力）', 'js/balance.js → BEETLE_GOLD', ['階', '每殺一隻多拿'], BEETLE_GOLD.map((v, i) => [`${i + 1} 階`, v]), { num: [1] }),
   ]);
 
@@ -207,7 +219,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   /* ---------- 8 冥界和奇點編譯 ---------- */
   const sing = ADMIN_ANIM.lines.find(l => /奇點/.test(l.txt)) || {};
   page('冥界和奇點編譯', [
-    sec('無盡冥界', 'js/balance.js → FORMULA.hpGrowth.endless、ADS、ENDLESS_BG、HELL', ['項目', '值'], [['從第幾波開始', CHAPTER_N * CHAPTER_WAVES + 1], ['開局算力（平衡單08）', HELL.startGold], ['鎖定碼', `第 ${HELL.lockCode.from} 層起打倒王判定，機率 min(${pct(HELL.lockCode.max)}, ${pct(HELL.lockCode.base)}＋${pct(HELL.lockCode.per)}×(層−${HELL.lockCode.from}))`], ['共鳴', `+${pct(RESONANCE.hell)}`], ['每波血量 ×', FORMULA.hpGrowth.endless], ['回溯次數（每局）', ADS.rewindEndless], ['背景', ENDLESS_BG], ['出怪', '全部小怪都出（waveMix 的無盡規則）']]),
+    sec('無盡冥界', 'js/balance.js → FORMULA.hpGrowth.endless、ADS、ENDLESS_BG、HELL', ['項目', '值'], [['從第幾波開始', CHAPTER_N * CHAPTER_WAVES + 1], ['開局算力（平衡單08）', HELL.startGold], ['鎖定碼', `第 ${HELL.lockCode.from} 層起打倒王判定，機率 min(${pct(HELL.lockCode.max)}, ${pct(HELL.lockCode.base)}＋${pct(HELL.lockCode.per)}×(層−${HELL.lockCode.from}))`], ['同頻', SYNC.hell.map((v, i) => `${SYNC.tiers[i]} 格 +${pct(v)}`).join('、')], ['每波血量 ×', FORMULA.hpGrowth.endless], ['回溯次數（每局）', ADS.rewindEndless], ['背景', ENDLESS_BG], ['出怪', '全部小怪都出（waveMix 的無盡規則）']]),
     sec('奇點編譯', 'js/balance.js → ADMIN_ANIM、LOGIN_DAY7', ['項目', '值'], [['狀態', sing.open ? '已開放' : '還沒做（通關畫面那行上鎖）'], ['洗盤固定價（平衡單08）', `${SINGULARITY.washCost} 晶片`], ['鎖定格上限', SINGULARITY.lockMax], ['每天免費看廣告洗盤', SINGULARITY.freeAdPerDay], ['洗盤券從哪來', `七日登入第 ${LOGIN_CHIPS.length + 1} 天 ×${LOGIN_DAY7.ticket}`], ['什麼時候能用', LOGIN_DAY7.note]]),
   ]);
 

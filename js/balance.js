@@ -10,6 +10,30 @@
  * 工單15：WCAP1～4 價錢照平衡單05（40/160/640/2560）；背包只靠天賦擴格：PACK1（第1圈）、I08（第2圈，原「背包擴充權」改成擴一排）、
  *   PACK3（第3圈）、PACK4（第4圈）各加一整排：5×4→6×4→6×5→7×5→7×6（PACK1/3/4 天賦表上沒有，是工單15 追加的）
  * ===================================================================== */
+/* =====================================================================
+ * 工單22：編譯系統、色邊、同頻（屬性系統改版；數字都是暫定值，平衡單11 會改）
+ * 名字之後可能會改：玩家看得到的名字全部在 COMPILE.names（天賦格的名字、說明也從這裡拿）
+ * ===================================================================== */
+const COMPILE = {
+  names: {
+    talent: '編譯系統', edge: '色邊', sync: '同頻', main: '主屬性', sub: '副屬性',
+    boost: { fire: '紅色編譯加速', ice: '藍色編譯加速', poison: '綠色編譯加速', bolt: '黃色編譯加速', curse: '紫色編譯加速' },
+    color: { fire: '紅', ice: '藍', poison: '綠', bolt: '黃', curse: '紫' },
+  },
+  chance: 0.20,      // 點了「編譯系統」後，商店刷出的每把武器帶色邊的機率（暫定 20%）
+  colorW: { fire: 1, ice: 1, poison: 1, bolt: 1, curse: 1 }, // 五色基本權重（一樣）；「X色編譯加速」把那色 ×edgeBias
+  boostMul: 2.5,     // 「X色編譯加速」每格讓該色色邊機率 ×2.5（沿用原本 pickBias 2.5）
+  mainMul: 1.0,      // 屬性遺物貼在同色色邊上：主屬性，效果全額
+  subMul: 0.5,       // 貼在其他邊（不是色邊或顏色不同）：副屬性，效果減半
+  subMax: 1,         // 一把武器副屬性最多算幾種（取貼著件數最多的；平手取先放的）
+};
+const SYNC = { // 同頻：主屬性一樣的武器，所佔格數加起來分階（副屬性不算）
+  tiers: [4, 8, 12],         // 幾格進第 1／2／3 階
+  main: [0.10, 0.20, 0.35],  // 主線：那色主屬性武器傷害 +
+  hell: [0.25, 0.50, 0.80],  // 冥界
+};
+const FROST_SLOW = { pct: 0.25, time: 2 }; // 工單22：冷凍砲自己的減速（不是冰屬性、不吃冰天賦）：打到的怪慢 25%、2 秒
+
 const TALENT_ROWS = `
 T000|0|核心|駭客核心|天賦盤起點，免費且開局已點亮|0|I01/I02/I03/I04/I05/I06|
 I01|1|內圈/基礎|火力超頻|所有武器攻擊力 +15%|10|T000/I02/I06/I07/I13/WCAP1|atk:0.15
@@ -25,13 +49,14 @@ I09|2|內圈/解鎖|備用背包|後備背包從開局 2 格擴充為 6 格（+4
 I10|2|內圈/解鎖|商店刷新 I|解鎖局內商店刷新功能（每波最多 3 次）|40|I04/I09/I11/ICE01/CTL13|rerollUnlock:3
 I11|2|內圈/解鎖|商店刷新 II|每波商店刷新上限 +3 次，刷新費 -1 算力|40|I05/I10/I12/POI01/CTL02|rerollMax:3;rerollCut:1
 I12|2|內圈/解鎖|擴充攤位|局內商店同時顯示的商品從 3 格變 4 格|40|I06/I11/I13/CUR01/CTL03|shopSlot:1
+CMP1|2|內圈/編譯|${COMPILE.names.talent}|解鎖「${COMPILE.names.edge}」：商店刷出的武器有 ${Math.round(COMPILE.chance * 100)}% 機率在外框帶一段${COMPILE.names.edge}（紅、藍、綠、黃、紫）；屬性遺物也要點了這格才會在商店出現。怎麼用：把同色的屬性遺物貼在${COMPILE.names.edge}上，武器變成那個屬性（${COMPILE.names.main}，效果全額，${COMPILE.names.edge}亮起來）；貼在其他邊是${COMPILE.names.sub}，效果減半（一把最多一種）。${COMPILE.names.main}一樣的武器格數加起來，湊到 ${SYNC.tiers.join('／')} 格有「${COMPILE.names.sync}」加傷|40|I11/I12|compile:1
 I13|2|內圈/解鎖|暴擊模組|解鎖暴擊系統：基礎暴擊率 +10%、暴傷 ×2.0|40|I01/I12/I14/FIR01/CTL11|critUnlock:1;crit:0.1
 I14|2|內圈/解鎖|精密瞄準|所有武器暴擊率 +5%、暴擊傷害 +25%|40|I02/I13/I15/BLT01/CTL12|crit:0.05;critDmg:0.25
 I15|2|內圈/解鎖|四階合成|解鎖武器與遺物合成上限 3 階 → 4 階|40|I03/I14/I16/POI01/CTL15|maxTierUp:1
 I16|2|內圈/解鎖|五階傳說|解鎖武器與遺物合成上限 4 階 → 5 階|40|I04/I15/CUR01/CTL14|maxTierUp:1
 ICE01|3|冰/主幹|寒氣微流|冰屬性傷害 +5%|160|I09/I10/ICE02/ICE03/ICE04/CTL01/CTL13|iceDmg:0.05
 ICE02|3|冰/主幹|霜晶回收|受寒霜或冰凍的怪死掉時，額外掉落 +15% 算力|160|ICE01/ICE04|iceGold:0.15
-ICE03|3|冰/主幹|寒流導向|三選一時「冰屬性特別選項」出現機率提高為 2.5 倍|160|ICE01/ICE04/CTL06|pickBias_ice:2.5
+ICE03|3|冰/主幹|${COMPILE.names.boost.ice}|${COMPILE.names.edge}是${COMPILE.names.color.ice}色（冰）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|160|ICE01/ICE04/CTL06|edgeBias_ice:${COMPILE.boostMul}
 ICE04|4|冰/主幹|寒霜強化|強化冰武器自帶寒霜：觸發機率 +10%（基礎15%→25%，每件冰裝另+5%）、減速 25%→35%、時間 1.5→2.0秒|640|ICE01/ICE02/ICE03/ICE05/ICE06/CTL06|iceLv1:1;iceProc:0.1;slowUp:0.1;slowTime:0.5
 ICE05|4|冰/主幹|凜風滲透|寒霜觸發機率 +4%|640|ICE04/ICE07/ICE11|iceProc:0.04
 ICE06|4|冰/主幹|凝霜延時|寒霜減速持續時間 +0.8 秒、減速額外 +5%|640|ICE04/ICE07/ICE11|slowTime:0.8;slowUp:0.05
@@ -45,7 +70,7 @@ ICE13|6|冰/碎冰支|鋒利冰稜|碎冰濺射傷害額外 +40%|10240|ICE12/ICE
 ICE14|6|冰/碎冰支|冰爆連鎖|被碎冰打到的怪也會立刻染上寒霜，且冰傷 +10%|10240|ICE13/C01|shatterSlow:1;iceDmg:0.1
 POI01|3|毒/主幹|毒牙初現|毒屬性傷害 +5%|160|I11/I15/POI02/POI03/POI04/CTL02/CTL15|poisonDmg:0.05
 POI02|3|毒/主幹|毒液提煉|中毒的怪死掉時，額外掉落 +15% 算力|160|POI01/POI04|poisonGold:0.15
-POI03|3|毒/主幹|劇毒導向|三選一時「毒屬性特別選項」出現機率提高為 2.5 倍|160|POI01/POI04/CTL07|pickBias_poison:2.5
+POI03|3|毒/主幹|${COMPILE.names.boost.poison}|${COMPILE.names.edge}是${COMPILE.names.color.poison}色（毒）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|160|POI01/POI04/CTL07|edgeBias_poison:${COMPILE.boostMul}
 POI04|4|毒/主幹|劇毒疊層強化|強化毒裝備自帶中毒：觸發機率 +10%（基礎15%→25%，每件毒裝另+5%）、疊層上限 2→4 層|640|POI01/POI02/POI03/POI05/POI06/CTL07|poisonLv1:1;poisonProc:0.1;poisonStack:2
 POI05|4|毒/主幹|滲透毒針|中毒觸發機率 +4%|640|POI04/POI07/POI11|poisonProc:0.04
 POI06|4|毒/主幹|滯留毒液|中毒持續時間 +1.0 秒|640|POI04/POI07/POI11|poisonTime:1
@@ -59,7 +84,7 @@ POI13|6|毒/毒霧支|毒沼殘留|解鎖毒特效3級：毒死的怪在地上�
 POI14|6|毒/毒霧支|腐蝕深潭|毒池傷害 +35%、持續時間 +1.5 秒、且毒傷 +10%|10240|POI13/C02|puddleDmg:0.35;puddleTime:1.5;poisonDmg:0.1
 CUR01|3|詛咒/主幹|咒印微光|詛咒傷害 +5%、全武器攻擊 +10%|160|I12/I16/CUR02/CUR03/CUR04/CTL03/CTL14|curseDmg:0.05;atk:0.1
 CUR02|3|詛咒/主幹|魂火萃取|被詛咒的怪死掉時，額外掉落 +15% 資料晶片|160|CUR01/CUR04|curseShard:0.15
-CUR03|3|詛咒/主幹|咒術導向|三選一時「詛咒特別選項」出現機率提高為 2.5 倍|160|CUR01/CUR04/CTL08|pickBias_curse:2.5
+CUR03|3|詛咒/主幹|${COMPILE.names.boost.curse}|${COMPILE.names.edge}是${COMPILE.names.color.curse}色（詛咒）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|160|CUR01/CUR04/CTL08|edgeBias_curse:${COMPILE.boostMul}
 CUR04|4|詛咒/主幹|法老咒印強化|強化詛咒裝備自帶咒印：觸發機率 +10%（基礎15%→25%，每件咒裝另+5%）、易傷 +15%→+24%、時間 3→4秒|640|CUR01/CUR02/CUR03/CUR05/CUR06/CTL08|curseLv1:1;curseProc:0.1;curseVuln:0.09;curseTime:1
 CUR05|4|詛咒/主幹|厄運纏身|詛咒觸發機率 +4%|640|CUR04/CUR07/CUR11|curseProc:0.04
 CUR06|4|詛咒/主幹|久咒不散|詛咒持續時間 +1.0 秒|640|CUR04/CUR07/CUR11|curseTime:1
@@ -73,7 +98,7 @@ CUR13|6|詛咒/木乃伊支|堅韌繃帶|小木乃伊血量 +50%，每 1.5 秒�
 CUR14|6|詛咒/木乃伊支|亡靈軍團|小木乃伊同時存在上限 +2 隻（3→5 隻），死掉時爆炸（半徑 50）造成自身最大血量 1.5× 詛咒傷並上咒 3 秒，且詛咒傷 +10%|10240|CUR13/C03|mummyCap:2;mummyBoom:1;mummyBoomRadius:50;mummyBoomHpMul:1.5;curseDmg:0.1
 FIR01|3|火/主幹|火星點點|火屬性傷害 +5%|160|I07/I13/FIR02/FIR03/FIR04/CTL04/CTL11|fireDmg:0.05
 FIR02|3|火/主幹|餘燼回收|燃燒中的怪死掉時，額外掉落 +15% 算力|160|FIR01/FIR04|fireGold:0.15
-FIR03|3|火/主幹|烈焰導向|三選一時「火屬性特別選項」出現機率提高為 2.5 倍|160|FIR01/FIR04/CTL09|pickBias_fire:2.5
+FIR03|3|火/主幹|${COMPILE.names.boost.fire}|${COMPILE.names.edge}是${COMPILE.names.color.fire}色（火）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|160|FIR01/FIR04/CTL09|edgeBias_fire:${COMPILE.boostMul}
 FIR04|4|火/主幹|點燃強化|強化火武器自帶點燃：觸發機率 +10%（基礎15%→25%，每件火裝另+5%）、燃燒時間 2→3 秒|640|FIR01/FIR02/FIR03/FIR05/FIR06/CTL09|fireLv1:1;fireProc:0.1;burnTime:1
 FIR05|4|火/主幹|助燃火種|點燃觸發機率 +4%|640|FIR04/FIR07/FIR11|fireProc:0.04
 FIR06|4|火/主幹|延燒不息|燃燒持續時間 +1.0 秒|640|FIR04/FIR07/FIR11|burnTime:1
@@ -87,7 +112,7 @@ FIR13|6|火/爆炎支|白藍高溫|焚爆傷害額外 +30%、火屬性傷害 +10
 FIR14|6|火/爆炎支|隕石天降|每累積燃燒 15 怪秒砸下一顆隕石（半徑 65），造成 2.5× 全隊火DPS 範圍火傷並附帶點燃 3 秒|10240|FIR13/C04|meteor:1;meteorBurnSecs:15;meteorRadius:65;meteorMul:2.5
 BLT01|3|雷/主幹|微弱靜電|雷屬性傷害 +5%|160|I08/I14/BLT02/BLT03/BLT04/CTL05/CTL12|boltDmg:0.05
 BLT02|3|雷/主幹|電能回收|被雷擊的怪死掉時，額外掉落 +15% 算力|160|BLT01/BLT04|boltGold:0.15
-BLT03|3|雷/主幹|雷霆導向|三選一時「雷屬性特別選項」出現機率提高為 2.5 倍|160|BLT01/BLT04/CTL10|pickBias_bolt:2.5
+BLT03|3|雷/主幹|${COMPILE.names.boost.bolt}|${COMPILE.names.edge}是${COMPILE.names.color.bolt}色（雷）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|160|BLT01/BLT04/CTL10|edgeBias_bolt:${COMPILE.boostMul}
 BLT04|4|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +10%（基礎15%→25%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻|640|BLT01/BLT02/BLT03/BLT05/BLT06/CTL10|boltLv1:1;boltProc:0.1;boltJump:1
 BLT05|4|雷/主幹|高壓放電|電弧觸發機率 +4%|640|BLT04/BLT07/BLT11|boltProc:0.04
 BLT06|4|雷/主幹|長距電弧|電弧跳躍距離 +35%|640|BLT04/BLT07/BLT11|boltRange:0.35
@@ -235,7 +260,7 @@ const FORMULA = {
   elemBase: { proc: 0.15, slow: 0.25, slowTime: 1.5, poisonStacks: 2, poisonTime: 3, curseVuln: 0.15, curseTime: 3, burnTime: 2, boltJumps: 1 },
   arcBase: 1.40,         // 平衡單05「雷弧基礎 1.15→1.40」：電弧跳過去的傷害 ×1.40（施工線的理解，報告有寫）
   // 工單15 相鄰加成：屬性遺物貼在武器上下左右，武器沾上遺物的屬性；沾染效率（不設件數上限）
-  adjEff: { same: 1.0, generic: 0.6, other: 0.25 },
+  adjEff: { same: 1.0, generic: 0.6, other: 0.25 }, // 工單22：舊的相鄰加成（同屬／通用／不同屬），改成色邊主副屬性 COMPILE.mainMul／subMul，留著不用
   // 平衡單05 確認的半徑
   strikeR: 45, poisonSpreadR: 70, shatterR: 55, shatterN: 3, curseBoomR: 70,
   comboR: { C01: 75, C03: 55, C04: 80 }, overloadMul: 2.6, c03Mul: 1.8, c01Left: 0.6,
@@ -497,7 +522,7 @@ const HOTKEY_UPG = { ctrlcCd: 0, ctrlzCd: 0, bkspCd: 0, ctrlcStun: 0, cdMin: 4 }
 /* =====================================================================
  * 工單20：單屬性共鳴（平衡單07 追加，董事長同意）：背包裡同一種屬性的道具 ≥ 3 件，那個屬性的武器傷害加成
  * ===================================================================== */
-const RESONANCE = { need: 3, main: 0.30, hell: 0.80 };
+const RESONANCE = { need: 3, main: 0.30, hell: 0.80 }; // 工單22：舊規則，已被「同頻」SYNC 取代，留著不用
 
 /* =====================================================================
  * 工單20：平衡單07、08 的數字

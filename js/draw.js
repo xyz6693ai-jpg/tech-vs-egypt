@@ -375,6 +375,8 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     ctx.fillText(String(item.tier), bx + bh * 0.5 + fs * 0.45, by + bh / 2 + 0.5);
     ctx.restore();
   }
+  // 工單22：色邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
+  if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(ctx, item, x, y, u, !!opts.edgeLit);
   // 工單18（挑款 4A）：吸到旁邊遺物的屬性＝右上角小圓點（一個屬性一顆）
   if (opts.absorb && opts.absorb.length) {
     let tr = cells[0];
