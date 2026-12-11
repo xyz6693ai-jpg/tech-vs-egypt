@@ -2,7 +2,7 @@
    開法：網址加 ?test=1（?test=0 關掉），或設定後台「測試模式：開」
    畫面上一顆半透明、可以拖的 📸 按鈕：點一下 → 截目前的畫面 → 錄一句話（再點「停止」或 TEST_MODE.recSec 秒自動停）
    截圖和錄音一起存，檔名帶時間和第幾波：test_20261210-143005_wave12.png / .webm */
-const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos', recSec: 8 };
+const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos2', recSec: 8 };
 const testMode = (() => {
   const q = new URLSearchParams(location.search).get('test');
   try { if (q === '1') localStorage.setItem(TEST_MODE.key, '1'); if (q === '0') localStorage.removeItem(TEST_MODE.key); } catch (e) { /* 無 */ }
@@ -104,7 +104,7 @@ const testMode = (() => {
     if (btn || !on) return;
     btn = document.createElement('button');
     btn.type = 'button'; btn.id = 'testBtn'; btn.className = 'test-btn'; btn.textContent = '📸'; btn.setAttribute('aria-label', '測試：截圖＋錄音');
-    let pos = { x: 8, y: 120 };
+    let pos = { x: innerWidth - 102, y: innerHeight - 50 }; // 工單20：預設放右下角（原本左上會蓋到天賦「第1頁」和進度條）
     try { pos = Object.assign(pos, JSON.parse(localStorage.getItem(TEST_MODE.posKey)) || {}); } catch (e) { /* 無 */ }
     const place = () => { btn.style.left = `${Math.max(0, Math.min(innerWidth - 48, pos.x))}px`; btn.style.top = `${Math.max(0, Math.min(innerHeight - 48, pos.y))}px`; };
     place();

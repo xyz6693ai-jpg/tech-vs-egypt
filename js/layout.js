@@ -13,6 +13,8 @@
     wcap:   { x: 322, y: 7, w: 64, h: 30 },  // 工單14 追加：武器數量／上限
     field:  { x: 0, y: 44, w: 390, h: 210 },
     speed:  { x: 306, y: 52, w: 76, h: 36 },
+    dmg:    { x: 306, y: 92, w: 76, h: 28 },   // 工單20：輸出統計按鈕（商店、戰鬥中都在）
+    hotkeys: { x: 98, y: 92, w: 204, h: 44 }, // 工單20：三個按鍵（只在戰鬥中出現）
     pack:   { x: 0, y: 254, w: 390, h: 280 },
     rotate: { x: 10, y: 538, w: 64, h: 46 },
     sell:   { x: 80, y: 538, w: 64, h: 46 },
@@ -67,6 +69,7 @@
         else if (k === 'pack') y = p.y + GROW * fk;
         else if (HIDE_IN_FIGHT(k)) { y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); }
       }
+      if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6)); // 工單20：三個按鍵只在戰鬥中
       el.style.left = `${p.x}px`;
       el.style.top = `${y}px`;
       el.style.width = `${p.w}px`;

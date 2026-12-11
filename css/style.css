@@ -128,7 +128,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261210d) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261211a) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -419,7 +419,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
 @keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
 /* 工單16：主畫面 A108、標題《法老被駭了》、無盡冥界、造型切換 */
-.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261210d) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
+.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261211a) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
 .overlay.home .home-title { font-size: 46px; color: #ffd76a; letter-spacing: 6px; text-shadow: 0 0 6px #000, 0 2px 0 #7a4b00, 0 0 22px rgba(53,224,232,.55); margin-bottom: auto; }
 .overlay.home .home-title::before, .overlay.home .home-title::after { color: #35e0e8; font-size: 34px; }
 .overlay.home .home-title::before { content: '《'; }
@@ -455,7 +455,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 #talFog { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; pointer-events: none; }
 
 /* 工單18：測試作弊面板 */
-.cheat-btn { position: fixed; z-index: 999; left: 8px; top: 172px; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.35); box-shadow: none; opacity: .55; }
+.cheat-btn { position: fixed; z-index: 999; right: 8px; bottom: 6px; /* 工單20：從左上搬到右下角，不蓋天賦分頁和進度條 */ width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.35); box-shadow: none; opacity: .55; }
 .cheat-screen { position: absolute; inset: 0; z-index: 95; background: rgba(14,11,22,.97); display: flex; flex-direction: column; color: #eee; font-size: 14px; }
 .ch-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.12); }
 .ch-head b { font-size: 18px; color: #ffd76a; }
@@ -527,3 +527,58 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .lose-title { background-image: linear-gradient(180deg, #ffd0d6 0%, #ff4d6a 55%, #a8122e 100%); }
 .clear-title { background-image: linear-gradient(180deg, #eafff2 0%, #7dffb0 55%, #1f9a55 100%); }
 .overlay.home .home-title { -webkit-text-stroke: 1.5px rgba(70,35,0,.9); }
+
+/* ---------------- 工單20：三個按鍵（鍵帽）、輸出統計、王關預告 ---------------- */
+.hotkeys { z-index: 4; display: flex; gap: 6px; align-items: stretch; pointer-events: auto; }
+.keycap { position: relative; flex: 1; min-width: 0; padding: 3px 2px 5px; border-radius: 9px; overflow: hidden;
+  background: linear-gradient(#3a4256, #232838 62%, #171b26); color: #e9f6ff; border: 1.5px solid #6c7a96;
+  box-shadow: 0 4px 0 #0d1018, 0 5px 8px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.25);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; font-family: inherit; }
+.keycap.wide { flex: 1.35; }
+.keycap b { font-size: 11.5px; font-weight: 900; letter-spacing: .2px; color: #fff; white-space: nowrap; }
+.keycap span { font-size: 10px; color: #9fd8ff; margin-top: 1px; }
+.keycap small { position: absolute; right: 4px; top: 2px; font-size: 9px; font-weight: 900; color: #ffd34d; }
+.keycap::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--cd, 0) * 100%); background: rgba(0,0,0,.55); pointer-events: none; }
+.keycap.press { animation: keyPress .18s ease-out; }
+@keyframes keyPress { 0% { transform: translateY(3px); box-shadow: 0 1px 0 #0d1018; } 100% { transform: none; } }
+.keycap.hot { border-color: #7ff6ff; box-shadow: 0 4px 0 #0d1018, 0 0 12px #45e6ff, inset 0 1px 0 rgba(255,255,255,.3); animation: keyHot .5s ease-in-out infinite alternate; }
+@keyframes keyHot { to { box-shadow: 0 4px 0 #0d1018, 0 0 20px #7ff6ff, inset 0 1px 0 rgba(255,255,255,.3); } }
+.keycap.locked { opacity: .72; filter: grayscale(1); }
+.keycap.locked span { color: #aab; }
+.keycap.locked small { position: static; color: #ffe0e4; font-size: 10px; margin-top: 2px; }
+.keycap.locked span { display: none; }
+.dmg-btn { z-index: 3; padding: 0; font-size: 13px; font-weight: 900; background: rgba(0,0,0,.5); border: 2px solid rgba(255,211,77,.7); color: #ffd34d; border-radius: 10px; }
+.overlay.dmg { z-index: 60; }
+.dmg-box { width: 352px; max-height: 620px; overflow-y: auto; background: #120f1a; border: 2px solid #ffd34d; border-radius: 16px; padding: 12px 12px 14px; color: #eee; }
+.dmg-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.dmg-head > b { font-size: 18px; color: #ffd76a; }
+.dmg-tabs { display: flex; gap: 4px; margin-left: auto; }
+.dmg-tabs button { padding: 4px 10px; font-size: 13px; border-radius: 8px; background: #2a2535; color: #ccc; border: 1px solid #555; }
+.dmg-tabs button.on { background: #ffd34d; color: #000; border-color: #ffd34d; font-weight: 900; }
+.dmg-x { width: 30px; height: 30px; padding: 0; border-radius: 50%; background: #2a2535; color: #fff; border: 1px solid #666; font-size: 14px; }
+.dmg-row { display: grid; grid-template-columns: 18px 92px 1fr 52px 34px; align-items: center; gap: 5px; font-size: 13px; margin: 5px 0; }
+.dmg-rank { color: #ffd34d; font-weight: 900; text-align: center; }
+.dmg-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
+.dmg-bar { height: 12px; background: rgba(255,255,255,.08); border-radius: 6px; overflow: hidden; }
+.dmg-bar i { display: block; height: 100%; border-radius: 6px; }
+.dmg-num { text-align: right; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.dmg-pct { text-align: right; color: #c8d0dc; font-size: 12px; }
+.dmg-more, .dmg-empty { color: #aab; font-size: 12px; text-align: center; margin: 6px 0; }
+.dmg-elem-title { margin-top: 10px; font-size: 13px; color: #ffd76a; font-weight: 800; }
+.dmg-elem { display: flex; height: 14px; border-radius: 7px; overflow: hidden; margin: 5px 0; background: rgba(255,255,255,.08); }
+.dmg-elem i { display: block; height: 100%; }
+.dmg-elem-lab { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: #ddd; }
+.dmg-res { margin: 8px 0 4px; text-align: left; background: rgba(12,9,20,.92); border: 1px solid rgba(255,211,77,.35); border-radius: 12px; padding: 8px 10px; }
+.dmg-res:empty { display: none; }
+.dmg-res-title { font-size: 14px; font-weight: 900; color: #ffd76a; margin-bottom: 2px; }
+.dmg-res .dmg-row { grid-template-columns: 16px 84px 1fr 48px 32px; font-size: 12px; margin: 3px 0; }
+.overlay.boss-preview { z-index: 58; }
+.bp-box { width: 330px; background: linear-gradient(#1d1420, #110c16); border: 2px solid #ff4d6a; border-radius: 16px; padding: 14px 16px 16px; color: #eee; text-align: center; box-shadow: 0 0 30px rgba(255,40,70,.35); }
+.bp-head { font-size: 13px; color: #ff8a9a; font-weight: 800; letter-spacing: 1px; }
+.bp-box img { width: 150px; height: 130px; object-fit: contain; margin: 6px auto 0; display: block; filter: drop-shadow(0 0 10px rgba(255,60,80,.5)); }
+.bp-name { font-size: 24px; font-weight: 900; color: #ffd76a; margin-top: 2px; }
+.bp-tease { font-size: 15px; color: #fff4c8; margin: 6px 0 8px; font-style: italic; }
+.bp-weak { font-size: 13px; color: #ddd; margin-bottom: 6px; }
+.bp-skill { font-size: 13px; line-height: 1.5; color: #e8e0f0; text-align: left; background: rgba(255,255,255,.06); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; }
+.bp-skill b { color: #ffb347; }
+.bp-box .go { width: 100%; }

@@ -7,7 +7,7 @@ const FX = {
   CRIT_STYLE: 2,   // 暴擊數字用哪一款（預覽頁有 1、2、3）；工單08b 定用 2（拿掉「暴擊」字，後面炸一團紅色爆炸）
   STATUS_STYLE: { poison: 1, curse: 1, fire: 1, ice: 1, bolt: 1 }, // 屬性特效用哪一款（預覽頁有 1、2）
   FREEZE_STYLE: 2, // 冰凍用哪一款（預覽頁「冰凍」有 1、2；工單10 董事長選 2）
-  MERGE_STYLE: 3,  // 合成升階特效用哪一款（預覽頁「合成」有 1、2、3；工單10 遊戲裡用 3 柔光）
+  MERGE_STYLE: 4,  // 合成升階特效用哪一款（1、2、3 舊款；工單20 改 4＝pick5 合成 C：程式碼從四周吸進來＋六角形衝擊波）
   ELEM_LV: { fire: 1, ice: 1, poison: 1, bolt: 1, curse: 1 }, // 工單10：五種屬性特效現在是第幾級（遊戲裡由 game.js 算，預覽頁用按鈕切）
   LV_OFF: false,   // true＝不分級（預覽頁舊的「屬性」分區用，維持款1／款2 的樣子）
   busyN: 0,        // 場上有幾隻怪（怪很多時 3 級特效減量）
@@ -949,7 +949,7 @@ const MERGE_FX = { time: [0, 0, 0.7, 0.85, 1.0, 1.3], size: [0, 0, 1, 1.25, 1.55
 // 款3「柔光」（工單10）：沒有圓圈，一層淡淡半透明的光往外散開再慢慢淡掉；階數越高越大、停越久
 const MERGE_FX3 = { time: [0, 0, 0.9, 1.1, 1.4, 1.9], size: [0, 0, 1, 1.3, 1.7, 2.3], alpha: 0.42, white: 0.6 };
 function fxMergeColor(tier) { return (typeof TIER_COLORS !== 'undefined' && TIER_COLORS[tier - 1]) || '#ffffff'; }
-function fxMergeTime(tier, style = 1) { const T = Math.min(5, tier); return (style === 3 ? MERGE_FX3.time[T] : MERGE_FX.time[T]) || 0.7; }
+function fxMergeTime(tier, style = 1) { const T = Math.min(5, tier); return (style === 4 ? MERGE_FX4.time[T] : style === 3 ? MERGE_FX3.time[T] : MERGE_FX.time[T]) || 0.7; }
 // 顏色跟白色混（混越多越淡、越不飽和）
 function fxSoftRGB(hex, w) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
@@ -971,7 +971,57 @@ function fxDrawMerge3(c, e) {
   c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
   c.restore();
 }
+// 款4（工單20，pick5 合成 C）：發光的程式碼字從四周被吸進道具中間 → 「砰」分層強光 → 六角形衝擊波往外擴 → 小碎光
+const MERGE_FX4 = { time: [0, 0, 1.05, 1.15, 1.3, 1.6], size: [0, 0, 1, 1.15, 1.35, 1.7], pull: 0.5, glyphs: '01{}<>/#=;$&*[]()=>!?%01010110xA3F9C' };
+function fxHash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+function fxHexPath(c, x, y, r) { c.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
+function fxDrawMerge4(c, e) {
+  const M = MERGE_FX4, T = Math.min(5, e.tier), k = M.size[T] || 1, lt = e.max - e.t, P = M.pull * e.max / M.time[2];
+  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, R0 = Math.max(e.w, e.h) * 0.5, sd = Math.floor((e.seed || 0) * 100);
+  c.save();
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (lt < P + 0.04) { // 1) 程式碼從四周被吸進來（有拖尾）
+    const n = 14 + T * 4;
+    for (let i = 0; i < n; i++) {
+      const h = j => fxHash(i * 7 + sd + j);
+      const ch = M.glyphs[Math.floor(h(1) * M.glyphs.length)], size = 7 + h(2) * 7, sp = 0.7 + h(3) * 0.6, a0 = h(4) * Math.PI * 2;
+      const col = h(5) < 0.7 ? '#7ff4ff' : h(5) < 0.88 ? '#7dff9a' : '#ffffff';
+      c.font = `900 ${size}px ui-monospace, Menlo, monospace`;
+      for (let j = 4; j >= 0; j--) {
+        const u = Math.max(0, Math.min(1, (lt - j * 0.025) / P * sp * 1.15 - h(6) * 0.25));
+        if (u <= 0 || u >= 1) continue;
+        const R = (1 - u * u) * (R0 * 1.6 + 40 * k + h(7) * 30), a = a0 + u * 1.5;
+        c.globalAlpha = j ? (5 - j) / 5 * 0.22 : 0.95; c.fillStyle = col;
+        c.fillText(ch, cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.75);
+      }
+    }
+    const g = Math.min(1, lt / P); // 中間越來越亮
+    c.globalAlpha = 0.25 + 0.45 * g; c.fillStyle = 'rgba(53,224,232,.5)'; c.beginPath(); c.arc(cx, cy, R0 * (0.6 + 0.4 * g), 0, Math.PI * 2); c.fill();
+  }
+  const b = lt - P;
+  if (b > -0.06) { // 2) 砰：白 → 青 → 金的分層強光＋光芒條
+    const q = Math.max(0, Math.min(1, b / (e.max - P))), pre = b < 0 ? (b + 0.06) / 0.06 : 1;
+    c.globalCompositeOperation = 'lighter';
+    for (const [col, r, al] of [['255,215,106', 1.6 + q * 1.4, 0.55], ['53,224,232', 1.1 + q, 0.7], ['255,255,255', 0.7 + q * 0.4, 0.9]]) {
+      const RR = R0 * r * k, gr = c.createRadialGradient(cx, cy, 0, cx, cy, RR);
+      gr.addColorStop(0, `rgba(${col},${al * (1 - q) * pre})`); gr.addColorStop(1, `rgba(${col},0)`);
+      c.globalAlpha = 1; c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, RR, 0, Math.PI * 2); c.fill();
+    }
+    if (q < 0.5) { c.save(); c.translate(cx, cy); c.globalAlpha = (1 - q * 2) * pre; c.fillStyle = '#fff6c0'; for (let i = 0; i < 10; i++) { c.rotate(Math.PI / 5); const L = (R0 * 0.8 + q * 90 * (0.6 + fxHash(i + sd) * 0.6)) * k; c.beginPath(); c.moveTo(0, -2); c.lineTo(L, 0); c.lineTo(0, 2); c.fill(); } c.restore(); }
+    c.globalCompositeOperation = 'source-over';
+    if (b > 0) { // 3) 六角形衝擊波
+      for (let i = 0; i < (T >= 4 ? 2 : 1); i++) {
+        const qq = Math.max(0, Math.min(1, q - i * 0.15)); if (qq <= 0 || qq >= 1) continue;
+        c.globalAlpha = 1 - qq; c.strokeStyle = '#7ff4ff'; c.lineWidth = 3 * (1 - qq) + 0.6; c.shadowColor = '#35e0e8'; c.shadowBlur = 10;
+        fxHexPath(c, cx, cy, (R0 * 0.5 + qq * 95) * k); c.stroke(); c.shadowBlur = 0;
+      }
+      if (q < 0.6) { c.fillStyle = '#fff6c0'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + fxHash(i + sd), d = R0 * 0.4 + q * 120 * (0.5 + fxHash(i + 3 + sd)) * k; c.globalAlpha = 1 - q / 0.6; c.fillRect(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, 2, 2); } }
+    }
+  }
+  c.restore();
+}
 function fxDrawMerge(c, e) {
+  if (e.style === 4) { fxDrawMerge4(c, e); return; }
   if (e.style === 3) { fxDrawMerge3(c, e); return; }
   const p = 1 - e.t / e.max; // 0 → 1
   const T = Math.min(5, e.tier), k = MERGE_FX.size[T] || 1, col = fxMergeColor(T);

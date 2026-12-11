@@ -183,10 +183,17 @@ function lightTalent(id) {
   META.shards -= c.cost;
   const t = talState();
   t.lit.push(id);
-  for (const n of c.nb) if (!t.seen.includes(n)) t.seen.push(n); // 揭開旁邊的格子
+  const fresh = [];
+  for (const n of c.nb) if (!t.seen.includes(n)) { t.seen.push(n); fresh.push(n); } // 揭開旁邊的格子
+  if (fresh.length) talSand = { from: id, cells: fresh, t0: performance.now() / 1000, parts: [] }; // 工單20（挑款④B）：沙浪推開
   saveMeta();
   return true;
 }
+// 工單20（pick5 細沙迷霧 B）：點亮後，新揭開的格子一圈沙浪往外推開（邊緣不規則），邊上的沙往外噴
+let talSand = null;
+const TAL_SAND_T = 1.0;
+function talSandK(now) { if (!talSand) return null; const k = (now - talSand.t0) / TAL_SAND_T; return k >= 1.6 ? (talSand = null) : k; }
+function talSandHash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
 function talentSpent() { return talState().lit.reduce((a, id) => a + TALENT_BOARD.byId.get(id).cost, 0); }
 // 免費洗點：全部退回晶片，迷霧保留已揭開的
 function resetTalents() {
@@ -589,7 +596,8 @@ function drawTalents() {
 const talFog = { cv: null, key: '', ox: 0, oy: 0, fk: 0.5 };
 function talFogBuild() {
   const S = TV.S * TV.k, t = talState();
-  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}`;
+  const sk = talSandK(performance.now() / 1000);
+  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}|${sk == null ? '' : Math.floor(Math.min(1, sk) * 40)}`;
   if (talFog.key === key && talFog.cv) return;
   talFog.key = key;
   const lim = TV.S * 15.5 * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
@@ -603,9 +611,20 @@ function talFogBuild() {
   g.fillStyle = talNoisePattern(g); g.fillRect(0, 0, cv.width, cv.height);
   g.globalCompositeOperation = 'destination-out';
   const hole = S * 2.2 * fk; // 工單18：格子拉開了，揭霧的洞跟著大一點
+  const src = talSand && TALENT_BOARD.byId.get(talSand.from);
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
     const x = (hw + c.px * S) * fk, y = (hh + c.py * S) * fk;
+    if (sk != null && sk < 1 && talSand.cells.includes(c.id)) { // 沙浪：從點亮的格子那邊往外推，洞一點一點撐開（邊緣不規則）
+      const d = src ? Math.hypot(c.px - src.px, c.py - src.py) : 1, k = Math.max(0, Math.min(1, (sk - 0.1 * d) / 0.8));
+      const e = 1 - Math.pow(1 - k, 3), R = hole * e;
+      if (R > 1) {
+        g.fillStyle = '#000'; g.beginPath();
+        for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2, rr = R * (0.8 + 0.2 * talSandHash(i + c.px * 13 + c.py * 7)); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.86); }
+        g.fill();
+      }
+      continue;
+    }
     const gr = g.createRadialGradient(x, y, hole * 0.45, x, y, hole);
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr; g.beginPath(); g.arc(x, y, hole, 0, Math.PI * 2); g.fill();
@@ -622,8 +641,9 @@ function drawTalFog(ctx0, now, dpr) {
   const W = TV.W, H = TV.H, S = TV.S * TV.k;
   talFogBuild();
   dpr = 1; // 霧本來就是模糊的沙塵，用 1 倍解析度就好（手機比較不卡）
+  const sandOn = !!talSand;
   const view = `${talFog.key}|${TV.x.toFixed(1)}|${TV.y.toFixed(1)}|${dpr}`;
-  if (view === talFogView) return;
+  if (view === talFogView && !sandOn) return;
   talFogView = view;
   const L = talFogLayer;
   if (L.width !== Math.round(W * dpr) || L.height !== Math.round(H * dpr)) { L.width = Math.round(W * dpr); L.height = Math.round(H * dpr); }
@@ -648,6 +668,29 @@ function drawTalFog(ctx0, now, dpr) {
     ctx.globalAlpha = 0.5 + 0.4 * pulse; ctx.lineWidth = 2.2 * TV.k; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.35, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
+  if (talSand) drawTalSand(ctx, now, S);
+}
+// 噴出去的沙粒（畫在霧那張 canvas 上，螢幕座標）
+function drawTalSand(ctx, now, S) {
+  const ts = talSand, k = (now - ts.t0) / TAL_SAND_T, src = TALENT_BOARD.byId.get(ts.from);
+  const dt = Math.min(0.05, now - (ts.last || now)); ts.last = now;
+  if (k < 0.9 && ts.parts.length < 320) for (const id of ts.cells) {
+    const c = TALENT_BOARD.byId.get(id); if (!c) continue;
+    const p = talPos(c), d = src ? Math.hypot(c.px - src.px, c.py - src.py) : 1, kk = Math.max(0, Math.min(1, (k - 0.1 * d) / 0.8));
+    if (kk <= 0 || kk >= 1) continue;
+    const R = S * 2.2 * (1 - Math.pow(1 - kk, 3));
+    for (let i = 0; i < 4; i++) {
+      const a = Math.random() * Math.PI * 2, sp = (60 + Math.random() * 90) * TV.k;
+      ts.parts.push({ x: p.x + Math.cos(a) * R, y: p.y + Math.sin(a) * R * 0.86, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 - 50 * TV.k, life: 0.6 + Math.random() * 0.5, age: 0, r: (1 + Math.random() * 1.6) * Math.max(0.8, TV.k), col: ['#c9a36a', '#b38a52', '#dcbc86'][Math.floor(Math.random() * 3)] });
+    }
+  }
+  for (const q of ts.parts) {
+    q.age += dt; if (q.age > q.life) continue;
+    q.vy += 260 * TV.k * dt; q.x += q.vx * dt; q.y += q.vy * dt;
+    ctx.globalAlpha = Math.max(0, 1 - q.age / q.life); ctx.fillStyle = q.col; ctx.fillRect(q.x, q.y, q.r * 1.6, q.r * 1.6);
+  }
+  ctx.globalAlpha = 1;
+  ts.parts = ts.parts.filter(q => q.age <= q.life);
 }
 function renderTalCard() {
   const box = talEl('talCard');

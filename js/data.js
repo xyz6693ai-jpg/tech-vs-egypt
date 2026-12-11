@@ -89,7 +89,7 @@ const ITEMS = {
   // ---- 工單05 新遺物 ----
   beetle: {
     kind: 'buf', name: '聖甲蟲', short: '聖甲蟲', buff: 'gold', shape: ['X'], price: 5, color: '#c9a227', from: 6,
-    val: [1, 2.2, 4.6, 9.5, 20], note: '旁邊的武器每打死一隻怪，多拿金幣（小數會累積）',
+    val: BEETLE_GOLD, note: '旁邊的武器每打死一隻怪，多拿金幣（小數會累積）',
   },
   mask: {
     kind: 'buf', name: '法老面具', short: '面具', buff: 'area', shape: ['XX', 'XX'], price: 7, color: '#d4a017', from: 6,
@@ -210,8 +210,10 @@ const BAL = {
 const FIELD_GROW = 194;
 
 // 價錢（工單14 公式總表）：買價 = 基礎價 × 1.25 × 2^(階−1)（四捨五入）；賣價 = max(1, floor(買價 ÷ 2))
-function itemPrice(id, tier) { return Math.round(ITEMS[id].price * FORMULA.priceMul * Math.pow(2, tier - 1)); }
-function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier) / FORMULA.sellDiv)); }
+// 工單20（平衡單07）：階級價格倍率 TIER_PRICE [1/2/4/7.5/12]；賣價退三成，天賦 SELL 每格 +5%，最高五成
+function itemPrice(id, tier) { return Math.round(ITEMS[id].price * FORMULA.priceMul * TIER_PRICE[tier - 1]); }
+function sellRate() { return Math.min(SELL_REFUND.max, SELL_REFUND.base + (typeof tal === 'function' ? tal('sellUp') : 0)); }
+function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier) * sellRate())); }
 
 // 怪物（工單14：數字照公式總表 FORMULA.monBase；抗性、弱點改成看章節，照怪物弱點表 CHAPTERS）
 // hp 血量、spd 每秒走幾點（戰場寬 390）、atk 每次打玩家扣幾滴、hit 幾秒打一次、gold 打死給幾算力、shard 給幾資料晶片
@@ -247,7 +249,7 @@ const ECON = {
   startLife: FORMULA.startLife,     // 工單14：開局 20 血
   waveBonus: FORMULA.waveBonus,     // 打完第 w 波給的錢
   killGold: FORMULA.killGoldDecay,  // 打死怪的算力 × 這個倍數（小數會累積；越後面越少）
-  rerollCost: REROLL_COST, // 同一波第 n 次刷新（n 從 0 算）：1、2、4、7、11…，下一波回到 1（balance.js）
+  rerollCost: REROLL07, // 工單20（平衡單07）：同一波第 n 次刷新（n 從 0 算）＝3＋2n(n＋1)：3、7、15、27…，下一波回到 3（balance.js REROLL07）
   shopSlots: 3,
 };
 
@@ -383,13 +385,14 @@ function pickWeighted(ids, w, wf = itemWeight) {
   for (const k of ids) { r -= wf(k, w); if (r < 0) return k; }
   return ids[0];
 }
-// luck：天賦 tierLuck，二階以上的機率 ×(1＋luck)（工單15：之後平衡給數字）
+// 工單20（平衡單07）：1～5 階機率表 SHOP_TIER07（balance.js）。luck＝天賦 tierLuck（LUCK1～4 各 0.25，滿 1.0），只影響 4、5 階
 function tierOdds(w, luck = 0) {
-  const m = 1 + luck;
-  const up = [2, 3, 4, 5].map(t => tierBase(t, w) * m);
-  const s = up.reduce((a, b) => a + b, 0), k = s > 0.95 ? 0.95 / s : 1;
-  const o = up.map(v => v * k);
-  return [1 - o.reduce((a, b) => a + b, 0), ...o];
+  const T = SHOP_TIER07, L = Math.max(0, Math.min(1, luck));
+  const lin = (o, ref = o.from) => w < o.from ? 0 : Math.max(0, Math.min(o.cap, o.at + o.step * (w - ref)));
+  const t2 = lin(T.t2), t3 = lin(T.t3);
+  const t4 = lin(T.t4, T.t4.ref) * (T.t4.noLuck + (1 - T.t4.noLuck) * L);
+  const t5 = lin(T.t5) * L;
+  return [1 - t2 - t3 - t4 - t5, t2, t3, t4, t5];
 }
 
 const CRIT_MULT = BAL.critMult;

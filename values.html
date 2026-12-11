@@ -90,7 +90,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
 
   /* ---------- 1 總數 ---------- */
   const kc = {}; KINDS.forEach(k => kc[k] = TAL.filter(t => talKind(t.id) === k));
-  const shopFrom = t => t === 1 ? 1 : SHOP_TIER.from[t];
+  const shopFrom = t => t === 1 ? 1 : SHOP_TIER07[`t${t}`].from; // 工單20：平衡單07 的表
   const elemCount = {}; IDS.forEach(id => { const e = itemElem(ITEMS[id]); elemCount[e] = (elemCount[e] || 0) + 1; });
   const totals = [
     ['天賦盤總格數（含中心）', TAL.length, 'js/balance.js → TALENT_ROWS 的行數'],
@@ -107,7 +107,8 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     ['　└ 召喚出來的（蟲巢小蟲）', summons.length, 'MONSTERS 裡 summon'],
     ['　└ 精英', MONSTER_IDS.filter(k => MONSTERS[k].elite).length, 'MONSTERS 裡 elite：遊戲裡沒有精英怪'],
     ['　└ 王', bosses.length, 'MONSTERS 裡 boss（每章 1 隻，CHAPTERS）'],
-    ['王招式（有寫招式的王）', moves.length, 'MONSTERS 的 moves：都沒寫，王只有普通攻擊'],
+    ['王技能（有招式的王）', Object.keys(BOSS_SKILL).length, 'js/balance.js → BOSS_SKILL（工單20，平衡單09）'],
+    ['三個按鍵', Object.keys(HOTKEYS).length, 'js/balance.js → HOTKEYS（Ctrl+C／Ctrl+Z／Backspace）'],
     ['小怪技能種類', new Set(Object.values(MONSTERS).map(m => m.skill).filter(Boolean)).size, 'js/data.js → NEW_SKILL（數字在 MON_SKILL）'],
     ['資料裡有、但不會出場的怪', unused.length, unused.length ? `MONSTERS 裡 ${unused.join('、')}（舊的同章新怪，出怪表沒排）` : '無'],
     ['章節', CHAPTER_N, 'js/balance.js → CHAPTER_N'],
@@ -133,7 +134,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   page('總數', [
     sec('總數（每一項旁邊是資料來源）', '每次打開都重新算', ['項目', '現在', '資料來源'], totals, { num: [1], srcCol: 2 }),
     sec('天賦盤格數拆開', 'js/balance.js → TALENT_ROWS', ['種類', '格數', '哪幾格'], [...KINDS.map(k => [k, kc[k].length, kc[k].length > 12 ? `${kc[k][0].id}…${kc[k][kc[k].length - 1].id}` : kc[k].map(t => t.id).join('、')]), ['合計', TAL.length, '']], { num: [1], sumLast: true }),
-    sec('道具按階級', 'js/data.js → ITEMS、TIER_MAX；balance.js → SHOP_TIER', ['階', '道具件數', '商店從第幾波賣'], tiers.map(t => [`${t} 階`, IDS.length, shopFrom(t) >= 9999 ? '不賣（只能合成）' : `第 ${shopFrom(t)} 波`]), { num: [1] }),
+    sec('道具按階級', 'js/data.js → ITEMS、TIER_MAX；balance.js → SHOP_TIER07', ['階', '道具件數', '商店從第幾波賣'], tiers.map(t => [`${t} 階`, IDS.length, shopFrom(t) >= 9999 ? '不賣（只能合成）' : `第 ${shopFrom(t)} 波${t === 5 ? '（要點天賦 LUCK）' : ''}`]), { num: [1] }),
     sec('道具按屬性', 'js/data.js → ITEMS', ['屬性', '武器', '遺物', '合計'], Object.keys(elemCount).map(e => [EN[e] || e, ATK_IDS.filter(i => itemElem(ITEMS[i]) === e).length, BUF_IDS.filter(i => itemElem(ITEMS[i]) === e).length, elemCount[e]]), { num: [1, 2, 3] }),
     sec('怪物按章節（照 waveMix 算真的會出的）', 'js/data.js → waveMix()、MONSTERS', ['章', '一般怪', '王', '這章新出場'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, m = chMon(c), prev = new Set(); for (let j = 1; j < c; j++) chMon(j).forEach(k => prev.add(k)); return [`第 ${c} 章`, m.length, 1, m.filter(k => !prev.has(k)).map(k => MONSTERS[k].name).join('、') || '—']; }), { num: [1, 2] }),
   ], `<div class="big">${bigNums.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>`);
@@ -161,14 +162,18 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   page('武器道具', [
     sec('武器', 'js/data.js → ITEMS（dmg、every、shape）、itemPrice()', ['名稱', '屬性', '佔幾格', '每幾秒', ...tierCols.map(c => `傷害${c}`), ...tierCols.map(c => `價錢${c}`), '第幾波起'], ATK_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.every, ...tiers.map(t => r2(d.dmg[t - 1])), ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }),
     sec('遺物（加強類）', 'js/data.js → ITEMS、itemPrice()', ['名稱', '屬性', '佔幾格', '加什麼', ...tierCols.map(c => `價錢${c}`), '第幾波起'], BUF_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.buff, ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 4, 5, 6, 7, 8, 9] }),
-    sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['賣出價＝價錢 ÷', FORMULA.sellDiv], ['價錢倍數', FORMULA.priceMul]], { num: [1] }),
+    sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA、TIER_PRICE、SELL_REFUND', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['階級價錢倍數 1～5 階（平衡單07）', TIER_PRICE.join('／')], ['賣出回收（開局／最多，天賦 SELL 每格 +5%）', `${pct(SELL_REFUND.base)}／${pct(SELL_REFUND.max)}`], ['價錢倍數', FORMULA.priceMul]], { num: [1] }),
+    sec('共鳴（工單20，平衡單07）', 'js/balance.js → RESONANCE', ['項目', '值'], [['同屬性幾件以上', RESONANCE.need], ['主線：同屬性武器傷害 +', pct(RESONANCE.main)], ['冥界：同屬性武器傷害 +', pct(RESONANCE.hell)], ['怎麼算件數', '武器看自己的系（狗＝火…），遺物看屬性；背包裡（後備不算）']]),
+    sec('聖甲蟲（多拿算力）', 'js/balance.js → BEETLE_GOLD', ['階', '每殺一隻多拿'], BEETLE_GOLD.map((v, i) => [`${i + 1} 階`, v]), { num: [1] }),
   ]);
 
   /* ---------- 5 怪物和王 ---------- */
   const resTxt = r => Object.entries(r || {}).map(([e, v]) => `${EN[e]}${pct(v)}`).join('、') || '—';
   page('怪物和王', [
     sec('一般怪（第 1 波的底數，之後照波數成長）', 'js/data.js → MONSTERS；balance.js → FORMULA.monBase、NEW_MON', ['名稱', '血', '攻擊', '幾秒打一次', '走速', '算力', '晶片', '護甲', '弱點', '抗性', '技能'], [...normal, ...summons].map(k => { const m = MONSTERS[k]; return [m.name + (m.summon ? '（召喚）' : ''), m.hp, m.atk, m.hit, m.spd, m.gold, m.shard, m.armor ? pct(m.armor) : '—', m.weak ? EN[m.weak] : '看章節', m.nmon ? resTxt(m.resist) : '看章節', m.say || '—']; }), { num: [1, 2, 3, 4, 5, 6], wrap: [10] }),
-    sec('王（每章一隻）', 'js/balance.js → CHAPTERS、FORMULA.bossFirst', ['章', '王', '場景', '弱點', '抗性', '攻擊', '首次血量 ×', '招式'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, C = CHAPTERS[c]; return [c, C.name, C.scene, EN[C.weak], resTxt(C.resist), C.bossAtk, FORMULA.bossFirst[c], MONSTERS[`boss${c}`].moves || '普通攻擊']; }), { num: [0, 5, 6] }),
+    sec('王（每章一隻）', 'js/balance.js → CHAPTERS、FORMULA.bossFirst、BOSS_SKILL', ['章', '王', '場景', '弱點', '抗性', '攻擊', '首次血量 ×', '招式'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, C = CHAPTERS[c]; return [c, C.name, C.scene, EN[C.weak], resTxt(C.resist), C.bossAtk, FORMULA.bossFirst[c], BOSS_SKILL[c] ? BOSS_SKILL[c].skill : '普通攻擊']; }), { num: [0, 5, 6] }),
+    sec('王技能（工單20，決定總表＋平衡單09）', 'js/balance.js → BOSS_SKILL', ['章', '招式', '每幾秒', '蓄力幾秒', '說明', '預兆', '預告台詞', '開場白', '其他數字'], Object.entries(BOSS_SKILL).map(([c, S]) => [c, S.skill, Array.isArray(S.every) ? S.every.join('→') : S.every || (S.p2 && S.p2.every) || (S.format && `第三段 ${S.format.every}`) || '血一半時', S.charge || (S.p2 && S.p2.charge) || (S.format && S.format.charge) || '—', S.say, S.omen, S.tease, S.open, JSON.stringify(Object.fromEntries(Object.entries(S).filter(([k]) => !['skill', 'kind', 'say', 'omen', 'tease', 'open', 'every', 'charge'].includes(k))))]), { num: [0], wrap: [4, 5, 8] }),
+    sec('三個按鍵（工單20）', 'js/balance.js → HOTKEYS、HOTKEY_UPG', ['按鍵', '冷卻秒', '打倒第幾章的王後解鎖', '做什麼', '天賦 Key（升級減冷卻，還沒排格子）'], Object.values(HOTKEYS).map(H => [H.name, H.cd, H.unlock || '開局就有', H.back ? `倒回／拉回 ${H.back} 秒` : '打斷王蓄力（剩下的蓄力時間補回王的冷卻）', `${H.key}＝${HOTKEY_UPG[H.key]}`]).concat([['冷卻最短', HOTKEY_UPG.cdMin, '', '', '']]), { num: [1] }),
     sec('小怪技能', 'js/balance.js → MON_SKILL', ['技能', '數字'], Object.entries(MON_SKILL).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v])),
     sec('成長', 'js/balance.js → FORMULA.hpGrowth', ['章', '每波血量 ×'], Object.entries(FORMULA.hpGrowth).map(([k, v]) => [k === 'endless' ? '無盡' : k, v]), { num: [1] }),
   ]);
@@ -178,7 +183,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   page('經濟和商店', [
     sec('開局', 'js/data.js → ECON；balance.js → SHOP_LOCK', ['項目', '值'], [['開局算力', ECON.startGold], ['開局血量', ECON.startLife], ['商店格數', ECON.shopSlots], ['商店鎖定次數', SHOP_LOCK.start]], { num: [1] }),
     sec('每波', 'FORMULA.waveBonus、killGoldDecay、checkpointGold()', ['波', '過關獎金', '殺怪算力倍數', '從這波開打的開局算力'], ws.map(w => [w, r2(FORMULA.waveBonus(w)), r2(FORMULA.killGoldDecay(w)), checkpointGold(w)]), { num: [0, 1, 2, 3] }),
-    sec('刷新價錢（同一波第 n 次）', 'js/balance.js → REROLL_COST', ['第幾次', '價錢'], [0, 1, 2, 3, 4, 5].map(n => [n + 1, REROLL_COST(n)]), { num: [0, 1] }),
+    sec('刷新價錢（同一波第 n 次，平衡單07：3＋2r(r＋1)）', 'js/balance.js → REROLL07', ['第幾次', '價錢'], [0, 1, 2, 3, 4, 5].map(n => [n + 1, REROLL07(n)]), { num: [0, 1] }),
     sec('背包擴充', 'js/balance.js → PACK_STEPS', ['階段', '寬×高', '格數'], PACK_STEPS.map((p, i) => [i, `${p[0]}×${p[1]}`, p[0] * p[1]]), { num: [0, 2] }),
     sec('七日登入', 'js/balance.js → LOGIN_CHIPS、LOGIN_DAY7', ['第幾天', '獎勵'], [...LOGIN_CHIPS.map((v, i) => [i + 1, `${v} 晶片`]), [LOGIN_CHIPS.length + 1, `${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`]], { num: [0] }),
     sec('廣告和付費', 'js/balance.js → ADS、TAL_PAGES、NO_ADS_PRICE', ['項目', '值'], [...Object.entries(ADS), ['天賦第 2 頁永久解鎖要看幾次', TAL_PAGES.adNeed], ['天賦第 3 頁', TAL_PAGES.price], ['去除廣告', NO_ADS_PRICE]]),
@@ -187,7 +192,8 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
 
   /* ---------- 7 機率 ---------- */
   page('機率', [
-    sec('商店每格出幾階（沒點天賦）', 'js/data.js → tierOdds()；balance.js → SHOP_TIER', ['波', ...tierCols], ws.map(w => [w, ...tierOdds(w).map(pct)]), { num: [0, 1, 2, 3, 4, 5] }),
+    sec('商店每格出幾階（沒點天賦）', 'js/data.js → tierOdds()；balance.js → SHOP_TIER07（平衡單07）', ['波', ...tierCols], ws.map(w => [w, ...tierOdds(w).map(pct)]), { num: [0, 1, 2, 3, 4, 5] }),
+    sec('商店每格出幾階（LUCK 四格全點）', 'js/data.js → tierOdds(w, 1)；天賦 LUCK1～4 tierLuck', ['波', ...tierCols], ws.map(w => [w, ...tierOdds(w, 1).map(pct)]), { num: [0, 1, 2, 3, 4, 5] }),
     sec('商店每格是哪一件（第 1／10／30 波）', 'js/data.js → itemOdds()', ['道具', '第1波', '第10波', '第30波'], IDS.map(id => [ITEMS[id].name, ...[1, 10, 30].map(w => pct(itemOdds(id, w)))]), { num: [1, 2, 3] }),
     sec('三選一', 'js/data.js → ELEM_PICK_CHANCE、ELEM_PICK_HAVE、pickAfter()', ['項目', '值'], [['換成屬性特別選項的機率', pct(ELEM_PICK_CHANCE)], ['背包有這屬性時被抽到 ×', ELEM_PICK_HAVE], ['哪幾波打完有三選一（1～30 波）', Array.from({ length: 30 }, (_, i) => i + 1).filter(w => pickAfter(w)).join('、')]]),
     sec('出怪比例（每章第 4 波）', 'js/data.js → waveMix()', ['章', '比例'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, m = waveMix(c * CHAPTER_WAVES - 1); return [c, Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, p]) => `${MONSTERS[k].name} ${pct(p)}`).join('、')]; }), { num: [0] }),
@@ -196,8 +202,8 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   /* ---------- 8 冥界和奇點編譯 ---------- */
   const sing = ADMIN_ANIM.lines.find(l => /奇點/.test(l.txt)) || {};
   page('冥界和奇點編譯', [
-    sec('無盡冥界', 'js/balance.js → FORMULA.hpGrowth.endless、ADS、ENDLESS_BG', ['項目', '值'], [['從第幾波開始', CHAPTER_N * CHAPTER_WAVES + 1], ['每波血量 ×', FORMULA.hpGrowth.endless], ['回溯次數（每局）', ADS.rewindEndless], ['背景', ENDLESS_BG], ['出怪', '全部小怪都出（waveMix 的無盡規則）']]),
-    sec('奇點編譯', 'js/balance.js → ADMIN_ANIM、LOGIN_DAY7', ['項目', '值'], [['狀態', sing.open ? '已開放' : '還沒做（通關畫面那行上鎖）'], ['洗盤券從哪來', `七日登入第 ${LOGIN_CHIPS.length + 1} 天 ×${LOGIN_DAY7.ticket}`], ['什麼時候能用', LOGIN_DAY7.note]]),
+    sec('無盡冥界', 'js/balance.js → FORMULA.hpGrowth.endless、ADS、ENDLESS_BG、HELL', ['項目', '值'], [['從第幾波開始', CHAPTER_N * CHAPTER_WAVES + 1], ['開局算力（平衡單08）', HELL.startGold], ['鎖定碼', `第 ${HELL.lockCode.from} 層起打倒王判定，機率 min(${pct(HELL.lockCode.max)}, ${pct(HELL.lockCode.base)}＋${pct(HELL.lockCode.per)}×(層−${HELL.lockCode.from}))`], ['共鳴', `+${pct(RESONANCE.hell)}`], ['每波血量 ×', FORMULA.hpGrowth.endless], ['回溯次數（每局）', ADS.rewindEndless], ['背景', ENDLESS_BG], ['出怪', '全部小怪都出（waveMix 的無盡規則）']]),
+    sec('奇點編譯', 'js/balance.js → ADMIN_ANIM、LOGIN_DAY7', ['項目', '值'], [['狀態', sing.open ? '已開放' : '還沒做（通關畫面那行上鎖）'], ['洗盤固定價（平衡單08）', `${SINGULARITY.washCost} 晶片`], ['鎖定格上限', SINGULARITY.lockMax], ['每天免費看廣告洗盤', SINGULARITY.freeAdPerDay], ['洗盤券從哪來', `七日登入第 ${LOGIN_CHIPS.length + 1} 天 ×${LOGIN_DAY7.ticket}`], ['什麼時候能用', LOGIN_DAY7.note]]),
   ]);
 
   /* ---------- 9 全部數字（作弊面板那批） ---------- */

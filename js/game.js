@@ -115,7 +115,7 @@ function newGame(startWave = 1) {
     startWave,
     life,
     maxLife: life,
-    gold: ECON.startGold + tal('startGold') + jumpGold(startWave), // 天賦「開局算力」
+    gold: startWave > CHAPTER_N * CHAPTER_WAVES ? HELL.startGold + tal('startGold') : ECON.startGold + tal('startGold') + jumpGold(startWave), // 天賦「開局算力」；工單20 冥界開局 3,200（平衡單08）
     phase: 'shop',
     open: startOpenCells(), // 開了的格子
     cellsBought: 0, // 工單15 起不再用（局內不買格子），留著讀舊存檔
@@ -160,6 +160,8 @@ function newGame(startWave = 1) {
     goldAcc: 0, // 聖甲蟲、殺怪金幣的小數
     statCache: new Map(),
     next: null, // 下一波要出的怪（先排好，買東西時可以預告）
+    dmgWave: { el: {} }, dmgLast: { el: {} }, dmgRun: { el: {} }, dmgMeta: {}, // 工單20：輸出統計
+    hk: { c: 0, z: 0, b: 0 }, hist: [], recentDead: [],                     // 工單20：三個按鍵、歐西里斯
   };
   const R0 = packRect(packStep());
   G.items.push(makeItem('drone', 1, R0.x, R0.y + 1));
@@ -388,6 +390,7 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   s.heal += tal('killHeal');
   s.base = d.dmg[tier - 1];
   s.dmg = d.dmg[tier - 1] * (1 + s.dmgUp + bo.dmg + s.talDmg + (s.main ? tal(`${s.main}Dmg`) : 0)) * Math.max(BAL.dmgDownFloor, 1 - s.dmgDown);
+  s.reso = resonanceMul(w); s.dmg *= s.reso; // 工單20：共鳴（同屬性 3 件，主線 +30%、冥界 +80%）
   s.every = d.every / (1 + s.rateUp + bo.rate + s.talRate);
   s.relicCrit = s.crit;
   s.crit = Math.min(BAL.critCap, s.crit + bo.crit + s.talCrit);
@@ -766,6 +769,7 @@ function spawn(type, at = null) {
     flash: 0, attacking: false, seed: Math.random() * 10, lungeT: 0, shakeT: 0, zapT: 0,
     stopX: STOP_X + d.size + rand(0, 26),
   });
+  if (d.boss) bossInit(G.monsters[G.monsters.length - 1]); // 工單20：王的技能
 }
 
 function aliveTargets(rangeX = RANGE_X) {
@@ -868,11 +872,17 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   }
   if (G.fogT > 0 && src && ITEMS[src.id].kind === 'atk') dmg *= 1 - MON_SKILL.fog.dmgDown;
   dmg = Math.max(1, Math.round(dmg));
+  // 工單18（挑款 3C）：這一下是什麼屬性（弱點、抗性的字；工單20 王技能、輸出統計也看它）
+  let el = null;
+  if (color) el = ELEM_KEYS.find(k => ELEMS[k].color === color) || null;
+  else if (src && ITEMS[src.id].kind === 'atk') { const me = fxMainElem(wstats(src).elem); el = me === 'none' ? null : me; }
+  if (def.boss) { dmg = bossTakeDamage(m, dmg, src, dot, el); if (dmg <= 0) { if (!dot) m.flash = 0.08; return; } } // 工單20：縮殼、沙牆、護盾、裝甲、吸能…
   if (m.shieldHp > 0) { // 石像護盾先吃傷害
     const a = Math.min(m.shieldHp, dmg);
     m.shieldHp -= a; dmg -= a; m.shieldHit = 0.15;
     if (dmg <= 0) { if (!dot) m.flash = 0.08; return; }
   }
+  dmgRecord(src, Math.min(dmg, m.hp), el); // 工單20：輸出統計
   m.hp -= dmg;
   if (def.skill === 'shield' && !m.shieldUsed && m.hp > 0 && m.hp < m.maxHp * MON_SKILL.shield.at) { // 第一次掉到半血：開一次護盾
     m.shieldUsed = true; m.shieldHp = m.maxHp * MON_SKILL.shield.hp; m.shieldPop = 0.4;
@@ -886,9 +896,6 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     if (!G.berserk) { m.x = Math.min(FIELD_W + 10, m.x + kb); m.attacking = false; } // 狂暴的怪不會被擊退
   }
   // 工單18（挑款 3C）：打到弱點變大＋「弱點」＋抖一下；打到抗性變灰、縮小
-  let el = null;
-  if (color) el = ELEM_KEYS.find(k => ELEMS[k].color === color) || null;
-  else if (src && ITEMS[src.id].kind === 'atk') { const me = fxMainElem(wstats(src).elem); el = me === 'none' ? null : me; }
   const hk = el && m.weak === el ? 'weak' : el && m.res && m.res[el] > 0 ? 'res' : null;
   fxDamageText(m, dmg, crit && !dot, hk === 'res' ? DMG_RES_COLOR : el ? DMG_COLOR[el] : (color || '#fff'), hk);
   if (m.hp <= 0) kill(m, src);
@@ -1280,6 +1287,9 @@ function drawFxTop() {
 function kill(m, src) {
   const def = MONSTERS[m.type];
   talentOnDeath(m);
+  noteDead(m); // 工單20：歐西里斯要救的
+  if (m.noDrop) { G.kills++; fxSparks(G.particles, m.x, m.y - 8, 8, ['#e8c77d', '#d4a95a']); return; } // 王叫出來、救起來的：不掉東西
+  lockCodeDrop(m); // 工單20：冥界第 10 層起打倒王掉鎖定碼
   if (def.skill === 'deathBurn' && m.x <= MON_SKILL.deathBurn.x && G.phase === 'fight' && G.life > 0) { // 工單17 N04 冥火木乃伊：死在門口炸基地
     G.beams.push({ kind: 'boom', x1: m.x, y1: m.y, x2: m.x, y2: m.y, r: 34, ry: 34 * laneK(), t: 0.35, max: 0.35 });
     fxSparks(G.particles, m.x, m.y - 10, 10, ['#ff7a2e', '#ffd34d', '#7a2cff']);
@@ -1298,6 +1308,7 @@ function kill(m, src) {
   if (def.boss) bossDown(m);
   if (sh > 0) {
     G.runShards += sh; META.shards += sh;
+    dropFx(m, sh); // 工單20（pick5 掉落 B）：晶片從沙裡轉著衝出來
     const os = !def.boss && G.texts.find(t => t.shardSum && t.t > 0.6);
     if (os) { os.val += sh; os.txt = `+${os.val}`; os.pop = 0.1; }
     else if (def.boss || G.texts.length < 30) G.texts.push({ x: m.x + 12, y: m.y - 18, txt: `+${sh}`, val: sh, shardSum: !def.boss, icon: 'ic_shard', emoji: '💎', color: '#9fe8ff', size: def.boss ? 20 : 13, t: 1 });
@@ -1628,6 +1639,7 @@ function update(dt) {
   G.hurt = Math.max(0, G.hurt - dt);
   G.shield = Math.max(0, (G.shield || 0) - dt);
   if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
+  resonanceWatch(dt); // 工單20：共鳴
 
   if (G.phase === 'fight') {
     G.waveT += dt;
@@ -1649,8 +1661,10 @@ function update(dt) {
     if (G.sandT > 0) G.sandT -= dt;
     if (G.fogT > 0) G.fogT -= dt;
     // 武器自動開火
+    weaponOffTick(dt); hotkeyTick(dt); // 工單20：被王停掉的武器、三個按鍵冷卻
     for (const w of G.items) {
       if (ITEMS[w.id].kind !== 'atk') continue;
+      if (w.offT > 0) continue; // 工單20：被定住、咬住、刪除、格式化
       w.cd -= dt * (G.sandT > 0 && G.sandUids && G.sandUids.has(w.uid) ? 1 - MON_SKILL.sand.rateDown : 1); // 工單17 沙暴：前排武器攻速 -20%
       if (w.cd <= 0) {
         if (fire(w)) w.cd = wstats(w).every;
@@ -1715,6 +1729,7 @@ function update(dt) {
       }
       if (m.curseT > 0) m.curseT -= dt;
       if (m.slowT > 0) m.slowT -= dt;
+      if (def.boss) bossTick(m, dt); // 工單20：王的蓄力、招式（冰住、咬住也照樣蓄力）
       if (G.berserk) { if (m.frozenT > 0) fxIceBreak(m); m.slowT = 0; m.frozenT = 0; m.stunT = 0; } // 狂暴的怪不怕變慢、冰凍、被咬停
       if (m.frozenT > 0) { m.frozenT -= dt; if (m.frozenT <= 0) { fxIceBreak(m); if (tal('frozenDmg')) m.slowT = TALENT_RULE.iceSlowTime + tal('slowTime'); } continue; } // 冰凍：不走也不打；解凍時冰晶碎掉（ICE10 解凍後減速重置）
       if (m.stunT > 0) { m.stunT -= dt; continue; } // 被機械狗咬到：停一下
@@ -1730,7 +1745,7 @@ function update(dt) {
         if (m.attacking) attackers--;
         const slow = m.slowT > 0 ? Math.max(0.1, 1 - TALENT_RULE.iceSlow - tal('slowUp')) : 1; // ICE04 寒霜減速 35%（ICE06 再 +5%）
         const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;             // CUR09 沉重枷鎖
-        m.x -= m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * (m.dashT > 0 ? 1 + MON_SKILL.dash.spdUp : 1) * (def.skill === 'dive' && m.age < MON_SKILL.dive.time ? 1 + MON_SKILL.dive.spdUp : 1) * dt;
+        m.x -= m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * (m.dashT > 0 ? 1 + MON_SKILL.dash.spdUp : 1) * (def.skill === 'dive' && m.age < MON_SKILL.dive.time ? 1 + MON_SKILL.dive.spdUp : 1) * (def.boss ? bossSpdMul(m) : 1) * dt;
         m.attacking = false;
       } else if (!m.attacking && attackers >= BAL.gate) {
         m.waiting = true; // 排隊等
@@ -1740,7 +1755,7 @@ function update(dt) {
         m.waiting = false;
         m.hitT -= dt;
         if (m.hitT <= 0) {
-          m.hitT = def.hit * (G.berserk ? BAL.berserk.hit : 1);
+          m.hitT = def.hit * (G.berserk ? BAL.berserk.hit : 1) * (def.boss ? bossHitMul(m) : 1);
           m.x -= 6; // 撲上去
           const B = BAL.berserk;
           // 受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪打基地 -10%
@@ -1791,6 +1806,7 @@ function update(dt) {
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
   }
   G.particles = G.particles.filter(p => p.life > 0);
+  tickDrops(dt);
   for (const t of G.texts) { t.t -= dt; t.y -= (t.crit ? 18 : 34) * dt; if (t.pop > 0) t.pop -= dt; if (t.shake > 0) t.shake -= dt; }
   G.texts = G.texts.filter(t => t.t > 0);
 }
@@ -1833,6 +1849,9 @@ function showBossTalk(c, isNew, then, chips = 0) {
 function winWave() {
   if (isBossWave(G.wave)) META.bossBest = Math.max(META.bossBest, G.wave);
   if (G.wave > CHAPTER_N * CHAPTER_WAVES) META.endlessBest = Math.max(META.endlessBest || 0, G.wave); // 無盡模式：記最高波數
+  dmgWaveEnd(); swapBackNow(); // 工單20：輸出統計換波、阿波菲斯換回來
+  for (const w of G.items) { w.offT = 0; w.offMax = 0; w.offLabel = null; }
+  G.hist = []; G.recentDead = []; G.hk = { c: 0, z: 0, b: 0 };
   const bonus = ECON.waveBonus(G.wave);
   G.gold += bonus;
   G.banner = { text: `過關 +${bonus}`, t: 1.6, gold: true };
@@ -2063,6 +2082,7 @@ function lose() {
     return;
   }
   clearSave();
+  swapBackNow();
   G.phase = 'lost';
   G.life = 0;
   // 第一局打到第 3 波以上倒下：保底至少 10 資料晶片（剛好點得起第 1 圈天賦）
@@ -2075,6 +2095,7 @@ function lose() {
   $('loseSub').textContent = `撐到第 ${G.wave} 波（第 ${Math.min(CHAPTER_N, chapterOf(G.wave))} 章${G.wave > CHAPTER_N * CHAPTER_WAVES ? '・無盡' : ''}）`;
   $('loseShards').textContent = `+${G.runShards}`;
   $('loseNote').textContent = `${G.floored ? '第一局保底 10 資料晶片｜' : ''}共 ${META.shards} 資料晶片，回主畫面點「天賦」`;
+  $('loseDmg').innerHTML = runDmgHtml(); // 工單20：整局輸出排行＋屬性比例
   $('loseRecord').classList.toggle('hidden', !record);
   renderLoseAds();
   $('loseScreen').classList.remove('hidden');
@@ -2150,7 +2171,7 @@ function drawField() {
   for (const p0 of spots.values()) {
     if (!artImg(fieldArtName(p0.it.id))) continue;
     const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && satSpot(p0.it, p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星橫掃時飛下來
-    if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); }
+    if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p); }
     else ents.push({ y: p.y, w: p });
   }
   for (const m of G.monsters) { const d = MONSTERS[m.type]; ents.push({ y: m.y + d.size * (MONSTER_FIT[m.type] ? MONSTER_FIT[m.type].foot : 1), m }); }
@@ -2159,7 +2180,7 @@ function drawField() {
   ents.sort((a, b) => a.y - b.y);
   for (const e of ents) {
     if (e.m) { e.m.statusList = null; drawMonster(c, e.m, G.time); }
-    else if (e.w) { fxDrawWeapon(c, e.w, G.time, G.wfx.get(e.w.it.uid).born, G.wfx.get(e.w.it.uid).kick); fxWeaponDebuff(c, e.w, G.time); }
+    else if (e.w) { fxDrawWeapon(c, e.w, G.time, G.wfx.get(e.w.it.uid).born, G.wfx.get(e.w.it.uid).kick); fxWeaponDebuff(c, e.w, G.time); drawWeaponOff(c, e.w); }
     else if (e.al) drawAlly(c, e.al);
     else fxDrawCorpse(c, e.cp);
   }
@@ -2175,7 +2196,11 @@ function drawField() {
     const a = b.t / b.max;
     c.save();
     c.globalAlpha = a;
-    if (b.kind === 'laser') {
+    if (b.kind === 'bossbeam') { // 工單20：王的光束打基地
+      c.strokeStyle = b.color; c.lineWidth = 6 + 14 * a; c.shadowColor = b.color; c.shadowBlur = 22; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = 3 + 4 * a; c.stroke();
+    } else if (b.kind === 'laser') {
       c.strokeStyle = '#7ff6ff'; c.lineWidth = (4 + 10 * a) * Math.min(3, (b.w || 26) / 26); c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
       c.beginPath(); if (b.y0 != null) { c.moveTo(b.x1, b.y0); c.lineTo(b.x1 + 24, b.y1); } else c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
@@ -2287,6 +2312,9 @@ function drawField() {
     else if (p.confetti) c.fillRect(p.x, p.y, 6, 4); else c.fillRect(p.x, p.y, 3, 3);
   }
   c.globalAlpha = 1;
+  drawDrops(c); // 工單20：掉落動畫
+  drawBossFx(c); // 工單20：王的蓄力條、預兆、狀態、開場白
+  if (G.rewindFx > 0 || G.pushFx > 0) { c.save(); c.fillStyle = G.rewindFx > 0 ? `rgba(120,220,255,${G.rewindFx * 0.35})` : `rgba(200,250,255,${G.pushFx * 0.3})`; c.fillRect(0, 0, FIELD_W, FIELD_H); c.restore(); }
   // 數字
   c.textAlign = 'center';
   for (const t of G.texts) {
@@ -2598,6 +2626,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
     }
     c.restore();
   }
+  drawPackBossFx(c, gx, gy, CELL); // 工單20：共鳴光框、被停掉的道具、托特鎖定框、阿波菲斯交叉箭頭
   drawReserve(c);
   // 拖曳中的道具
   if (drag && drag.moved) {
@@ -3202,6 +3231,7 @@ function showClear() {
   $('clearSub').textContent = `打倒第 ${CHAPTER_N} 章的王${first ? '・第一次通關' : ''}`;
   $('clearShards').textContent = `+${G.runShards}`;
   $('clearNote').textContent = `這局拿到 ${G.runShards} 資料晶片，共 ${META.shards}`;
+  $('clearDmg').innerHTML = runDmgHtml(); // 工單20
   renderClearAds();
   $('clearScreen').classList.remove('hidden');
   hideTip();
@@ -3812,6 +3842,7 @@ function animField(dt) {
 /* ---------------- 主迴圈 ---------------- */
 let lastT = performance.now();
 let lastGold = -1;
+let dmgUiT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
@@ -3828,6 +3859,8 @@ function loop(now) {
   drawField();
   drawPack();
   drawFxTop();
+  renderHotkeys(); bossPreviewCheck(); // 工單20：三個按鍵、王關預告
+  if ((dmgUiT += dt) > 0.5) { dmgUiT = 0; renderDmgPanel(); }
   const life = $('sLife');
   if (life.textContent !== fmtNum(Math.ceil(Math.max(0, G.life)))) { life.textContent = fmtNum(Math.ceil(Math.max(0, G.life))); }
   if (G.gold !== lastGold) { lastGold = G.gold; renderUI(); }
@@ -3843,6 +3876,7 @@ checkLogin(); // 工單15：7 天登入
 talLoop(); // 天賦畫面打開時一直重畫（發光動畫）
 if (META.refundNote) { const n = META.refundNote; setTimeout(() => toast(`永久升級改成天賦樹：退回 ${iconHTML('ic_shard', '💎')} ${n}`, 3500), 400); delete META.refundNote; saveMeta(); }
 ART.onReady.push(() => { if (G) renderUI(); }); // 圖載好了：商店卡片重畫一次
+initBossModule(); // 工單20：王關預告、三個按鍵、輸出統計的按鈕
 requestAnimationFrame(loop);
 
 // 給測試用：sim() 不畫圖，直接把這一波快轉打完
@@ -3851,4 +3885,4 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave };
+window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };

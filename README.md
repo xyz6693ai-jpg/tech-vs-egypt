@@ -109,6 +109,15 @@
 - 過場：開場、第 4 章王後、第 8 章王後、結局（新管理員：駭客＋閃 1 秒彩蛋）；第 12 章王登場大字。文字在 balance.js 的 CUTSCENES、BOSS_LINES
 - 新王圖：b_horus（第 8 章）、b_sobek（9）、b_thoth（10）、b_apophis（11）、b_machinegod（12）
 
+## 工單20（王技能、三個按鍵、共鳴、輸出統計，12/11，版本 20261211a）
+- 新檔 `js/boss.js`（放在 game.js 前面載入）：12 隻王的被動和招式、頭上蓄力條＋預兆動畫、王關前一波的預告視窗、進場開場白；三個按鍵；共鳴；輸出統計；pick5 掉落 B。數字全在 `js/balance.js` 的 `BOSS_SKILL`、`HOTKEYS`、`HOTKEY_UPG`、`RESONANCE`。
+- 三個按鍵：Ctrl+C 打斷王蓄力（開局有，打斷後剩下的蓄力時間補回王的冷卻）；Ctrl+Z 倒回 10 秒（打倒第 3 章的王後）；Backspace 把怪拉回 2 秒的路（打倒第 6 章的王後）。手機按畫面上的鍵帽（`.keycap`，換正式鍵帽圖改 css 就好），電腦按鍵盤。
+- 共鳴：背包裡同屬性 3 件以上，同屬性武器傷害主線 +30%、冥界 +80%（`weaponStats` 的 `s.reso`）。
+- 輸出統計：右上「統計」按鈕（商店、戰鬥中都能開）；輸了、通關畫面有整局排行＋屬性比例。托特「刪除」、天秤「審判」看這份數字挑輸出最高的武器。
+- 平衡單07／08：商店階級機率 `SHOP_TIER07`、刷新 `REROLL07`、階級價錢 `TIER_PRICE`、賣出 `SELL_REFUND`、聖甲蟲 `BEETLE_GOLD`、天賦 LUCK1～4／SELL1～4、冥界開局 3,200、鎖定碼、洗盤固定價。舊的 `SHOP_TIER`、`REROLL_COST`、`FORMULA.sellDiv` 留著但不用了。
+- pick5：天賦盤揭霧改沙浪 B（talent.js `talSand`）、合成改 C（fx.js `MERGE_STYLE: 4`）、晶片掉落 B（boss.js `dropFx`）。
+- 測試模式的 📸、🛠 搬到右下角。
+
 ## 工單19（數值總覽自動算、七日登入、pick4 挑款進遊戲、pick5 預覽，12/10，版本 20261210d）
 - values.html 改分頁：總數／天賦／天賦表對帳／武器道具／怪物和王／經濟和商店／機率／冥界和奇點編譯／全部數字／改動紀錄；全部從遊戲資料算，每項寫資料來源，每頁「下載這頁」CSV
 - 天賦表對帳：js/talent_sheet.js 是「天賦表v1」的快照（只讀不改試算表），values.html 列出只有遊戲有、只有表有、名字或效果不一樣的格子
