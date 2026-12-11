@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工單17 四項畫面預覽（只是預覽，沒放進遊戲）</title>
+<style>
+  body { margin: 0; background: #0b0912; color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif; }
+  header { padding: 14px 18px 4px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.note { margin: 0; font-size: 13px; color: #b9b0cc; line-height: 1.5; }
+  section { padding: 10px 0 6px; border-top: 1px solid #241e33; }
+  section > h2 { font-size: 17px; margin: 6px 18px 2px; color: #ffd76a; }
+  section > p { margin: 0 18px 8px; font-size: 13px; color: #b9b0cc; }
+  .row { display: flex; gap: 22px; padding: 6px 18px 24px; overflow-x: auto; }
+  .phone { flex: 0 0 auto; }
+  .phone h3 { font-size: 15px; margin: 0 0 6px; color: #fff; }
+  .phone h3 small { color: #b9b0cc; font-weight: 400; }
+  canvas { display: block; width: 390px; height: 844px; border-radius: 22px; border: 3px solid #2c2540; background: #120f1a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>工單17 第 8 項：四個畫面的預覽（2～3 款選一款）</h1>
+  <p class="note">只在這頁看，遊戲裡沒有。每格都是手機直放 390×844，會自己一直重播。<br>挑好哪一款，下一張工單再放進遊戲。</p>
+</header>
+
+<section>
+  <h2>① 算力掉落：青色小方塊飛進算力數字，數字跳一下</h2>
+  <p>怪死掉的地方噴出幾顆發光青色方塊，飛到上面的算力數字，數字放大一下再變回來。</p>
+  <div class="row">
+    <div class="phone"><h3>1A 拋物線飛 <small>一顆一顆排隊飛進去</small></h3><canvas id="g1a" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>1B 直線＋拖尾 <small>快、帶一條光尾巴</small></h3><canvas id="g1b" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>1C 先散開再吸回去 <small>數字一格一格往上跳</small></h3><canvas id="g1c" width="780" height="1688"></canvas></div>
+  </div>
+</section>
+
+<section>
+  <h2>② 道具階數：角落小星星＋粗數字「★3」，不用外框顏色分階</h2>
+  <p>外框都一樣（武器青色、遺物金色），階數只看角落的「★數字」。</p>
+  <div class="row">
+    <div class="phone"><h3>2A 右下角 <small>白字金星，深色小底</small></h3><canvas id="g2a" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>2B 左上角 <small>小膠囊，越高階星越大顆</small></h3><canvas id="g2b" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>2C 右上角 <small>數字寫在星星裡</small></h3><canvas id="g2c" width="780" height="1688"></canvas></div>
+  </div>
+</section>
+
+<section>
+  <h2>③ 傷害數字：照屬性上色，打到弱點變大＋「弱點」，打到抗性變灰</h2>
+  <p>火紅、冰藍、毒綠、雷黃、詛咒紫；普通傷害白色。</p>
+  <div class="row">
+    <div class="phone"><h3>3A 弱點字在上面 <small>數字放大 1.4 倍</small></h3><canvas id="g3a" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>3B 弱點加爆炸星 <small>抗性前面加小盾牌</small></h3><canvas id="g3b" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>3C 弱點抖一下 <small>抗性數字縮小</small></h3><canvas id="g3c" width="780" height="1688"></canvas></div>
+  </div>
+</section>
+
+<section>
+  <h2>④ 背包屬性：自己的屬性＝格子淡淡底色；吸到的屬性＝角落小圓點；外框平常不發光</h2>
+  <p>拖著遺物經過武器時，會被它影響的那幾件武器外框才亮起來（取代工單16 一直亮的吸收光框）。畫面上的手會自動拖一件冰遺物示範。</p>
+  <div class="row">
+    <div class="phone"><h3>4A 整格淡底色 <small>小圓點在右上角</small></h3><canvas id="g4a" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>4B 下緣一條色帶 <small>小圓點在左下角</small></h3><canvas id="g4b" width="780" height="1688"></canvas></div>
+    <div class="phone"><h3>4C 內側一圈淡光 <small>小圓點排在上緣中間</small></h3><canvas id="g4c" width="780" height="1688"></canvas></div>
+  </div>
+</section>
+
+<script>
+'use strict';
+const W = 390, H = 844, FH = 300, CELL = 50;
+const EL = { fire: '#ff5a3c', ice: '#5ec8ff', poison: '#5ce65c', bolt: '#ffe94d', curse: '#b56bff' };
+const IMG = {};
+for (const n of ['bg2', 'm_scarab', 'm_mummy', 'm_jackal', 'ic_gold', 'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse', 'A95', 'A96', 'A05a-01', 'it_frost', 'it_sun', 'it_eye', 'it_ankh', 'it_jar', 'it_mask', 'frame_atk', 'frame_buf', 'base']) {
+  const im = new Image(); im.src = `img/${n}.${n.startsWith('bg') ? 'jpg' : 'png'}`; IMG[n] = im;
+}
+const ok = n => IMG[n] && IMG[n].complete && IMG[n].naturalWidth > 0;
+function img(g, n, x, y, w, h) { if (ok(n)) g.drawImage(IMG[n], x, y, w, h); }
+function imgH(g, n, cx, bottom, h) { if (!ok(n)) return; const w = h * IMG[n].naturalWidth / IMG[n].naturalHeight; g.drawImage(IMG[n], cx - w / 2, bottom - h, w, h); }
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function txt(g, s, x, y, size, col, align = 'center', weight = 900, stroke = 4) {
+  g.font = `${weight} ${size}px -apple-system, 'PingFang TC', sans-serif`; g.textAlign = align; g.textBaseline = 'middle';
+  if (stroke) { g.lineWidth = stroke; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(s, x, y); }
+  g.fillStyle = col; g.fillText(s, x, y);
+}
+// 共用畫面：上面戰場、最上面一條狀態列、下面背包
+function field(g) {
+  g.fillStyle = '#120f1a'; g.fillRect(0, 0, W, H);
+  if (ok('bg2')) { const b = IMG.bg2, s = Math.max(W / b.naturalWidth, FH / b.naturalHeight), iw = b.naturalWidth * s, ih = b.naturalHeight * s; g.drawImage(b, (W - iw) / 2, FH - ih, iw, ih); }
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, W, FH);
+  g.fillStyle = '#16121f'; g.fillRect(0, FH, W, H - FH);
+  imgH(g, 'base', 46, 252, 96);
+}
+function hud(g, gold, bump) {
+  g.fillStyle = 'rgba(10,8,16,.85)'; g.fillRect(0, 0, W, 44);
+  txt(g, '第 23 波', 14, 22, 17, '#fff', 'left');
+  const k = 1 + bump * 0.45;
+  g.save(); g.translate(150, 22); g.scale(k, k);
+  img(g, 'ic_gold', -34, -11, 20, 22);
+  txt(g, String(gold), -10, 0, 19, bump > 0.05 ? '#8ff8ff' : '#ffd34d', 'left');
+  g.restore();
+  if (bump > 0.05) { g.save(); g.globalAlpha = bump; g.strokeStyle = '#45e6ff'; g.lineWidth = 2; g.beginPath(); g.arc(150, 22, 22 + (1 - bump) * 14, 0, Math.PI * 2); g.stroke(); g.restore(); }
+}
+function cube(g, x, y, s, a = 1, rot = 0) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.globalAlpha = a;
+  g.fillStyle = 'rgba(69,230,255,.28)'; g.fillRect(-s, -s, s * 2, s * 2);
+  g.fillStyle = '#45e6ff'; g.fillRect(-s * 0.6, -s * 0.6, s * 1.2, s * 1.2);
+  g.fillStyle = '#e6feff'; g.fillRect(-s * 0.6, -s * 0.6, s * 0.5, s * 0.5);
+  g.restore();
+}
+function grid(g, cols = 6, rows = 5) {
+  const gx = (W - cols * CELL) / 2, gy = FH + 60;
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { rr(g, gx + x * CELL + 2, gy + y * CELL + 2, CELL - 4, CELL - 4, 7); g.fillStyle = '#231d31'; g.fill(); }
+  return { gx, gy };
+}
+const ease = t => 1 - Math.pow(1 - t, 3);
+
+/* ① 算力掉落 */
+function drawGold(g, t, kind) {
+  field(g);
+  const T = t % 3.2, mons = [[250, 236], [300, 214], [340, 244]];
+  mons.forEach(([x, y], i) => imgH(g, ['m_scarab', 'm_mummy', 'm_jackal'][i], x, y, i === 1 ? 60 : 44));
+  const N = 6, sx = 300, sy = 196, tx = 128, ty = 22;
+  let arrived = 0, bump = 0;
+  for (let i = 0; i < N; i++) {
+    let x, y, a = 1, s = 5;
+    if (kind === 'a') { // 拋物線，一顆一顆
+      const f = Math.max(0, Math.min(1, (T - 0.3 - i * 0.1) / 0.75));
+      if (f <= 0) { x = sx + (i - 2.5) * 5; y = sy; }
+      else { const e = ease(f); x = sx + (tx - sx) * e; y = sy + (ty - sy) * e - Math.sin(f * Math.PI) * 90; }
+      if (f >= 1) { arrived++; const since = T - 0.3 - i * 0.1 - 0.75; bump = Math.max(bump, 1 - since / 0.35); continue; }
+      cube(g, x, y, s, a, T * 4 + i);
+    } else if (kind === 'b') { // 直線＋拖尾
+      const f = Math.max(0, Math.min(1, (T - 0.3 - i * 0.05) / 0.45));
+      const p = q => { const e = q * q; return [sx + (tx - sx) * e + Math.sin(i * 2.1) * 12 * (1 - q), sy + (ty - sy) * e + Math.cos(i * 1.7) * 8 * (1 - q)]; };
+      if (f >= 1) { arrived++; bump = Math.max(bump, 1 - (T - 0.3 - i * 0.05 - 0.45) / 0.35); continue; }
+      [x, y] = p(f);
+      if (f > 0) { const [x0, y0] = p(Math.max(0, f - 0.25)); const gr = g.createLinearGradient(x0, y0, x, y); gr.addColorStop(0, 'rgba(69,230,255,0)'); gr.addColorStop(1, 'rgba(140,245,255,.9)'); g.strokeStyle = gr; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x, y); g.stroke(); }
+      cube(g, x, y, s, a, 0.785);
+    } else { // 先散開再吸回去
+      const ang = i / N * Math.PI * 2, out = Math.min(1, T / 0.4), pull = Math.max(0, Math.min(1, (T - 0.7 - i * 0.06) / 0.5));
+      const ox = sx + Math.cos(ang) * 38 * ease(out), oy = sy - 20 + Math.sin(ang) * 26 * ease(out);
+      if (pull >= 1) { arrived++; bump = Math.max(bump, 1 - (T - 0.7 - i * 0.06 - 0.5) / 0.3); continue; }
+      const e = pull * pull * pull; x = ox + (tx - ox) * e; y = oy + (ty - oy) * e;
+      cube(g, x, y, s * (1 - e * 0.3), a, T * 3 + i);
+    }
+  }
+  if (T < 0.35) { g.save(); g.globalAlpha = 1 - T / 0.35; g.fillStyle = '#45e6ff'; g.beginPath(); g.arc(sx, sy, 10 + T * 60, 0, Math.PI * 2); g.fill(); g.restore(); }
+  const gold = 120 + (kind === 'c' ? arrived : arrived * 1);
+  hud(g, gold, Math.max(0, Math.min(1, bump)));
+  txt(g, kind === 'a' ? '一顆一顆排隊飛（0.75 秒）' : kind === 'b' ? '直線很快（0.45 秒），帶光尾巴' : '先噴散開，再像磁鐵一樣吸回去', W / 2, FH + 30, 14, '#d8cff0', 'center', 700, 0);
+  grid(g);
+}
+
+/* ② 道具階數 */
+const ITEMS2 = [['A95', 3, 1, 'atk', 1], ['A96', 1, 2, 'atk', 3], ['A05a-01', 1, 1, 'atk', 5], ['it_sun', 1, 1, 'buf', 2], ['it_ankh', 1, 2, 'buf', 4], ['it_eye', 1, 1, 'buf', 1]];
+const SPOT2 = [[0, 0], [3, 0], [5, 0], [4, 1], [0, 1], [1, 2]];
+function itemBox(g, gx, gy, x, y, w, h, art, kind) {
+  const X = gx + x * CELL + 2, Y = gy + y * CELL + 2, Wd = w * CELL - 4, Ht = h * CELL - 4;
+  rr(g, X, Y, Wd, Ht, 8); g.fillStyle = kind === 'atk' ? 'rgba(30,60,80,.9)' : 'rgba(70,55,20,.9)'; g.fill();
+  g.lineWidth = 2.5; g.strokeStyle = kind === 'atk' ? '#45e6ff' : '#e8b93a'; g.stroke();
+  if (ok(art)) { const im = IMG[art], s = Math.min((Wd - 8) / im.naturalWidth, (Ht - 8) / im.naturalHeight); g.drawImage(im, X + Wd / 2 - im.naturalWidth * s / 2, Y + Ht / 2 - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); }
+  return { X, Y, Wd, Ht };
+}
+function star(g, x, y, r, fill, stroke) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr2 = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); }
+  g.closePath(); g.fillStyle = fill; g.fill(); if (stroke) { g.lineWidth = 1.5; g.strokeStyle = stroke; g.stroke(); }
+}
+function drawTier(g, t, kind) {
+  field(g); hud(g, 120, 0);
+  txt(g, '外框不分階數顏色，只看「★數字」', W / 2, FH + 30, 14, '#d8cff0', 'center', 700, 0);
+  const { gx, gy } = grid(g);
+  ITEMS2.forEach(([art, w, h, k, tier], i) => {
+    const [x, y] = SPOT2[i];
+    const b = itemBox(g, gx, gy, x, y, w, h, art, k);
+    const pop = tier >= 4 ? 1 + 0.08 * Math.sin(t * 4 + i) : 1;
+    if (kind === 'a') {
+      const tw = 32, th = 17, X = b.X + b.Wd - tw - 2, Y = b.Y + b.Ht - th - 2;
+      rr(g, X, Y, tw, th, 8); g.fillStyle = 'rgba(0,0,0,.72)'; g.fill();
+      star(g, X + 9, Y + th / 2, 6.5, '#ffd34d');
+      txt(g, String(tier), X + 22, Y + th / 2 + 0.5, 14, '#fff', 'center', 900, 0);
+    } else if (kind === 'b') {
+      const r = 5 + tier * 0.8, tw = r * 2 + 16, th = 18, X = b.X + 3, Y = b.Y + 3;
+      rr(g, X, Y, tw, th, 9); g.fillStyle = 'rgba(10,8,16,.78)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(255,211,77,.6)'; g.stroke();
+      g.save(); g.translate(X + r + 3, Y + th / 2); g.scale(pop, pop); star(g, 0, 0, r, '#ffd34d', '#8a5a00'); g.restore();
+      txt(g, String(tier), X + r * 2 + 10, Y + th / 2 + 0.5, 14, '#fff', 'center', 900, 3);
+    } else {
+      const X = b.X + b.Wd - 13, Y = b.Y + 13;
+      g.save(); g.translate(X, Y); g.scale(pop, pop); star(g, 0, 0, 13, '#ffd34d', '#7a4a00'); g.restore();
+      txt(g, String(tier), X, Y + 1.5, 12, '#3a2200', 'center', 900, 0);
+    }
+  });
+  txt(g, '例：雷射★1、特斯拉★3、無人機★5、太陽★2、安卡★4、荷魯斯★1', W / 2, gy + 5 * CELL + 24, 12, '#b9b0cc', 'center', 600, 0);
+}
+
+/* ③ 傷害數字 */
+const HITS = [ // [元素, 數字, 種類 normal/weak/res]
+  ['fire', 48, 'normal'], ['ice', 31, 'res'], ['poison', 86, 'weak'], ['bolt', 40, 'normal'], ['curse', 122, 'weak'], [null, 27, 'normal'], ['fire', 19, 'res'], ['bolt', 74, 'weak'],
+];
+function drawDmg(g, t, kind) {
+  field(g); hud(g, 120, 0);
+  const mons = [[170, 240, 'm_mummy', 64], [255, 222, 'm_jackal', 50], [330, 246, 'm_scarab', 46]];
+  for (const [x, y, n, h] of mons) imgH(g, n, x, y, h);
+  HITS.forEach(([el, v, k], i) => {
+    const T = (t + i * 0.42) % 3.4;
+    if (T > 1.0) return;
+    const m = mons[i % 3], x = m[0] + ((i * 37) % 30) - 15, y0 = m[1] - m[3] - 6 - T * 46;
+    const a = T < 0.75 ? 1 : 1 - (T - 0.75) / 0.25;
+    g.save(); g.globalAlpha = a;
+    const col = k === 'res' ? '#9a96a6' : el ? EL[el] : '#ffffff';
+    const pop = T < 0.12 ? 1 + (0.12 - T) * 4 : 1;
+    if (k === 'weak') {
+      const base = kind === 'a' ? 26 : kind === 'b' ? 25 : 27;
+      const sh = kind === 'c' && T < 0.3 ? Math.sin(T * 80) * 3 * (1 - T / 0.3) : 0;
+      if (kind === 'b') { g.save(); g.translate(x, y0); g.rotate(T * 2); star(g, 0, 0, 26 * pop, 'rgba(255,255,255,.18)'); g.restore(); }
+      txt(g, String(v), x + sh, y0, base * pop, col, 'center', 900, 5);
+      txt(g, kind === 'b' ? '弱點！' : '弱點', x + sh, y0 - base * 0.85, 12, '#fff', 'center', 900, 3);
+    } else if (k === 'res') {
+      const sz = kind === 'c' ? 12 : 15;
+      if (kind === 'b') { // 小盾牌
+        const sx = x - 20, sy = y0;
+        g.fillStyle = '#8f8a9c'; g.beginPath(); g.moveTo(sx - 6, sy - 6); g.lineTo(sx + 6, sy - 6); g.lineTo(sx + 6, sy); g.quadraticCurveTo(sx, sy + 8, sx, sy + 8); g.quadraticCurveTo(sx - 6, sy + 4, sx - 6, sy); g.closePath(); g.fill();
+      }
+      txt(g, String(v), x, y0, sz * pop, col, 'center', 800, 3);
+    } else txt(g, String(v), x, y0, 16 * pop, col, 'center', 900, 4);
+    g.restore();
+  });
+  // 圖例
+  const { gx, gy } = { gx: 22, gy: FH + 30 };
+  txt(g, '顏色：', gx, gy, 14, '#d8cff0', 'left', 700, 0);
+  [['火', 'fire'], ['冰', 'ice'], ['毒', 'poison'], ['雷', 'bolt'], ['詛咒', 'curse']].forEach(([n, e], i) => txt(g, n, gx + 52 + i * 44, gy, 15, EL[e], 'left', 900, 0));
+  txt(g, '普通', gx + 52 + 5 * 44, gy, 15, '#fff', 'left', 900, 0);
+  const lines = kind === 'a' ? ['弱點：數字放大 1.4 倍，上面寫「弱點」', '抗性：數字變灰色'] : kind === 'b' ? ['弱點：後面一顆轉動的白色爆炸星＋「弱點！」', '抗性：灰色數字，前面一個小盾牌'] : ['弱點：數字放大、剛出來時左右抖一下', '抗性：灰色而且縮小（一看就知道打不痛）'];
+  lines.forEach((l, i) => txt(g, l, gx, gy + 34 + i * 26, 14, '#d8cff0', 'left', 700, 0));
+}
+
+/* ④ 背包屬性 */
+// 武器：自己的屬性 own、吸到的屬性 got；遺物：elemOf
+const PACK4 = [
+  { art: 'A95', x: 0, y: 0, w: 3, h: 1, k: 'atk', own: 'fire', got: ['curse'] },
+  { art: 'A96', x: 3, y: 0, w: 1, h: 2, k: 'atk', own: 'bolt', got: [] },
+  { art: 'A05a-01', x: 0, y: 2, w: 1, h: 1, k: 'atk', own: null, got: ['poison', 'fire'] },
+  { art: 'it_jar', x: 0, y: 1, w: 1, h: 1, k: 'buf', own: 'poison' },
+  { art: 'it_mask', x: 1, y: 1, w: 1, h: 1, k: 'buf', own: 'curse' },
+  { art: 'A05a-01', x: 4, y: 2, w: 1, h: 1, k: 'atk', own: 'ice', got: [] },
+  { art: 'A96', x: 5, y: 1, w: 1, h: 2, k: 'atk', own: 'bolt', got: ['ice'] },
+  { art: 'it_sun', x: 1, y: 2, w: 1, h: 1, k: 'buf', own: 'fire' },
+];
+const hexA = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+function drawPackEl(g, t, kind) {
+  field(g); hud(g, 120, 0);
+  txt(g, '手拖著「冰遺物」經過，會被影響的武器外框才亮', W / 2, FH + 30, 14, '#d8cff0', 'center', 700, 0);
+  const { gx, gy } = grid(g);
+  // 拖曳路線：在背包上繞一圈
+  const T = t % 6, path = [[1.5, 3.5], [2.5, 2.5], [4.5, 3.5], [4.5, 0.5], [2.5, 3.5], [1.5, 3.5]];
+  const seg = Math.min(path.length - 2, Math.floor(T)), f = ease(T - seg);
+  const px = path[seg][0] + (path[seg + 1][0] - path[seg][0]) * f, py = path[seg][1] + (path[seg + 1][1] - path[seg][1]) * f;
+  const cx = Math.floor(px), cy = Math.floor(py);
+  const near = it => it.k === 'atk' && (cx >= it.x - 1 && cx <= it.x + it.w && cy >= it.y && cy < it.y + it.h || cy >= it.y - 1 && cy <= it.y + it.h && cx >= it.x && cx < it.x + it.w) && !(cx >= it.x && cx < it.x + it.w && cy >= it.y && cy < it.y + it.h);
+  for (const it of PACK4) {
+    const X = gx + it.x * CELL + 2, Y = gy + it.y * CELL + 2, Wd = it.w * CELL - 4, Ht = it.h * CELL - 4;
+    rr(g, X, Y, Wd, Ht, 8); g.fillStyle = it.k === 'atk' ? 'rgba(26,40,56,.95)' : 'rgba(52,42,20,.95)'; g.fill();
+    if (it.own) { // 自己的屬性
+      const c = EL[it.own];
+      g.save(); rr(g, X, Y, Wd, Ht, 8); g.clip();
+      if (kind === 'a') { g.fillStyle = hexA(c, 0.22); g.fillRect(X, Y, Wd, Ht); }
+      else if (kind === 'b') { const gr = g.createLinearGradient(0, Y + Ht - 12, 0, Y + Ht); gr.addColorStop(0, hexA(c, 0)); gr.addColorStop(1, hexA(c, 0.55)); g.fillStyle = gr; g.fillRect(X, Y + Ht - 12, Wd, 12); }
+      else { g.lineWidth = 8; g.strokeStyle = hexA(c, 0.22); rr(g, X + 4, Y + 4, Wd - 8, Ht - 8, 6); g.stroke(); }
+      g.restore();
+    }
+    if (ok(it.art)) { const im = IMG[it.art], s = Math.min((Wd - 10) / im.naturalWidth, (Ht - 10) / im.naturalHeight); g.drawImage(im, X + Wd / 2 - im.naturalWidth * s / 2, Y + Ht / 2 - im.naturalHeight * s / 2, im.naturalWidth * s, im.naturalHeight * s); }
+    // 外框：平常細細的、不發光；被拖的遺物影響到才亮
+    const lit = near(it);
+    g.lineWidth = lit ? 3 : 1.5;
+    g.strokeStyle = lit ? EL.ice : it.k === 'atk' ? 'rgba(69,230,255,.55)' : 'rgba(232,185,58,.6)';
+    rr(g, X, Y, Wd, Ht, 8); g.stroke();
+    if (lit) { g.save(); g.globalAlpha = 0.35 + 0.25 * Math.sin(t * 10); g.lineWidth = 7; g.strokeStyle = EL.ice; rr(g, X - 2, Y - 2, Wd + 4, Ht + 4, 10); g.stroke(); g.restore(); }
+    // 吸到的屬性：小圓點
+    (it.got || []).forEach((e, j) => {
+      let dx, dy;
+      if (kind === 'a') { dx = X + Wd - 8 - j * 11; dy = Y + 8; }
+      else if (kind === 'b') { dx = X + 8 + j * 11; dy = Y + Ht - 8; }
+      else { dx = X + Wd / 2 + (j - ((it.got.length - 1) / 2)) * 11; dy = Y + 7; }
+      g.beginPath(); g.arc(dx, dy, 4.5, 0, Math.PI * 2); g.fillStyle = EL[e]; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0b0912'; g.stroke();
+    });
+  }
+  // 拖著的冰遺物＋手指
+  const hx = gx + px * CELL, hy = gy + py * CELL;
+  g.save(); g.globalAlpha = 0.9; rr(g, hx - 23, hy - 23, 46, 46, 8); g.fillStyle = 'rgba(30,50,70,.95)'; g.fill(); g.lineWidth = 2; g.strokeStyle = EL.ice; g.stroke();
+  img(g, 'it_frost', hx - 18, hy - 18, 36, 36); g.restore();
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(hx + 14, hy + 20, 9, 0, Math.PI * 2); g.fill();
+  // 圖例
+  const ly = gy + 5 * CELL + 22;
+  txt(g, kind === 'a' ? '自己的屬性：整格淡淡的底色' : kind === 'b' ? '自己的屬性：格子下緣一條色帶' : '自己的屬性：格子內側一圈淡光', 22, ly, 13, '#d8cff0', 'left', 700, 0);
+  txt(g, '吸到旁邊遺物的屬性：小圓點（一個屬性一顆）', 22, ly + 22, 13, '#d8cff0', 'left', 700, 0);
+}
+
+const VIEWS = [['g1a', drawGold, 'a'], ['g1b', drawGold, 'b'], ['g1c', drawGold, 'c'], ['g2a', drawTier, 'a'], ['g2b', drawTier, 'b'], ['g2c', drawTier, 'c'], ['g3a', drawDmg, 'a'], ['g3b', drawDmg, 'b'], ['g3c', drawDmg, 'c'], ['g4a', drawPackEl, 'a'], ['g4b', drawPackEl, 'b'], ['g4c', drawPackEl, 'c']]
+  .map(([id, fn, k]) => ({ el: document.getElementById(id), fn, k }));
+// 只畫看得到的那幾支手機（手機上比較不卡）
+const seen = new Set();
+const io = new IntersectionObserver(es => { for (const e of es) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target); });
+VIEWS.forEach(v => io.observe(v.el));
+function frame(ms) {
+  const t = ms / 1000;
+  for (const v of VIEWS) {
+    if (!seen.has(v.el) && window.PICK3_ALL !== true) continue;
+    const g = v.el.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); v.fn(g, t, v.k);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

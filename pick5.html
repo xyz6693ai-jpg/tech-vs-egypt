@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>挑款 5（工單19）</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; overflow: hidden; }
+  .top { position: fixed; left: 0; right: 0; top: 0; z-index: 3; padding: calc(env(safe-area-inset-top) + 6px) 10px 6px; background: rgba(16,13,24,.96); border-bottom: 1px solid #2e2840; }
+  .top b { font-size: 17px; color: #ffd27a; } .top small { color: #9a90b8; margin-left: 6px; font-size: 12px; }
+  .dots { display: flex; gap: 5px; margin-top: 5px; }
+  .dots i { flex: 1; height: 4px; border-radius: 2px; background: #2e2840; } .dots i.on { background: #35e0e8; }
+  .pages { position: absolute; inset: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .pages::-webkit-scrollbar { display: none; }
+  .page { flex: 0 0 100%; scroll-snap-align: start; overflow-y: auto; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 62px) 10px calc(env(safe-area-inset-bottom) + 40px); }
+  .page h2 { font-size: 18px; margin: 4px 2px 2px; color: #9fe8ff; } .page .say { font-size: 13px; color: #b9b0cc; margin: 0 2px 6px; }
+  .card { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; margin: 8px 0; overflow: hidden; }
+  .card .lab { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 14px; }
+  .card .lab b { width: 26px; height: 26px; border-radius: 8px; background: #35e0e8; color: #062226; display: grid; place-items: center; font-size: 16px; flex: none; }
+  .card canvas { display: block; width: 100%; height: 200px; }
+  .fps { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 22px); font-size: 11px; color: #776e92; }
+  .hint { position: fixed; bottom: calc(env(safe-area-inset-bottom) + 6px); left: 0; right: 0; text-align: center; font-size: 12px; color: #776e92; pointer-events: none; }
+</style>
+</head>
+<body>
+<div class="top"><b id="ttl"></b><small id="num"></small><div class="dots" id="dots"></div></div>
+<div class="pages" id="pages"></div>
+<div class="fps" id="fps"></div>
+<div class="hint">← 左右滑換下一頁 →　點一下畫面重播</div>
+<script>
+// 工單19 挑款 5（預覽頁，不改遊戲）：天賦④細沙蓋基板、合成特效、掉落動畫，各 3 款
+// 手機不卡：只畫正在看的那一頁；粒子數有上限；不用 shadowBlur、不用 ctx.filter
+'use strict';
+const IMG = {};
+for (const n of ['A05a-01h', 'A05a-02', 'ic_shard', 'tc_fire', 'tc_bolt', 'tc_ice']) { const im = new Image(); im.src = `img/${n}.png`; IMG[n] = im; }
+const ok = im => im && im.complete && im.naturalWidth;
+const TAU = Math.PI * 2;
+function hash(i) { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = {
+  out: k => 1 - (1 - k) * (1 - k), in: k => k * k, outBack: k => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); },
+};
+function drawImg(c, n, x, y, h, a = 1, rot = 0, sx = 1) { const im = IMG[n]; if (!ok(im)) return; const w = h * im.naturalWidth / im.naturalHeight; c.save(); c.globalAlpha *= a; c.translate(x, y); c.rotate(rot); c.scale(sx, 1); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore(); }
+function hexPath(c, x, y, r) { c.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
+// 遊戲裡的六角晶片（工單19 款）
+function hexChip(c, x, y, r, col, lit) {
+  c.strokeStyle = lit ? col : '#556070'; c.lineWidth = 1.6; c.beginPath();
+  for (let e = 0; e < 6; e++) { const a1 = Math.PI / 6 + e * Math.PI / 3, a2 = a1 + Math.PI / 3, nx = Math.cos(a1 + Math.PI / 6), ny = Math.sin(a1 + Math.PI / 6); for (const f of [0.33, 0.67]) { const px = x + Math.cos(a1) * r * (1 - f) + Math.cos(a2) * r * f, py = y + Math.sin(a1) * r * (1 - f) + Math.sin(a2) * r * f; c.moveTo(px, py); c.lineTo(px + nx * r * 0.2, py + ny * r * 0.2); } }
+  c.stroke();
+  hexPath(c, x, y, r); c.fillStyle = lit ? '#1a1424' : '#14161c'; c.fill(); c.strokeStyle = lit ? col : '#3a4450'; c.lineWidth = 2.2; c.stroke();
+}
+const glowCache = new Map();
+function glow(col) { let g = glowCache.get(col); if (g) return g; g = document.createElement('canvas'); g.width = g.height = 64; const x = g.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, col + 'ff'); gr.addColorStop(0.35, col + '66'); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowCache.set(col, g); return g; }
+function glowAt(c, col, x, y, R, a) { c.save(); c.globalAlpha *= a; c.drawImage(glow(col), x - R, y - R, R * 2, R * 2); c.restore(); }
+
+/* =========================================================
+ * 一、天賦④：細沙蓋住基板。點亮時晶片輕震、沙往外彈開落下、露出發光線路
+ * ========================================================= */
+function board(W, H) { // 基板：深色電路板＋走線（線路路徑另外存，等一下發光用）
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  g.fillStyle = '#081016'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(53,224,232,.05)'; g.lineWidth = 1; for (let x = 0; x < W; x += 14) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let y = 0; y < H; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  return cv;
+}
+function tracesOf(W, H) { // 從中心往外的 8 條直角走線
+  const cx = W / 2, cy = H / 2, out = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i / 8 * TAU + 0.2, L = 60 + hash(i) * 70, mx = cx + Math.cos(a) * L * 0.55, my = cy + Math.sin(a) * L * 0.55;
+    const ex = cx + Math.cos(a) * L, ey = cy + Math.sin(a) * L * 0.7;
+    out.push([[cx, cy], [mx, cy + (my - cy) * 0.2], [mx, ey], [ex, ey]]);
+  }
+  return out;
+}
+function drawTraces(c, tr, k, col) { // k：亮到哪裡（0～1，從中心往外）
+  c.save(); c.lineJoin = 'round'; c.lineCap = 'round';
+  for (const p of tr) {
+    c.beginPath(); c.moveTo(p[0][0], p[0][1]); for (let i = 1; i < p.length; i++) c.lineTo(p[i][0], p[i][1]);
+    c.strokeStyle = 'rgba(40,70,80,.9)'; c.lineWidth = 2; c.stroke();
+    if (k <= 0) continue;
+    // 發光的那一段
+    let len = 0; const seg = []; for (let i = 1; i < p.length; i++) { const d = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); seg.push(d); len += d; }
+    let rem = len * k; c.beginPath(); c.moveTo(p[0][0], p[0][1]); let ex = p[0][0], ey = p[0][1];
+    for (let i = 1; i < p.length && rem > 0; i++) { const d = seg[i - 1], f = Math.min(1, rem / d); ex = p[i - 1][0] + (p[i][0] - p[i - 1][0]) * f; ey = p[i - 1][1] + (p[i][1] - p[i - 1][1]) * f; c.lineTo(ex, ey); rem -= d; }
+    c.strokeStyle = col + '55'; c.lineWidth = 6; c.stroke(); c.strokeStyle = col; c.lineWidth = 2.2; c.stroke();
+    if (k < 1) glowAt(c, '#ffffff', ex, ey, 7, 0.9);
+    else { c.fillStyle = col; c.beginPath(); c.arc(p[p.length - 1][0], p[p.length - 1][1], 3, 0, TAU); c.fill(); }
+  }
+  c.restore();
+}
+function sandColor(i) { const v = hash(i); return v < 0.33 ? '#c9a36a' : v < 0.66 ? '#b38a52' : '#dcbc86'; }
+function sand(style) {
+  const LOOP = 4.2, HIT = 1.0; // 第 1 秒點下去
+  let st = null;
+  function setup(W, H) {
+    const s = { W, H, bg: board(W, H), tr: tracesOf(W, H), grains: [], tex: null };
+    const n = style === 'A' ? 900 : 0;
+    for (let i = 0; i < n; i++) s.grains.push({ x0: hash(i * 3) * W, y0: hash(i * 7 + 1) * H, r: 0.8 + hash(i * 5) * 1.6, col: sandColor(i) });
+    // B、C：一整張沙的貼圖（細雜訊＋顆粒），挖洞用 destination-out
+    const tex = document.createElement('canvas'); tex.width = W; tex.height = H; const g = tex.getContext('2d');
+    g.fillStyle = '#b8935c'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < W * H / 9; i++) { g.fillStyle = sandColor(i + 5); g.globalAlpha = 0.5; g.fillRect(hash(i * 1.3) * W, hash(i * 2.7) * H, 1.4, 1.4); }
+    g.globalAlpha = 1;
+    for (let i = 0; i < 18; i++) { const x = hash(i + 40) * W, y = hash(i + 80) * H, R = 30 + hash(i) * 40, gr = g.createRadialGradient(x, y, 0, x, y, R); gr.addColorStop(0, 'rgba(255,230,180,.18)'); gr.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = gr; g.fillRect(x - R, y - R, R * 2, R * 2); }
+    s.tex = tex; s.layer = document.createElement('canvas'); s.layer.width = W; s.layer.height = H;
+    return s;
+  }
+  let parts = [], lastLoop = -1;
+  return (c, t, W, H) => {
+    if (!st || st.W !== W) st = setup(W, H);
+    const loop = Math.floor(t / LOOP), lt = t % LOOP, cx = W / 2, cy = H / 2;
+    if (loop !== lastLoop) { lastLoop = loop; parts = []; st.burst = false; }
+    c.drawImage(st.bg, 0, 0);
+    const since = lt - HIT, col = '#ff7a2e';
+    const traceK = since < 0.25 ? 0 : clamp((since - 0.25) / 1.1, 0, 1);
+    drawTraces(c, st.tr, traceK, '#35e0e8');
+    // 晶片：點下去輕震（0.25 秒，越來越小）
+    const shake = since > 0 && since < 0.3 ? Math.sin(since * 90) * 3 * (1 - since / 0.3) : 0;
+    if (since > 0.25) glowAt(c, col, cx, cy, 46, 0.5 * clamp((since - 0.25) / 0.3, 0, 1));
+    hexChip(c, cx + shake, cy, 20, col, since > 0.25);
+    drawImg(c, 'tc_fire', cx + shake, cy, 24, since > 0.25 ? 1 : 0.35);
+    // ---- 沙 ----
+    if (style === 'A') { // A：一粒一粒的沙，點下去以晶片為中心往外彈開，受重力落下、淡出
+      for (const [i, g] of st.grains.entries()) {
+        const dx = g.x0 - cx, dy = g.y0 - cy, d = Math.hypot(dx, dy) || 1;
+        let x = g.x0, y = g.y0, a = 1;
+        if (since > 0.12) {
+          const delay = d / 900, tt = Math.max(0, since - 0.12 - delay);
+          if (tt > 0) { const sp = 120 + (1 - Math.min(1, d / 200)) * 160 + hash(i) * 60; x += dx / d * sp * tt; y += (dy / d * sp - 90 - hash(i + 9) * 80) * tt + 330 * tt * tt; a = clamp(1 - tt / 1.1, 0, 1); }
+        }
+        if (a <= 0 || y > H + 4) continue;
+        c.globalAlpha = a; c.fillStyle = g.col; c.fillRect(x, y, g.r * 1.6, g.r * 1.6);
+      }
+      c.globalAlpha = 1;
+      if (since < 0.12) { c.save(); c.globalAlpha = 0.55; c.drawImage(st.tex, 0, 0); c.restore(); } // 點下去之前是厚厚一層
+      else if (since < 0.5) { c.save(); c.globalAlpha = 0.55 * (1 - (since - 0.12) / 0.38); c.drawImage(st.tex, 0, 0); c.restore(); }
+    }
+    if (style === 'B' || style === 'C') {
+      const L = st.layer, g = L.getContext('2d');
+      g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.drawImage(st.tex, 0, 0);
+      g.globalCompositeOperation = 'destination-out';
+      if (style === 'B' && since > 0.1) { // B：一圈沙浪往外推開（邊緣不規則），邊上的沙往外噴
+        const R = ease.out(clamp((since - 0.1) / 1.0, 0, 1)) * Math.hypot(W, H) * 0.55;
+        g.beginPath(); for (let k = 0; k <= 48; k++) { const a = k / 48 * TAU, rr = R * (0.88 + 0.12 * hash(k + loop * 3)); g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.8); } g.fill();
+        if (since < 1.1 && parts.length < 260) for (let k = 0; k < 10; k++) { const a = hash(k + t * 60) * TAU; parts.push({ x: cx + Math.cos(a) * R, y: cy + Math.sin(a) * R * 0.8, vx: Math.cos(a) * (60 + hash(k + t) * 80), vy: Math.sin(a) * 50 - 60 - hash(k * 3 + t) * 60, life: 0.7 + hash(k) * 0.5, age: 0, r: 1 + hash(k + 5) * 1.6, col: sandColor(k + loop) }); }
+      }
+      if (style === 'C' && since > 0.15) { // C：沙裂開成一塊一塊，往下滑落；中間先空出來
+        const R = 26 + ease.out(clamp((since - 0.15) / 0.5, 0, 1)) * 40;
+        const gr = g.createRadialGradient(cx, cy, R * 0.5, cx, cy, R); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(cx - R, cy - R, R * 2, R * 2);
+        if (!st.burst) { st.burst = true; st.chunks = []; const cw = W / 7, chh = H / 5; for (let gx = 0; gx < 7; gx++) for (let gy = 0; gy < 5; gy++) { const x = (gx + 0.5) * cw + (hash(gx * 9 + gy) - 0.5) * 6, y = (gy + 0.5) * chh + (hash(gx + gy * 7) - 0.5) * 6, d = Math.hypot(x - cx, (y - cy) * 1.3); st.chunks.push({ x, y, a: Math.atan2(y - cy, x - cx), w: cw + 2, h: chh + 2, vr: (hash(gx * 3 + gy) - 0.5) * 3, delay: d / 300 }); } }
+        for (const ch of st.chunks) { // 每塊：先裂開（描邊），之後往下滑出去
+          const tt = since - 0.15 - ch.delay;
+          if (tt <= 0) continue;
+          const fall = Math.max(0, tt - 0.25), dy = 40 * fall + 260 * fall * fall, dx = Math.cos(ch.a) * 20 * fall;
+          g.save(); g.translate(ch.x, ch.y); g.fillRect(-ch.w / 2, -ch.h / 2, ch.w, ch.h); g.restore(); // 原位挖掉
+          if (ch.y + dy - ch.h < H) { c.save(); c.translate(ch.x + dx, ch.y + dy); c.rotate(ch.vr * fall); c.globalAlpha = clamp(1.4 - fall, 0, 1); c.drawImage(st.tex, ch.x - ch.w / 2, ch.y - ch.h / 2, ch.w, ch.h, -ch.w / 2, -ch.h / 2, ch.w, ch.h); c.strokeStyle = 'rgba(80,55,25,.8)'; c.lineWidth = 1; c.strokeRect(-ch.w / 2, -ch.h / 2, ch.w, ch.h); c.restore(); }
+          if (fall > 0 && fall < 0.05 && parts.length < 220) for (let k = 0; k < 8; k++) parts.push({ x: ch.x + (hash(k) - 0.5) * ch.w, y: ch.y + ch.h / 2, vx: (hash(k + 1) - 0.5) * 40, vy: -20 - hash(k + 2) * 30, life: 0.8, age: 0, r: 1 + hash(k + 4), col: sandColor(k), dust: true });
+        }
+        // 裂縫：剛點下去時從中間往外的細線
+        if (since < 0.5) { c.save(); c.strokeStyle = `rgba(60,40,15,${1 - since / 0.5})`; c.lineWidth = 1.2; for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + 0.3; c.beginPath(); c.moveTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22); let px = cx, py = cy; for (let s = 1; s <= 4; s++) { px = cx + Math.cos(a + (hash(i * 4 + s) - 0.5) * 0.4) * (22 + s * 22 * clamp(since * 4, 0, 1)); py = cy + Math.sin(a + (hash(i * 4 + s) - 0.5) * 0.4) * (22 + s * 18 * clamp(since * 4, 0, 1)); c.lineTo(px, py); } c.stroke(); } c.restore(); }
+      }
+      g.globalCompositeOperation = 'source-over';
+      c.save(); c.globalAlpha = 0.92; c.drawImage(L, 0, 0); c.restore();
+    }
+    // 飛出去的沙／塵
+    for (const p of parts) {
+      p.age += 1 / 60; if (p.age > p.life) continue;
+      p.vy += (p.dust ? 60 : 300) / 60; p.x += p.vx / 60; p.y += p.vy / 60;
+      c.globalAlpha = clamp(1 - p.age / p.life, 0, 1) * (p.dust ? 0.5 : 1); c.fillStyle = p.col;
+      if (p.dust) { c.beginPath(); c.arc(p.x, p.y, p.r * (2 + p.age * 6), 0, TAU); c.fill(); } else c.fillRect(p.x, p.y, p.r * 1.6, p.r * 1.6);
+    }
+    c.globalAlpha = 1;
+    if (lt < HIT) { c.fillStyle = 'rgba(255,255,255,.6)'; c.font = '12px sans-serif'; c.textAlign = 'center'; c.fillText('（沙蓋著，等一下點亮）', cx, H - 10); }
+  };
+}
+
+/* =========================================================
+ * 二、合成特效：吸在一起 → 發光程式碼繞著流過去 → 「砰」強光 → 新道具彈出來、震一下
+ * ========================================================= */
+const GLYPHS = '01{}<>/#=;$&*[]()=>!?%01010110xA3F9C';
+function merge(style) {
+  const LOOP = 3.4, T_PULL = 0.55, T_CODE = 1.45, T_BANG = 1.62;
+  const glyphs = [];
+  for (let i = 0; i < 46; i++) glyphs.push({ ch: GLYPHS[Math.floor(hash(i) * GLYPHS.length)], size: 8 + hash(i + 1) * 12, sp: 0.6 + hash(i + 2) * 1.2, ph: hash(i + 3) * TAU, r: 0.6 + hash(i + 4) * 0.7, col: hash(i + 5) < 0.7 ? '#7ff4ff' : hash(i + 5) < 0.88 ? '#7dff9a' : '#ffffff', tail: [] });
+  return (c, t, W, H) => {
+    const lt = t % LOOP, cx = W / 2, cy = H / 2 + 6, sz = 46;
+    c.fillStyle = '#0b0a14'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(53,224,232,.05)'; for (let x = 0; x < W; x += 16) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+    // 1) 兩件吸在一起（越來越快，後面拖一點影子）
+    if (lt < T_CODE) {
+      const k = ease.in(clamp(lt / T_PULL, 0, 1)), off = (1 - k) * W * 0.28, wob = lt > T_PULL ? Math.sin(lt * 40) * 1.5 : 0;
+      for (const s of [-1, 1]) {
+        for (let j = 3; j >= 1; j--) if (lt < T_PULL) drawImg(c, 'A05a-01h', cx + s * (off + j * 6 * (1 - k) * 2), cy, sz, 0.12 * (4 - j));
+        drawImg(c, 'A05a-01h', cx + s * (off + 2) + wob, cy, sz, lt > T_PULL ? 1 - (lt - T_PULL) / (T_CODE - T_PULL) * 0.6 : 1);
+      }
+      if (lt > T_PULL) glowAt(c, '#35e0e8', cx, cy, 40 + (lt - T_PULL) * 30, 0.35 + (lt - T_PULL) * 0.5);
+    }
+    // 2) 程式碼繞著流過去（字有大有小、有快有慢、有拖尾）
+    if (lt > T_PULL * 0.7 && lt < T_BANG + 0.05) {
+      const k = clamp((lt - T_PULL * 0.7) / (T_BANG - T_PULL * 0.7), 0, 1);
+      c.save(); c.textAlign = 'center'; c.textBaseline = 'middle';
+      glyphs.forEach((g, i) => {
+        let x, y;
+        if (style === 'A') { // A：一圈一圈繞，越繞越小（往中間收）
+          const a = g.ph + lt * g.sp * 6, R = (70 + g.r * 40) * (1 - k * 0.85);
+          x = cx + Math.cos(a) * R; y = cy + Math.sin(a) * R * 0.45;
+        } else if (style === 'B') { // B：一條螺旋帶從左流到右，穿過兩件
+          const u = ((lt * g.sp * 0.9 + g.ph / TAU) % 1), a = u * TAU * 2 + g.ph;
+          x = cx - W * 0.5 + u * W; y = cy + Math.sin(a) * 34 * (1 - Math.abs(u - 0.5) * 1.2) * g.r;
+        } else { // C：從四周被吸進中間
+          const u = clamp((lt - T_PULL * 0.7) * g.sp * 1.1 - hash(i + 9) * 0.3, 0, 1), a = g.ph;
+          const R = (1 - ease.in(u)) * (Math.max(W, H) * 0.55 + g.r * 30);
+          x = cx + Math.cos(a + u * 1.5) * R; y = cy + Math.sin(a + u * 1.5) * R * 0.6;
+          if (u >= 1) return;
+        }
+        g.tail.push([x, y]); if (g.tail.length > 6) g.tail.shift();
+        c.font = `900 ${g.size}px ui-monospace, Menlo, monospace`;
+        g.tail.forEach(([tx, ty], j) => { c.globalAlpha = (j + 1) / g.tail.length * 0.22; c.fillStyle = g.col; c.fillText(g.ch, tx, ty); });
+        c.globalAlpha = 0.95 * (style === 'C' ? 1 : Math.min(1, k * 4)); c.fillStyle = g.col; c.fillText(g.ch, x, y);
+      });
+      c.restore();
+    } else glyphs.forEach(g => { g.tail.length = 0; });
+    // 3) 砰：強光有層次（白色核心 → 青色 → 金色光芒條），很短
+    const b = lt - T_BANG;
+    if (b > -0.08 && b < 0.45) {
+      const k = clamp(b / 0.45, 0, 1), pre = b < 0 ? (b + 0.08) / 0.08 : 1;
+      glowAt(c, '#ffd76a', cx, cy, 70 + k * 90, (1 - k) * 0.7 * pre);
+      glowAt(c, '#35e0e8', cx, cy, 40 + k * 60, (1 - k) * 0.9 * pre);
+      glowAt(c, '#ffffff', cx, cy, 26 + k * 30, (1 - k * 1.2) * pre);
+      c.save(); c.translate(cx, cy); c.globalAlpha = (1 - k) * pre; c.fillStyle = '#fff6c0';
+      for (let i = 0; i < 10; i++) { c.rotate(TAU / 10); const L = 40 + k * 110 * (0.6 + hash(i) * 0.6); c.beginPath(); c.moveTo(0, -2.5); c.lineTo(L, 0); c.lineTo(0, 2.5); c.fill(); }
+      c.restore();
+      if (style === 'C' && b > 0) { c.save(); c.globalAlpha = 1 - k; c.strokeStyle = '#7ff4ff'; c.lineWidth = 3 * (1 - k) + 0.5; hexPath(c, cx, cy, 20 + k * 120); c.stroke(); c.restore(); } // C：六角形衝擊波
+      if (b < 0.06) { c.fillStyle = `rgba(255,255,255,${0.35 * (1 - b / 0.06)})`; c.fillRect(0, 0, W, H); } // 畫面閃一下
+    }
+    // 4) 新道具彈出來（放大過頭再回來）、震一下（很短）
+    if (b > 0.04) {
+      const k = clamp((b - 0.04) / 0.35, 0, 1), s = ease.outBack(k), shk = b < 0.3 ? Math.sin(b * 70) * 2.5 * (1 - b / 0.3) : 0;
+      glowAt(c, '#c77dff', cx, cy, 44, 0.35 + 0.1 * Math.sin(lt * 5));
+      drawImg(c, 'A05a-02', cx + shk, cy - (1 - k) * 10, sz * 1.15 * s);
+      c.font = '900 13px sans-serif'; c.textAlign = 'center'; c.globalAlpha = k; c.fillStyle = '#ffd76a'; c.fillText('★2', cx + 34, cy - 24); c.globalAlpha = 1;
+      // 一點點小碎光往外飛
+      if (b < 0.7) { c.fillStyle = '#fff6c0'; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + hash(i), d = 20 + b * 140 * (0.5 + hash(i + 3)); c.globalAlpha = clamp(1 - b / 0.7, 0, 1); c.fillRect(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, 2, 2); } c.globalAlpha = 1; }
+    }
+  };
+}
+
+/* =========================================================
+ * 三、掉落動畫：怪死掉，晶片像從沙裡被震出來（帶一點沙塵彈出來再落地）
+ * ========================================================= */
+function drop(style) {
+  const LOOP = 2.6, DIE = 0.35;
+  let parts = [], lastLoop = -1;
+  return (c, t, W, H) => {
+    const loop = Math.floor(t / LOOP), lt = t % LOOP, gy = H * 0.74, mx = W * 0.5;
+    if (loop !== lastLoop) { lastLoop = loop; parts = []; }
+    // 地面（沙）
+    c.fillStyle = '#1d1a2a'; c.fillRect(0, 0, W, H);
+    const g = c.createLinearGradient(0, gy, 0, H); g.addColorStop(0, '#9c7744'); g.addColorStop(1, '#5a4226'); c.fillStyle = g; c.fillRect(0, gy, W, H - gy);
+    c.fillStyle = 'rgba(255,230,180,.15)'; for (let i = 0; i < 40; i++) c.fillRect(hash(i) * W, gy + hash(i + 3) * (H - gy), 2, 1);
+    // 怪（簡單的影子剪影）：死掉時閃白、縮小淡出
+    if (lt < DIE + 0.25) {
+      const k = clamp((lt - DIE) / 0.25, 0, 1);
+      c.save(); c.globalAlpha = 1 - k; c.translate(mx, gy); c.scale(1 - k * 0.3, 1 - k * 0.5);
+      c.fillStyle = lt > DIE && lt < DIE + 0.06 ? '#fff' : '#3a2f4a'; c.beginPath(); c.ellipse(0, -20, 22, 20, 0, 0, TAU); c.fill(); c.fillRect(-16, -8, 32, 8);
+      c.fillStyle = '#ff4d6a'; c.fillRect(-9, -26, 4, 4); c.fillRect(5, -26, 4, 4); c.restore();
+    }
+    const s = lt - DIE; // 晶片出來的時間
+    if (s < 0) return;
+    const chipH = 22;
+    let x = mx, y = gy, rot = 0, sx = 1, a = 1, buried = 0;
+    if (style === 'A') { // A：沙噴一下，晶片拋起來，彈兩下，每次落地噴一點沙
+      const T1 = 0.55, T2 = 0.28, T3 = 0.16;
+      const vx = 70;
+      if (s < T1) { const k = s / T1; y = gy - Math.sin(k * Math.PI) * 70; x = mx + vx * s; rot = s * 9; }
+      else if (s < T1 + T2) { const k = (s - T1) / T2; y = gy - Math.sin(k * Math.PI) * 22; x = mx + vx * T1 + 30 * (s - T1); rot = T1 * 9 + (s - T1) * 6; }
+      else if (s < T1 + T2 + T3) { const k = (s - T1 - T2) / T3; y = gy - Math.sin(k * Math.PI) * 7; x = mx + vx * T1 + 30 * T2 + 12 * (s - T1 - T2); rot = 0; }
+      else { x = mx + vx * T1 + 30 * T2 + 12 * T3; rot = 0; }
+      if (rot) rot = Math.sin(rot) * 0.5;
+      for (const [tt, n, sp] of [[0, 22, 1], [T1, 10, 0.6], [T1 + T2, 5, 0.35]]) if (s >= tt && !parts['A' + tt]) { parts['A' + tt] = 1; const px = tt === 0 ? mx : x; for (let i = 0; i < n; i++) { const an = -Math.PI * (0.15 + hash(i + tt * 9) * 0.7); parts.push({ x: px, y: gy, vx: Math.cos(an) * (40 + hash(i) * 90) * sp, vy: Math.sin(an) * (80 + hash(i + 1) * 90) * sp, life: 0.5 + hash(i + 2) * 0.4, age: 0, r: 1 + hash(i + 4) * 1.4, col: sandColor(i), dust: i % 3 === 0 }); } }
+    }
+    if (style === 'B') { // B：沙先鼓起來，晶片轉著衝出來（翻面），落地揚起一圈沙塵，最後晃兩下
+      const BULGE = 0.18, UP = 0.5;
+      if (s < BULGE) { const k = s / BULGE; c.fillStyle = '#b38a52'; c.beginPath(); c.ellipse(mx, gy, 18 * k + 4, 8 * k, 0, Math.PI, 0); c.fill(); buried = 1; y = gy + 6; a = 0; }
+      else if (s < BULGE + UP) { const k = (s - BULGE) / UP; y = gy - Math.sin(k * Math.PI) * 85; sx = Math.cos(k * Math.PI * 4); x = mx + k * 26; }
+      else { const k = s - BULGE - UP; x = mx + 26; rot = k < 0.5 ? Math.sin(k * 26) * 0.18 * (1 - k / 0.5) : 0; }
+      if (s >= BULGE && !parts.b1) { parts.b1 = 1; for (let i = 0; i < 26; i++) { const an = -Math.PI * (0.1 + hash(i) * 0.8); parts.push({ x: mx, y: gy, vx: Math.cos(an) * (30 + hash(i + 1) * 110), vy: Math.sin(an) * (90 + hash(i + 2) * 120), life: 0.6 + hash(i) * 0.4, age: 0, r: 1 + hash(i + 3) * 1.5, col: sandColor(i) }); } }
+      if (s >= BULGE + UP && !parts.b2) { parts.b2 = 1; for (let i = 0; i < 14; i++) { const an = i < 7 ? Math.PI : 0; parts.push({ x: mx + 26, y: gy - 2, vx: (an ? -1 : 1) * (30 + hash(i) * 60), vy: -10 - hash(i + 1) * 20, life: 0.7, age: 0, r: 2 + hash(i + 2) * 2, col: '#c9a36a', dust: true }); } }
+      if (s > BULGE + UP && s < BULGE + UP + 0.4) { const k = (s - BULGE - UP) / 0.4; c.save(); c.globalAlpha = 1 - k; c.strokeStyle = '#d8b880'; c.lineWidth = 2; c.beginPath(); c.ellipse(mx + 26, gy + 1, 10 + k * 34, 3 + k * 6, 0, 0, TAU); c.stroke(); c.restore(); }
+    }
+    if (style === 'C') { // C：沙像噴泉一樣噴出來，晶片跟著跳出來；落地半埋在沙裡，抖一抖把身上的沙抖掉
+      const UP = 0.5;
+      if (s < UP) { const k = s / UP; y = gy - Math.sin(k * Math.PI) * 60; x = mx - k * 20; rot = -k * 0.6; }
+      else { const k = s - UP; x = mx - 20; buried = clamp(1 - (k - 0.35) / 0.3, 0, 1) * 0.35; rot = k > 0.35 && k < 0.65 ? Math.sin(k * 60) * 0.12 : 0; y = gy + buried * chipH * 0.5; }
+      if (s < 0.3 && parts.length < 180) for (let i = 0; i < 6; i++) { const an = -Math.PI / 2 + (hash(i + s * 99) - 0.5) * 0.9; parts.push({ x: mx, y: gy, vx: Math.cos(an) * (40 + hash(i + 1 + s) * 60), vy: Math.sin(an) * (140 + hash(i + 2 + s) * 90), life: 0.8, age: 0, r: 1 + hash(i + 3) * 1.4, col: sandColor(i + Math.floor(s * 50)) }); }
+      if (s > UP + 0.35 && !parts.c2) { parts.c2 = 1; for (let i = 0; i < 16; i++) parts.push({ x: mx - 20 + (hash(i) - 0.5) * 18, y: gy - chipH * 0.6 + hash(i + 1) * 8, vx: (hash(i + 2) - 0.5) * 70, vy: -30 - hash(i + 3) * 40, life: 0.6, age: 0, r: 1 + hash(i + 4), col: sandColor(i) }); }
+    }
+    // 粒子
+    for (const p of parts) { p.age += 1 / 60; if (p.age > p.life) continue; p.vy += (p.dust ? 40 : 320) / 60; p.x += p.vx / 60; p.y = Math.min(p.dust ? 1e9 : gy + 3, p.y + p.vy / 60); c.globalAlpha = clamp(1 - p.age / p.life, 0, 1) * (p.dust ? 0.45 : 1); c.fillStyle = p.col; if (p.dust) { c.beginPath(); c.arc(p.x, p.y, p.r * (1.5 + p.age * 6), 0, TAU); c.fill(); } else c.fillRect(p.x, p.y, p.r * 1.6, p.r * 1.6); }
+    c.globalAlpha = 1;
+    if (a > 0) {
+      // 影子（離地越高越小）
+      const hgt = clamp((gy - y) / 80, 0, 1);
+      c.fillStyle = `rgba(0,0,0,${0.35 * (1 - hgt * 0.6)})`; c.beginPath(); c.ellipse(x, gy + 2, 12 * (1 - hgt * 0.5), 3 * (1 - hgt * 0.5), 0, 0, TAU); c.fill();
+      glowAt(c, '#7ff4ff', x, y - chipH / 2, 22, 0.3);
+      c.save(); if (buried > 0) { c.beginPath(); c.rect(0, 0, W, gy + 2); c.clip(); }
+      drawImg(c, 'ic_shard', x, y - chipH / 2 + buried * chipH, chipH, a, rot, Math.abs(sx) < 0.15 ? 0.15 * Math.sign(sx || 1) : sx);
+      c.restore();
+      if (buried > 0) { c.fillStyle = '#b38a52'; c.beginPath(); c.ellipse(x, gy + 1, 16, 4, 0, Math.PI, 0); c.fill(); }
+    }
+    // 落地之後一閃一閃（可以撿）
+    if (s > 1.2) { const k = (Math.sin(lt * 8) + 1) / 2; c.fillStyle = `rgba(255,255,255,${0.6 * k})`; c.fillRect(x + 8, y - chipH - 2, 2, 2); }
+  };
+}
+
+/* ---------- 頁面 ---------- */
+const PAGES = [
+  { t: '天賦④：細沙蓋住基板', say: '點亮一格：晶片輕震 → 沙往外彈開落下 → 露出發光線路（線路從晶片往外亮）', f: sand },
+  { t: '合成特效（只做預覽）', say: '兩件吸在一起 → 發光程式碼繞著流過去 → 「砰」強光 → 新道具彈出來、震一下', f: merge },
+  { t: '掉落動畫（只做預覽）', say: '怪死掉，晶片像從沙裡被震出來：帶一點沙塵彈出來再落地', f: drop },
+];
+const VAR_SAY = {
+  0: { A: '一粒一粒的沙，從晶片往外彈開、掉下去', B: '一圈沙浪往外推開，邊上的沙往外噴', C: '沙裂成一塊一塊，滑下去；中間先空出來' },
+  1: { A: '程式碼一圈一圈繞、越繞越小', B: '程式碼像一條螺旋帶，從左流到右', C: '程式碼從四周被吸進來＋六角形衝擊波' },
+  2: { A: '拋起來、彈兩下，每次落地噴一點沙', B: '沙先鼓起來，晶片轉著衝出來，落地揚起一圈沙塵', C: '沙像噴泉噴出來，晶片半埋在沙裡，抖一抖把沙抖掉' },
+};
+const box = document.getElementById('pages'), cvs = [];
+PAGES.forEach((P, i) => {
+  const pg = document.createElement('div'); pg.className = 'page'; pg.dataset.i = i;
+  let h = `<h2>${P.t}</h2><div class="say">${P.say}</div>`;
+  for (const v of ['A', 'B', 'C']) h += `<div class="card"><div class="lab"><b>${v}</b>${VAR_SAY[i][v]}</div><canvas data-v="${v}"></canvas></div>`;
+  pg.innerHTML = h; box.appendChild(pg);
+  pg.querySelectorAll('canvas').forEach(cv => { const o = { cv, page: i, v: cv.dataset.v, mk: P.f, f: P.f(cv.dataset.v), t0: 0 }; cvs.push(o); cv.addEventListener('click', () => { o.f = o.mk(o.v); o.t0 = performance.now(); }); });
+});
+const dots = document.getElementById('dots'); dots.innerHTML = PAGES.map(() => '<i></i>').join('');
+let cur = 0;
+function setCur() {
+  cur = Math.round(box.scrollLeft / box.clientWidth);
+  document.getElementById('ttl').textContent = PAGES[cur].t;
+  document.getElementById('num').textContent = `${cur + 1}／${PAGES.length}`;
+  [...dots.children].forEach((d, i) => d.classList.toggle('on', i === cur));
+}
+box.addEventListener('scroll', setCur, { passive: true });
+setCur();
+const q = new URLSearchParams(location.search), qp = q.get('p'); if (qp) { box.scrollLeft = (Number(qp) - 1) * box.clientWidth; setCur(); }
+const FIXED = q.get('t') != null ? Number(q.get('t')) : null; // 截圖用：?t=1.3 停在那一秒
+const dpr = Math.min(2, window.devicePixelRatio || 1), T0 = performance.now();
+let fr = 0, fl = performance.now();
+function loop(now) {
+  for (const o of cvs) {
+    if (o.page !== cur) continue; // 只畫正在看的那頁
+    const t = FIXED != null ? FIXED : (now - (o.t0 || T0)) / 1000;
+    const W = o.cv.clientWidth, H = o.cv.clientHeight;
+    if (o.cv.width !== Math.round(W * dpr)) { o.cv.width = Math.round(W * dpr); o.cv.height = Math.round(H * dpr); }
+    const c = o.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    try { o.f(c, t, W, H); } catch (e) { if (!o.err) { o.err = 1; console.error(e); } }
+  }
+  fr++; if (now - fl > 1000) { document.getElementById('fps').textContent = `${fr} 張/秒`; fr = 0; fl = now; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

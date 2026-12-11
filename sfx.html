@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>音效試聽</title>
+<style>
+  html, body { margin: 0; background: #14111d; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  body { padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 110px); }
+  .tip { font-size: 16px; font-weight: 800; text-align: center; padding: 10px; border-radius: 12px; background: #2a2340; color: #ffd27a; line-height: 1.4; }
+  details { margin-top: 12px; background: #1f1a2c; border-radius: 14px; border: 2px solid #2e2840; }
+  summary { font-size: 22px; font-weight: 900; padding: 14px 16px; list-style: none; cursor: pointer; color: #ffd27a; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: '▾'; float: right; color: #9a90b8; }
+  details[open] summary::after { content: '▴'; }
+  .snd { padding: 4px 10px 10px; border-top: 1px solid #2e2840; }
+  .snd h3 { font-size: 18px; margin: 10px 4px 6px; }
+  .row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  .play { flex: 0 0 64px; height: 56px; border: 0; border-radius: 14px; background: linear-gradient(#5ad1ff, #2a8fd0); color: #062033; font-size: 26px; font-weight: 900; }
+  .play:active { transform: scale(.95); filter: brightness(1.2); }
+  .lbl { flex: 1; min-width: 0; }
+  .lbl b { display: block; font-size: 17px; }
+  .lbl span { font-size: 13px; color: #9a90b8; }
+  .row input { flex: 0 0 auto; width: 30px; height: 30px; accent-color: #6fd39a; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 10px calc(env(safe-area-inset-bottom) + 10px); background: rgba(20,17,29,.96); border-top: 1px solid #2e2840; }
+  #copy { width: 100%; height: 56px; border: 0; border-radius: 16px; background: linear-gradient(#ffcf4d, #e09a14); color: #2a1a00; font-size: 20px; font-weight: 900; }
+  #copied { display: none; width: 100%; box-sizing: border-box; height: 120px; margin-top: 8px; font-size: 14px; border-radius: 10px; background: #0d0b14; color: #f3ead7; border: 1px solid #2e2840; }
+  #msg { text-align: center; font-size: 14px; color: #6fd39a; min-height: 18px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="tip">iPhone：第一次要先按一下播放鍵才會出聲<br>（聽不到請把手機側邊的靜音開關打開）</div>
+<div id="list"></div>
+<div class="bar">
+  <button type="button" id="copy">複製我勾的清單</button>
+  <div id="msg"></div>
+  <textarea id="copied" readonly></textarea>
+</div>
+<script>
+// 《金字塔駭客》程式合成音效試聽頁（工單12）：全部用 Web Audio 即時合成，不用外部音檔；不放進遊戲
+'use strict';
+let AC = null, OUT = null, NOISE = null;
+function ensure() {
+  if (!AC) {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = AC.createDynamicsCompressor(); // 壓一下，避免太大聲、太刺耳
+    comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.003; comp.release.value = 0.15;
+    const g = AC.createGain(); g.gain.value = 0.85;
+    comp.connect(g); g.connect(AC.destination); OUT = comp;
+    const len = AC.sampleRate * 1.5, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    NOISE = buf;
+    // iPhone：先放一段無聲的，把聲音打開
+    const s = AC.createBufferSource(); s.buffer = AC.createBuffer(1, 1, AC.sampleRate); s.connect(AC.destination); s.start(0);
+  }
+  if (AC.state !== 'running') AC.resume();
+}
+const P = v => Math.max(0.0001, v);
+// 音量包絡：a 秒升到 v，再在 d 秒內淡掉
+function envGain(t, a, d, v) {
+  const g = AC.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(P(v), t + Math.max(0.001, a));
+  g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  return g;
+}
+function filt(type, f, q = 0.7, f2, t, dur) {
+  const b = AC.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q;
+  if (f2) { b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(P(f2), t + dur); }
+  return b;
+}
+// 音：o = { t, type, f, f2, dur, v, a, lp, vib:[頻率,深度], am:[頻率,深度], detune }
+function tone(o) {
+  const t = o.t, dur = o.dur || 0.2, a = o.a || 0.004;
+  const osc = AC.createOscillator(); osc.type = o.type || 'sine';
+  osc.frequency.setValueAtTime(o.f, t);
+  if (o.f2) (o.lin ? osc.frequency.linearRampToValueAtTime(o.f2, t + dur) : osc.frequency.exponentialRampToValueAtTime(P(o.f2), t + dur));
+  if (o.detune) osc.detune.value = o.detune;
+  let node = osc;
+  if (o.vib) { const l = AC.createOscillator(), lg = AC.createGain(); l.frequency.value = o.vib[0]; lg.gain.value = o.vib[1]; l.connect(lg); lg.connect(osc.frequency); l.start(t); l.stop(t + a + dur + 0.05); }
+  if (o.lp) { const f = filt('lowpass', o.lp, o.q || 0.8); node.connect(f); node = f; }
+  const g = envGain(t, a, dur, o.v || 0.25);
+  node.connect(g);
+  if (o.am) { const ag = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(); ag.gain.value = 1 - o.am[1]; l.frequency.value = o.am[0]; lg.gain.value = o.am[1]; l.connect(lg); lg.connect(ag.gain); l.start(t); l.stop(t + a + dur + 0.05); g.connect(ag); ag.connect(OUT); }
+  else g.connect(OUT);
+  osc.start(t); osc.stop(t + a + dur + 0.05);
+}
+// 雜音：o = { t, dur, v, a, ft:濾波種類, f, f2, q, am }
+function noise(o) {
+  const t = o.t, dur = o.dur || 0.2, a = o.a || 0.002;
+  const s = AC.createBufferSource(); s.buffer = NOISE; s.playbackRate.value = o.rate || 1;
+  const f = filt(o.ft || 'bandpass', o.f || 1500, o.q || 1, o.f2, t, dur);
+  const g = envGain(t, a, dur, o.v || 0.25);
+  s.connect(f); f.connect(g);
+  if (o.am) { const ag = AC.createGain(), l = AC.createOscillator(), lg = AC.createGain(); ag.gain.value = 1 - o.am[1]; l.frequency.value = o.am[0]; lg.gain.value = o.am[1]; l.connect(lg); lg.connect(ag.gain); l.start(t); l.stop(t + a + dur + 0.05); g.connect(ag); ag.connect(OUT); }
+  else g.connect(OUT);
+  s.start(t, Math.random() * 0.5); s.stop(t + a + dur + 0.05);
+}
+// FM：電流、金屬聲
+function fm(o) {
+  const t = o.t, dur = o.dur || 0.2;
+  const c = AC.createOscillator(), m = AC.createOscillator(), mg = AC.createGain();
+  c.type = o.type || 'sine'; c.frequency.setValueAtTime(o.f, t); if (o.f2) c.frequency.exponentialRampToValueAtTime(P(o.f2), t + dur);
+  m.frequency.value = o.mf; mg.gain.setValueAtTime(o.idx, t); if (o.idx2 != null) mg.gain.exponentialRampToValueAtTime(P(o.idx2), t + dur);
+  m.connect(mg); mg.connect(c.frequency);
+  let node = c; if (o.lp) { const f = filt('lowpass', o.lp); c.connect(f); node = f; }
+  const g = envGain(t, o.a || 0.003, dur, o.v || 0.2); node.connect(g); g.connect(OUT);
+  c.start(t); m.start(t); c.stop(t + dur + 0.05); m.stop(t + dur + 0.05);
+}
+// 鐘聲（幾個泛音一起淡掉）
+function bell(t, f, dur, v, parts = [1, 2.76, 5.4]) { parts.forEach((k, i) => tone({ t, f: f * k, dur: dur / (1 + i * 0.6), v: v / (1 + i * 1.4) })); }
+// 劈啪：很短的雜音一顆一顆
+function crackle(t, dur, n, v, f = 3000, q = 1) { for (let i = 0; i < n; i++) noise({ t: t + Math.random() * dur, dur: 0.008 + Math.random() * 0.02, v: v * (0.5 + Math.random() * 0.5), f: f * (0.7 + Math.random() * 0.6), q }); }
+function arp(t, notes, step, o) { notes.forEach((f, i) => tone(Object.assign({ t: t + i * step, f, dur: o.dur || step * 1.6 }, o, { t: t + i * step, f }))); }
+const N = { C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880, B5: 987.77, C6: 1046.5, E6: 1318.5, G6: 1568, C4: 261.63, E4: 329.63, G4: 392, A4: 440, B4: 493.88, F4: 349.23, D4: 293.66 };
+
+// 每種音效 3 款：[風格說明, 播放函式(t)]
+const SFX = [
+  ['武器', [
+    ['無人機射擊', [
+      ['清脆 pew', t => { tone({ t, type: 'square', f: 1500, f2: 480, dur: 0.09, v: 0.13, lp: 4200 }); }],
+      ['雙發', t => { tone({ t, f: 1900, f2: 900, dur: 0.06, v: 0.2 }); tone({ t: t + 0.065, f: 1900, f2: 900, dur: 0.06, v: 0.17 }); }],
+      ['電子嗶', t => { tone({ t, type: 'triangle', f: 950, f2: 1250, dur: 0.06, v: 0.24 }); noise({ t, dur: 0.02, v: 0.12, ft: 'highpass', f: 5000 }); }],
+    ]],
+    ['機械狗咬', [
+      ['金屬咔嚓', t => { noise({ t, dur: 0.05, v: 0.3, f: 2600, q: 3 }); tone({ t, type: 'square', f: 190, f2: 90, dur: 0.08, v: 0.12, lp: 1200 }); }],
+      ['連咬兩下', t => { for (const d of [0, 0.09]) noise({ t: t + d, dur: 0.035, v: 0.28, f: 3200, q: 4 }); tone({ t, f: 130, f2: 70, dur: 0.12, v: 0.25 }); }],
+      ['低吼＋咬', t => { tone({ t, type: 'sawtooth', f: 95, f2: 80, dur: 0.16, v: 0.13, lp: 600, vib: [28, 6] }); noise({ t: t + 0.13, dur: 0.04, v: 0.3, f: 2800, q: 3 }); }],
+    ]],
+    ['雷射', [
+      ['經典光線', t => { tone({ t, f: 2100, f2: 320, dur: 0.22, v: 0.22 }); }],
+      ['嗡嗡光束', t => { tone({ t, type: 'sawtooth', f: 620, dur: 0.28, v: 0.1, lp: 2200, vib: [42, 25] }); tone({ t, f: 1240, dur: 0.28, v: 0.06 }); }],
+      ['高頻掃射', t => { tone({ t, type: 'square', f: 3000, f2: 1200, dur: 0.14, v: 0.08, lp: 5200 }); tone({ t, f: 300, f2: 220, dur: 0.14, v: 0.15 }); }],
+    ]],
+    ['特斯拉電弧', [
+      ['劈啪', t => { crackle(t, 0.22, 14, 0.32, 3200, 0.8); }],
+      ['嗡＋劈啪', t => { tone({ t, type: 'sawtooth', f: 120, dur: 0.28, v: 0.1, lp: 900 }); crackle(t, 0.25, 10, 0.25, 2800, 1); }],
+      ['電流滋滋', t => { fm({ t, f: 820, mf: 37, idx: 650, idx2: 200, dur: 0.28, v: 0.22, lp: 3500 }); }],
+    ]],
+    ['迫擊砲發射', [
+      ['砰', t => { tone({ t, f: 150, f2: 48, dur: 0.24, v: 0.45 }); noise({ t, dur: 0.14, v: 0.25, ft: 'lowpass', f: 900 }); }],
+      ['砰＋飛出去', t => { tone({ t, f: 140, f2: 50, dur: 0.2, v: 0.4 }); tone({ t: t + 0.05, f: 1300, f2: 650, dur: 0.38, v: 0.05 }); }],
+      ['悶響', t => { noise({ t, dur: 0.3, v: 0.35, ft: 'lowpass', f: 450, f2: 150 }); tone({ t, f: 85, f2: 40, dur: 0.32, v: 0.4 }); }],
+    ]],
+    ['蜂群', [
+      ['嗡嗡一群', t => { for (const f of [220, 227, 234]) tone({ t, type: 'sawtooth', f, dur: 0.38, v: 0.1, lp: 1200, a: 0.05, am: [24, 0.4] }); }],
+      ['連發小 pew', t => { for (let i = 0; i < 5; i++) tone({ t: t + i * 0.05, f: 2500 - i * 120, f2: 1200, dur: 0.04, v: 0.12 }); }],
+      ['翅膀振動', t => { tone({ t, type: 'square', f: 165, dur: 0.34, v: 0.09, lp: 900, a: 0.03, am: [32, 0.7] }); }],
+    ]],
+    ['冷凍砲', [
+      ['噴冷氣', t => { noise({ t, dur: 0.28, v: 0.25, ft: 'bandpass', f: 5200, f2: 2500, q: 0.8, a: 0.02 }); }],
+      ['晶體叮＋冷氣', t => { bell(t, 2600, 0.3, 0.14); noise({ t, dur: 0.2, v: 0.1, ft: 'highpass', f: 4500 }); }],
+      ['冷光束', t => { tone({ t, f: 1200, f2: 1800, dur: 0.24, v: 0.15, vib: [30, 40] }); noise({ t, dur: 0.18, v: 0.07, ft: 'highpass', f: 6000 }); }],
+    ]],
+    ['聲波', [
+      ['嗚哇波', t => { tone({ t, f: 320, dur: 0.34, v: 0.25, vib: [12, 90], a: 0.02 }); }],
+      ['往下震', t => { tone({ t, f: 900, f2: 150, dur: 0.3, v: 0.22 }); tone({ t, type: 'triangle', f: 450, f2: 75, dur: 0.3, v: 0.12 }); }],
+      ['三段脈衝', t => { for (const d of [0, 0.08, 0.16]) tone({ t: t + d, type: 'square', f: 230, dur: 0.05, v: 0.12, lp: 1500 }); }],
+    ]],
+    ['電漿鑽頭', [
+      ['鑽', t => { tone({ t, type: 'sawtooth', f: 180, dur: 0.38, v: 0.12, lp: 1500, am: [60, 0.6], a: 0.02 }); noise({ t, dur: 0.35, v: 0.06, f: 1500, q: 2 }); }],
+      ['高速旋轉', t => { tone({ t, type: 'square', f: 380, f2: 720, dur: 0.34, v: 0.12, lp: 2500, a: 0.02 }); }],
+      ['電漿嘶', t => { noise({ t, dur: 0.34, v: 0.22, f: 800, f2: 2400, q: 5, a: 0.02 }); tone({ t, f: 300, dur: 0.3, v: 0.1 }); }],
+    ]],
+    ['衛星光炮', [
+      ['充能＋轟', t => { tone({ t, f: 300, f2: 1500, dur: 0.22, v: 0.12 }); noise({ t: t + 0.22, dur: 0.3, v: 0.35, ft: 'lowpass', f: 1500, f2: 200 }); tone({ t: t + 0.22, f: 110, f2: 40, dur: 0.3, v: 0.4 }); }],
+      ['天降光柱', t => { tone({ t, f: 2200, f2: 220, dur: 0.38, v: 0.18 }); tone({ t, f: 3300, dur: 0.38, v: 0.05, am: [18, 0.8] }); }],
+      ['低沉轟鳴', t => { tone({ t, type: 'sawtooth', f: 62, dur: 0.42, v: 0.22, lp: 420, a: 0.03 }); noise({ t, dur: 0.38, v: 0.15, ft: 'lowpass', f: 700 }); }],
+    ]],
+  ]],
+  ['命中', [
+    ['一般命中', [
+      ['啪', t => { noise({ t, dur: 0.04, v: 0.3, f: 1800, q: 1.2 }); tone({ t, f: 320, f2: 150, dur: 0.05, v: 0.2 }); }],
+      ['噗', t => { noise({ t, dur: 0.06, v: 0.35, ft: 'lowpass', f: 1200 }); }],
+      ['叮', t => { tone({ t, type: 'triangle', f: 1500, dur: 0.05, v: 0.18 }); noise({ t, dur: 0.012, v: 0.15, ft: 'highpass', f: 4000 }); }],
+    ]],
+    ['暴擊', [
+      ['重擊', t => { tone({ t, f: 210, f2: 60, dur: 0.15, v: 0.45 }); noise({ t, dur: 0.08, v: 0.3, f: 2000, q: 0.8 }); tone({ t, type: 'square', f: 900, dur: 0.03, v: 0.08 }); }],
+      ['鏗（金屬）', t => { bell(t, 1200, 0.25, 0.16, [1, 1.44, 2.05]); tone({ t, f: 160, f2: 70, dur: 0.1, v: 0.35 }); }],
+      ['重擊＋上揚', t => { tone({ t, f: 190, f2: 60, dur: 0.12, v: 0.4 }); tone({ t: t + 0.04, f: 800, f2: 1700, dur: 0.12, v: 0.12 }); }],
+    ]],
+  ]],
+  ['屬性', [
+    ['燃燒', [
+      ['呼（點火）', t => { noise({ t, dur: 0.32, v: 0.3, f: 600, f2: 1300, q: 0.8, a: 0.04 }); }],
+      ['劈啪火', t => { noise({ t, dur: 0.35, v: 0.08, ft: 'lowpass', f: 900 }); crackle(t, 0.35, 9, 0.22, 2500, 1.5); }],
+      ['點燃＋低燒', t => { noise({ t, dur: 0.08, v: 0.25, ft: 'highpass', f: 2500 }); tone({ t, type: 'sawtooth', f: 72, dur: 0.35, v: 0.12, lp: 320, a: 0.03 }); }],
+    ]],
+    ['結冰', [
+      ['喀啦冰晶', t => { for (let i = 0; i < 4; i++) tone({ t: t + i * 0.04, f: 2000 + Math.random() * 2000, dur: 0.05, v: 0.12 }); }],
+      ['凍住', t => { noise({ t, dur: 0.2, v: 0.15, ft: 'highpass', f: 5000 }); tone({ t, f: 3000, f2: 1500, dur: 0.2, v: 0.1 }); }],
+      ['冰晶叮', t => { bell(t, 2093, 0.35, 0.12); bell(t + 0.03, 3136, 0.3, 0.07); }],
+    ]],
+    ['中毒', [
+      ['咕嘟泡泡', t => { for (const d of [0, 0.07, 0.15]) tone({ t: t + d, f: 280 + d * 800, f2: 620 + d * 800, dur: 0.05, v: 0.18 }); }],
+      ['滋滋腐蝕', t => { noise({ t, dur: 0.3, v: 0.9, f: 900, q: 3, am: [14, 0.6], a: 0.02 }); }],
+      ['毒氣嘶', t => { noise({ t, dur: 0.3, v: 0.12, ft: 'highpass', f: 3000, a: 0.03 }); tone({ t, f: 180, dur: 0.3, v: 0.12, vib: [7, 20] }); }],
+    ]],
+    ['雷擊', [
+      ['劈', t => { crackle(t, 0.06, 8, 0.35, 4000, 0.7); tone({ t, f: 160, f2: 70, dur: 0.12, v: 0.25 }); }],
+      ['電滋', t => { fm({ t, f: 600, mf: 53, idx: 900, idx2: 100, dur: 0.18, v: 0.24, lp: 4000 }); }],
+      ['雷聲', t => { crackle(t, 0.05, 6, 0.3, 3500); noise({ t: t + 0.03, dur: 0.45, v: 0.3, ft: 'lowpass', f: 700, f2: 150, a: 0.02 }); }],
+    ]],
+    ['詛咒', [
+      ['低鳴', t => { tone({ t, f: 220, f2: 110, dur: 0.4, v: 0.18, a: 0.03 }); tone({ t, f: 233, f2: 116, dur: 0.4, v: 0.12, a: 0.03 }); }],
+      ['詭異顫音', t => { tone({ t, type: 'triangle', f: 420, f2: 280, dur: 0.4, v: 0.18, vib: [9, 25], a: 0.03 }); }],
+      ['低語', t => { noise({ t, dur: 0.42, v: 0.22, f: 520, q: 6, am: [8, 0.7], a: 0.04 }); tone({ t, f: 110, dur: 0.4, v: 0.12, a: 0.04 }); }],
+    ]],
+  ]],
+  ['其他', [
+    ['爆炸', [
+      ['砰', t => { noise({ t, dur: 0.5, v: 0.45, ft: 'lowpass', f: 1500, f2: 180 }); tone({ t, f: 95, f2: 32, dur: 0.45, v: 0.45 }); }],
+      ['遠方爆炸', t => { noise({ t, dur: 0.6, v: 0.35, ft: 'lowpass', f: 500, f2: 120, a: 0.02 }); }],
+      ['碎裂爆', t => { noise({ t, dur: 0.18, v: 0.3, f: 2200, q: 0.8 }); noise({ t, dur: 0.45, v: 0.35, ft: 'lowpass', f: 800, f2: 150 }); tone({ t, f: 110, f2: 40, dur: 0.35, v: 0.35 }); }],
+    ]],
+    ['怪物死亡', [
+      ['往下滑', t => { tone({ t, type: 'square', f: 520, f2: 80, dur: 0.24, v: 0.18, lp: 1500 }); }],
+      ['化成沙', t => { noise({ t, dur: 0.32, v: 0.25, ft: 'lowpass', f: 3000, f2: 300, a: 0.01 }); }],
+      ['嗚～', t => { tone({ t, f: 420, f2: 150, dur: 0.3, v: 0.18, vib: [10, 15] }); }],
+    ]],
+    ['首領登場警示', [
+      ['警報兩音', t => { for (let i = 0; i < 3; i++) { tone({ t: t + i * 0.3, type: 'square', f: 660, dur: 0.13, v: 0.1, lp: 2000 }); tone({ t: t + i * 0.3 + 0.15, type: 'square', f: 440, dur: 0.13, v: 0.1, lp: 2000 }); } }],
+      ['低沉號角', t => { for (const f of [110, 165]) tone({ t, type: 'sawtooth', f, dur: 0.8, v: 0.12, lp: 800, a: 0.08 }); }],
+      ['心跳＋上升', t => { for (const d of [0, 0.25]) tone({ t: t + d, f: 90, f2: 45, dur: 0.14, v: 0.5 }); tone({ t: t + 0.4, f: 200, f2: 600, dur: 0.4, v: 0.1, a: 0.05 }); }],
+    ]],
+    ['基地被打', [
+      ['悶擊', t => { tone({ t, f: 125, f2: 58, dur: 0.18, v: 0.45 }); noise({ t, dur: 0.1, v: 0.2, ft: 'lowpass', f: 900 }); }],
+      ['金屬鏗', t => { tone({ t, f: 140, f2: 70, dur: 0.12, v: 0.35 }); bell(t, 620, 0.25, 0.1, [1, 1.52, 2.3]); }],
+      ['警示嗶', t => { tone({ t, type: 'square', f: 310, dur: 0.1, v: 0.1, lp: 1200 }); tone({ t, f: 110, f2: 60, dur: 0.12, v: 0.35 }); }],
+    ]],
+    ['拿到算力', [
+      ['叮叮', t => { tone({ t, f: 1320, dur: 0.06, v: 0.16 }); tone({ t: t + 0.06, f: 1760, dur: 0.12, v: 0.16 }); }],
+      ['數位嗶嗶', t => { tone({ t, type: 'square', f: 1000, dur: 0.04, v: 0.07, lp: 4000 }); tone({ t: t + 0.05, type: 'square', f: 1500, dur: 0.06, v: 0.07, lp: 4000 }); }],
+      ['往上揚', t => { tone({ t, f: 800, f2: 1600, dur: 0.12, v: 0.16 }); }],
+    ]],
+    ['拿到資料晶片', [
+      ['三連音', t => { arp(t, [880, 1108.7, 1318.5], 0.06, { v: 0.14, dur: 0.1, type: 'triangle' }); }],
+      ['讀取中', t => { for (let i = 0; i < 5; i++) tone({ t: t + i * 0.045, type: 'square', f: 1200 + Math.random() * 1200, dur: 0.03, v: 0.06, lp: 5000 }); }],
+      ['閃亮', t => { bell(t, 2093, 0.4, 0.1); bell(t + 0.06, 2637, 0.4, 0.08); }],
+    ]],
+    ['合成成功', [
+      ['上揚和弦', t => { arp(t, [N.C5, N.E5, N.G5, N.C6], 0.06, { type: 'triangle', v: 0.16, dur: 0.18 }); }],
+      ['吸進去＋叮', t => { noise({ t, dur: 0.18, v: 0.12, f: 500, f2: 4000, q: 2 }); bell(t + 0.18, 1568, 0.35, 0.14); }],
+      ['能量融合', t => { tone({ t, type: 'sawtooth', f: 200, f2: 800, dur: 0.22, v: 0.08, lp: 2000 }); for (const f of [N.C5, N.E5, N.G5]) tone({ t: t + 0.22, f, dur: 0.3, v: 0.1 }); }],
+    ]],
+    ['升級', [
+      ['小號角', t => { arp(t, [N.G4, N.C5, N.E5, N.G5], 0.08, { type: 'square', v: 0.07, lp: 2500, dur: 0.14 }); }],
+      ['掃上去＋叮', t => { tone({ t, f: 300, f2: 1200, dur: 0.2, v: 0.12 }); bell(t + 0.2, 1318.5, 0.4, 0.13); }],
+      ['魔法鈴', t => { [N.C6, N.E6, N.G6].forEach((f, i) => bell(t + i * 0.07, f, 0.35, 0.09)); }],
+    ]],
+    ['天賦點亮', [
+      ['柔和叮', t => { bell(t, 1046.5, 0.45, 0.12); tone({ t, f: 1568, dur: 0.35, v: 0.06 }); }],
+      ['點亮嗡', t => { tone({ t, type: 'triangle', f: 523, f2: 1046, dur: 0.2, v: 0.24 }); tone({ t: t + 0.15, f: 2093, dur: 0.3, v: 0.05, am: [16, 0.6] }); }],
+      ['水晶三響', t => { [1568, 2093, 2637].forEach((f, i) => bell(t + i * 0.05, f, 0.3, 0.08)); }],
+    ]],
+    ['按鈕點擊', [
+      ['喀', t => { noise({ t, dur: 0.012, v: 0.25, ft: 'highpass', f: 3000 }); tone({ t, f: 1000, dur: 0.02, v: 0.1 }); }],
+      ['軟點', t => { tone({ t, f: 620, f2: 520, dur: 0.04, v: 0.18 }); }],
+      ['數位', t => { tone({ t, type: 'square', f: 1800, dur: 0.015, v: 0.07, lp: 5000 }); }],
+    ]],
+    ['放進背包', [
+      ['咚', t => { tone({ t, f: 230, f2: 160, dur: 0.08, v: 0.3 }); noise({ t, dur: 0.03, v: 0.12, ft: 'lowpass', f: 1500 }); }],
+      ['卡進去', t => { noise({ t, dur: 0.015, v: 0.25, f: 2500, q: 3 }); noise({ t: t + 0.05, dur: 0.02, v: 0.3, f: 1800, q: 3 }); }],
+      ['軟軟放下', t => { tone({ t, type: 'triangle', f: 330, f2: 280, dur: 0.1, v: 0.2 }); }],
+    ]],
+    ['波次開始', [
+      ['號角', t => { for (const f of [220, 330]) tone({ t, type: 'sawtooth', f, dur: 0.5, v: 0.08, lp: 1100, a: 0.05 }); }],
+      ['鼓＋嗶', t => { tone({ t, f: 100, f2: 50, dur: 0.15, v: 0.45 }); tone({ t: t + 0.12, type: 'square', f: 880, dur: 0.12, v: 0.07, lp: 3000 }); }],
+      ['往上升', t => { tone({ t, f: 300, f2: 900, dur: 0.4, v: 0.15, a: 0.03 }); }],
+    ]],
+    ['勝利', [
+      ['勝利小曲', t => { arp(t, [N.C5, N.E5, N.G5], 0.1, { type: 'square', v: 0.07, lp: 2500, dur: 0.12 }); tone({ t: t + 0.3, type: 'square', f: N.C6, dur: 0.45, v: 0.08, lp: 2500 }); }],
+      ['鈴聲', t => { [N.C6, N.E6, N.G6, 2093].forEach((f, i) => bell(t + i * 0.09, f, 0.5, 0.08)); }],
+      ['號角齊鳴', t => { for (const f of [N.C5, N.E5, N.G5]) tone({ t, type: 'sawtooth', f, dur: 0.7, v: 0.05, lp: 1800, a: 0.04 }); tone({ t, f: N.C4, f2: N.C5, dur: 0.15, v: 0.12 }); }],
+    ]],
+    ['失敗', [
+      ['往下走', t => { arp(t, [N.G4, 370, N.F4, N.E4], 0.16, { type: 'triangle', v: 0.16, dur: 0.22 }); }],
+      ['低沉嗚', t => { tone({ t, type: 'sawtooth', f: 200, f2: 80, dur: 0.7, v: 0.1, lp: 700, a: 0.03 }); }],
+      ['關機', t => { tone({ t, f: 600, f2: 55, dur: 0.75, v: 0.18 }); noise({ t: t + 0.6, dur: 0.15, v: 0.08, ft: 'lowpass', f: 600 }); }],
+    ]],
+  ]],
+];
+
+/* ---------------- 頁面 ---------------- */
+const KEY = 'phk-sfx-pick-v1';
+let picked = {};
+try { picked = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { picked = {}; }
+const ALL = [];
+const list = document.getElementById('list');
+SFX.forEach(([sec, sounds], si) => {
+  const det = document.createElement('details');
+  if (si === 0) det.open = true;
+  const n = sounds.length;
+  det.innerHTML = `<summary>${sec}（${n} 種）</summary>`;
+  for (const [name, vars] of sounds) {
+    const box = document.createElement('div'); box.className = 'snd';
+    box.innerHTML = `<h3>${name}</h3>`;
+    vars.forEach(([style, fn], i) => {
+      const id = `${name}-${i + 1}`;
+      ALL.push({ id, style, fn });
+      const row = document.createElement('div'); row.className = 'row';
+      row.innerHTML = `<button type="button" class="play" aria-label="播放 ${id}">▶</button><div class="lbl"><b>${id}</b><span>${style}</span></div><input type="checkbox" aria-label="喜歡 ${id}"${picked[id] ? ' checked' : ''}>`;
+      row.querySelector('.play').addEventListener('click', () => { ensure(); fn(AC.currentTime + 0.02); });
+      row.querySelector('input').addEventListener('change', e => { if (e.target.checked) picked[id] = 1; else delete picked[id]; try { localStorage.setItem(KEY, JSON.stringify(picked)); } catch (err) {} });
+      box.appendChild(row);
+    });
+    det.appendChild(box);
+  }
+  list.appendChild(det);
+});
+// 複製我勾的清單
+document.getElementById('copy').addEventListener('click', async () => {
+  const ids = ALL.filter(s => picked[s.id]).map(s => `${s.id}（${s.style}）`);
+  const text = ids.length ? `金字塔駭客 音效試聽：我勾的 ${ids.length} 個\n${ids.join('\n')}` : '金字塔駭客 音效試聽：還沒有勾';
+  const ta = document.getElementById('copied'); ta.value = text;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+  if (!ok) { ta.style.display = 'block'; ta.focus(); ta.select(); ta.setSelectionRange(0, text.length); try { ok = document.execCommand('copy'); } catch (e) {} }
+  document.getElementById('msg').textContent = ok ? `已複製 ${ids.length} 個，貼給總控就好` : '沒辦法自動複製，請長按下面的字複製';
+  if (!ok) ta.style.display = 'block';
+});
+window.SFX_LIST = ALL; // 測試用
+</script>
+</body>
+</html>

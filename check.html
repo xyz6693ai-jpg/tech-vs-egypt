@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>圖片檢查頁</title>
+<style>
+  html, body { margin: 0; background: #14111d; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  body { padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 24px); }
+  .lead { font-size: 19px; font-weight: 900; text-align: center; padding: 10px 8px; border-radius: 12px; background: #2a1520; color: #ff8a9a; margin-bottom: 6px; }
+  .sum { font-size: 15px; text-align: center; color: #cfc6e6; margin-bottom: 4px; }
+  h2 { font-size: 21px; margin: 22px 4px 10px; color: #ffd27a; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; }
+  .card { background: #1f1a2c; border-radius: 14px; padding: 10px 8px 12px; text-align: center; border: 2px solid #2e2840; }
+  .card.over { border-color: #ff4d6a; }
+  .card canvas { width: 100%; height: auto; display: block; margin: 0 auto 8px; }
+  .no { font-size: 26px; font-weight: 900; color: #fff; line-height: 1.15; }
+  .nm { font-size: 19px; font-weight: 800; line-height: 1.25; margin-top: 2px; }
+  .tier { font-size: 15px; color: #cfc6e6; margin-top: 2px; }
+  .flag { margin-top: 6px; font-size: 17px; font-weight: 900; }
+  .flag.bad { color: #ff4d6a; }
+  .flag.ok { color: #6fd39a; font-weight: 700; font-size: 15px; }
+  .note { font-size: 13px; color: #9a90b8; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="lead">紅框外有東西＝超出格子</div>
+<div class="sum" id="sum">檢查中…</div>
+<div id="out"></div>
+<script src="js/balance.js?v=20261209d"></script>
+<script src="js/data.js?v=20261209d"></script>
+<script src="js/art.js?v=20261209d"></script>
+<script>
+// 圖片檢查頁（工單11）：只讀遊戲的道具表和圖，不改遊戲
+'use strict';
+// 素材編號（照 Drive「科技VS埃及神話 素材編號表」；工單13：A05 剪成單圖，機械狗 A94、雷射 A95、蜂群 A97；特斯拉的 A96 還沒有，先用 A05 第 4 件）
+const NO = {
+  drone: 'A05a-01', dog: 'A94', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
+  swarm: 'A97', frost: 'A07', sonic: 'A08', drill: 'A09', sat: 'A98',
+  sun: 'A11', jar: 'A12', eye: 'A13', ankh: 'A14', beetle: 'A15', mask: 'A16', papyrus: 'A17', obelisk: 'A18',
+  ra: 'A39', khonsu: 'A40', cobra: 'A41', set: 'A42', curse: 'A43',
+};
+const NO_NOTE = { ra: '編號表上寫 B02' };
+const ORDER = Object.keys(NO); // 照武器、遺物的順序排
+const GROUPS = [
+  ['武器', id => ITEMS[id].kind === 'atk'],
+  ['加強遺物', id => ITEMS[id].kind === 'buf' && !ITEMS[id].elemOf],
+  ['屬性遺物', id => !!ITEMS[id].elemOf],
+];
+const U = 120;           // 分析用：一格幾像素
+const ALPHA = 128;       // 算「不透明」的門檻（0～255）
+const MIN_PX = 12;       // 框外超過這麼多個不透明像素才算超出（避免邊緣一兩個雜點）
+const SHOW = 2;          // 畫面上放大倍數（高清）
+
+function cellsOf(def) { return def.cells; }
+// 跟遊戲 drawItemArt 一樣的放法：整張圖等比縮進「形狀外框的長方形」，四邊留 0.14 格，置中
+function place(def, im, u) {
+  const pad = u * 0.14, bw = def.w * u - pad * 2, bh = def.h * u - pad * 2;
+  const id = Object.keys(ITEMS).find(k => ITEMS[k] === def);
+  const fit = (typeof ITEM_FIT === 'object' && ITEM_FIT[id]) || { s: 1, dx: 0, dy: 0 }; // 遊戲裡個別調整的（工單13）
+  const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight) * fit.s;
+  const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+  return { x: (def.w * u - dw) / 2 + fit.dx * u, y: (def.h * u - dh) / 2 + fit.dy * u, w: dw, h: dh };
+}
+// 數框外（不在形狀格子裡）的不透明像素
+function countOver(def, im) {
+  const c = document.createElement('canvas'); c.width = def.w * U; c.height = def.h * U;
+  const g = c.getContext('2d'); const p = place(def, im, U);
+  g.drawImage(im, p.x, p.y, p.w, p.h);
+  const inCell = new Set(cellsOf(def).map(([x, y]) => `${x},${y}`));
+  let n = 0;
+  for (let cy = 0; cy < def.h; cy++) for (let cx = 0; cx < def.w; cx++) {
+    if (inCell.has(`${cx},${cy}`)) continue;
+    const d = g.getImageData(cx * U, cy * U, U, U).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] >= ALPHA) n++;
+  }
+  return n;
+}
+// 形狀外框（沿著格子邊）
+function outline(g, cells, u) {
+  const has = new Set(cells.map(([x, y]) => `${x},${y}`));
+  g.beginPath();
+  for (const [x, y] of cells) {
+    if (!has.has(`${x},${y - 1}`)) { g.moveTo(x * u, y * u); g.lineTo((x + 1) * u, y * u); }
+    if (!has.has(`${x},${y + 1}`)) { g.moveTo(x * u, (y + 1) * u); g.lineTo((x + 1) * u, (y + 1) * u); }
+    if (!has.has(`${x - 1},${y}`)) { g.moveTo(x * u, y * u); g.lineTo(x * u, (y + 1) * u); }
+    if (!has.has(`${x + 1},${y}`)) { g.moveTo((x + 1) * u, y * u); g.lineTo((x + 1) * u, (y + 1) * u); }
+  }
+}
+function drawCard(def, im) {
+  const u = 70 * SHOW, m = 10 * SHOW; // 一格 70 點，四周留一點邊（看得到有沒有貼到長方形外）
+  const c = document.createElement('canvas'); c.width = def.w * u + m * 2; c.height = def.h * u + m * 2;
+  const g = c.getContext('2d');
+  g.translate(m, m);
+  const has = new Set(def.cells.map(([x, y]) => `${x},${y}`));
+  // 格子：形狀裡的格子深色，框外淡紅
+  for (let y = 0; y < def.h; y++) for (let x = 0; x < def.w; x++) {
+    g.fillStyle = has.has(`${x},${y}`) ? '#2b2540' : 'rgba(255,77,106,.28)';
+    g.fillRect(x * u, y * u, u, u);
+  }
+  // 格線
+  g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = SHOW; g.setLineDash([4 * SHOW, 4 * SHOW]);
+  for (const [x, y] of def.cells) g.strokeRect(x * u, y * u, u, u);
+  g.setLineDash([]);
+  const p = place(def, im, u);
+  g.drawImage(im, p.x, p.y, p.w, p.h);
+  // 紅框：背包的占格形狀
+  outline(g, def.cells, u);
+  g.strokeStyle = '#ff2e4d'; g.lineWidth = 3 * SHOW; g.lineCap = 'round'; g.stroke();
+  // 畫布大小：一格的卡片小一點，大形狀放滿
+  c.style.maxWidth = `${Math.min(100, 46 + def.w * 18)}%`;
+  return c;
+}
+function tierText(id) {
+  // 目前每個道具只有一張圖，1～5 階共用（升階圖 A44 以後還沒進遊戲）
+  return '1～5 階（同一張圖）';
+}
+let built = false;
+function build() {
+  if (built) return; built = true;
+  const out = document.getElementById('out');
+  const over = [];
+  for (const [title, f] of GROUPS) {
+    const ids = ORDER.filter(id => ITEMS[id] && f(id));
+    const h = document.createElement('h2'); h.textContent = `${title}（${ids.length}）`; out.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'grid'; out.appendChild(grid);
+    for (const id of ids) {
+      const def = ITEMS[id], im = artImg(ITEM_ART[id]);
+      const card = document.createElement('div'); card.className = 'card';
+      if (!im) { card.innerHTML = `<div class="no">${NO[id]}</div><div class="nm">${def.name}</div><div class="flag bad">圖沒有載到</div>`; grid.appendChild(card); continue; }
+      card.appendChild(drawCard(def, im));
+      const n = countOver(def, im);
+      const bad = n >= MIN_PX;
+      if (bad) { card.classList.add('over'); over.push(NO[id] + ' ' + def.name); }
+      const shape = def.cells.length === 1 ? '1 格' : `${def.cells.length} 格（${def.w}×${def.h}）`;
+      card.insertAdjacentHTML('beforeend', `<div class="no">${NO[id]}</div>${NO_NOTE[id] ? `<div class="note">${NO_NOTE[id]}</div>` : ''}<div class="nm">${def.name}</div><div class="tier">${tierText(id)}</div><div class="tier">背包占 ${shape}</div>` +
+        (bad ? `<div class="flag bad">超出格子</div>` : `<div class="flag ok">沒超出</div>`));
+      card.dataset.id = id; card.dataset.over = n;
+      grid.appendChild(card);
+    }
+  }
+  document.getElementById('sum').textContent = over.length ? `超出格子的圖共 ${over.length} 張：${over.join('、')}` : '沒有超出格子的圖';
+  window.CHECK = { over, done: true };
+}
+if (ART.loaded >= ART.total) build(); else ART.onReady.push(build);
+</script>
+</body>
+</html>

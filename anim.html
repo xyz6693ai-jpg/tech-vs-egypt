@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>動畫總覽（工單18）</title>
+<style>
+  html, body { margin: 0; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  body { padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 80px); }
+  .lead { font-size: 18px; font-weight: 900; text-align: center; padding: 8px; border-radius: 12px; background: #1f2a3a; color: #9fe8ff; }
+  .sum { font-size: 13px; text-align: center; color: #b9b0cc; margin: 6px 0; }
+  h2 { font-size: 17px; color: #ffd27a; margin: 18px 4px 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+  .cell { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; overflow: hidden; }
+  .cell.m-few { border-color: #ffb84d; } .cell.m-ugly { border-color: #ff4d6a; } .cell.m-ok { border-color: #4dd68a; }
+  .cell canvas { display: block; width: 100%; height: 130px; background: linear-gradient(#1a2030, #2a2016); }
+  .cell .nm { font-size: 14px; font-weight: 800; padding: 6px 8px 2px; }
+  .cell .nm small { display: block; font-size: 11px; color: #9a90b8; font-weight: 400; }
+  .marks { display: flex; gap: 4px; padding: 4px 6px 8px; }
+  .marks button { flex: 1; font-size: 13px; padding: 6px 0; border-radius: 8px; border: 1px solid #3b3350; background: #26203a; color: #ddd; font-weight: 700; }
+  .marks button.on[data-m=few] { background: #ffb84d; color: #2a1800; }
+  .marks button.on[data-m=ugly] { background: #ff4d6a; color: #fff; }
+  .marks button.on[data-m=ok] { background: #4dd68a; color: #062a14; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 8px); background: rgba(16,13,24,.96); border-top: 1px solid #333; display: flex; gap: 8px; align-items: center; z-index: 5; }
+  .bar span { flex: 1; font-size: 13px; color: #bbb; }
+  .bar button { font-size: 15px; font-weight: 800; padding: 9px 14px; border-radius: 10px; border: 0; background: #35e0e8; color: #062226; }
+  #exp { position: fixed; left: 8px; right: 8px; bottom: 70px; background: #1b1628; border: 1px solid #35e0e8; border-radius: 10px; padding: 8px; z-index: 6; }
+  #exp textarea { width: 100%; height: 90px; font-size: 11px; background: #100d18; color: #fff; border: 1px solid #444; border-radius: 6px; box-sizing: border-box; }
+  #exp small { color: #8fe0a6; }
+  .hidden { display: none !important; }
+  /* UI 按鈕動畫（跟遊戲同一套樣子） */
+  .ui { height: 130px; display: flex; align-items: center; justify-content: center; gap: 14px; background: linear-gradient(#1a2030, #2a2016); }
+  .ui .go { position: relative; padding: 10px 18px; border-radius: 12px; font-size: 18px; font-weight: 900; color: #fff; background: linear-gradient(#3fd46b, #1f9a45); box-shadow: 0 3px 0 #0c5a26; animation: goPulse 1.6s ease-in-out infinite; }
+  .ui .rdot { position: absolute; top: -5px; right: -5px; width: 14px; height: 14px; border-radius: 50%; background: #ff3b4e; border: 2px solid #fff; animation: dotPop 1.6s ease-in-out infinite; }
+  .ui .num { font-size: 26px; font-weight: 900; color: #ffd34d; animation: numBump 1.2s ease-out infinite; }
+  @keyframes goPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  @keyframes dotPop { 0%, 70%, 100% { transform: scale(1); } 80% { transform: scale(1.35); } }
+  @keyframes numBump { 0% { transform: scale(1.35); color: #fff; } 30% { transform: scale(1); color: #ffd34d; } 100% { transform: scale(1); } }
+</style>
+</head>
+<body>
+<div class="lead">動畫總覽：每一格都一直重播</div>
+<div class="sum">每格下面點「太少／太醜／OK」，最後按右下「匯出記號」貼回來。記號存在這台手機。</div>
+<div id="out"></div>
+<div id="exp" class="hidden"><textarea readonly></textarea><small id="expMsg"></small></div>
+<div class="bar"><span id="cnt"></span><button type="button" id="btnClear" style="background:#3b3350;color:#ddd">清掉記號</button><button type="button" id="btnExp">匯出記號</button></div>
+<script src="js/balance.js?v=20261211b"></script>
+<script src="js/data.js?v=20261211b"></script>
+<script src="js/draw.js?v=20261211b"></script>
+<script src="js/art.js?v=20261211b"></script>
+<script src="js/fx.js?v=20261211b"></script>
+<script>
+// 工單18：動畫總覽（預覽頁，不改遊戲）。用遊戲自己的畫圖程式（drawMonsterArt、fxDrawWeapon、fxStatus…、fxDrawMerge），看到的就是遊戲裡的樣子
+// 只畫畫面上看得到的格子（手機不卡）
+'use strict';
+function rand(a, b) { return a + Math.random() * (b - a); }
+const MARK_KEY = 'phk-anim-marks';
+let MARKS = {};
+try { MARKS = JSON.parse(localStorage.getItem(MARK_KEY)) || {}; } catch (e) { MARKS = {}; }
+const saveMarks = () => { try { localStorage.setItem(MARK_KEY, JSON.stringify(MARKS)); } catch (e) { /* 無 */ } };
+let uid = 1;
+function mon(type, extra) { return Object.assign({ type, x: 0, y: 0, seed: Math.random() * 10, hp: 10, maxHp: 10, flash: 0, lungeT: 0, shakeT: 0, zapT: 0, attacking: false, waiting: false }, extra || {}); }
+function decay(m, dt) { for (const k of ['flash', 'lungeT', 'shakeT', 'zapT', 'fxT', 'dashT']) if (m[k] > 0) m[k] -= dt; }
+function ground(c, y, w) {
+  const g = c.createLinearGradient(0, y - 4, 0, y + 40); g.addColorStop(0, '#3a2c1c'); g.addColorStop(1, '#1d160f');
+  c.fillStyle = g; c.fillRect(0, y - 4, w, 60);
+}
+// 一隻怪：走 → 被打（閃白）→ 攻擊（往前撞）→ 死掉變沙 → 重生；skill：放技能
+function monScene(type, opt = {}) {
+  const m = mon(type, opt.m);
+  return (c, t, dt, W, H) => {
+    const foot = H * 0.86; ground(c, foot, W);
+    const def = MONSTERS[type], fit = MONSTER_FIT[type] || { h: 2.5, foot: 1 };
+    const k = Math.min(2.4, (H * 0.62) / (def.size * fit.h));
+    const LOOP = 6.4, lt = t % LOOP, cyc = Math.floor(t / LOOP);
+    decay(m, dt);
+    m.attacking = lt > 2.6 && lt < 4.4;
+    if (lt > 1.3 && m.cHit !== cyc) { m.cHit = cyc; m.flash = 0.16; m.shakeT = 0.18; }
+    if (lt > 2.8 && m.cAtk !== cyc) { m.cAtk = cyc; m.lungeT = 0.4; }
+    if (opt.skill) opt.skill(m, lt, cyc);
+    c.save(); c.translate(W * 0.55, foot); c.scale(k, k);
+    const fy = -def.size * fit.foot; m.x = 0; m.y = fy; m.hp = m.maxHp * (lt > 1.3 ? 0.6 : 1);
+    if (lt > 4.4 && m.cDie !== cyc) { m.cDie = cyc; const b = monsterBox(m); m.corpse = { type, x: b.x, top: b.top, bottom: b.bottom, dw: b.dw, dh: b.dh, t: CORPSE_T }; }
+    if (m.corpse) { m.corpse.t -= dt; if (m.corpse.t > 0) fxDrawCorpse(c, m.corpse); else m.corpse = null; }
+    if (lt < 4.4 || lt > 5.9) { c.globalAlpha = lt > 5.9 ? Math.min(1, (lt - 5.9) / 0.35) : 1; drawMonsterArt(c, m, 0, fy, t); c.globalAlpha = 1; }
+    c.restore();
+  };
+}
+// 武器：待機（飛的會上下飄）→ 開火（後座＋槍口閃光＋子彈）
+function weaponScene(id, tier = 1) {
+  const it = { id, tier, uid: uid++, x: 0, y: 0, cells: [[0, 0]] };
+  const proj = [];
+  return (c, t, dt, W, H) => {
+    const foot = H * 0.86; ground(c, foot, W);
+    const fly = FLY_WEAPONS.has(id);
+    const p = { it, fly, size: 70, maxW: 90, x: W * 0.32, y: fly ? H * 0.42 : foot };
+    const LOOP = 2.4, lt = t % LOOP;
+    const firing = lt > 1.2;
+    let kick = 0;
+    if (firing) { const f = (lt - 1.2) % 0.4; kick = Math.max(0, 1 - f / 0.15); if (f < dt * 1.2) proj.push({ x: p.x + 30, y: (fly ? p.y : foot - 40), t: 0 }); }
+    for (const b of proj) b.t += dt;
+    while (proj.length && proj[0].t > 0.5) proj.shift();
+    const col = ELEMS[(ITEMS[id].elem && Object.keys(ITEMS[id].elem)[0]) || 'none'] ? ELEMS[Object.keys(ITEMS[id].elem || {})[0]].color : '#ffe680';
+    c.save(); c.strokeStyle = col || '#ffe680'; c.lineWidth = 3; c.lineCap = 'round';
+    for (const b of proj) { const x = b.x + b.t * 260; c.globalAlpha = 1 - b.t * 1.6; c.beginPath(); c.moveTo(x - 14, b.y); c.lineTo(x, b.y); c.stroke(); }
+    c.restore();
+    fxDrawWeapon(c, p, t, -9, kick);
+    c.font = '700 11px sans-serif'; c.fillStyle = '#ccc'; c.textAlign = 'right'; c.fillText(firing ? '開火' : '待機', W - 6, 14);
+  };
+}
+// 屬性特效（打在怪身上）
+function elemScene(k) {
+  const a = mon('jackal', { attacking: true }), puddles = [];
+  return (c, t, dt, W, H) => {
+    const foot = H * 0.86; ground(c, foot, W);
+    const kk = 1.6;
+    c.save(); c.translate(W * 0.5, foot); c.scale(kk, kk);
+    a.x = 0; a.y = -16; a.hp = a.maxHp * 0.6;
+    if (k === 'poison') { a.poison = [{ dps: 0, t: 9 }]; a.pT = (a.pT || 0) - dt; if (a.pT <= 0) { a.pT = 0.6; puddles.push({ x: rand(-4, 4), y: 0, r: 13 * rand(0.7, 1), t: 2.4 }); } for (const p of puddles) p.t -= dt; while (puddles.length && puddles[0].t <= 0) puddles.shift(); fxDrawPuddles(c, puddles, FX.STATUS_STYLE.poison, FX.ELEM_LV.poison); }
+    if (k === 'curse') a.curseT = 9;
+    if (k === 'fire') a.burnT = 9;
+    if (k === 'ice') { const f = (t % 3.6) > 0.6 && (t % 3.6) < 3.0; a.frozenT = f ? 1 : 0; a.slowT = 1; }
+    if (k === 'bolt') { if ((t % 1.2) < dt * 1.5 || a.zapT <= 0) a.zapT = 0.6; a.zapT -= dt; }
+    drawMonsterArt(c, a, a.x, a.y, t);
+    if (k === 'bolt' && (t % 1.2) < 0.3) fxDrawArc(c, -50, -30, 0, -26, 1 - (t % 1.2) / 0.3, ELEMS.bolt.color, FX.ELEM_LV.bolt, (t % 1.2) / 0.3);
+    c.restore();
+    const ic = artImg(`ic_${k}`); if (ic) c.drawImage(ic, 6, 6, 22, 22);
+  };
+}
+// 合成：兩件放在一起 → 閃光（遊戲現在用的款式）→ 變高一階
+function mergeScene() {
+  let fx = null, cyc = -1;
+  return (c, t, dt, W, H) => {
+    const LOOP = 2.2, lt = t % LOOP, cy = Math.floor(t / LOOP);
+    const tier = 1 + (cy % 4);
+    if (cy !== cyc) { cyc = cy; const tm = fxMergeTime(tier + 1, FX.MERGE_STYLE); fx = { tier: tier + 1, t: tm, max: tm, style: FX.MERGE_STYLE, seed: Math.random() * 6 }; }
+    const s = 56, x = W / 2 - s / 2, y = H / 2 - s / 2;
+    drawItem(c, { id: 'drone', tier: fx.t < fx.max * 0.7 ? tier + 1 : tier, x: 0, y: 0, cells: [[0, 0]], rot: 0 }, x, y, s, {});
+    fx.t -= dt; if (fx.t > 0) fxDrawMerge(c, Object.assign(fx, { x, y, w: s, h: s }));
+  };
+}
+// 算力掉落（挑款 1B）：青色小方塊從怪那裡直線飛到上面的數字
+function cubeScene() {
+  let cubes = [], next = 0, bump = 0, n = 120;
+  return (c, t, dt, W, H) => {
+    next -= dt;
+    if (next <= 0) { next = 1.1; for (let i = 0; i < 3; i++) cubes.push({ x: W * 0.7 + rand(-10, 10), y: H * 0.7, t: -i * 0.05 }); }
+    const tx = 40, ty = 20;
+    for (const q of cubes) q.t += dt;
+    const arrived = cubes.filter(q => q.t >= GOLD_CUBE.flyT).length;
+    if (arrived) { bump = 0.25; n += arrived; }
+    cubes = cubes.filter(q => q.t < GOLD_CUBE.flyT);
+    bump = Math.max(0, bump - dt);
+    c.font = `900 ${18 * (1 + bump)}px sans-serif`; c.fillStyle = '#ffd34d'; c.textAlign = 'left'; c.fillText(`⚡ ${n}`, tx - 30, ty + 6);
+    for (const q of cubes) {
+      if (q.t < 0) continue;
+      const f = q.t / GOLD_CUBE.flyT, e = f * f * (3 - 2 * f), x = q.x + (tx - q.x) * e, y = q.y + (ty - q.y) * e;
+      const f0 = Math.max(0, f - 0.25), e0 = f0 * f0 * (3 - 2 * f0), x0 = q.x + (tx - q.x) * e0, y0 = q.y + (ty - q.y) * e0;
+      const g = c.createLinearGradient(x0, y0, x, y); g.addColorStop(0, 'rgba(53,224,232,0)'); g.addColorStop(1, 'rgba(53,224,232,.8)');
+      c.strokeStyle = g; c.lineWidth = 4; c.beginPath(); c.moveTo(x0, y0); c.lineTo(x, y); c.stroke();
+      c.fillStyle = '#bff8ff'; c.fillRect(x - 3.5, y - 3.5, 7, 7);
+    }
+  };
+}
+// 傷害數字（挑款 1C）：屬性顏色、打弱點大字抖動＋「弱點」、抗性灰小字
+function dmgScene() {
+  let texts = [], next = 0, n = 0;
+  return (c, t, dt, W, H) => {
+    next -= dt;
+    if (next <= 0) {
+      next = 0.5; n++;
+      const els = ['fire', 'ice', 'poison', 'bolt', 'curse'], el = els[n % 5], hk = n % 4 === 0 ? 'weak' : n % 4 === 2 ? 'res' : null;
+      texts.push({ txt: `${Math.round(rand(20, 90))}`, x: rand(40, W - 40), y: H * 0.7, t: hk === 'weak' ? 0.85 : 0.7, max: hk === 'weak' ? 0.85 : 0.7, size: hk === 'weak' ? 20 : hk === 'res' ? 11 : 14, color: hk === 'res' ? DMG_RES_COLOR : DMG_COLOR[el], hk, shake: hk === 'weak' ? 0.3 : 0 });
+    }
+    for (const x of texts) { x.t -= dt; if (x.shake > 0) x.shake -= dt; }
+    texts = texts.filter(x => x.t > 0);
+    c.textAlign = 'center';
+    for (const x of texts) {
+      const yy = x.y - (x.max - x.t) * 34, xx = x.x + (x.shake > 0 ? Math.sin(x.shake * 80) * 3 * (x.shake / 0.3) : 0);
+      c.globalAlpha = Math.min(1, x.t * 2.5);
+      if (x.hk === 'weak') { c.font = '900 11px sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText('弱點', xx, yy - x.size); c.fillStyle = '#fff'; c.fillText('弱點', xx, yy - x.size); }
+      c.font = `900 ${x.size * 1.4}px sans-serif`; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(x.txt, xx, yy); c.fillStyle = x.color; c.fillText(x.txt, xx, yy);
+    }
+    c.globalAlpha = 1;
+  };
+}
+// 暴擊字（遊戲現在的款式）
+function critScene() {
+  return (c, t, dt, W, H) => { const age = t % 1.2; c.save(); c.textAlign = 'center'; c.globalAlpha = Math.min(1, (1.2 - age) * 2.5); fxCritText(c, FX.CRIT_STYLE, '128', W / 2, H * 0.62 - age * 18, age, 34); c.restore(); };
+}
+// 駭客基地：被打會抖、血條
+function baseScene() {
+  let life = 20, hurt = 0;
+  return (c, t, dt, W, H) => {
+    const foot = H * 0.88; ground(c, foot, W);
+    if (t % 1.5 < dt * 1.2) { hurt = 0.22; life = life <= 4 ? 20 : life - 2; }
+    hurt = Math.max(0, hurt - dt);
+    const im = artImg(baseArtName()) || artImg('base');
+    if (im) { const h = H * 0.68, w = h * im.naturalWidth / im.naturalHeight, x = W / 2 + Math.sin(t * 70) * 3 * (hurt / 0.22); c.drawImage(im, x - w / 2, foot - h, w, h); if (hurt > 0) { c.globalAlpha = hurt * 2; c.fillStyle = 'rgba(255,60,80,.35)'; c.fillRect(x - w / 2, foot - h, w, h); c.globalAlpha = 1; } }
+    fxBaseBar(c, W / 2, 14, life, 20, t);
+  };
+}
+// 天賦點亮（遊戲現在的：格子亮起來＋一圈光）
+function talentScene() {
+  return (c, t, dt, W, H) => {
+    const lt = t % 2, lit = lt > 0.6, cx = W / 2, cy = H / 2, r = 22;
+    c.strokeStyle = lit ? '#35e0e8' : '#2a3a48'; c.lineWidth = lit ? 3 : 1.5; c.beginPath(); c.moveTo(20, cy); c.lineTo(cx - r, cy); c.stroke();
+    c.fillStyle = lit ? '#123a44' : '#0f1a24'; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+    c.strokeStyle = lit ? '#35e0e8' : '#3a4a5a'; c.lineWidth = 2.4; c.strokeRect(cx - r, cy - r, r * 2, r * 2);
+    const im = artImg('ic_fire'); if (im) { c.globalAlpha = lit ? 1 : 0.4; c.drawImage(im, cx - 16, cy - 16, 32, 32); c.globalAlpha = 1; }
+    if (lt > 0.6 && lt < 1.3) { const a = 1 - (lt - 0.6) / 0.7; c.strokeStyle = `rgba(255,255,255,${a})`; c.lineWidth = 3; const R = r + (1 - a) * 22; c.strokeRect(cx - R, cy - R, R * 2, R * 2); }
+  };
+}
+// 王的動作
+function bossScene(type) {
+  return monScene(type);
+}
+// 怪的技能（工單17）
+const SKILL = {
+  N03: m => { m.shieldHp = 1; m.shieldHit = (m.shieldHit || 0); if (Math.random() < 0.02) m.shieldHit = 0.3; },
+  N06: (m, lt) => { m.dashT = lt < 1.2 ? 0.5 : 0; },
+  N10: (m, lt, cyc) => { m.drT = 1; if (lt > 0.4 && m.cSk !== cyc) { m.cSk = cyc; m.fxT = 0.6; m.fxKind = 'aura'; } },
+  N11: (m, lt, cyc) => { if (lt > 0.4 && m.cSk !== cyc) { m.cSk = cyc; m.fxT = 0.6; m.fxKind = 'hatch'; } },
+  N12: (m, lt, cyc) => { if (lt > 2 && m.cSk !== cyc) { m.cSk = cyc; m.fxT = 0.6; m.fxKind = 'heal'; } },
+  N02: (m, lt, cyc) => { if (lt > 0.4 && m.cSk !== cyc) { m.cSk = cyc; m.fxT = 0.6; m.fxKind = 'fog'; } },
+};
+const W_NAME = id => ITEMS[id] ? ITEMS[id].name : id;
+const M_NAME = k => (MONSTERS[k] && MONSTERS[k].name) || (NEW_MON[k] && NEW_MON[k].name) || k;
+const GROUPS = [
+  ['武器（待機→開火）', ['drone', 'dog', 'laser', 'tesla', 'mortar', 'swarm', 'sat', 'drill'].map(id => ({ id: `w_${id}`, name: W_NAME(id), sub: '待機＋開火', f: () => weaponScene(id) }))],
+  ['小怪（走→被打→攻擊→死掉）', ['scarab', 'jackal', 'mummy', 'N05', 'N07', 'N01'].map(k => ({ id: `m_${k}`, name: M_NAME(k), sub: '走／被打／攻擊／死', f: () => monScene(k) }))],
+  ['小怪技能', Object.keys(SKILL).map(k => ({ id: `s_${k}`, name: M_NAME(k), sub: NEW_MON[k].skill, f: () => monScene(k, { skill: SKILL[k] }) }))],
+  ['首領', [{ id: 'b_boss1', name: CHAPTERS[1].name, sub: '走／被打／攻擊／倒下', f: () => bossScene('boss1') }, { id: 'b_boss7', name: CHAPTERS[7].name, sub: '走／被打／攻擊／倒下', f: () => bossScene('boss7') }]],
+  ['基地、屬性、合成、掉落', [
+    { id: 'base', name: '駭客基地', sub: '被打抖動＋血條', f: baseScene },
+    ...['fire', 'ice', 'poison', 'bolt', 'curse'].map(k => ({ id: `e_${k}`, name: `${ELEMS[k].name}屬性`, sub: '打在怪身上', f: () => elemScene(k) })),
+    { id: 'merge', name: '合成', sub: '1→5 階輪流', f: mergeScene },
+    { id: 'cube', name: '算力掉落', sub: '挑款 1B', f: cubeScene },
+    { id: 'dmg', name: '傷害數字', sub: '挑款 1C', f: dmgScene },
+    { id: 'crit', name: '暴擊', sub: '遊戲現在的款式', f: critScene },
+    { id: 'talent', name: '天賦點亮', sub: '遊戲現在的（新款看 pick4）', f: talentScene },
+  ]],
+  ['介面按鈕', [{ id: 'ui', name: '按鈕／紅點／數字跳', sub: 'CSS 動畫', ui: true }]],
+];
+// 做格子
+const out = document.getElementById('out'), cells = [];
+for (const [g, list] of GROUPS) {
+  const h = document.createElement('h2'); h.textContent = `${g}（${list.length}）`; out.appendChild(h);
+  const grid = document.createElement('div'); grid.className = 'grid'; out.appendChild(grid);
+  for (const it of list) {
+    const d = document.createElement('div'); d.className = 'cell'; d.dataset.id = it.id;
+    d.innerHTML = `${it.ui ? '<div class="ui"><span class="go">開戰<i class="rdot"></i></span><span class="num">1.6K</span></div>' : '<canvas></canvas>'}<div class="nm">${it.name}<small>${it.sub || ''}</small></div><div class="marks"><button type="button" data-m="few">太少</button><button type="button" data-m="ugly">太醜</button><button type="button" data-m="ok">OK</button></div>`;
+    grid.appendChild(d);
+    if (!it.ui) cells.push({ el: d, cv: d.querySelector('canvas'), f: it.f(), vis: false, t0: performance.now() / 1000 });
+  }
+}
+const total = document.querySelectorAll('.cell').length;
+function renderMarks() {
+  for (const d of document.querySelectorAll('.cell')) {
+    const m = MARKS[d.dataset.id];
+    d.className = `cell${m ? ` m-${m}` : ''}`;
+    for (const b of d.querySelectorAll('.marks button')) b.classList.toggle('on', b.dataset.m === m);
+  }
+  document.getElementById('cnt').textContent = `${total} 格・已標 ${Object.keys(MARKS).length} 格`;
+}
+out.addEventListener('click', ev => {
+  const b = ev.target.closest('.marks button'); if (!b) return;
+  const id = b.closest('.cell').dataset.id;
+  if (MARKS[id] === b.dataset.m) delete MARKS[id]; else MARKS[id] = b.dataset.m;
+  saveMarks(); renderMarks();
+});
+document.getElementById('btnClear').onclick = () => { MARKS = {}; saveMarks(); renderMarks(); };
+document.getElementById('btnExp').onclick = () => {
+  const name = { few: '太少', ugly: '太醜', ok: 'OK' };
+  const txt = `金字塔駭客動畫記號 ${Object.entries(MARKS).map(([k, v]) => `${k}:${name[v]}`).join('、') || '（還沒標）'}`;
+  const box = document.getElementById('exp'); box.classList.remove('hidden'); box.querySelector('textarea').value = txt;
+  const msg = document.getElementById('expMsg');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(() => { msg.textContent = '已複製，貼給施工線就好'; }, () => { msg.textContent = '請長按上面文字 → 全選 → 拷貝'; });
+  else msg.textContent = '請長按上面文字 → 全選 → 拷貝';
+};
+renderMarks();
+// 只畫看得到的格子
+const io = new IntersectionObserver(es => { for (const e of es) { const c = cells.find(x => x.el === e.target); if (c) c.vis = e.isIntersecting; } });
+for (const c of cells) io.observe(c.el);
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  for (const c of cells) {
+    if (!c.vis) continue;
+    const W = c.cv.clientWidth, H = c.cv.clientHeight;
+    if (c.cv.width !== Math.round(W * dpr)) { c.cv.width = Math.round(W * dpr); c.cv.height = Math.round(H * dpr); }
+    const g = c.cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    try { c.f(g, now / 1000 - c.t0, dt, W, H); } catch (e) { if (!c.err) { c.err = 1; console.error(c.el.dataset.id, e); } }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>工單16 進度條預覽（工單17 已把 C 款放進遊戲）</title>
+<style>
+  body { margin: 0; background: #0b0912; color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif; }
+  header { padding: 14px 18px 4px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.note { margin: 0; font-size: 13px; color: #b9b0cc; }
+  .ctl { display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: 14px; }
+  .ctl input { width: 240px; }
+  .row { display: flex; gap: 22px; padding: 8px 18px 30px; overflow-x: auto; }
+  .phone { flex: 0 0 auto; }
+  .phone h2 { font-size: 15px; margin: 0 0 6px; color: #ffd76a; }
+  .phone h2 small { color: #b9b0cc; font-weight: 400; }
+  canvas { display: block; width: 390px; height: 844px; border-radius: 22px; border: 3px solid #2c2540; background: #120f1a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>進度條預覽（工單16 第 4 項）</h1>
+  <p class="note">工單17 已把 C 款放進遊戲戰場最上面（右邊讓開 2倍 按鈕），這頁保留給比較用。第 1～60 波，每 5 波一個王頭，最右邊是上鎖的無盡冥界。手機直放 390×844。</p>
+</header>
+<div class="ctl">現在第 <b id="wv">23</b> 波 <input id="wave" type="range" min="1" max="60" value="23"></div>
+<div class="row">
+  <div class="phone"><h2>A 細線＋小箭頭 <small>最省位置</small></h2><canvas id="cA" width="780" height="1688"></canvas></div>
+  <div class="phone"><h2>B 分段格 <small>每 5 波一格</small></h2><canvas id="cB" width="780" height="1688"></canvas></div>
+  <div class="phone"><h2>C 沙漏能量條 <small>金色漸層</small></h2><canvas id="cC" width="780" height="1688"></canvas></div>
+</div>
+<script>
+const W = 390, H = 844, N = 60, BOSS = 5;
+const bg = new Image(); bg.src = 'img/bg2.jpg';
+// 戰場示意（跟遊戲一樣上面是戰場、下面是背包；這裡只畫個大概）
+function scene(g) {
+  g.fillStyle = '#120f1a'; g.fillRect(0, 0, W, H);
+  const fh = 330;
+  if (bg.complete && bg.naturalWidth) { const s = Math.max(W / bg.naturalWidth, fh / bg.naturalHeight); const iw = bg.naturalWidth * s, ih = bg.naturalHeight * s; g.drawImage(bg, (W - iw) / 2, fh - ih, iw, ih); }
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, W, fh);
+  g.fillStyle = '#1d1828'; g.fillRect(0, fh, W, H - fh);
+  g.strokeStyle = '#3b3350'; g.lineWidth = 1;
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) g.strokeRect(20 + x * 50, fh + 40 + y * 50, 46, 46);
+  g.fillStyle = '#8f86a8'; g.font = '700 13px sans-serif'; g.textAlign = 'center'; g.fillText('（背包示意）', W / 2, fh + 26);
+}
+function bossHead(g, x, y, r, done, fill) { // 王頭：小小的法老頭巾（程式畫）
+  g.save(); g.translate(x, y);
+  g.fillStyle = done ? '#6b5a2a' : fill || '#f2c14e';
+  g.beginPath(); g.moveTo(-r, r * 0.9); g.lineTo(-r * 0.75, -r * 0.5); g.quadraticCurveTo(0, -r * 1.35, r * 0.75, -r * 0.5); g.lineTo(r, r * 0.9); g.closePath(); g.fill();
+  g.fillStyle = done ? '#2a2530' : '#1a3a8a'; g.fillRect(-r * 0.55, -r * 0.25, r * 1.1, r * 0.2); g.fillRect(-r * 0.55, r * 0.2, r * 1.1, r * 0.2);
+  g.fillStyle = done ? '#3a3340' : '#d9a066'; g.beginPath(); g.ellipse(0, r * 0.15, r * 0.42, r * 0.55, 0, 0, Math.PI * 2); g.fill();
+  if (done) { g.strokeStyle = '#7dffb0'; g.lineWidth = 2; g.beginPath(); g.moveTo(-r * 0.5, 0); g.lineTo(-r * 0.1, r * 0.4); g.lineTo(r * 0.6, -r * 0.4); g.stroke(); }
+  g.restore();
+}
+function lockIcon(g, x, y, s) { // 上鎖的無盡冥界
+  g.save(); g.translate(x, y);
+  g.fillStyle = '#2a1640'; g.strokeStyle = '#8a5cff'; g.lineWidth = 2;
+  g.beginPath(); g.arc(0, 0, s, 0, Math.PI * 2); g.fill(); g.stroke();
+  g.strokeStyle = '#cdb6ff'; g.lineWidth = 2; g.beginPath(); g.arc(0, -s * 0.15, s * 0.32, Math.PI, 0); g.stroke();
+  g.fillStyle = '#cdb6ff'; g.fillRect(-s * 0.42, -s * 0.15, s * 0.84, s * 0.6);
+  g.restore();
+}
+function label(g, wave, y) {
+  g.font = '900 13px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(`第 ${wave} 波／共 ${N} 波`, W / 2, y);
+  g.fillStyle = '#fff'; g.fillText(`第 ${wave} 波／共 ${N} 波`, W / 2, y);
+}
+function arrow(g, x, y, col) { g.fillStyle = col; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 6, y - 8); g.lineTo(x + 6, y - 8); g.closePath(); g.fill(); }
+// A：細線＋小箭頭
+function drawA(g, w) {
+  const L = 16, R = W - 40, y = 26, x = v => L + (R - L) * (v - 0.5) / N;
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(L - 4, y - 3, R - L + 8, 6);
+  g.fillStyle = '#35e0e8'; g.fillRect(L, y - 1.5, x(w) - L, 3);
+  g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(x(w), y - 1.5, R - x(w), 3);
+  for (let b = BOSS; b <= N; b += BOSS) bossHead(g, x(b), y, 6, b < w);
+  arrow(g, x(w), y - 7, '#fff');
+  lockIcon(g, W - 22, y, 11);
+  label(g, w, y + 18);
+}
+// B：分段格（12 段，每段 5 波）
+function drawB(g, w) {
+  const L = 12, R = W - 42, y = 22, seg = (R - L) / (N / BOSS), gap = 3;
+  for (let i = 0; i < N / BOSS; i++) {
+    const a = i * BOSS, x0 = L + i * seg;
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x0, y - 5, seg - gap, 10);
+    const f = Math.max(0, Math.min(1, (w - 1 - a) / BOSS));
+    g.fillStyle = f >= 1 ? '#7dffb0' : '#35e0e8'; g.fillRect(x0, y - 5, (seg - gap) * f, 10);
+    bossHead(g, x0 + seg - gap - 1, y + 13, 6, w > a + BOSS);
+  }
+  const ax = L + (w - 0.5) / N * (R - L);
+  arrow(g, ax, y - 7, '#ffd76a');
+  lockIcon(g, W - 22, y + 2, 12);
+  label(g, w, y + 30);
+}
+// C：沙漏能量條（金色漸層、圓角）
+function drawC(g, w) {
+  const L = 20, R = W - 46, y = 24, h = 8, x = v => L + (R - L) * (v - 0.5) / N;
+  g.fillStyle = 'rgba(20,14,6,.7)'; rr(g, L - 3, y - h / 2 - 3, R - L + 6, h + 6, 7); g.fill();
+  const gr = g.createLinearGradient(L, 0, R, 0); gr.addColorStop(0, '#b8862a'); gr.addColorStop(1, '#ffe08a');
+  g.fillStyle = gr; rr(g, L, y - h / 2, Math.max(h, x(w) - L), h, 4); g.fill();
+  for (let b = BOSS; b <= N; b += BOSS) { g.fillStyle = b < w ? '#ffe08a' : 'rgba(255,255,255,.35)'; g.fillRect(x(b) - 0.75, y - h / 2, 1.5, h); }
+  for (const b of [15, 30, 45, 60]) bossHead(g, x(b), y - 13, 6, b < w, '#ffd76a');
+  g.save(); g.translate(x(w), y + h / 2 + 2); g.rotate(Math.PI); arrow(g, 0, 0, '#fff'); g.restore();
+  lockIcon(g, W - 24, y, 13);
+  label(g, w, y + 30);
+}
+function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function render() {
+  const w = +document.getElementById('wave').value;
+  document.getElementById('wv').textContent = w;
+  for (const [id, fn] of [['cA', drawA], ['cB', drawB], ['cC', drawC]]) {
+    const g = document.getElementById(id).getContext('2d');
+    g.setTransform(2, 0, 0, 2, 0, 0); scene(g); fn(g, w);
+  }
+}
+document.getElementById('wave').addEventListener('input', render);
+bg.onload = render; render();
+</script>
+</body>
+</html>

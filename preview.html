@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>戰場預覽</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0d0b14; color: #fff; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; overflow: hidden; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #wrap { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  canvas { flex: 1; width: 100%; min-height: 0; display: block; }
+  .row { display: flex; gap: 8px; padding: 8px 10px; }
+  .row button { flex: 1; border: 0; border-radius: 16px; background: #262236; color: #cfc6e6; font-weight: 800; }
+  #tabs { flex-wrap: wrap; }
+  #tabs button { flex: 1 0 22%; height: 46px; font-size: 18px; }
+  #vars button { height: 76px; font-size: 32px; }
+  .row button.on { background: linear-gradient(#ffcf4d, #e09a14); color: #2a1a00; }
+  #tabs button.on { background: #f2ecff; color: #241a3a; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div class="row" id="tabs">
+    <button type="button" data-tab="walk" class="on">走路</button>
+    <button type="button" data-tab="crit">暴擊</button>
+    <button type="button" data-tab="status">屬性</button>
+    <button type="button" data-tab="freeze">冰凍</button>
+    <button type="button" data-tab="base">基地</button>
+    <button type="button" data-tab="merge">合成</button>
+    <button type="button" data-tab="lv">屬性升級</button>
+  </div>
+  <canvas id="cv"></canvas>
+  <div class="row" id="vars"></div>
+</div>
+<script src="js/balance.js?v=20261209d"></script>
+<script src="js/data.js?v=20261209d"></script>
+<script src="js/draw.js?v=20261209d"></script>
+<script src="js/art.js?v=20261209d"></script>
+<script src="js/fx.js?v=20261209d"></script>
+<script>
+// 《金字塔駭客》戰場預覽頁（原創；動作和特效全用程式做，不加新圖）
+'use strict';
+function rand(a, b) { return a + Math.random() * (b - a); }
+function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, dpr = 1, tab = 'walk', v = 'C', t0 = performance.now(), last = t0;
+// 每一區的按鈕（字越少越好）
+const VARS = {
+  walk: [['A', 'A'], ['B', 'B'], ['C', 'C']],
+  crit: [[1, '1'], [2, '2'], [3, '3']],
+  status: [[1, '款1'], [2, '款2']],
+  freeze: [[1, '款1'], [2, '款2']],
+  base: [['m', '小怪'], ['b', '首領']],
+  merge: [[1, '款1'], [2, '款2'], [3, '款3']],
+  lv: [[1, '1級'], [2, '2級'], [3, '3級']],
+};
+const DEF = { walk: 'C', crit: 2, status: 1, freeze: 2, base: 'm', merge: 3, lv: 1 };
+
+function resize() {
+  dpr = Math.min(3, window.devicePixelRatio || 1);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+}
+window.addEventListener('resize', resize);
+
+function mon(type, x, y, extra) {
+  const m = { type, x, y, seed: Math.random() * 10, hp: 10, maxHp: 10, flash: 0, lungeT: 0, shakeT: 0, zapT: 0, attacking: false, waiting: false };
+  return Object.assign(m, extra || {});
+}
+let S = {}; // 這一區的狀態
+
+function setTab(tb, vv) {
+  tab = tb; v = vv == null ? DEF[tb] : vv;
+  t0 = performance.now();
+  for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  const box = document.getElementById('vars'); box.innerHTML = '';
+  for (const [val, label] of VARS[tab]) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    if (val === v) b.classList.add('on');
+    b.onclick = () => setTab(tab, val);
+    box.appendChild(b);
+  }
+  FX.WALK = tab === 'walk' ? v : 'C';
+  FX.CRIT_STYLE = tab === 'crit' ? v : 2;
+  FX.FREEZE_STYLE = tab === 'freeze' ? v : 2;
+  FX.MERGE_STYLE = tab === 'merge' ? v : 3;
+  for (const k in FX.STATUS_STYLE) FX.STATUS_STYLE[k] = tab === 'status' ? v : 1;
+  FX.LV_OFF = tab === 'status' || tab === 'freeze'; // 舊的「屬性」「冰凍」分區維持原本的款式比較
+  for (const k in FX.ELEM_LV) FX.ELEM_LV[k] = tab === 'lv' ? v : 1;
+  FX.busyN = 0;
+  S = { texts: [], parts: [], corpses: [], puddles: [], arcs: [], shake: 0 };
+  if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'anubis'].map(ty => mon(ty, 0, 0));
+  if (tab === 'crit') { S.m = mon('mummy', 0, 0, { attacking: true }); S.n = 0; S.next = 0.3; }
+  if (tab === 'status') {
+    S.rows = ['poison', 'curse', 'fire', 'ice', 'bolt'].map((k, i) => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
+    S.rows[3].b.frozenT = 99; // 冰：右邊那隻冰住（款式在「冰凍」那一頁挑）
+  }
+  if (tab === 'merge') { S.fx = []; S.flash = 0; S.cyc = -1; }
+  if (tab === 'lv') {
+    S.rows = ['fire', 'ice', 'poison', 'bolt', 'curse'].map(k => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
+    S.rows[1].b.frozenT = 99; // 冰：右邊那隻冰住
+  }
+  if (tab === 'freeze') S.ms = ['jackal', 'mummy', 'scarab'].map(ty => mon(ty, 0, 0, { attacking: true }));
+  if (tab === 'base') {
+    S.life = 30; S.hurt = 0; S.bshake = 0; S.next = 0.6;
+    S.ms = v === 'b' ? [mon('anubis', 0, 0, { attacking: true })] : [mon('jackal', 0, 0, { attacking: true }), mon('scarab', 0, 0, { attacking: true }), mon('mummy', 0, 0, { attacking: true })];
+  }
+}
+document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });
+
+function ground(y, w, scroll) {
+  const g = ctx.createLinearGradient(0, y - 6, 0, y + 40);
+  g.addColorStop(0, '#3a2c1c'); g.addColorStop(1, '#1d160f');
+  ctx.fillStyle = g; ctx.fillRect(0, y - 6, w, 46);
+  ctx.strokeStyle = 'rgba(255,214,140,.12)'; ctx.lineWidth = 2;
+  const off = scroll % 48;
+  for (let x = -48 + off; x < w + 48; x += 48) { ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.lineTo(x + 18, y + 6); ctx.stroke(); }
+}
+function tick(list, dt) { for (const o of list) o.t -= dt; return list.filter(o => o.t > 0); }
+function decay(m, dt) { for (const k of ['flash', 'lungeT', 'shakeT', 'zapT']) if (m[k] > 0) m[k] -= dt; }
+function corpseOf(m) { const b = monsterBox(m); return { type: m.type, x: b.x, top: b.top, bottom: b.bottom, dw: b.dw, dh: b.dh, t: CORPSE_T }; }
+function drawTexts(list) {
+  ctx.textAlign = 'center';
+  for (const x of list) {
+    ctx.globalAlpha = Math.min(1, x.t * 2.5);
+    if (x.crit) fxCritText(ctx, FX.CRIT_STYLE, x.txt, x.x, x.y - (x.max - x.t) * 18, x.max - x.t, x.size);
+    else {
+      ctx.font = `900 ${x.size}px -apple-system, sans-serif`; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.85)';
+      const yy = x.y - (x.max - x.t) * 34;
+      ctx.strokeText(x.txt, x.x, yy); ctx.fillStyle = x.color; ctx.fillText(x.txt, x.x, yy);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawParts(dt) {
+  for (const p of S.parts) { p.life -= dt; p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; } }
+  S.parts = S.parts.filter(p => p.life > 0);
+  for (const p of S.parts) {
+    ctx.globalAlpha = Math.min(1, p.life * 3); ctx.fillStyle = p.color;
+    if (p.ice) { ctx.beginPath(); ctx.moveTo(p.x, p.y - 4); ctx.lineTo(p.x + 2.5, p.y); ctx.lineTo(p.x, p.y + 4); ctx.lineTo(p.x - 2.5, p.y); ctx.closePath(); ctx.fill(); }
+    else ctx.fillRect(p.x, p.y, 3, 3);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---- 走路：四排，每輪 走 → 受擊 → 攻擊 → 變沙 → 重生 ---- */
+function sceneWalk(t, dt, vw, vh) {
+  const lane = vh / 4, LOOP = 6.4;
+  S.ms.forEach((m, i) => {
+    const top = i * lane, foot = top + lane * 0.84;
+    ground(foot, vw, t * 40);
+    const k = MONSTERS[m.type].boss ? 1.25 : m.type === 'scarab' ? 2.2 : 1.7; // 放大一點看清楚
+    const lt = (t + i * 0.25) % LOOP, cyc = Math.floor((t + i * 0.25) / LOOP);
+    decay(m, dt);
+    if (lt > 1.4 && m.cHit !== cyc) { m.cHit = cyc; m.flash = 0.16; m.shakeT = 0.18; }
+    if (lt > 2.8 && m.cAtk !== cyc) { m.cAtk = cyc; m.lungeT = 0.4; }
+    ctx.save(); ctx.translate(vw * 0.55, foot); ctx.scale(k, k);
+    const fy = -MONSTERS[m.type].size * MONSTER_FIT[m.type].foot;
+    m.x = 0; m.y = fy; m.hp = m.maxHp;
+    if (lt > 4.4 && m.cDie !== cyc) { m.cDie = cyc; m.corpse = corpseOf(m); }
+    if (m.corpse) { m.corpse.t -= dt; if (m.corpse.t > 0) fxDrawCorpse(ctx, m.corpse); else m.corpse = null; }
+    if (lt < 4.4 || lt > 5.9) { ctx.globalAlpha = lt > 5.9 ? Math.min(1, (lt - 5.9) / 0.35) : 1; drawMonsterArt(ctx, m, 0, fy, t); ctx.globalAlpha = 1; }
+    ctx.restore();
+  });
+}
+
+/* ---- 暴擊：一直打一隻木乃伊，每第 3 下暴擊 ---- */
+function sceneCrit(t, dt, vw, vh) {
+  const k = 2.2, foot = vh * 0.78;
+  ground(foot, vw, 0);
+  const m = S.m; decay(m, dt);
+  S.next -= dt;
+  if (S.next <= 0) {
+    S.next = 0.45; S.n++;
+    m.flash = 0.16; m.shakeT = 0.18;
+    const crit = S.n % 3 === 0;
+    const els = ['none', 'fire', 'ice', 'poison', 'bolt', 'curse'];
+    const x = vw * 0.55 + rand(-20, 20), y = foot - MONSTERS.mummy.size * 2.75 * k - 26;
+    if (crit) S.texts.push({ crit: true, txt: `${Math.round(rand(90, 160))}`, x, y: y - 10, size: 34, t: 1, max: 1 });
+    else S.texts.push({ txt: `${Math.round(rand(18, 40))}`, x, y, size: 20, color: DMG_COLOR[els[S.n % els.length]], t: 0.7, max: 0.7 });
+  }
+  ctx.save(); ctx.translate(vw * 0.55, foot); ctx.scale(k, k);
+  const fy = -MONSTERS.mummy.size; m.x = 0; m.y = fy; m.hp = m.maxHp;
+  drawMonsterArt(ctx, m, 0, fy, t);
+  ctx.restore();
+  S.texts = tick(S.texts, dt);
+  drawTexts(S.texts);
+}
+
+/* ---- 屬性：五排（毒、詛咒、火、冰、雷），每排兩隻 ---- */
+function sceneStatus(t, dt, vw, vh) {
+  const lane = vh / 5, k = Math.min(1.5, lane / 62);
+  S.puddles = tick(S.puddles, dt);
+  S.rows.forEach((r, i) => {
+    const foot = i * lane + lane * 0.86;
+    ground(foot, vw, 0);
+    const ic = artImg(`ic_${r.k}`);
+    if (ic) ctx.drawImage(ic, 10, foot - lane * 0.62, lane * 0.42, lane * 0.42);
+    ctx.save(); ctx.translate(0, foot); ctx.scale(k, k);
+    const fy = -18;
+    const xs = [vw * 0.42 / k, vw * 0.78 / k];
+    [r.a, r.b].forEach((m, j) => {
+      m.x = xs[j]; m.y = fy; m.hp = m.maxHp * (0.4 + 0.3 * j);
+      if (r.k === 'poison') { m.poison = [{ dps: 0, t: 9 }]; m.pT = (m.pT || 0) - dt; if (m.pT <= 0) { m.pT = 0.6; S.puddles.push({ x: m.x + rand(-3, 3), y: 0, r: 13 * rand(0.7, 1), t: 2.4, row: i }); } }
+      if (r.k === 'curse') m.curseT = 9;
+      if (r.k === 'fire') m.burnT = 9;
+      if (r.k === 'ice') m.slowT = 9;
+      if (r.k === 'bolt') { if ((t % 1.2) < dt * 1.5 || m.zapT <= 0) m.zapT = 0.6; m.zapT -= dt; }
+    });
+    if (r.k === 'poison') fxDrawPuddles(ctx, S.puddles.filter(p => p.row === i), FX.STATUS_STYLE.poison);
+    for (const m of [r.a, r.b]) drawMonsterArt(ctx, m, m.x, m.y, t);
+    if (r.k === 'bolt' && (t % 1.2) < 0.3) fxDrawArc(ctx, r.a.x, -28, r.b.x, -30, 1 - (t % 1.2) / 0.3, ELEMS.bolt.color); // 電弧在兩隻之間跳
+    ctx.restore();
+  });
+}
+
+/* ---- 屬性升級（工單10）：五種屬性各一排，按鈕切 1／2／3 級；屬性越強，打在怪身上的特效越大 ---- */
+function sceneLv(t, dt, vw, vh) {
+  const lane = vh / 5, k = Math.min(1.5, lane / 62);
+  S.puddles = tick(S.puddles, dt);
+  S.rows.forEach((r, i) => {
+    const foot = i * lane + lane * 0.86;
+    ground(foot, vw, 0);
+    const ic = artImg(`ic_${r.k}`);
+    if (ic) ctx.drawImage(ic, 10, foot - lane * 0.62, lane * 0.42, lane * 0.42);
+    ctx.save(); ctx.translate(0, foot); ctx.scale(k, k);
+    const fy = -18;
+    const xs = [vw * 0.42 / k, vw * 0.78 / k];
+    [r.a, r.b].forEach((m, j) => {
+      m.x = xs[j]; m.y = fy; m.hp = m.maxHp * (0.4 + 0.3 * j);
+      if (r.k === 'poison') { m.poison = [{ dps: 0, t: 9 }]; m.pT = (m.pT || 0) - dt; if (m.pT <= 0) { m.pT = 0.6; S.puddles.push({ x: m.x + rand(-3, 3), y: 0, r: 13 * rand(0.7, 1), t: 2.4, row: i }); } }
+      if (r.k === 'curse') m.curseT = 9;
+      if (r.k === 'fire') m.burnT = 9;
+      if (r.k === 'ice') m.slowT = 9;
+      if (r.k === 'bolt') { if ((t % 1.2) < dt * 1.5 || m.zapT <= 0) m.zapT = 0.6; m.zapT -= dt; }
+    });
+    if (r.k === 'poison') fxDrawPuddles(ctx, S.puddles.filter(p => p.row === i), 1, v);
+    for (const m of [r.a, r.b]) drawMonsterArt(ctx, m, m.x, m.y, t);
+    if (r.k === 'bolt' && (t % 1.2) < 0.3) fxDrawArc(ctx, r.a.x, -28, r.b.x, -30, 1 - (t % 1.2) / 0.3, ELEMS.bolt.color, v, (t % 1.2) / 0.3);
+    ctx.restore();
+    ctx.font = '900 15px -apple-system, sans-serif'; ctx.fillStyle = '#f3ead7'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+    ctx.fillText(`${ELEMS[r.k].name} ${v} 級`, vw - 8, i * lane + 6);
+  });
+}
+/* ---- 冰凍（工單08b）：三排怪，每輪 走 → 冰住 2.4 秒（本體看得到、蓋一層霜、腳下冰柱、冒寒氣）→ 解凍冰晶碎掉 ---- */
+function sceneFreeze(t, dt, vw, vh) {
+  const lane = vh / 3, LOOP = 3.6;
+  S.ms.forEach((m, i) => {
+    const foot = i * lane + lane * 0.82;
+    ground(foot, vw, 0);
+    const k = Math.min(2.2, lane / (MONSTERS[m.type].size * 2.9));
+    const lt = (t + i * 0.3) % LOOP, cyc = Math.floor((t + i * 0.3) / LOOP);
+    decay(m, dt);
+    const frozen = lt > 0.6 && lt < 3.0;
+    m.frozenT = frozen ? 1 : 0; m.slowT = frozen ? 1 : 0;
+    m.attacking = frozen;
+    ctx.save(); ctx.translate(vw * 0.5, foot); ctx.scale(k, k);
+    const fy = -MONSTERS[m.type].size * MONSTER_FIT[m.type].foot;
+    m.x = 0; m.y = fy; m.hp = m.maxHp * 0.7;
+    if (lt >= 3.0 && m.cThaw !== cyc) { // 解凍：冰晶碎掉往外噴
+      m.cThaw = cyc;
+      const b = monsterBox(m);
+      for (let j = 0; j < 14; j++) S.parts.push({ x: vw * 0.5 + (b.x + rand(-b.w * 0.5, b.w * 0.5)) * k, y: foot + (b.bottom - rand(0, b.dh * 0.8)) * k, vx: rand(-130, 130), vy: rand(-220, -60), life: rand(0.4, 0.8), color: pick(['#e6fbff', '#bfefff', '#ffffff', '#8fe3ff']), floor: foot + 2, ice: true });
+    }
+    drawMonsterArt(ctx, m, 0, fy, t);
+    ctx.restore();
+  });
+  drawParts(dt);
+}
+/* ---- 合成（工單09）：二階到五階各一排，輪流合成升階；階數越高特效越大，五階整個畫面亮一下 ---- */
+function sceneMerge(t, dt, vw, vh) {
+  const LOOP = 1.6, rows = [2, 3, 4, 5], ids = ['drone', 'tesla', 'laser', 'sun'];
+  const lane = vh / rows.length;
+  const cyc = Math.floor(t / LOOP);
+  if (cyc !== S.cyc) { // 這一輪輪到哪一排合成
+    S.cyc = cyc;
+    const i = cyc % rows.length, tier = rows[i];
+    const tm = fxMergeTime(tier, FX.MERGE_STYLE);
+    S.fx.push({ row: i, tier, t: tm, max: tm, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
+    if (tier >= 5) S.flash = FX.MERGE_STYLE === 3 ? 1.6 : 0.9;
+  }
+  for (const e of S.fx) e.t -= dt;
+  S.fx = S.fx.filter(e => e.t > 0);
+  const unit = Math.min(54, lane * 0.42);
+  rows.forEach((tier, i) => {
+    const d = ITEMS[ids[i]];
+    const cy = i * lane + lane / 2;
+    const w = d.w * unit, h = d.h * unit, x = vw * 0.5 - w / 2, y = cy - h / 2;
+    const e = S.fx.find(f => f.row === i);
+    drawItem(ctx, { id: ids[i], tier: e || (S.cyc % rows.length) >= i ? tier : tier - 1, rot: 0, cells: ITEMS[ids[i]].cells }, x, y, unit);
+    ctx.font = '900 15px -apple-system, sans-serif'; ctx.fillStyle = '#f3ead7'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(`→ ${['', '一', '二', '三', '四', '五'][tier]}階`, x + w + 14, cy);
+    if (e) fxDrawMerge(ctx, Object.assign({ x, y, w, h }, e));
+  });
+  if (S.flash > 0 && FX.MERGE_STYLE === 3) { // 款3：整個畫面輕輕亮一下（柔光，跟遊戲裡一樣）
+    S.flash -= dt;
+    const q = 1 - S.flash / 1.6, a = (q < 0.18 ? q / 0.18 : 1 - (q - 0.18) / 0.82) * 0.75;
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.6, 0, vw / 2, vh * 0.6, Math.max(vw, vh) * 0.8);
+    g.addColorStop(0, `rgba(255,250,240,${0.55 * a})`); g.addColorStop(0.5, `rgba(255,215,245,${0.28 * a})`); g.addColorStop(1, 'rgba(255,215,245,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, vw, vh);
+  } else if (S.flash > 0) { // 五階：整個畫面亮一下
+    S.flash -= dt;
+    const a = Math.max(0, S.flash / 0.9);
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.6, 0, vw / 2, vh * 0.6, Math.max(vw, vh) * 0.8);
+    g.addColorStop(0, `rgba(255,240,200,${0.9 * a})`); g.addColorStop(0.55, `rgba(255,61,216,${0.5 * a})`); g.addColorStop(1, 'rgba(255,61,216,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, vw, vh);
+  }
+}
+/* ---- 基地被打：怪輪流撞基地；血條變短、三成以下變紅會閃；首領打到畫面震 ---- */
+function sceneBase(t, dt, vw, vh) {
+  const k = Math.min(2, vw / 230), foot = vh * 0.72;
+  S.hurt = Math.max(0, S.hurt - dt); S.bshake = Math.max(0, S.bshake - dt); S.shake = Math.max(0, S.shake - dt);
+  ctx.save();
+  if (S.shake > 0) { const a = S.shake / 0.25; ctx.translate(rand(-2.2, 2.2) * a * k, rand(-1.6, 1.6) * a * k); }
+  ground(foot, vw, 0);
+  ctx.save(); ctx.translate(0, foot); ctx.scale(k, k);
+  const bx = 46 + Math.sin(t * 70) * 3 * (S.bshake / 0.22);
+  const im = artImg('base');
+  if (im) {
+    const dh = 84, dw = dh * im.naturalWidth / im.naturalHeight;
+    ctx.drawImage(im, bx - dw / 2, -dh, dw, dh);
+    if (S.hurt > 0) { const tt = tinted('base', '#ff2e4d'); ctx.globalAlpha = Math.min(0.55, S.hurt * 2.2); ctx.drawImage(tt, bx - dw / 2, -dh, dw, dh); ctx.globalAlpha = 1; }
+  }
+  fxBaseBar(ctx, 46, -98, S.life, 30, t);
+  S.next -= dt;
+  const boss = v === 'b';
+  S.ms.forEach((m, i) => {
+    decay(m, dt);
+    m.x = boss ? 120 : 100 + i * 34; m.y = -MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - (boss ? 0 : i * 6);
+  });
+  if (S.next <= 0) {
+    const m = pick(S.ms);
+    S.next = boss ? 1.1 : 0.7;
+    m.lungeT = 0.4;
+    setTimeout(() => { // 撞到的那一下
+      const dmg = boss ? 3 : 1;
+      S.life -= dmg; if (S.life <= 0) S.life = 30;
+      S.hurt = 0.25; S.bshake = 0.22; if (boss) S.shake = 0.25;
+      fxSparks(S.parts, 60, -44, 7, ['#ffd34d', '#ff7a2e', '#fff']);
+      S.texts.push({ txt: `-${dmg}`, x: 46 + rand(-6, 6), y: -104, size: 20, color: '#ff4d6a', t: 0.8, max: 0.8 });
+    }, 160);
+  }
+  for (const m of [...S.ms].sort((a, b) => a.y - b.y)) drawMonsterArt(ctx, m, m.x, m.y, t);
+  drawParts(dt);
+  S.texts = tick(S.texts, dt);
+  drawTexts(S.texts);
+  ctx.restore();
+  ctx.restore();
+}
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const t = (now - t0) / 1000;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#0d0b14'; ctx.fillRect(0, 0, W, H);
+  if (ART.loaded >= ART.total) {
+    if (tab === 'walk') sceneWalk(t, dt, W, H);
+    else if (tab === 'crit') sceneCrit(t, dt, W, H);
+    else if (tab === 'status') sceneStatus(t, dt, W, H);
+    else if (tab === 'freeze') sceneFreeze(t, dt, W, H);
+    else if (tab === 'merge') sceneMerge(t, dt, W, H);
+    else if (tab === 'lv') sceneLv(t, dt, W, H);
+    else sceneBase(t, dt, W, H);
+  }
+  requestAnimationFrame(frame);
+}
+resize(); setTab('walk');
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

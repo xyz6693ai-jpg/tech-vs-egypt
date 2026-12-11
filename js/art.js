@@ -1,0 +1,239 @@
+// 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
+'use strict';
+
+const ART_V = '20261211b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART = {
+  imgs: {},
+  loaded: 0,
+  total: 0,
+  onReady: [],
+};
+
+// 每個道具用哪張圖
+// 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、特斯拉 A96、蜂群 A97、衛星 A98（檔名就是素材編號）
+const ITEM_ART = {
+  drone: 'A05a-01', dog: 'A94-01', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
+  swarm: 'A97', frost: 'it_frost', sonic: 'it_sonic', drill: 'it_drill', sat: 'A98',
+  sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
+  mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
+  ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
+};
+// 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
+const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true }, sat: { s: 0.96, dx: 0, dy: -0.18 } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
+// 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
+// 鑽頭在戰場上是 A99 底座（A99-base），上面的鑽頭（A99-top）另外畫、會飛出去；背包還是 A09（it_drill）
+const FIELD_ART = { swarm: 'A97m', drill: 'A99-base' };
+// 圖上的位置（0～1，佔圖寬／圖高的幾成）：衛星砲口、A98-1 橫掃時的砲口、A99-top 鑽頭在圖上的框
+const ART_PT = { satMuzzle: [0.5, 0.97], sweepMuzzle: [0.668, 0.834], drillTop: [0.326, 0.015, 0.678, 0.36] };
+// 工單16：1～5 階新版升階圖（balance.js 的 TIER_ART，五張都齊的道具才有）：檔名「原編號-0階數」
+function itemArtName(id, tier) { if (id === 'drone' && (tier || 1) <= 1) return 'A05a-01h'; const t = TIER_ART[id]; return t ? `${t}-0${Math.max(1, Math.min(5, tier || 1))}` : ITEM_ART[id]; } // 工單19：最低階無人機改成橫的（機頭朝右）
+function fieldArtName(id, tier) { return FIELD_ART[id] || itemArtName(id, tier); }
+const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
+// 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
+const MONSTER_FIT = {
+  scarab: { h: 1.75, foot: 0.8 },
+  jackal: { h: 3.0, foot: 1.0 },
+  mummy: { h: 2.75, foot: 1.0 },
+};
+// 工單14：每章的王、同章新怪（新怪還沒有圖，借用現有小怪的圖）
+for (let c = 1; c <= 12; c++) {
+  MONSTER_ART[`boss${c}`] = CHAPTERS[c].art;
+  MONSTER_FIT[`boss${c}`] = { h: CHAPTERS[c].art === 'b_bigscarab' ? 2.2 : 3.1, foot: 1.1 };
+  const nm = MONSTERS[`new${c}`];
+  if (nm) { MONSTER_ART[`new${c}`] = MONSTER_ART[nm.like]; MONSTER_FIT[`new${c}`] = MONSTER_FIT[nm.like]; }
+}
+
+// 工單17：新小怪 N01～N12 的圖（臉朝左）；小蟲借甲蟲的圖
+for (const [k, n] of Object.entries(NEW_MON)) { MONSTER_ART[k] = n.art || k; MONSTER_FIT[k] = n.fit; }
+function artLoad(name, file) {
+  const im = new Image();
+  ART.total++;
+  im.onload = () => { ART.loaded++; if (ART.loaded === ART.total) ART.onReady.forEach(f => f()); };
+  im.onerror = () => { ART.total--; if (ART.loaded === ART.total) ART.onReady.forEach(f => f()); };
+  im.src = `img/${file}?v=${ART_V}`;
+  ART.imgs[name] = im;
+}
+function artImg(name) {
+  const im = ART.imgs[name];
+  return im && im.complete && im.naturalWidth > 0 ? im : null;
+}
+
+(function loadAll() {
+  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A99-top', 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
+  for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
+  for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
+  for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
+  for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
+    'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
+    // 天賦樹用的（A01、A35 切出來的）
+    'ic_weapon', 'ic_shop', 'b_pharaoh2', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal',
+    // 工單19：天賦盤六角晶片框用的（舊圖示裁掉舊六角框）
+    'tc_fire', 'tc_ice', 'tc_bolt', 'tc_poison', 'tc_curse', 'tc_weapon', 'tc_life']) artLoad(n, `${n}.png`);
+  // 背景：第一張先載，其他的晚一點再載（手機省流量、開得快）
+  artLoad('bg1', 'bg1.jpg');
+  setTimeout(() => { for (let i = 2; i <= 5; i++) artLoad(`bg${i}`, `bg${i}.jpg`); for (const n of new Set([...CHAPTER_BG.filter(b => b && !b.startsWith('bg')), ENDLESS_BG])) artLoad(n, `${n}.jpg`); }, 1500);
+})();
+
+/* ---------------- 道具框：四個角固定，中間的邊一段一段接上去 ---------------- */
+// 框圖 256×256：角 C 像素、邊的「素面」那一段從 PLAIN 開始 PLAIN_W 寬（沒有發光條）
+const FR = { S: 256, C: 74, PLAIN: 58, PLAIN_W: 22 };
+const frameCache = new Map();
+
+// 用格子拼出外框，回傳一張畫好的小畫布（每種形狀、大小只拼一次）
+function frameCanvas(kind, cells, u, dpr) {
+  const key = `${kind}|${cellsKey(cells)}|${u}|${dpr}`;
+  let cv = frameCache.get(key);
+  if (cv) return cv;
+  const src = artImg(kind === 'atk' ? 'frame_atk' : 'frame_buf');
+  if (!src) return null;
+  const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
+  cv = document.createElement('canvas');
+  cv.width = Math.ceil(w * u * dpr); cv.height = Math.ceil(h * u * dpr);
+  const g = cv.getContext('2d');
+  g.scale(dpr, dpr);
+  const set = new Set(cells.map(p => p.join(',')));
+  const has = (x, y) => set.has(`${x},${y}`);
+  const { S, C, PLAIN, PLAIN_W } = FR;
+  const c = Math.round(u * 0.3 * 100) / 100; // 角在畫面上多大
+  const k = S / 256;
+  const sC = C * k, sM = S - 2 * sC;
+  // 底：深色石板（照框圖原本的顏色）
+  shapePath(g, cells, 0, 0, u, u * 0.06, u * 0.18);
+  g.fillStyle = kind === 'atk' ? '#121a26' : '#1a1712';
+  g.fill();
+  const d = (sx, sy, sw, sh, dx, dy, dw, dh) => g.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
+  for (const [x, y] of cells) {
+    const X = x * u, Y = y * u, m = u - 2 * c;
+    const T = !has(x, y - 1), B = !has(x, y + 1), L = !has(x - 1, y), R = !has(x + 1, y);
+    // 四條邊（中間那段，有發光條）
+    if (T) d(sC, 0, sM, sC, X + c, Y, m, c);
+    if (B) d(sC, S - sC, sM, sC, X + c, Y + u - c, m, c);
+    if (L) d(0, sC, sC, sM, X, Y + c, c, m);
+    if (R) d(S - sC, sC, sC, sM, X + u - c, Y + c, c, m);
+    // 四個角：兩邊都露出來＝原本的角；只露一邊＝接一段素面的邊；都沒露但斜對角空著＝內凹的角
+    const corner = (ex1, ex2, diag, cx, cy, sx, sy, horiz, vert) => {
+      if (ex1 && ex2) d(sx, sy, sC, sC, cx, cy, c, c);
+      else if (ex1) horiz(cx, cy);
+      else if (ex2) vert(cx, cy);
+      else if (!diag) horiz(cx, cy);
+    };
+    const topPlain = (cx, cy) => d(PLAIN * k, 0, PLAIN_W * k, sC, cx, cy, c, c);
+    const botPlain = (cx, cy) => d(PLAIN * k, S - sC, PLAIN_W * k, sC, cx, cy, c, c);
+    const leftPlain = (cx, cy) => d(0, PLAIN * k, sC, PLAIN_W * k, cx, cy, c, c);
+    const rightPlain = (cx, cy) => d(S - sC, PLAIN * k, sC, PLAIN_W * k, cx, cy, c, c);
+    corner(T, L, has(x - 1, y - 1), X, Y, 0, 0, topPlain, leftPlain);
+    corner(T, R, has(x + 1, y - 1), X + u - c, Y, S - sC, 0, topPlain, rightPlain);
+    corner(B, L, has(x - 1, y + 1), X, Y + u - c, 0, S - sC, botPlain, leftPlain);
+    corner(B, R, has(x + 1, y + 1), X + u - c, Y + u - c, S - sC, S - sC, botPlain, rightPlain);
+  }
+  if (frameCache.size > 400) frameCache.clear();
+  frameCache.set(key, cv);
+  return cv;
+}
+
+// 畫道具圖：照道具原本的方向畫好，再跟著道具一起轉
+function drawItemArt(ctx, item, x, y, u) {
+  const def = ITEMS[item.id];
+  const im = artImg(itemArtName(item.id, item.tier)) || artImg(ITEM_ART[item.id]);
+  if (!im) return false;
+  const rot = item.rot || 0;
+  const w0 = def.w, h0 = def.h; // 沒轉之前的大小
+  const W = rot % 2 ? h0 : w0, H = rot % 2 ? w0 : h0;
+  const pad = u * 0.14;
+  const bw = w0 * u - pad * 2, bh = h0 * u - pad * 2;
+  const fit = ITEM_FIT[item.id] || { s: 1, dx: 0, dy: 0 };
+  const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight) * fit.s;
+  const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+  ctx.save();
+  ctx.translate(x + (W * u) / 2, y + (H * u) / 2);
+  ctx.rotate((rot * Math.PI) / 2);
+  ctx.drawImage(im, -dw / 2 + fit.dx * u, -dh / 2 + fit.dy * u, dw, dh);
+  ctx.restore();
+  return true;
+}
+
+/* ---------------- 怪物：閃白、冰藍、毒綠都先做好一張剪影，畫的時候疊上去 ---------------- */
+const tintCache = new Map();
+function tinted(name, color) {
+  const key = `${name}|${color}`;
+  let cv = tintCache.get(key);
+  if (cv) return cv;
+  const im = artImg(name);
+  if (!im) return null;
+  cv = document.createElement('canvas');
+  cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+  const g = cv.getContext('2d');
+  g.drawImage(im, 0, 0);
+  g.globalCompositeOperation = 'source-in';
+  g.fillStyle = color; g.fillRect(0, 0, cv.width, cv.height);
+  tintCache.set(key, cv);
+  return cv;
+}
+
+// 怪物圖畫在哪：回傳 { x 中心, top, bottom, dw, dh }（給血條、數字、變沙用）
+function monsterBox(m, x = m.x, y = m.y) {
+  const im = artImg(MONSTER_ART[m.type]);
+  const def = MONSTERS[m.type], s = def.size, f = MONSTER_FIT[m.type];
+  const dh = s * f.h, dw = im ? (im.naturalWidth / im.naturalHeight) * dh : s * 2;
+  const bottom = y + s * f.foot;
+  return { x, top: bottom - dh, bottom, dw, dh, w: dw * 0.8 };
+}
+const STATUS_ORDER = ['curse', 'poison', 'fire', 'ice', 'bolt'];
+function monsterStatuses(m) {
+  const out = [];
+  if (m.curseT > 0) out.push('curse');
+  if (m.poison && m.poison.length) out.push('poison');
+  if (m.burnT > 0) out.push('fire');
+  if (m.slowT > 0 || m.frozenT > 0) out.push('ice');
+  if (m.zapT > 0) out.push('bolt');
+  return out;
+}
+// 畫一隻怪（走路彈跳＋搖擺、攻擊往前撞、被打閃白抖動、屬性特效、血條）；沒有圖回傳 false
+function drawMonsterArt(ctx, m, x, y, t) {
+  const name = MONSTER_ART[m.type];
+  const im = artImg(name);
+  if (!im) return false;
+  const def = MONSTERS[m.type];
+  const b = monsterBox(m, x, y);
+  const st = m.statusList || monsterStatuses(m);
+  const pose = typeof fxPose === 'function' ? fxPose(m, t) : { dx: 0, dy: 0, rot: 0, sx: 1, sy: 1 };
+  const bx = { x: b.x + pose.dx, top: b.top + pose.dy, bottom: b.bottom, w: b.w };
+  const lvOf = k => (typeof fxLv === 'function' ? fxLv(k, m.seed) : 0); // 工單10：屬性特效第幾級
+  for (const k of st) fxStatusBack(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, lvOf(k));
+  // 腳下影子
+  ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';
+  ctx.beginPath(); ctx.ellipse(b.x + pose.dx, b.bottom - 1, b.dw * 0.38 * (1 + pose.dy / b.dh), Math.max(2.5, def.size * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.save();
+  ctx.translate(b.x + pose.dx, b.bottom + pose.dy);
+  ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy);
+  const L = -b.dw / 2, T = -b.dh;
+  ctx.drawImage(im, L, T, b.dw, b.dh);
+  const over = (color, a) => {
+    const tc = tinted(name, color);
+    if (!tc || a <= 0) return;
+    ctx.globalAlpha = a; ctx.drawImage(tc, L, T, b.dw, b.dh); ctx.globalAlpha = 1;
+  };
+  if (m.frozenT > 0) { over('#eaf8ff', 0.42); over('#8fd6ff', 0.14); } // 冰住：本體看得到，蓋一層淡藍白的霜
+  else if (m.slowT > 0) over('#7fd8ff', 0.3);
+  else if (m.poison && m.poison.length) over('#7dff5a', 0.22);
+  else if (m.curseT > 0) over('#9b4dff', 0.2);
+  if (m.flash > 0) over('#ffffff', Math.min(0.92, m.flash * 7));
+  ctx.restore();
+  for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0, lv: lvOf(k) });
+  if (typeof fxMonSkill === 'function') fxMonSkill(ctx, m, b, t); // 工單17 新怪技能特效
+  // 血條＋抗性小圖示
+  const bar = fxHpBar(ctx, m, b.x, b.top - (st.includes('curse') ? (lvOf('curse') >= 2 ? 26 : 18) : 0)); // 頭上有骷髏：血條往上移（骷髏變大時移更多）
+  if (m.res1) { // 工單14：抗性看章節
+    const ic = artImg(`ic_${m.res1}`);
+    if (ic) { const ih = def.boss ? 16 : 12, iw = ih * ic.naturalWidth / ic.naturalHeight; ctx.drawImage(ic, bar.x - iw - 1, bar.y + bar.h / 2 - ih / 2, iw, ih); }
+  }
+  return true;
+}
+
+// 背景（工單16）：照章節換（balance.js 的 CHAPTER_BG）；第 60 波以後是無盡冥界 A107
+function bgForWave(w) {
+  const c = Math.ceil(Math.max(1, w) / CHAPTER_WAVES);
+  return c > CHAPTER_N ? ENDLESS_BG : CHAPTER_BG[c] || 'bg1';
+}
+// 駭客基地外觀（工單16）：主畫面切換，存在 META.skin
+function baseArtName() { const k = (typeof META !== 'undefined' && META && META.skin) || 'A103'; return (SKINS[k] || SKINS.A103).img; }
