@@ -73,7 +73,11 @@ function bossTick(m, dt) {
   if (shieldOn) {
     const sh = BOSS_SKILL[10].shield;
     m.kShieldT += dt;
-    if (m.kShieldT >= sh.every) { m.kShieldT = 0; m.kShield = (m.kShield || 0) + m.maxHp * sh.pct; bossText(m, '知識護盾 +1 層', '#7fc8ff'); }
+    if (m.kShieldT >= sh.every) { // 平衡單10：最多 maxStacks 層（3 層＝30% 王血），滿了就不再長
+      m.kShieldT = 0;
+      const cap = m.maxHp * sh.pct * (sh.maxStacks || Infinity), was = m.kShield || 0;
+      if (was < cap - 1) { m.kShield = Math.min(cap, was + m.maxHp * sh.pct); bossText(m, m.kShield >= cap - 1 ? `知識護盾 滿 ${sh.maxStacks} 層` : '知識護盾 +1 層', '#7fc8ff'); }
+    }
   }
   // 招式：冷卻 → 蓄力 → 放
   if (m.charge) {
@@ -104,8 +108,9 @@ function bossInterrupt(m) {
   m.skCd = (c.every || 0) + (c.len - c.t);
   if (c.kind === 'summon') m.skCd = Math.max(m.skCd, c.len - c.t + 3);
   m.charge = null;
-  m.stunT = Math.max(m.stunT || 0, HOTKEY_UPG.ctrlcStun || 0);
   bossText(m, '打斷！', '#7ff6ff', 20);
+  const stun = tal('ctrlcStun') + (HOTKEY_UPG.ctrlcStun || 0); // 天賦「中斷當機」：打斷成功王當機幾秒
+  if (stun > 0) { m.stunT = Math.max(m.stunT || 0, stun); bossText(m, `當機 ${stun} 秒`, '#7ff6ff', 14); const tt = G.texts[G.texts.length - 1]; if (tt && tt.txt.startsWith('當機')) tt.y += 22; }
   fxSparks(G.particles, m.x, m.y - 20, 16, ['#7ff6ff', '#fff', '#45e6ff']);
   return true;
 }
@@ -349,6 +354,15 @@ function drawBossOne(c, m) {
     c.fillStyle = '#7fc8ff'; c.beginPath(); c.ellipse(x, (b.top + b.bottom) / 2, b.dw * 0.62, (b.bottom - b.top) * 0.62, 0, 0, Math.PI * 2); c.fill();
     c.globalAlpha = 0.9; c.strokeStyle = '#bfe6ff'; c.lineWidth = 2; c.stroke();
     c.globalAlpha = 1;
+    // 工單21：護盾層數小格（最多 3 層），在王腳下
+    const sh = BOSS_SKILL[10].shield, per = m.maxHp * sh.pct, n = sh.maxStacks || 3, have = m.kShield / per;
+    const pw = 12, gap = 4, px0 = x - (n * pw + (n - 1) * gap) / 2, py = b.bottom + 6;
+    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(px0 - 3, py - 3, n * pw + (n - 1) * gap + 6, 12);
+    for (let i = 0; i < n; i++) {
+      const f = Math.max(0, Math.min(1, have - i));
+      c.strokeStyle = '#bfe6ff'; c.lineWidth = 1; c.strokeRect(px0 + i * (pw + gap) + 0.5, py + 0.5, pw - 1, 5);
+      if (f > 0) { c.fillStyle = '#7fc8ff'; c.fillRect(px0 + i * (pw + gap) + 1, py + 1, (pw - 2) * f, 4); }
+    }
   }
   if (m.eyeT > 0 && m.eyeEl) {
     c.fillStyle = ELEMS[m.eyeEl].color; c.strokeStyle = '#000'; c.lineWidth = 2;
@@ -402,7 +416,8 @@ function drawBossOne(c, m) {
 }
 function wrapTxt(c, s, maxW) {
   const out = []; let cur = '';
-  for (const ch of s) { if (c.measureText(cur + ch).width > maxW && cur) { out.push(cur); cur = ch; } else cur += ch; }
+  // 標點不放行首（工單21：「。」不會自己一行）
+  for (const ch of s) { if (c.measureText(cur + ch).width > maxW && cur && !/[。，、！？…）」』：；]/.test(ch)) { out.push(cur); cur = ch; } else cur += ch; }
   if (cur) out.push(cur);
   return out;
 }

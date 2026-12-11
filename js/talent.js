@@ -32,7 +32,7 @@ const TALENT_BOARD = (() => {
     if (c.id === 'T000') { c.sector = 'core'; c.icon = 'ic_weapon'; }
     else if (TAL_SECTOR[pre]) { c.sector = TAL_SECTOR[pre].el; c.icon = `ic_${c.sector}`; }
     else if (pre === 'C') c.sector = 'combo';
-    else if (pre === 'W') { c.sector = 'weak'; c.icon = 'ic_jackal'; c.chapter = Number(c.id.slice(1, 3)); }
+    else if (pre === 'W') { c.sector = 'weak'; c.icon = /ctrlc|ctrlz|bksp/.test(Object.keys(c.def.eff).join()) ? 'ic_hourglass' : 'ic_jackal'; c.chapter = Number(c.id.slice(1, 3)); } // 工單21：按鍵升級格用沙漏圖示
     else if (pre === 'CTL') { const ks = Object.keys(c.def.eff).join(); c.sector = 'ctl'; c.icon = /banElem/.test(ks) ? 'ic_lock' : /boostItem/.test(ks) ? 'ic_shop' : 'ic_moneybag'; }
     else if (pre === 'WCAP') { c.sector = 'inner'; c.icon = 'ic_weapon'; }
     else {

@@ -335,7 +335,7 @@ function hpScale(w) {
 }
 // 走路速度每波 +2%，最多 1.5 倍
 function spdScale(w) { return Math.min(FORMULA.spdMax, 1 + FORMULA.spdPerWave * (w - 1)); }
-// 攻擊力倍率：1 ＋（波數−1）×3% ＋（章節−1）×12%；前 5 波另 ×2.8
+// 攻擊力倍率：1 ＋（波數−1）×3% ＋（章節−1）×12%；前 5 波另 × FORMULA.earlyAtkMul
 function atkScale(w) {
   const c = Math.min(CHAPTER_N, chapterOf(w));
   return (1 + (w - 1) * FORMULA.atkPerWave + (c - 1) * FORMULA.atkPerCh) * (w <= FORMULA.earlyAtkWaves ? FORMULA.earlyAtkMul : 1);

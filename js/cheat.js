@@ -46,7 +46,7 @@ const CHEAT = (() => {
 // 中文名字（常用的；沒寫的顯示原本的鍵名）
 const CHEAT_LABEL = {
   'FORMULA.startGold': '開局算力', 'FORMULA.startLife': '基地血量', 'FORMULA.hpStart': '怪物血量：第 1 波倍率',
-  'FORMULA.atkPerWave': '怪物攻擊：每波 +', 'FORMULA.atkPerCh': '怪物攻擊：每章 +', 'FORMULA.earlyAtkMul': '前 5 波我方攻擊 ×',
+  'FORMULA.atkPerWave': '怪物攻擊：每波 +', 'FORMULA.atkPerCh': '怪物攻擊：每章 +', 'FORMULA.earlyAtkMul': '前 5 波怪物攻擊 ×',
   'FORMULA.monBase.boss.hp': '王的基礎血量', 'FORMULA.monBase.boss.atk': '王的基礎攻擊', 'FORMULA.bossRepeat': '王：打過之後倍率',
   'SHOP_LOCK.start': '鎖定次數：開局', 'SHOP_LOCK.max': '鎖定次數：最多', 'PACK_STEPS.0.0': '背包開局：寬', 'PACK_STEPS.0.1': '背包開局：高',
   'SHOP_TIER.cap.2': '舊表：2 階機率上限', 'SHOP_TIER.cap.3': '舊表：3 階機率上限', 'SHOP_TIER.cap.4': '舊表：4 階機率上限', 'SHOP_TIER.cap.5': '舊表：5 階機率上限',
