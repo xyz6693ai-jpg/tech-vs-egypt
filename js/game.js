@@ -23,7 +23,7 @@ function setGeom(k) {
   LANE_T = 134 + 110 * k;
   LANE_B = 196 + 178 * k;
   PLAYER_Y = 168 + 143 * k;
-  FLY_Y = 66 + 143 * k;
+  FLY_Y = 114 + 95 * k; // 工單25：商店時無人機那排往下移，不蓋到「下一波」預告框（戰鬥時一樣 209）
   BG_ZOOM = 1 + 0.35 * k;
 }
 // 怪物在路上的高低：lane 0～1。畫的時候換成戰場上的 y；算範圍、距離用原本 62 點寬的那條路（戰場放大不影響數值）
@@ -848,8 +848,9 @@ function swarmOut(it) {
 }
 // 子彈從武器身上射出去
 function muzzle(w) {
-  const p = weaponSpots().get(w.uid);
-  if (!p) return { x: PLAYER_X + 18, y: PLAYER_Y - 40 };
+  const p0 = weaponSpots().get(w.uid);
+  if (!p0) return { x: PLAYER_X + 18, y: PLAYER_Y - 40 };
+  const p = (p0.it.id === 'drone' && droneSpot(p0)) || satBase(p0); // 工單25：無人機在怪頭上、衛星在巡航
   ensureFx();
   const f = G.wfx.get(w.uid); if (f) f.kick = 1;
   return p.fly ? { x: p.x + p.size * 0.35, y: p.y + Math.sin(G.time * 2.4 + w.uid) * 3 } : { x: p.x + p.size * 0.35, y: p.y - p.size * 0.55 };
@@ -1550,6 +1551,37 @@ function dogDrawSpot(p) {
   if (Math.hypot(dg.x - p.x, dg.fy - p.y) < 1 && !dg.biteT) return null;
   return Object.assign({}, p, { x: dg.x, y: dg.fy - (dg.run > 0 && Math.hypot(dg.x - p.x, dg.fy - p.y) > 2 ? Math.abs(Math.sin(G.time * 22)) * 4 : 0), flip: dg.dir < 0, bite: dg.biteT });
 }
+/* ---------------- 工單25（pick6 選定）：無人機飛到最前面那隻怪頭上打；1 台繞小圈（B）、2 台以上散開圍一圈（C） ---------------- */
+// 特效、飛法的數字都在 fxlib/weapon/drone.js（fxlib.html 可以調）
+function frontMonster() {
+  let f = null;
+  for (const m of G.monsters) if (m.hp > 0 && m.x <= FIELD_W - 6 && (!f || m.x < f.x)) f = m;
+  return f;
+}
+function updateDrones(dt) {
+  if (!G.droneFx) G.droneFx = new Map();
+  const ds = [...weaponSpots().values()].filter(p => p.it.id === 'drone');
+  const f = G.phase === 'fight' ? frontMonster() : null;
+  const top = f ? monsterBox(f).top : 0; // 停在那隻怪的頭頂上面
+  ds.forEach((p, i) => {
+    let st = G.droneFx.get(p.it.uid);
+    if (!st) { st = { x: p.x, y: p.y, tilt: 0 }; G.droneFx.set(p.it.uid, st); }
+    const g = f ? FXLIB.drone.goal(f.x, top, i, ds.length, G.time + (ds.length > 1 ? 0 : p.it.uid * 0.7)) : { x: p.x, y: p.y };
+    FXLIB.drone.step(st, g.x, g.y, dt);
+  });
+  if (G.droneFx.size > ds.length) for (const k of [...G.droneFx.keys()]) if (!ds.some(p => p.it.uid === k)) G.droneFx.delete(k);
+}
+function droneSpot(p) {
+  const st = G.droneFx && G.droneFx.get(p.it.uid);
+  return st ? Object.assign({}, p, { x: st.x, y: st.y, tilt: st.tilt }) : null;
+}
+/* ---------------- 工單25（pick6 選定 B）：衛星沿著天空慢慢左右巡航（商店時停在左上角，不蓋預告框） ---------------- */
+function satBase(p) {
+  if (!p || p.it.id !== 'sat') return p;
+  const sats = [...weaponSpots().values()].filter(q => q.it.id === 'sat'), i = Math.max(0, sats.indexOf(p));
+  const home = 66 + i * 34, cx = FXLIB.sat.cruiseX(FIELD_W * 0.5, FIELD_W, G.time, i * 2.1);
+  return Object.assign({}, p, { x: home + (cx - home) * fieldK });
+}
 /* ---------------- 衛星光炮（工單13 補做）：A98 平常從砲口往下射；每幾次換 A98-1 橫掃 ---------------- */
 const SWEEP_T = { down: 0.3, beam: 0.75, hold: 0.95, end: 1.3 }; // 幾秒時：飛到低處、雷射掃到底、掃完、飛回原位
 // 武器在戰場上畫多大（跟 fxDrawWeapon 同一個算法）
@@ -1581,7 +1613,7 @@ function satSpot(w, p) {
   return Object.assign({}, p, { x: p.x + (lowX - p.x) * k, y: p.y + (lowY - p.y) * k, size: p.size + (size - p.size) * k, maxW: p.maxW * (1 + (BIG - 1) * k), art, sweepA: a });
 }
 function satMuzzle(w) {
-  const p0 = weaponSpots().get(w.uid);
+  const p0 = satBase(weaponSpots().get(w.uid));
   muzzle(w); // 開火閃一下
   if (!p0) return { x: PLAYER_X + 40, y: FLY_Y };
   const p = satSpot(w, p0) || p0;
@@ -1604,7 +1636,7 @@ function sweepFront(q, mx) {
 function updateSweeps() {
   if (!G.sweeps || !G.sweeps.length) return;
   for (const q of G.sweeps) {
-    const p0 = weaponSpots().get(q.w.uid);
+    const p0 = satBase(weaponSpots().get(q.w.uid));
     const a = G.time - q.t0;
     const p = p0 && satSpot(q.w, p0);
     const fx = p ? sweepFront(q, sweepMuzzle(p).x) : null;
@@ -1705,6 +1737,7 @@ function update(dt) {
     updateAllies(dt);
     updateFireTalents(dt);
     updateSweeps();
+    updateDrones(dt); // 工單25
     // 天賦「毒沼」：走過毒液的怪疊一層毒
     if (G.toxic && G.toxic.length) {
       for (const p of G.toxic) {
@@ -1812,6 +1845,7 @@ function update(dt) {
     if (d <= step || s.target.hp <= 0) {
       s.done = true;
       if (s.target.hp > 0) hit(s.target, s.dmg, s.crit, s.src, s.st);
+      if (s.src && s.src.id === 'drone' && G.particles.length < 220) FXLIB.drone.spark(G.particles, s.x, s.y); // 工單25
     } else { s.x += (dx / d) * step; s.y += (dy / d) * step + (s.kind === 'mini' ? Math.sin(G.time * 14 + s.wob) * 40 * dt : 0); }
   }
   G.shots = G.shots.filter(s => !s.done);
@@ -1820,7 +1854,9 @@ function update(dt) {
     if (sh.f >= 1) {
       sh.done = true;
       const r = sh.r;
-      G.beams.push({ kind: 'boom', x1: sh.x1, y1: sh.y1, x2: sh.x1, y2: sh.y1, r, ry: r * laneK(), t: 0.3, max: 0.3 });
+      // 工單25（pick6 選定 A）：火球＋沙土噴起＋地上淡淡一圈光圈（fxlib/weapon/mortar.js）
+      G.beams.push({ kind: 'mboom', x1: sh.x1, y1: sh.y1, x2: sh.x1, y2: sh.y1, r, ry: laneK(), t: FXLIB.mortar.P.boomT, max: FXLIB.mortar.P.boomT });
+      FXLIB.mortar.debris(G.particles, sh.x1, sh.y1 - 4, FXLIB.mortar.P, G.particles.length > 220 ? 4 : FXLIB.mortar.P.debrisN);
       for (const m of [...G.monsters]) if (m.hp > 0 && Math.hypot(m.x - sh.x1, ly(m) - sh.ly1) <= r) hit(m, sh.dmg, sh.crit, sh.src, sh.st);
     }
   }
@@ -2247,7 +2283,8 @@ function drawField() {
   const ents = [];
   for (const p0 of spots.values()) {
     if (!artImg(fieldArtName(p0.it.id))) continue;
-    const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && satSpot(p0.it, p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星橫掃時飛下來
+    const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
+    if (p.it.id === 'sat') FXLIB.sat.drawHalo(c, p.x, p.y, G.time); // 工單25：衛星後面淡淡的光暈（表示在天上）
     if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p); }
     else ents.push({ y: p.y, w: p });
   }
@@ -2262,6 +2299,12 @@ function drawField() {
     else fxDrawCorpse(c, e.cp);
   }
 
+  // 工單25（pick6 衛星 B）：衛星快開火時，要打的怪腳下先閃紅色瞄準圈
+  if (G.phase === 'fight') for (const it of G.items) {
+    if (it.id !== 'sat' || !(it.cd <= FXLIB.sat.P.aimT)) continue;
+    let n = 0;
+    for (const m of G.monsters) { if (m.hp <= 0 || m.x > FIELD_W + 4 || ++n > 6) continue; FXLIB.sat.drawAim(c, m.x, m.y + 2, it.cd, G.time); }
+  }
   // 工單15 FIR10 太陽火浪
   for (const fw of G.fireWaves || []) {
     c.save(); const gr = c.createLinearGradient(fw.x - 40, 0, fw.x + 8, 0);
@@ -2312,6 +2355,9 @@ function drawField() {
       fxBolt(c, b.x1 + rand(-10, 10), 0, b.x1, b.y1 - 10, 9, 10, 'rgba(255,233,77,.9)', 9);
       fxBolt(c, b.x1 + rand(-6, 6), 0, b.x1, b.y1 - 10, 9, 6, '#ffffff', 3);
       c.fillStyle = `rgba(255,250,200,${a * 0.8})`; c.beginPath(); c.ellipse(b.x1, b.y1, 34 * (1.3 - a * 0.3), 12, 0, 0, Math.PI * 2); c.fill();
+    } else if (b.kind === 'mboom') { // 工單25 迫擊砲落地：地上光圈＋火球
+      const k = 1 - a; c.globalAlpha = 1;
+      FXLIB.mortar.drawRing(c, b.x1, b.y1, b.r, b.ry, k); FXLIB.mortar.drawBoom(c, b.x1, b.y1, b.r, k);
     } else if (b.kind === 'boom') {
       const rr = b.r * (1.2 - a * 0.5);
       c.fillStyle = `rgba(255,170,60,${0.45 * a})`;
@@ -2327,6 +2373,8 @@ function drawField() {
       c.strokeStyle = col; c.lineWidth = 3 + 4 * b.heat; c.shadowColor = col; c.shadowBlur = 12;
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x2, b.y2, 4 + 5 * b.heat, 0, Math.PI * 2); c.fill();
+    } else if (b.kind === 'sky' && b.x0 != null && FXLIB.sat) { // 工單25：衛星光束（fxlib/weapon/sat.js）
+      c.globalAlpha = 1; FXLIB.sat.drawBeam(c, b.x0, b.y0, b.x1, b.y1, a);
     } else if (b.kind === 'sky' && b.x0 != null) { // 衛星砲口往下打的光（工單13 補做）
       const grd = c.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
       grd.addColorStop(0, 'rgba(220,255,255,.95)'); grd.addColorStop(1, 'rgba(120,230,255,.85)');
@@ -2361,20 +2409,15 @@ function drawField() {
     } else if (s.kind === 'ice') {
       c.fillStyle = ELEMS.ice.color; c.shadowColor = '#bff'; c.shadowBlur = 8;
       c.beginPath(); c.arc(s.x, s.y, 4.5, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
-    } else { c.fillStyle = '#bfe6ff'; c.beginPath(); c.arc(s.x, s.y, 3.5, 0, Math.PI * 2); c.fill(); }
+    } else if (s.src && s.src.id === 'drone') FXLIB.drone.drawShot(c, s.x, s.y, s.target.x, s.target.y); // 工單25：無人機往下射的光彈
+    else { c.fillStyle = '#bfe6ff'; c.beginPath(); c.arc(s.x, s.y, 3.5, 0, Math.PI * 2); c.fill(); }
   }
-  c.fillStyle = '#2b2b2b';
-  for (const sh of G.shells) {
-    const x = sh.x0 + (sh.x1 - sh.x0) * sh.f;
-    const y = sh.y0 + (sh.y1 - sh.y0) * sh.f - Math.sin(sh.f * Math.PI) * 90;
-    c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = '#ffd34d'; c.lineWidth = 1.5; c.stroke();
-  }
+  for (const sh of G.shells) FXLIB.mortar.drawShell(c, sh.x0, sh.y0, sh.x1, sh.y1, Math.min(1, sh.f)); // 工單25：拋物線火球＋拖尾
   // 電漿鑽（往右衝，一路穿過整排）
   if (G.drills) for (const p of G.drills) fxDrawDrillTop(c, p.x, p.y, G.time + p.spin, p.heat || 0, p.f);
   // 衛星 A98-1 橫掃的雷射
   if (G.sweeps) for (const q of G.sweeps) {
-    const p0 = weaponSpots().get(q.w.uid), p = p0 && satSpot(q.w, p0);
+    const p0 = satBase(weaponSpots().get(q.w.uid)), p = p0 && satSpot(q.w, p0);
     if (!p) continue;
     const mz = sweepMuzzle(p), fx = sweepFront(q, mz.x);
     if (fx == null) continue;
@@ -4099,4 +4142,6 @@ function simWave(maxSec = 400) {
   while (G.phase === 'fight' && t < maxSec) { update(1 / 30); t += 1 / 30; }
   return G.phase;
 }
-window.PHK = { get G() { return G; }, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };
+// 工單25：背包畫出來的範圍（戰鬥時縮小靠左用）
+function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(), side = reserveN() > 0 ? RES_GAP + CELL : 0; return { l: gx - 6, r: gx + cols * CELL + side + 6, t: gy - 6, b: gy + rows * CELL + 6 }; }
+window.PHK = { get G() { return G; }, packBox, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };

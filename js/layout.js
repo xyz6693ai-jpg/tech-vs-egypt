@@ -60,24 +60,36 @@
   // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
   const GROW = 194;
   const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft'].includes(k);
+  // 工單25（pick6 戰鬥時版面 B）：打仗時背包縮小靠左（只能看）；Ctrl+C／Ctrl+Z／Backspace／統計四顆大按鍵直排在右邊（右手單手好按）
+  // 買東西時背包回正常大小、按鍵收起來（統計回到右上角）
+  const FIGHT_B = { packL: 6, packW: 248, keyX: 262, keyY: 454, keyW: 122, keyH: 54, gap: 8 };
+  const mix = (a, b, k) => a + (b - a) * k;
   function apply() {
     const fk = (layoutOn() ? 0 : window.PHK_FK) || 0;
+    document.body.classList.toggle('fight-b', fk > 0.5 && !layoutOn());
     for (const [k, el] of Object.entries(parts)) {
       const p = pos(k);
-      let y = p.y, h = p.h, op = '';
+      let x = p.x, y = p.y, w = p.w, h = p.h, op = '', s = p.s;
       if (fk > 0) {
+        const F = FIGHT_B;
         if (k === 'field') h = p.h + GROW * fk;
-        else if (k === 'pack') y = p.y + GROW * fk;
+        else if (k === 'pack') {
+          y = p.y + GROW * fk;
+          const box = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390 };
+          const sb = Math.min(1, F.packW / Math.max(1, box.r - box.l));
+          s = mix(p.s, sb, fk); x = mix(p.x, F.packL - box.l * sb, fk);
+        } else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
+        else if (k === 'dmg') { x = mix(p.x, F.keyX, fk); y = mix(p.y, F.keyY + 3 * (F.keyH + F.gap), fk); w = mix(p.w, F.keyW, fk); h = mix(p.h, F.keyH, fk); }
         else if (HIDE_IN_FIGHT(k)) { y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); }
       }
       if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6)); // 工單20：三個按鍵只在戰鬥中
-      el.style.left = `${p.x}px`;
+      el.style.left = `${x}px`;
       el.style.top = `${y}px`;
-      el.style.width = `${p.w}px`;
+      el.style.width = `${w}px`;
       el.style.height = `${h}px`;
       el.style.opacity = op;
       el.style.visibility = op === '0' ? 'hidden' : '';
-      el.style.transform = p.s === 1 ? '' : `scale(${p.s})`;
+      el.style.transform = s === 1 ? '' : `scale(${s})`;
     }
   }
   function layoutOn() { return document.body.classList.contains('layout-on'); }

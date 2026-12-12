@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#120f1a">
   <title>法老被駭了</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/style.css?v=20261212b">
+  <link rel="stylesheet" href="css/style.css?v=20261212c">
 </head>
 <body>
   <div id="stage">
@@ -16,10 +16,10 @@
     <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
 
     <div class="part stat" data-part="wave"><span id="sWave">第1波</span></div>
-    <div class="part stat life" data-part="life"><img class="ic" src="img/ic_life.png?v=20261212b" alt="♥"><b id="sLife">30</b></div>
-    <div class="part stat gold" data-part="gold"><img class="ic" src="img/ic_gold.png?v=20261212b" alt="算力"><b id="sGold">6</b></div>
+    <div class="part stat life" data-part="life"><img class="ic" src="img/ic_life.png?v=20261212c" alt="♥"><b id="sLife">30</b></div>
+    <div class="part stat gold" data-part="gold"><img class="ic" src="img/ic_gold.png?v=20261212c" alt="算力"><b id="sGold">6</b></div>
     <div class="part stat wcap" data-part="wcap"><span id="sWcap">武器 1/4</span></div>
-    <div class="part stat shard" data-part="shards"><img class="ic" src="img/ic_shard.png?v=20261212b" alt="晶片"><b id="sShards">0</b></div>
+    <div class="part stat shard" data-part="shards"><img class="ic" src="img/ic_shard.png?v=20261212c" alt="晶片"><b id="sShards">0</b></div>
     <button class="part odds-btn shop-part" data-part="odds" id="btnOdds" type="button" aria-label="商店機率">?</button>
     <button class="part speed-btn" data-part="speed" id="btnSpeed" type="button">▶1倍</button>
     <button class="part dmg-btn" data-part="dmg" id="btnDmg" type="button">統計</button>
@@ -60,7 +60,7 @@
       <div class="lose-box">
         <div class="lose-title">輸了</div>
         <div class="lose-sub" id="loseSub">撐到第 1 波</div>
-        <div class="lose-shards"><img class="ic" src="img/ic_shard.png?v=20261212b" alt="晶片"> <b id="loseShards">+0</b></div>
+        <div class="lose-shards"><img class="ic" src="img/ic_shard.png?v=20261212c" alt="晶片"> <b id="loseShards">+0</b></div>
         <div class="lose-record hidden" id="loseRecord">🎉 新紀錄！</div>
         <div class="lose-note" id="loseNote"></div>
         <div class="lose-note tal-shard" id="loseTalShard"></div>
@@ -128,18 +128,18 @@
       <div class="home-title">法老被駭了</div>
       <div class="home-tiles">
         <div class="tile"><span class="ti">🏆</span><b id="homeBest">—</b></div>
-        <div class="tile"><span class="ti"><img class="ic" src="img/ic_shard.png?v=20261212b" alt="晶片"></span><b id="homeShards">0</b></div>
+        <div class="tile"><span class="ti"><img class="ic" src="img/ic_shard.png?v=20261212c" alt="晶片"></span><b id="homeShards">0</b></div>
       </div>
       <button id="btnContinue" class="home-main go hidden" type="button">▶ 繼續 <small id="contWave"></small></button>
       <button id="btnStart" class="home-main go" type="button">▶ 開始</button>
-      <button id="btnUpg" class="home-sub talent-btn" type="button"><img class="ic" src="img/ic_gear.png?v=20261212b" alt=""> 天賦</button>
+      <button id="btnUpg" class="home-sub talent-btn" type="button"><img class="ic" src="img/ic_gear.png?v=20261212c" alt=""> 天賦</button>
       <button id="btnEndless" class="home-sub endless-btn hidden" type="button">☠ 無盡冥界 <small id="endlessBest"></small></button>
       <div class="home-row"><button id="btnSkin" class="skin-btn" type="button"><img id="skinImg" alt=""><span id="skinName">駭客</span></button><button id="btnNoAds" class="no-ads-btn" type="button">去除廣告</button></div>
     </div>
 
     <!-- 天賦樹（工單08b）：一指拖動、兩指縮放、點一格看小卡片 -->
     <div id="talentScreen" class="overlay talent hidden">
-      <div class="sub-head"><button class="back-btn" type="button" data-back aria-label="返回">‹</button><span>天賦</span><span class="tal-count" id="talCount"></span><span class="head-shards"><img class="ic" src="img/ic_shard.png?v=20261212b" alt="晶片"> <b id="talShards">0</b></span></div>
+      <div class="sub-head"><button class="back-btn" type="button" data-back aria-label="返回">‹</button><span>天賦</span><span class="tal-count" id="talCount"></span><span class="head-shards"><img class="ic" src="img/ic_shard.png?v=20261212c" alt="晶片"> <b id="talShards">0</b></span></div>
       <div id="talPages" class="tal-pages"></div>
       <canvas id="talCanvas"></canvas>
       <div class="tal-zoom"><button id="talZoomIn" type="button" aria-label="放大">＋</button><button id="talZoomOut" type="button" aria-label="縮小">－</button></div>
@@ -164,7 +164,7 @@
         <div class="set-head"><button class="back-btn" type="button" id="btnSetClose" aria-label="返回">‹</button>設定後台</div>
         <div class="set-row"><span>背包最大</span><div class="seg" id="segRows"><button type="button" data-v="6">7×6</button><button type="button" data-v="7">7×7</button></div></div>
         <div class="set-row"><span>測試加速</span><div class="seg" id="segFast"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
-        <div class="set-row"><span>測試晶片</span><div class="seg"><button type="button" id="btnGiveShards"><img class="ic" src="img/ic_shard.png?v=20261212b" alt="晶片"> +500</button></div></div>
+        <div class="set-row"><span>測試晶片</span><div class="seg"><button type="button" id="btnGiveShards"><img class="ic" src="img/ic_shard.png?v=20261212c" alt="晶片"> +500</button></div></div>
         <div class="set-row"><span>每局紀錄</span><div class="seg"><button type="button" id="btnRunLog">匯出最近 10 局</button></div></div>
         <div class="set-row"><span>測試模式</span><div class="seg" id="segTest"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
         <div class="set-row"><span>累積進度</span><div class="seg"><button type="button" id="btnWipe" class="danger">全部清空</button></div></div>
@@ -214,7 +214,7 @@
         <div class="clear-title">主線通關</div>
         <div class="clear-name" id="clearName"></div>
         <div class="lose-sub" id="clearSub">打倒第 12 章的王</div>
-        <div class="lose-shards"><img class="ic" src="img/ic_shard.png?v=20261212b" alt="晶片"> <b id="clearShards">+0</b></div>
+        <div class="lose-shards"><img class="ic" src="img/ic_shard.png?v=20261212c" alt="晶片"> <b id="clearShards">+0</b></div>
         <div class="lose-note" id="clearNote"></div>
         <div class="lose-note tal-shard" id="clearTalShard"></div>
         <div class="dmg-res" id="clearDmg"></div>
@@ -246,23 +246,26 @@
     </div>
   </div>
 
-  <script src="js/balance.js?v=20261212b"></script>
-  <script src="js/cheat.js?v=20261212b"></script>
-  <script src="js/data.js?v=20261212b"></script>
-  <script src="fxlib/general/hit.js?v=20261212b"></script>
-  <script src="fxlib/general/death.js?v=20261212b"></script>
-  <script src="fxlib/general/tierup.js?v=20261212b"></script>
-  <script src="fxlib/general/merge.js?v=20261212b"></script>
-  <script src="js/draw.js?v=20261212b"></script>
-  <script src="js/art.js?v=20261212b"></script>
-  <script src="js/fx.js?v=20261212b"></script>
-  <script src="js/talent.js?v=20261212b"></script>
-  <script src="js/compile.js?v=20261212b"></script>
-  <script src="js/boss.js?v=20261212b"></script>
-  <script src="js/game.js?v=20261212b"></script>
-  <script src="js/layout.js?v=20261212b"></script>
-  <script src="js/screenlayout.js?v=20261212b"></script>
-  <script src="js/testmode.js?v=20261212b"></script>
+  <script src="js/balance.js?v=20261212c"></script>
+  <script src="js/cheat.js?v=20261212c"></script>
+  <script src="js/data.js?v=20261212c"></script>
+  <script src="fxlib/general/hit.js?v=20261212c"></script>
+  <script src="fxlib/general/death.js?v=20261212c"></script>
+  <script src="fxlib/general/tierup.js?v=20261212c"></script>
+  <script src="fxlib/general/merge.js?v=20261212c"></script>
+  <script src="fxlib/weapon/drone.js?v=20261212c"></script>
+  <script src="fxlib/weapon/sat.js?v=20261212c"></script>
+  <script src="fxlib/weapon/mortar.js?v=20261212c"></script>
+  <script src="js/draw.js?v=20261212c"></script>
+  <script src="js/art.js?v=20261212c"></script>
+  <script src="js/fx.js?v=20261212c"></script>
+  <script src="js/talent.js?v=20261212c"></script>
+  <script src="js/compile.js?v=20261212c"></script>
+  <script src="js/boss.js?v=20261212c"></script>
+  <script src="js/game.js?v=20261212c"></script>
+  <script src="js/layout.js?v=20261212c"></script>
+  <script src="js/screenlayout.js?v=20261212c"></script>
+  <script src="js/testmode.js?v=20261212c"></script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>挑款 8：戰場重擺（工單25）</title>
+<style>
+  html, body { margin: 0; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 30px); }
+  h1 { font-size: 19px; color: #ffd27a; margin: 4px 2px; }
+  .say { font-size: 13px; color: #b9b0cc; margin: 0 2px 8px; line-height: 1.55; }
+  .bgs { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; padding: 6px 0; background: #100d18; }
+  .bgs button { flex: 1; min-height: 40px; border-radius: 10px; border: 2px solid #39414f; background: #151a23; color: #e8ecf3; font-size: 14px; font-weight: 800; }
+  .bgs button.on { border-color: #35e0e8; background: #12343a; color: #9ff6ff; }
+  .card { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; margin: 10px 0; overflow: hidden; }
+  .card .lab { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 14px; line-height: 1.4; }
+  .card .lab b { width: 28px; height: 28px; border-radius: 8px; background: #35e0e8; color: #062226; display: grid; place-items: center; font-size: 16px; flex: none; }
+  .card canvas { display: block; width: 100%; height: 380px; }
+  .legend { font-size: 12px; color: #9a90b8; margin: 6px 2px; line-height: 1.6; }
+  .fps { position: fixed; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 11px; color: #776e92; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>挑款 8：戰場重擺（塔站在地板上）</h1>
+  <div class="say">直接用背景的石磚地板當地面（不再畫半透明的路、背景也不壓暗）。固定塔全部排在<b>畫面最下面</b>的前景地板，塔底有貼地影子；怪和機械狗走在<b>中間的地板</b>，腳下都有影子；空中的（無人機、蜂群、衛星）照舊。索貝克每隔一陣子出來咬<b>最前面那座塔</b> 4 秒。三款只差怪怎麼走。上面五顆可以換背景，三款都要在五張上看。點畫面可以重播。</div>
+  <div class="bgs" id="bgs"></div>
+  <div id="cards"></div>
+  <div class="legend">無人機用 pick6 選的飛法（2 台以上散開圍一圈）、衛星用 B（左右巡航、先出瞄準圈）、迫擊砲用 A；特效都從特效庫（fxlib/weapon/）拿。這頁只是預覽，不改遊戲；董事長選好再做進遊戲。</div>
+</div>
+<div class="fps" id="fps"></div>
+<script src="fxlib/general/hit.js"></script>
+<script src="fxlib/weapon/drone.js"></script>
+<script src="fxlib/weapon/sat.js"></script>
+<script src="fxlib/weapon/mortar.js"></script>
+<script>
+// 工單25 挑款 8（預覽頁，不改遊戲）：塔在最下面前景、怪和狗走中間地板；A 橫走／B 從右後方斜走到左前方／C 橫走＋塔錯開兩排
+// 手機不卡：只畫看得到的卡片；背景先畫好存起來；粒子有上限；不用 shadowBlur、不用 ctx.filter
+'use strict';
+const IMG = {};
+for (const n of ['A95', 'A96', 'A05e-01', 'it_sonic', 'it_frost', 'A99-base', 'A99-top', 'A94-01', 'A05a-01h', 'A97m', 'A97s', 'A98', 'A103', 'b_sobek', 'm_scarab', 'm_jackal', 'm_mummy', 'bg1', 'bg2', 'bg3', 'bg4', 'bg5']) {
+  const im = new Image(); im.src = `img/${n}.${n.startsWith('bg') ? 'jpg' : 'png'}`; IMG[n] = im;
+}
+const ok = im => im && im.complete && im.naturalWidth;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+// 圖：x,y＝腳底中間；h＝高度
+function foot(c, n, x, y, h, a = 1, rot = 0, sx = 1) { const im = IMG[n]; if (!ok(im)) return 0; const w = h * im.naturalWidth / im.naturalHeight; c.save(); c.globalAlpha *= a; c.translate(x, y - h / 2); c.rotate(rot); c.scale(sx, 1); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore(); return w; }
+const glowCache = new Map();
+function glow(col) { let g = glowCache.get(col); if (g) return g; g = document.createElement('canvas'); g.width = g.height = 64; const x = g.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, col + 'ff'); gr.addColorStop(0.35, col + '66'); gr.addColorStop(1, col + '00'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); glowCache.set(col, g); return g; }
+function glowAt(c, col, x, y, R, a) { if (a <= 0) return; c.save(); c.globalAlpha *= Math.min(1, a); c.drawImage(glow(col), x - R, y - R, R * 2, R * 2); c.restore(); }
+function boom(P, x, y, cols, n, sp = 90) { for (let i = 0; i < n && P.length < 180; i++) { const a = Math.random() * TAU, v = sp * (0.3 + Math.random()); P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.35 + Math.random() * 0.35, t: 0, col: cols[i % cols.length] }); } }
+function drawParts(c, P, dt) {
+  for (const p of P) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; }
+  for (let i = P.length - 1; i >= 0; i--) if (P[i].t >= P[i].life) P.splice(i, 1);
+  for (const p of P) { c.globalAlpha = 1 - p.t / p.life; c.fillStyle = p.col; c.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); }
+  c.globalAlpha = 1;
+}
+
+
+/* ---------- 背景：跟遊戲一樣，上面的牆壓到地板線，下面的石磚地板拉到底（不壓暗、不壓半透明） ---------- */
+let BG = 'bg1';
+const FLOOR = 0.47; // 地板線在畫面幾成高的地方
+const bgCache = new Map();
+function bgCanvas(name, W, H, dpr) {
+  const key = `${name}|${W}|${H}|${dpr}`;
+  let cv = bgCache.get(key); if (cv) return cv;
+  const im = IMG[name]; if (!ok(im)) return null;
+  cv = document.createElement('canvas'); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const iw = im.naturalWidth, ih = im.naturalHeight, g = 0.645, Wd = W * 1.35, Hd = Wd * ih / iw, x0 = (W - Wd) / 2, FL = H * FLOOR;
+  c.drawImage(im, 0, 0, iw, ih * g, x0, FL - Hd * g, Wd, Hd * g);
+  c.drawImage(im, 0, ih * g, iw, ih * (1 - g), x0, FL, Wd, H - FL);
+  bgCache.set(key, cv); return cv;
+}
+
+/* ---------- 三款 ---------- */
+const TOWERS = [ // 由後（靠基地、左邊）往前排；最前面（最右邊）那座＝索貝克咬的
+  { k: 'mortar', art: 'A05e-01', h: 30, row: 0 },
+  { k: 'tesla', art: 'A96', h: 42, row: 1 },
+  { k: 'sonic', art: 'it_sonic', h: 30, row: 0 },
+  { k: 'drill', art: 'A99-base', h: 36, row: 1 },
+  { k: 'frost', art: 'it_frost', h: 27, row: 0 },
+  { k: 'laser', art: 'A95', h: 24, row: 1 },
+];
+const SAY = {
+  A: '怪從右往左，走在地板中段一條橫線上；塔排在牠們下方的前景一排',
+  B: '怪從右後方（靠牆那邊）斜斜走向左前方，越走越近、越大；塔一樣在最下面一排',
+  C: '怪跟 A 一樣橫著走；塔在前景排成錯開的兩排（前排矮、後排高），有前後層次',
+};
+// 地板上的深度：0＝地板線（遠）、1＝畫面最下面（近）；越近越大
+const depthK = d => 0.62 + 0.55 * d;
+
+function field(v) {
+  let W = 0, H = 0, FL = 0, FH = 0, last = 0, P = [], fx = [], mons = [], towers = [], dog, drones, swarm, sat, sobek, tSob = 5;
+  // 怪走的線：給 x 算出 y（地板上的位置）
+  const pathY = x => {
+    if (v === 'B') { const x0 = W + 20, x1 = 70, k = clamp((x0 - x) / (x0 - x1), 0, 1); return FL + FH * lerp(0.12, 0.6, k); }
+    return FL + FH * (v === 'C' ? 0.36 : 0.42);
+  };
+  const depthAt = y => clamp((y - FL) / FH, 0, 1);
+  function init(w, h) {
+    W = w; H = h; FL = H * FLOOR; FH = H - FL;
+    mons = []; for (let i = 0; i < 6; i++) mons.push(newMon(W * 0.66 + i * 50, i));
+    towers = TOWERS.map((T, i) => {
+      let x, y;
+      if (v === 'C') { x = W * (T.row ? [0.17, 0.40, 0.63][Math.floor(i / 2)] : [0.28, 0.51, 0.74][Math.floor(i / 2)]); y = T.row ? H - 46 : H - 9; }
+      else { x = W * (0.14 + i * 0.115); y = H - 10; }
+      return { ...T, x, y, cd: 0.3 + i * 0.25, stun: 0 };
+    });
+    dog = { x: W * 0.16, cd: 0, bite: 0 };
+    drones = [0, 1].map(i => ({ x: 60 + i * 20, y: FL, tilt: 0, cd: i * 0.2 }));
+    swarm = { x: 50, y: FL - 40, bees: [0, 1, 2, 3].map(i => ({ ph: i / 4 })) };
+    sat = { cd: 1.2 };
+    sobek = null;
+  }
+  function newMon(x, i) { return { k: ['m_jackal', 'm_scarab', 'm_mummy'][i % 3], x, hp: 1, die: 0, fl: 0, slow: 0 }; }
+  const alive = () => mons.filter(m => m.hp > 0 && m.x < W - 6);
+  const front = () => alive().sort((a, b) => a.x - b.x)[0] || null;
+  const frontTower = () => towers.slice().sort((a, b) => b.x - a.x)[0];
+  const monH = m => (m.k === 'm_scarab' ? 22 : 38) * depthK(depthAt(pathY(m.x)));
+  const monMid = m => ({ x: m.x, y: pathY(m.x) - monH(m) * 0.5 });
+  function hit(m, d, col) { if (!m || m.hp <= 0) return; m.hp -= d; m.fl = 0.14; if (col === '#9fd8ff') m.slow = 1.2; if (m.hp <= 0) { m.die = 0; const q = monMid(m); boom(P, q.x, q.y, ['#e8d3a0', '#b08850', '#fff'], 12, 90); } }
+  const shadow = (x, y, rx, a = 0.38) => { c0.fillStyle = `rgba(0,0,0,${a})`; c0.beginPath(); c0.ellipse(x, y, rx, rx * 0.26, 0, 0, TAU); c0.fill(); };
+  let c0 = null;
+  return (c, t, w, h, dpr) => {
+    if (W !== w || H !== h) init(w, h);
+    c0 = c;
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    const bg = bgCanvas(BG, W, H, dpr);
+    if (bg) c.drawImage(bg, 0, 0, W, H); else { c.fillStyle = '#2a1f18'; c.fillRect(0, 0, W, H); }
+    // 基地（左邊，站在地板上）
+    { const by = FL + FH * 0.5, s = depthK(depthAt(by)); shadow(30, by, 22 * s); foot(c, 'A103', 30, by + 2, 74 * s); }
+    // 怪：走
+    for (const m of mons) {
+      if (m.hp > 0) { m.x -= (m.slow > 0 ? 9 : 17) * dt; m.slow -= dt; } else m.die += dt;
+      if ((m.hp <= 0 && m.die > 0.8) || m.x < 64) Object.assign(m, newMon(W + 20 + Math.random() * 60, Math.floor(Math.random() * 3)));
+    }
+    const f = front();
+    // 機械狗：跑在怪的那條路上，追過去咬最前面那隻
+    if (f) { const tx = f.x - 20 * depthK(depthAt(pathY(f.x))); dog.x += clamp(tx - dog.x, -120 * dt, 120 * dt); dog.cd -= dt; if (Math.abs(tx - dog.x) < 4 && dog.cd <= 0) { dog.cd = 0.7; dog.bite = 0.15; hit(f, 0.2); } }
+    else dog.x += clamp(W * 0.16 - dog.x, -80 * dt, 80 * dt);
+    dog.bite -= dt;
+    // 索貝克：每 14 秒出來一次，沿著怪的路走到最前面那座塔的正上方，張嘴（金光）→ 往下咬住那座塔 4 秒
+    tSob -= dt;
+    if (!sobek && tSob <= 0) { const T = frontTower(); sobek = { x: W + 40, T, st: 'walk', t: 0 }; }
+    // 地上的東西照腳的高低一起排（前面的蓋後面的）
+    const ents = [];
+    for (const m of mons) ents.push({ y: pathY(m.x), m });
+    ents.push({ y: pathY(dog.x) + 0.5, dog: 1 });
+    if (sobek) ents.push({ y: pathY(sobek.x) + 1, sob: 1 });
+    for (const T of towers) ents.push({ y: T.y, T });
+    ents.sort((a, b) => a.y - b.y);
+    const fired = [];
+    for (const e of ents) {
+      if (e.m) {
+        const m = e.m, a = m.hp > 0 ? 1 : Math.max(0, 1 - m.die * 2); if (a <= 0) continue;
+        const y = e.y, s = depthK(depthAt(y)), hh = monH(m);
+        shadow(m.x, y + 1, 12 * s, 0.42 * a);
+        foot(c, m.k, m.x, y + 1 + Math.sin(m.x * 0.3) * s, hh, a);
+        if (m.slow > 0) glowAt(c, '#9fd8ff', m.x, y - hh / 2, 18 * s, 0.4);
+        if (m.fl > 0) { glowAt(c, '#ffffff', m.x, y - hh / 2, 18 * s, m.fl * 5); m.fl -= dt; }
+      } else if (e.dog) {
+        const y = e.y, s = depthK(depthAt(y));
+        shadow(dog.x, y + 1, 14 * s);
+        foot(c, 'A94-01', dog.x + (dog.bite > 0 ? 4 : 0), y + 1 - Math.abs(Math.sin(t * 14)) * 2, 24 * s);
+      } else if (e.sob) {
+        const S = sobek, T = S.T, stopX = Math.min(W - 40, T.x + 40);
+        S.t += dt;
+        if (S.st === 'walk') { S.x -= 40 * dt; if (S.x <= stopX) { S.x = stopX; S.st = 'charge'; S.t = 0; } }
+        else if (S.st === 'charge' && S.t > 1) { S.st = 'bite'; S.t = 0; T.stun = 4; boom(P, T.x, T.y - T.h * 0.6, ['#ffd34d', '#ffffff'], 14, 100); }
+        else if (S.st === 'bite' && S.t > 4) { S.st = 'leave'; S.t = 0; }
+        else if (S.st === 'leave') { S.x += 50 * dt; if (S.x > W + 60) { sobek = null; tSob = 9; continue; } }
+        const y = pathY(S.x), s = depthK(depthAt(y)), lunge = S.st === 'bite' ? 8 * Math.min(1, S.t * 6) : 0;
+        shadow(S.x, y + 2, 34 * s);
+        foot(c, 'b_sobek', S.x, y + 2 + lunge, 74 * s);
+        if (S.st === 'charge') { glowAt(c, '#ffd34d', S.x - 24 * s, y - 40 * s, 22, 0.5 + 0.5 * Math.sin(t * 20)); c.font = '800 12px -apple-system, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText('巨顎咬合', S.x, y - 84 * s); c.fillStyle = '#ffe08a'; c.fillText('巨顎咬合', S.x, y - 84 * s); }
+        if (S.st === 'bite') { c.strokeStyle = 'rgba(255,211,77,.85)'; c.lineWidth = 3; c.beginPath(); c.moveTo(S.x - 26 * s, y - 20 * s); c.lineTo(T.x + 6, T.y - T.h * 0.6); c.stroke(); }
+      } else if (e.T) {
+        const T = e.T, stun = T.stun > 0, s = depthK(depthAt(T.y)), hh = T.h * s; if (stun) T.stun -= dt;
+        shadow(T.x, T.y, 17 * s, 0.5); // 貼地影子
+        c.save(); if (stun) c.globalAlpha = 0.45;
+        foot(c, T.art, T.x, T.y + 1, hh);
+        if (T.k === 'drill' && !T.out) foot(c, 'A99-top', T.x, T.y + 1, hh);
+        c.restore();
+        if (T.k === 'tesla' && !stun) glowAt(c, '#fff7a0', T.x, T.y - hh + 4, 9, 0.4 + 0.4 * Math.sin(t * 9));
+        if (stun) {
+          c.strokeStyle = '#c9c2b0'; c.lineWidth = 2; for (let j = -1; j <= 1; j += 2) { c.beginPath(); c.moveTo(T.x - 14, T.y - hh * 0.5 + j * 6); c.lineTo(T.x + 14, T.y - hh * 0.5 - j * 6); c.stroke(); }
+          c.font = '800 10px -apple-system, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(`被咬住 ${Math.ceil(T.stun)}`, T.x, T.y - hh - 6); c.fillStyle = '#ffe08a'; c.fillText(`被咬住 ${Math.ceil(T.stun)}`, T.x, T.y - hh - 6);
+          continue;
+        }
+        T.cd -= dt;
+        if (T.cd <= 0 && f) fired.push(T);
+      }
+    }
+    for (const T of fired) {
+      const m = f, s = depthK(depthAt(T.y)), ox = T.x + 6, oy = T.y - T.h * s * 0.75;
+      switch (T.k) {
+        case 'laser': T.cd = 1.3; fx.push({ k: 'beam', x0: T.x + 12, y0: T.y - T.h * s * 0.6, m, t: 0, life: 0.3, col: '#ff5a6e' }); hit(m, 0.3); break;
+        case 'tesla': T.cd = 0.9; fx.push({ k: 'zap', x0: T.x, y0: T.y - T.h * s + 4, m, t: 0, life: 0.22 }); hit(m, 0.22); break;
+        case 'mortar': T.cd = 1.8; { const q = monMid(m); fx.push({ k: 'shell', x0: ox, y0: oy, x1: q.x - 8, y1: pathY(m.x), t: 0, life: 0.55, m }); } break;
+        case 'sonic': T.cd = 1.1; fx.push({ k: 'wave', x0: ox, y0: oy, m, t: 0, life: 0.6 }); break;
+        case 'frost': T.cd = 1.2; fx.push({ k: 'ice', x0: ox, y0: oy, m, t: 0, life: 0.45 }); break;
+        case 'drill': T.cd = 2.4; T.out = true; fx.push({ k: 'drill', T, x0: T.x, y0: T.y - T.h * s * 0.8, m, t: 0, life: 1.1 }); break;
+      }
+    }
+    // 空中：衛星（B 巡航）、蜂群、無人機（C 圍一圈）
+    const sx = FXLIB.sat.cruiseX(W * 0.5, W, t), sy = 34 + Math.sin(t * 1.6) * 3;
+    FXLIB.sat.drawHalo(c, sx, sy, t); foot(c, 'A98', sx, sy + 15, 30);
+    sat.cd -= dt;
+    if (f) FXLIB.sat.drawAim(c, f.x, pathY(f.x) + 1, sat.cd, t);
+    if (sat.cd <= 0 && f) { sat.cd = 1.6; fx.push({ k: 'sat', x0: sx, y0: sy + 12, m: f, t: 0, life: FXLIB.sat.P.beamT }); hit(f, 0.4); }
+    { const al = alive().sort((a, b) => a.x - b.x), tx = al[1] ? al[1].x - 40 : W * 0.3;
+      swarm.x = lerp(swarm.x, clamp(tx, 60, W * 0.7), Math.min(1, dt * 1.5)); swarm.y = FL - 30 + Math.sin(t * 1.8) * 4;
+      foot(c, 'A97m', swarm.x, swarm.y + 12, 24);
+      swarm.bees.forEach((b, i) => {
+        const tg = al[i % Math.max(1, al.length)];
+        const ph = (t * 0.7 + b.ph) % 1, out = ph < 0.5 ? ph * 2 : (1 - ph) * 2;
+        const q = tg ? monMid(tg) : { x: swarm.x + 30, y: swarm.y }, bx = lerp(swarm.x + Math.cos(t * 5 + i) * 12, q.x, out), by = lerp(swarm.y + Math.sin(t * 5 + i) * 6, q.y, out) - Math.sin(out * Math.PI) * 20;
+        foot(c, 'A97s', bx, by + 4, 8);
+        if (tg && ph > 0.48 && ph < 0.52 && !b.hitPh) { b.hitPh = true; hit(tg, 0.06); boom(P, q.x, q.y, ['#ffd34d'], 3, 40); }
+        if (ph > 0.6) b.hitPh = false;
+      }); }
+    drones.forEach((d, i) => {
+      const top = f ? pathY(f.x) - monH(f) : FL;
+      const g = f ? FXLIB.drone.goal(f.x, top, i, drones.length, t) : { x: 70 + i * 26, y: FL - 20 };
+      FXLIB.drone.step(d, g.x, g.y, dt);
+      foot(c, 'A05a-01h', d.x, d.y + 9, 18, 1, d.tilt);
+      d.cd -= dt; if (f && d.cd <= 0 && Math.abs(d.x - f.x) < 50) { d.cd = 0.5; fx.push({ k: 'bolt', x0: d.x, y0: d.y + 6, m: f, t: 0, life: 0.2 }); }
+    });
+    // 特效
+    for (const e of fx) {
+      e.t += dt; const k = e.t / e.life, m = e.m, q = monMid(m), mx = q.x, my = q.y;
+      c.save();
+      if (e.k === 'beam') { c.globalAlpha = 1 - k; c.strokeStyle = e.col; c.lineWidth = 5 * (1 - k) + 1.5; c.beginPath(); c.moveTo(e.x0, e.y0); c.lineTo(mx, my); c.stroke(); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke(); glowAt(c, e.col, mx, my, 14, 1 - k); }
+      else if (e.k === 'zap') { c.globalAlpha = 1 - k; c.strokeStyle = '#fff7a0'; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x0, e.y0); for (let j = 1; j <= 6; j++) { const r = j / 6; c.lineTo(lerp(e.x0, mx, r) + (j < 6 ? (Math.random() - 0.5) * 12 : 0), lerp(e.y0, my, r) + (j < 6 ? (Math.random() - 0.5) * 12 : 0)); } c.stroke(); glowAt(c, '#fff7a0', mx, my, 14, 1 - k); }
+      else if (e.k === 'shell') { const kk = Math.min(1, k); if (kk < 1) FXLIB.mortar.drawShell(c, e.x0, e.y0, e.x1, e.y1, kk); else if (!e.done) { e.done = true; FXLIB.mortar.debris(P, e.x1, e.y1 - 4); fx.push({ k: 'mboom', x: e.x1, y: e.y1, m, t: 0, life: FXLIB.mortar.P.boomT }); hit(m, 0.45); } }
+      else if (e.k === 'mboom') { FXLIB.mortar.drawRing(c, e.x, e.y, 34, 0.3, k); FXLIB.mortar.drawBoom(c, e.x, e.y, 34, k); }
+      else if (e.k === 'wave') { for (let j = 0; j < 3; j++) { const r = clamp(k * 1.4 - j * 0.18, 0, 1); if (r <= 0 || r >= 1) continue; const x = lerp(e.x0, mx, r), y = lerp(e.y0, my, r), a = Math.atan2(my - e.y0, mx - e.x0); c.globalAlpha = 1 - r * 0.6; c.strokeStyle = '#d7a8ff'; c.lineWidth = 2; c.beginPath(); c.arc(x, y, 8 + r * 6, a - 0.8, a + 0.8); c.stroke(); } if (k >= 0.9 && !e.done) { e.done = true; hit(m, 0.25); } }
+      else if (e.k === 'ice') { const r = Math.min(1, k), x = lerp(e.x0, mx, r), y = lerp(e.y0, my, r), a = Math.atan2(my - e.y0, mx - e.x0); c.translate(x, y); c.rotate(a); c.fillStyle = '#cfefff'; c.beginPath(); c.moveTo(7, 0); c.lineTo(-5, -3); c.lineTo(-5, 3); c.closePath(); c.fill(); if (r >= 1 && !e.done) { e.done = true; hit(m, 0.2, '#9fd8ff'); boom(P, mx, my, ['#cfefff', '#9fd8ff'], 8, 60); } }
+      else if (e.k === 'drill') {
+        const go = k < 0.4 ? k / 0.4 : k < 0.65 ? 1 : Math.max(0, 1 - (k - 0.65) / 0.35);
+        const x = lerp(e.x0, mx - 6, go), y = lerp(e.y0, my, go) - Math.sin(go * Math.PI) * 18;
+        c.translate(x, y); c.rotate(go * TAU * 3); const im = IMG['A99-top']; if (ok(im)) { const s = 26 / im.naturalHeight; c.drawImage(im, im.naturalWidth * 0.326, 0, im.naturalWidth * 0.352, im.naturalHeight * 0.36, -im.naturalWidth * 0.176 * s, -im.naturalHeight * 0.18 * s, im.naturalWidth * 0.352 * s, im.naturalHeight * 0.36 * s); }
+        if (k > 0.4 && k < 0.65 && Math.random() < 0.5) boom(P, mx - 6, my, ['#ffd34d', '#ff9a3c'], 2, 60);
+        if (k > 0.5 && !e.done) { e.done = true; hit(m, 0.5); }
+        if (k >= 1) e.T.out = false;
+      }
+      else if (e.k === 'sat') FXLIB.sat.drawBeam(c, e.x0, e.y0, mx, pathY(m.x) - 6, 1 - k);
+      else if (e.k === 'bolt') { const r = Math.min(1, k), x = lerp(e.x0, mx, r), y = lerp(e.y0, my, r); FXLIB.drone.drawShot(c, x, y, mx, my); if (r >= 1 && !e.done) { e.done = true; hit(m, 0.12); } }
+      c.restore();
+    }
+    fx = fx.filter(e => e.t < e.life);
+    drawParts(c, P, dt);
+    // 最前面那座塔的小標記
+    const FT = frontTower(); c.font = '700 10px -apple-system, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.8)';
+    const ly = v === 'C' && FT.row ? FT.y + 13 : FT.y - FT.h * depthK(depthAt(FT.y)) - 6;
+    if (!(FT.stun > 0)) { c.strokeText('最前面', FT.x, ly); c.fillStyle = '#ffe08a'; c.fillText('最前面', FT.x, ly); }
+  };
+}
+
+/* ---------- 換背景 ---------- */
+const bgs = document.getElementById('bgs');
+for (let i = 1; i <= 5; i++) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = `背景${i}`; b.dataset.bg = `bg${i}`;
+  b.onclick = () => { BG = b.dataset.bg; [...bgs.children].forEach(x => x.classList.toggle('on', x === b)); };
+  bgs.appendChild(b);
+}
+bgs.children[0].classList.add('on');
+
+/* ---------- 卡片 ---------- */
+const box = document.getElementById('cards'), cvs = [];
+for (const v of ['A', 'B', 'C']) {
+  const d = document.createElement('div'); d.className = 'card';
+  d.innerHTML = `<div class="lab"><b>${v}</b>${SAY[v]}</div><canvas></canvas>`;
+  box.appendChild(d);
+  const cv = d.querySelector('canvas'), o = { cv, v, f: field(v), t0: performance.now(), vis: true };
+  cv.addEventListener('click', () => { o.f = field(v); o.t0 = performance.now(); });
+  cvs.push(o);
+}
+const q = new URLSearchParams(location.search); if (q.get('bg')) { const b = bgs.querySelector(`[data-bg=${q.get('bg')}]`); if (b) b.click(); }
+if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => es.forEach(e => { const o = cvs.find(r => r.cv === e.target); if (o) o.vis = e.isIntersecting; })); cvs.forEach(o => io.observe(o.cv)); }
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+let fr = 0, fl = performance.now();
+function loop(now) {
+  for (const o of cvs) {
+    if (!o.vis) continue; // 只畫看得到的
+    const t = (now - o.t0) / 1000, W = o.cv.clientWidth, H = o.cv.clientHeight;
+    if (o.cv.width !== Math.round(W * dpr)) { o.cv.width = Math.round(W * dpr); o.cv.height = Math.round(H * dpr); }
+    const c = o.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    try { o.f(c, t, W, H, dpr); } catch (e) { if (!o.err) { o.err = 1; console.error(e); } }
+  }
+  fr++; if (now - fl > 1000) { document.getElementById('fps').textContent = `${fr} 張/秒`; fr = 0; fl = now; }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

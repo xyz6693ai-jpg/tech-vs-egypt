@@ -180,6 +180,8 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   if (p.it.id === 'dog') { // 工單19 待機 A：機械狗小小呼吸（腳底不動，身體一縮一放）
     const br = Math.sin(t * 2.2 + p.it.uid) * 0.03;
     ctx.save(); ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(im, -w / 2, top - y, w, h); ctx.restore();
+  } else if (p.tilt) { // 工單25：無人機飛的時候機身歪一點
+    ctx.save(); ctx.translate(x, top + h / 2); ctx.rotate(p.tilt); drawTurned(ctx, im, -w / 2, -h / 2, w, h, turn); ctx.restore();
   } else drawTurned(ctx, im, x - w / 2, top, w, h, turn);
   if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧
   if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮

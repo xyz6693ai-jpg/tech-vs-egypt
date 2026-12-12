@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261212b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261212c'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -64,6 +64,7 @@ function artImg(name) {
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   artLoad('A114-cell', 'A114-cell.webp'); artLoad('A132-cell', 'A132-cell.webp'); // 工單24 武器格電路板、遺物格壁畫
+  artLoad('A131', 'A131.webp'); // 工單25 天賦盤格框：晶片針腳框 B 款（轉 90 度變尖頭朝上，跟盤上的六角格一樣）
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
     // 天賦樹用的（A01、A35 切出來的）

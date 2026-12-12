@@ -128,7 +128,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261212b) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261212c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -419,7 +419,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .tut-say { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--by) - 90px); background: rgba(14,11,22,.92); border: 2px solid #ffd34d; border-radius: 12px; padding: 6px 12px; font-size: 16px; font-weight: 800; text-align: center; white-space: nowrap; }
 @keyframes tutDrag { 0% { left: var(--ax); top: var(--ay); opacity: 0; } 15% { opacity: 1; } 70% { left: var(--bx); top: var(--by); opacity: 1; } 100% { left: var(--bx); top: var(--by); opacity: 0; } }
 /* 工單16：主畫面 A108、標題《法老被駭了》、無盡冥界、造型切換 */
-.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261212b) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
+.overlay.home { background: #0b0d22 url(../img/A108.jpg?v=20261212c) center bottom / cover no-repeat; padding-top: 26px; gap: 12px; }
 .overlay.home .home-title { font-size: 46px; color: #ffd76a; letter-spacing: 6px; text-shadow: 0 0 6px #000, 0 2px 0 #7a4b00, 0 0 22px rgba(53,224,232,.55); margin-bottom: auto; }
 .overlay.home .home-title::before, .overlay.home .home-title::after { color: #35e0e8; font-size: 34px; }
 .overlay.home .home-title::before { content: '《'; }
@@ -547,6 +547,13 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .keycap.locked span { color: #aab; }
 .keycap.locked small { position: static; color: #ffe0e4; font-size: 10px; margin-top: 2px; }
 .keycap.locked span { display: none; }
+/* 工單25 戰鬥時版面 B：四顆大按鍵直排在右邊（字跟著變大） */
+body.fight-b .hotkeys { flex-direction: column; gap: 8px; }
+body.fight-b .keycap { flex: 1; border-radius: 12px; }
+body.fight-b .keycap b { font-size: 16px; }
+body.fight-b .keycap span { font-size: 12px; margin-top: 3px; }
+body.fight-b .keycap small { font-size: 11px; right: 6px; top: 4px; }
+body.fight-b .dmg-btn { font-size: 17px; border-radius: 12px; }
 .dmg-btn { z-index: 3; padding: 0; font-size: 13px; font-weight: 900; background: rgba(0,0,0,.5); border: 2px solid rgba(255,211,77,.7); color: #ffd34d; border-radius: 10px; }
 .overlay.dmg { z-index: 60; }
 .dmg-box { width: 352px; max-height: 620px; overflow-y: auto; background: #120f1a; border: 2px solid #ffd34d; border-radius: 16px; padding: 12px 12px 14px; color: #eee; }

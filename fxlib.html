@@ -36,6 +36,8 @@
   <div class="say">每個特效是一個獨立的檔案（在 fxlib/ 資料夾），不靠遊戲也能用，之後別款遊戲可以直接挑來用。每格一直重播；下面拉桿可以調顏色、大小、時間、數量，細的在「進階」。這裡調只看效果，不會改到遊戲。</div>
   <div class="cat">通用（4 個）</div>
   <div id="cards"></div>
+  <div class="cat">武器（3 個，工單25 從 pick6 選定款搬進來）</div>
+  <div id="cards2"></div>
   <div class="cat">屬性（下一步做）</div>
   <div class="empty">火、冰、毒、雷、詛咒五個資料夾先開好（fxlib/element/），裡面只有說明，特效還沒搬。</div>
 </div>
@@ -43,17 +45,42 @@
 <script src="fxlib/general/death.js"></script>
 <script src="fxlib/general/tierup.js"></script>
 <script src="fxlib/general/merge.js"></script>
+<script src="fxlib/weapon/drone.js"></script>
+<script src="fxlib/weapon/sat.js"></script>
+<script src="fxlib/weapon/mortar.js"></script>
 <script>
 'use strict';
 const IMG = {};
-for (const n of ['m_mummy', 'A05a-03', 'A05a-04']) { const im = new Image(); im.src = `img/${n}.png`; IMG[n] = im; }
+for (const n of ['m_mummy', 'A05a-03', 'A05a-04', 'A05a-01h', 'A98', 'A05e-01', 'm_scarab', 'm_jackal']) { const im = new Image(); im.src = `img/${n}.png`; IMG[n] = im; }
+// 工單25：武器卡片用的小戰場（怪從右往左走，打到就閃一下，走出去再從右邊回來）
+function mini(S, W, H, dt) {
+  const gy = H - 26;
+  if (!S.mons) { S.mons = []; for (let i = 0; i < 4; i++) S.mons.push({ k: ['m_jackal', 'm_scarab', 'm_mummy'][i % 3], x: W * 0.55 + i * 56, fl: 0 }); S.parts = []; }
+  for (const m of S.mons) { m.x -= 16 * dt; if (m.x < W * 0.22) m.x = W + 20; m.fl = Math.max(0, m.fl - dt); }
+  const front = S.mons.filter(m => m.x < W - 10).sort((a, b) => a.x - b.x)[0] || S.mons[0];
+  return { gy, front, mh: m => (m.k === 'm_scarab' ? 24 : 40) };
+}
+function drawMini(c, S, W, H, sc, dt) {
+  c.fillStyle = '#211a14'; c.fillRect(0, sc.gy - 4, W, H - sc.gy + 4);
+  for (const m of S.mons) {
+    const im = IMG[m.k], h = sc.mh(m); if (!ok(im)) continue; const w = h * im.naturalWidth / im.naturalHeight;
+    c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(m.x, sc.gy + 1, 13, 3.5, 0, 0, Math.PI * 2); c.fill();
+    c.drawImage(im, m.x - w / 2, sc.gy - h, w, h);
+    if (m.fl > 0) FXLIB.hit.overlay(c, im, m.x - w / 2, sc.gy - h, w, h, m.fl);
+  }
+  for (const p of S.parts) { p.life -= dt; p.vy += 420 * dt; p.x += p.vx * dt; p.y += p.vy * dt; if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; } }
+  S.parts = S.parts.filter(p => p.life > 0);
+  for (const p of S.parts) { c.globalAlpha = Math.min(1, p.life * 1.5); c.fillStyle = p.color; c.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); }
+  c.globalAlpha = 1;
+}
+function art(c, n, x, y, h, rot = 0) { const im = IMG[n]; if (!ok(im)) return; const w = h * im.naturalWidth / im.naturalHeight; c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore(); }
 const ok = im => im && im.complete && im.naturalWidth;
 const clone = o => JSON.parse(JSON.stringify(o));
 // 取／設巢狀的參數（像 'burst.n'）
 const get = (o, k) => k.split('.').reduce((a, b) => a[b], o);
 const set = (o, k, v) => { const ks = k.split('.'), last = ks.pop(); ks.reduce((a, b) => a[b], o)[last] = v; };
 
-/* ---------- 四個特效：每個一格，畫法只用特效庫 ---------- */
+/* ---------- 通用四個＋武器三個（工單25）：每個一格，畫法只用特效庫 ---------- */
 const DEMOS = [
   {
     id: 'hit', name: '受擊', note: '怪被打到：閃白＋抖一下', file: 'fxlib/general/hit.js', lib: FXLIB.hit,
@@ -111,15 +138,68 @@ const DEMOS = [
       if (k < max) FXLIB.merge.draw(c, { x, y, w: sz, h: sz, tier: p.tier, t: max - k, max, seed: (n % 7) * 0.37 }, p);
     },
   },
+  {
+    cat: 2, id: 'drone', name: '無人機攻擊', note: '飛到最前面那隻怪頭上往下打；1 台繞小圈（B），2 台以上散開圍一圈（C）', file: 'fxlib/weapon/drone.js', lib: FXLIB.drone,
+    ctl: [['n', '幾台', 1, 5, 1], ['shotCol', '子彈顏色', 'color'], ['above', '飛多高', 0, 70, 1], ['soloR', '1 台繞多寬', 0, 60, 1], ['groupR', '多台圈多大', 10, 80, 1]],
+    adv: [['soloRy', '1 台繞多高', 0, 30, 1], ['soloSp', '1 台繞多快', 0.2, 6, 0.1], ['groupRy', '多台圈多高', 0, 30, 1], ['groupSp', '多台轉多快', 0.2, 4, 0.1], ['groupAdd', '每多一台圈加大', 0, 10, 0.5], ['follow', '跟多緊', 0.5, 12, 0.5], ['shotLen', '子彈多長', 2, 24, 1], ['shotW', '子彈多粗', 1, 6, 0.5], ['sparkN', '火花幾顆', 0, 20, 1], ['tiltK', '機身歪多少', 0, 0.06, 0.005]],
+    extra: { n: 1 },
+    run(c, W, H, t, p, S) {
+      const sc = mini(S, W, H, S.dt); drawMini(c, S, W, H, sc, S.dt);
+      const f = sc.front, top = sc.gy - sc.mh(f), n = p.n;
+      S.ds = S.ds || []; while (S.ds.length < n) S.ds.push({ x: 40, y: 30, tilt: 0, cd: S.ds.length * 0.12 }); S.ds.length = n;
+      S.shots = S.shots || [];
+      S.ds.forEach((d, i) => {
+        const g = FXLIB.drone.goal(f.x, top, i, n, t, p); FXLIB.drone.step(d, g.x, g.y, S.dt, p);
+        art(c, 'A05a-01h', d.x, d.y, n > 1 ? 18 : 22, d.tilt);
+        d.cd -= S.dt; if (d.cd <= 0) { d.cd = n > 1 ? 0.5 : 0.32; S.shots.push({ x: d.x, y: d.y + 8, m: f }); }
+      });
+      for (const s of S.shots) {
+        const tx = s.m.x, ty = sc.gy - sc.mh(s.m) * 0.5, dx = tx - s.x, dy = ty - s.y, d = Math.hypot(dx, dy), st = 520 * S.dt;
+        if (d <= st) { s.done = 1; s.m.fl = 0.12; FXLIB.drone.spark(S.parts, tx, ty, p); } else { s.x += dx / d * st; s.y += dy / d * st; FXLIB.drone.drawShot(c, s.x, s.y, tx, ty, p); }
+      }
+      S.shots = S.shots.filter(s => !s.done);
+    },
+  },
+  {
+    cat: 2, id: 'sat', name: '衛星光炮', note: '沿著天空左右巡航；開火前地上先閃紅色瞄準圈，再一道光打下來', file: 'fxlib/weapon/sat.js', lib: FXLIB.sat,
+    ctl: [['beamCol', '光束顏色', 'color'], ['beamW', '光束多粗', 1, 20, 0.5], ['cruise', '巡航多寬', 0, 0.45, 0.01], ['aimT', '瞄準圈多久', 0, 1.2, 0.05], ['halo', '光暈多大', 0, 60, 1]],
+    adv: [['cruiseSp', '巡航多快', 0, 2, 0.05], ['bob', '上下浮多少', 0, 10, 0.5], ['haloA', '光暈多亮', 0, 1, 0.05], ['haloCol', '光暈顏色', 'color'], ['aimRx', '瞄準圈多寬', 4, 40, 1], ['aimRy', '瞄準圈多高', 1, 14, 0.5], ['aimBlink', '瞄準圈閃多快', 4, 60, 1], ['beamCore', '白芯多粗', 0, 6, 0.5], ['beamT', '光束留多久', 0.1, 1, 0.05], ['hitGlow', '打到亮多大', 0, 60, 1]],
+    run(c, W, H, t, p, S) {
+      const sc = mini(S, W, H, S.dt); drawMini(c, S, W, H, sc, S.dt);
+      const sx = FXLIB.sat.cruiseX(W * 0.5, W, t, 0, p), sy = 30 + Math.sin(t * 1.6) * p.bob;
+      FXLIB.sat.drawHalo(c, sx, sy, t, p); art(c, 'A98', sx, sy, 34);
+      const every = 1.4; S.cd = (S.cd == null ? 0.6 : S.cd) - S.dt;
+      const live = S.mons.filter(m => m.x < W - 6);
+      for (const m of live) FXLIB.sat.drawAim(c, m.x, sc.gy, S.cd, t, p);
+      if (S.cd <= 0) { S.cd = every; S.beams = live.map(m => ({ m, x: m.x, t: p.beamT })); for (const m of live) m.fl = 0.12; }
+      for (const b of S.beams || []) { b.t -= S.dt; FXLIB.sat.drawBeam(c, sx, sy + 12, b.x, sc.gy - 10, Math.max(0, b.t / p.beamT), p); }
+      if (S.beams) S.beams = S.beams.filter(b => b.t > 0);
+    },
+  },
+  {
+    cat: 2, id: 'mortar', name: '迫擊砲', note: '拋物線火球＋拖尾 → 落地爆炸＋沙土 → 地上光圈（三段分開調）', file: 'fxlib/weapon/mortar.js', lib: FXLIB.mortar,
+    ctl: [['arc', '砲彈飛多高', 20, 160, 2], ['trailCol', '拖尾顏色', 'color'], ['boomK', '火球多大', 0, 2.5, 0.05], ['ringK', '光圈多大', 0, 2, 0.05], ['ringA', '光圈多亮', 0, 1, 0.05]],
+    adv: [['shellR', '砲彈多大', 2, 10, 0.5], ['trailN', '拖尾幾顆', 0, 12, 1], ['trailA', '拖尾多亮', 0, 1, 0.05], ['boomT', '爆炸多久', 0.15, 1.2, 0.05], ['boomCol', '火球顏色', 'color'], ['boomA', '火球多亮', 0, 1, 0.05], ['debrisN', '沙土幾顆', 0, 40, 1], ['debrisSp', '沙土噴多快', 20, 260, 5], ['ringW', '光圈線多粗', 0.5, 6, 0.5], ['ringCol', '光圈顏色', 'color']],
+    run(c, W, H, t, p, S) {
+      const sc = mini(S, W, H, S.dt); drawMini(c, S, W, H, sc, S.dt);
+      const MX = 40, r = 34; art(c, 'A05e-01', MX, sc.gy - 14, 30);
+      S.cd = (S.cd == null ? 0.3 : S.cd) - S.dt; S.sh = S.sh || []; S.bm = S.bm || [];
+      if (S.cd <= 0) { S.cd = 1.2; S.sh.push({ x0: MX + 8, y0: sc.gy - 26, x1: sc.front.x - 8, y1: sc.gy - 2, f: 0, m: sc.front }); }
+      for (const s of S.sh) { s.f += S.dt / 0.55; if (s.f >= 1) { s.done = 1; S.bm.push({ x: s.x1, y: s.y1, a: 0 }); FXLIB.mortar.debris(S.parts, s.x1, s.y1 - 4, p); s.m.fl = 0.12; } else FXLIB.mortar.drawShell(c, s.x0, s.y0, s.x1, s.y1, s.f, p); }
+      S.sh = S.sh.filter(s => !s.done);
+      for (const b of S.bm) { b.a += S.dt / p.boomT; FXLIB.mortar.drawRing(c, b.x, b.y, r, 0.3, b.a, p); FXLIB.mortar.drawBoom(c, b.x, b.y, r, b.a, p); }
+      S.bm = S.bm.filter(b => b.a < 1);
+    },
+  },
 ];
 
-const box = document.getElementById('cards'), live = [];
+const box = document.getElementById('cards'), box2 = document.getElementById('cards2'), live = [];
 for (const D of DEMOS) {
   const base = Object.assign(clone(D.lib.P), D.extra || {});
   const st = { D, p: clone(base), base, S: {}, t0: performance.now(), last: 0 };
   const card = document.createElement('div'); card.className = 'card';
   card.innerHTML = `<div class="lab"><span>${D.name}</span><small>${D.note}</small></div><div class="file">${D.file}</div><canvas></canvas><div class="ctl"></div><div class="msg"></div>`;
-  box.appendChild(card);
+  (D.cat === 2 ? box2 : box).appendChild(card);
   st.cv = card.querySelector('canvas');
   const ctl = card.querySelector('.ctl'), msg = card.querySelector('.msg');
   const mkRow = ([k, lab, a, b, step], parent) => {

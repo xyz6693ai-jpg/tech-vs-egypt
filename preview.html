@@ -31,15 +31,18 @@
   <canvas id="cv"></canvas>
   <div class="row" id="vars"></div>
 </div>
-<script src="js/balance.js?v=20261209d"></script>
-<script src="js/data.js?v=20261209d"></script>
-<script src="fxlib/general/hit.js?v=20261209d"></script>
-<script src="fxlib/general/death.js?v=20261209d"></script>
-<script src="fxlib/general/tierup.js?v=20261209d"></script>
-<script src="fxlib/general/merge.js?v=20261209d"></script>
-<script src="js/draw.js?v=20261209d"></script>
-<script src="js/art.js?v=20261209d"></script>
-<script src="js/fx.js?v=20261209d"></script>
+<script src="js/balance.js?v=20261212c"></script>
+<script src="js/data.js?v=20261212c"></script>
+<script src="fxlib/general/hit.js?v=20261212c"></script>
+<script src="fxlib/general/death.js?v=20261212c"></script>
+<script src="fxlib/general/tierup.js?v=20261212c"></script>
+<script src="fxlib/general/merge.js?v=20261212c"></script>
+<script src="fxlib/weapon/drone.js?v=20261212c"></script>
+<script src="fxlib/weapon/sat.js?v=20261212c"></script>
+<script src="fxlib/weapon/mortar.js?v=20261212c"></script>
+<script src="js/draw.js?v=20261212c"></script>
+<script src="js/art.js?v=20261212c"></script>
+<script src="js/fx.js?v=20261212c"></script>
 <script>
 // 《金字塔駭客》戰場預覽頁（原創；動作和特效全用程式做，不加新圖）
 'use strict';
@@ -93,7 +96,7 @@ function setTab(tb, vv) {
   for (const k in FX.ELEM_LV) FX.ELEM_LV[k] = tab === 'lv' ? v : 1;
   FX.busyN = 0;
   S = { texts: [], parts: [], corpses: [], puddles: [], arcs: [], shake: 0 };
-  if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'anubis'].map(ty => mon(ty, 0, 0));
+  if (tab === 'walk') S.ms = ['scarab', 'jackal', 'mummy', 'boss2'].map(ty => mon(ty, 0, 0));
   if (tab === 'crit') { S.m = mon('mummy', 0, 0, { attacking: true }); S.n = 0; S.next = 0.3; }
   if (tab === 'status') {
     S.rows = ['poison', 'curse', 'fire', 'ice', 'bolt'].map((k, i) => ({ k, a: mon('jackal', 0, 0, { attacking: true }), b: mon('mummy', 0, 0, { attacking: true }) }));
@@ -107,7 +110,7 @@ function setTab(tb, vv) {
   if (tab === 'freeze') S.ms = ['jackal', 'mummy', 'scarab'].map(ty => mon(ty, 0, 0, { attacking: true }));
   if (tab === 'base') {
     S.life = 30; S.hurt = 0; S.bshake = 0; S.next = 0.6;
-    S.ms = v === 'b' ? [mon('anubis', 0, 0, { attacking: true })] : [mon('jackal', 0, 0, { attacking: true }), mon('scarab', 0, 0, { attacking: true }), mon('mummy', 0, 0, { attacking: true })];
+    S.ms = v === 'b' ? [mon('boss2', 0, 0, { attacking: true })] : [mon('jackal', 0, 0, { attacking: true }), mon('scarab', 0, 0, { attacking: true }), mon('mummy', 0, 0, { attacking: true })];
   }
 }
 document.getElementById('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });

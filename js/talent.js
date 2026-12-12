@@ -486,6 +486,23 @@ function talHexChip(ctx, x, y, r, fill, stroke, lw, pin, inner) {
     ctx.globalAlpha /= 0.55;
   }
 }
+// 工單25：格框換 A131（銀框、金色針腳露在框外）。圖已轉成尖頭朝上；六角形頂點到中心＝圖寬的 0.3987，針腳伸到 1.09 倍
+// mode：on 點亮（流派色光＋框內一圈流派色）／reach 點得到（框照原色、一圈淡流派色）／off 還不能點（去色、變淡）
+const TAL_FRAME = { art: 'A131', vr: 0.3987, offA: 0.55, innerK: 0.7 };
+function talFrame(ctx, x, y, r, mode, col) {
+  const im = typeof artImg === 'function' ? artImg(TAL_FRAME.art) : null;
+  if (!im) return false;
+  const w = r / TAL_FRAME.vr, k = TV.k;
+  ctx.save();
+  if (mode === 'off') { ctx.globalAlpha *= TAL_FRAME.offA; ctx.drawImage(talGray(TAL_FRAME.art, im), x - w / 2, y - w / 2, w, w); }
+  else ctx.drawImage(im, x - w / 2, y - w / 2, w, w);
+  if (col) { // 框裡面一圈流派色（點亮的實線、點得到的淡一點）
+    ctx.globalAlpha *= mode === 'on' ? 0.95 : 0.5; ctx.strokeStyle = col; ctx.lineWidth = (mode === 'on' ? 2 : 1.3) * k;
+    talHexPath(ctx, x, y, r * TAL_FRAME.innerK); ctx.stroke();
+  }
+  ctx.restore();
+  return true;
+}
 // ② 通電 C：從 from 格沿著直角線劈一道閃電到新格（0～0.45 秒），之後淡淡的光像霧慢慢散開（～1.6 秒）
 function talPowerFx(ctx) {
   const G = TV.glow;
@@ -555,12 +572,12 @@ function drawTalents() {
     const on = lit && !hot, ccol = c.id === 'T000' ? TAL_LOOK.lineOn : col;
     if (on) {
       const gr = r * 2.3; ctx.drawImage(talGlow(ccol), p.x - gr, p.y - gr, gr * 2, gr * 2); // ① B：亮了用流派顏色發光
-      talHexChip(ctx, p.x, p.y, r, '#1a1424', ccol, 2.4 * TV.k, ccol, ccol);
+      if (!talFrame(ctx, p.x, p.y, r, 'on', ccol)) talHexChip(ctx, p.x, p.y, r, '#1a1424', ccol, 2.4 * TV.k, ccol, ccol);
     } else if (reach && !talFull()) {
       ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now * 3.5);
-      talHexChip(ctx, p.x, p.y, r, '#14161c', col, 1.6 * TV.k, '#556070', '#3a4450');
+      if (!talFrame(ctx, p.x, p.y, r, 'reach', col)) talHexChip(ctx, p.x, p.y, r, '#14161c', col, 1.6 * TV.k, '#556070', '#3a4450');
       ctx.globalAlpha = 1;
-    } else talHexChip(ctx, p.x, p.y, r, '#14161c', lock ? '#b8902a' : '#2e3440', 1.2 * TV.k, '#2a2e36', null);
+    } else if (!talFrame(ctx, p.x, p.y, r, 'off', lock ? '#b8902a' : null)) talHexChip(ctx, p.x, p.y, r, '#14161c', lock ? '#b8902a' : '#2e3440', 1.2 * TV.k, '#2a2e36', null);
     // 流派小色點（沒亮的時候去色，看這顆知道是哪一派）
     if (c.id !== 'T000' && !on) { ctx.fillStyle = col; ctx.globalAlpha = reach ? 0.8 : 0.45; ctx.beginPath(); ctx.arc(p.x - r * 0.62, p.y - r * 0.62, 2.2 * TV.k, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
     if (c.sector === 'combo') { ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = on ? 1 : 0.5; ctx.lineWidth = 1.4 * TV.k; talHexPath(ctx, p.x, p.y, r + 5 * TV.k); ctx.stroke(); ctx.globalAlpha = 1; }
