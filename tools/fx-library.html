@@ -66,6 +66,7 @@ body{margin:0;background:#0c1020;color:#e9eefc;font-family:-apple-system,"PingFa
    <button class="rb" id="bLoop">重複</button>
    <button class="rb star" id="bStar">★選</button>
    <button class="rb" id="bPause">暫停</button>
+   <button class="rb" id="bRep" style="border-color:#ff9a2e">回報</button>
    <button class="rb" id="bImg">換圖</button>
    <button class="rb" id="bOrig" style="display:none">原圖</button>
   </div>
@@ -75,6 +76,12 @@ body{margin:0;background:#0c1020;color:#e9eefc;font-family:-apple-system,"PingFa
  <div id="egs" class="seg" style="margin-top:8px"></div>
  <div id="vars"></div>
 </div>
+<div id="rep" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:20;background:#141a33;border-top:3px solid #ff9a2e;border-radius:18px 18px 0 0;padding:12px 12px 22px;box-shadow:0 -8px 24px #000a">
+ <div style="display:flex;gap:10px;align-items:flex-start"><img id="repImg" style="width:110px;border-radius:10px;border:2px solid #2b3560"><div style="flex:1"><div id="repWhat" style="font-weight:900;font-size:16px;color:#ff9a2e"></div><div style="font-size:13px;color:#8a97c4;margin-top:4px">打字，或按鍵盤上的麥克風用講的</div></div></div>
+ <textarea id="repTxt" rows="3" style="width:100%;margin-top:8px;font-size:17px;border-radius:12px;border:2px solid #2b3560;background:#0b0f1e;color:#fff;padding:8px" placeholder="例如：冰柱太細、閃光太亮"></textarea>
+ <div style="display:flex;gap:8px;margin-top:8px"><button class="big gray" id="repNo" style="margin:0;flex:1">取消</button><button class="big" id="repGo" style="margin:0;flex:2;background:#ff7a1a">送出回報</button></div>
+ <div id="repMsg" style="font-size:14px;color:#9fe8b0;margin-top:6px"></div>
+</div>
 <input type="file" id="file" accept="image/*" style="display:none">
 <div id="panel">
  <div class="acc" data-k="st" style="--ac:#39ff6a"><button class="ah">🎛 風格<span class="av" id="vT"></span></button><div class="ab"><div class="seg sm" id="kT"></div><button class="mini" id="bAllSt">套到全部特效</button></div></div>
@@ -82,6 +89,7 @@ body{margin:0;background:#0c1020;color:#e9eefc;font-family:-apple-system,"PingFa
  <div class="acc" data-k="base" style="--ac:#4af0ff"><button class="ah">📏 大小・速度<span class="av" id="vB"></span></button><div class="ab" id="kBase"></div></div>
  <div class="acc" data-k="light" style="--ac:#c264ff"><button class="ah">✨ 光線・閃爍<span class="av" id="vL"></span></button><div class="ab" id="kLight"></div></div>
  <button class="mini gray" id="bReset">這款調回預設</button>
+ <div class="box" id="repBox"><h3>📮 回報紀錄</h3><div id="repList" style="font-size:14px;color:#8a97c4">還沒有回報。</div></div>
  <div class="box"><h3>★ 已選的特效</h3><div id="picks"></div>
   <button class="big" id="bCopy">複製給總控</button>
   <div class="hint">每款可以各自調大小、速度、顏色；按「★選」會連同現在的設定一起記下來。</div>
@@ -142,7 +150,7 @@ function star(x,y,r,n){ctx.beginPath();for(let i=0;i<n*2;i++){const rr=i%2?r*.38
 function stepP(dt){
  for(const p of E.P){if(p.del>0){p.del-=dt;continue;}p.l+=dt;
   if(p.to){const f=p.ez?p.ez(cl(p.l/p.m)):eio(p.l/p.m);p.x=p.fx+(p.tx-p.fx)*f;p.y=p.fy+(p.ty-p.fy)*f-Math.sin(PI*f)*(p.arc||0);}
-  else{const d=Math.pow(p.dr,dt*60);p.vx*=d;p.vy*=d;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.sway)p.x+=Math.cos(p.l*p.sf+(p.sd||0))*p.sway*dt;}
+  else{const d=Math.pow(p.dr,dt*60);p.vx*=d;p.vy*=d;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;if(p.sway)p.x+=Math.cos(p.l*p.sf+(p.sd||0))*p.sway*dt;if(p.floor!=null&&p.y>p.floor){p.y=p.floor;p.vy=0;p.vx*=.5;p.g=0;p.landed=1;}}
   p.r+=p.vr*dt;if(p.c2&&p.l>0&&!p.sw){p.c=p.c2;p.sw=1;if(p.ad2!=null)p.ad=p.ad2;}}
  E.P=E.P.filter(p=>p.l<p.m||p.keep);
  for(const p of E.P){if(p.del>0&&!p.show)continue;
@@ -250,7 +258,8 @@ crit:{name:'暴擊',spr:'mon',dcol:'hack',list:[
 ]},
 ele:{name:'屬性',spr:'mon',list:[
  {n:'火・火焰竄燒',c:'fire',d:1.3,i:()=>{for(let i=0;i<N(40);i++)add({cols:['#ffffff',c(0),c(1),c(2),'#802010'],x:rnd(-S*.35,S*.35),y:rnd(0,S*.35),vy:-rnd(90,190)*E.k,vx:rnd(-20,20),s:rnd(5,10)*E.k,shrink:1,m:rnd(.4,.7),del:rnd(0,.7),c:cr()});},f:(t,T)=>{T.tint=c(1);T.tA=.55*Math.sin(PI*t);T.x=Math.sin(t*50)*2*E.k;}},
- {n:'火・熔岩滴落',c:'fire',d:1.4,i:()=>{flash(HX(),HY(),22*E.k,.18,c(0));for(let i=0;i<N(16);i++)add({sh:'drop',x:rnd(-S*.35,S*.35),y:rnd(-S*.1,S*.25),g:rnd(300,500)*E.k,s:rnd(4,8)*E.k,m:rnd(.7,1.1),del:rnd(0,.5),c:cr(),ft:.3});for(let i=0;i<N(8);i++)add({sh:'smoke',x:rnd(-S*.3,S*.3),y:-S*.2,vy:-rnd(30,60),s:rnd(14,22)*E.k,grow:1.2,m:.9,del:rnd(.2,.6),c:'rgba(70,60,60,.6)',ad:false});},f:(t,T)=>{T.tint=c(2);T.tA=.6*cl(1-t*1.4);}},
+ {n:'火・熔岩滴落',c:'fire',d:1.6,i:()=>{flash(HX(),HY(),22*E.k,.18,c(0));for(let i=0;i<N(10);i++)add({lava:1,floor:S*.44,x:rnd(-S*.32,S*.32),y:rnd(-S*.25,S*.05),vx:rnd(-30,30),vy:rnd(-60,0),g:rnd(380,520)*E.k,s:rnd(4.5,7.5)*E.k,m:rnd(1.1,1.4),del:rnd(0,.45),cols:['#ffffff',c(0),c(1),c(2)],ft:.35});for(let i=0;i<N(6);i++)add({sh:'smoke',x:rnd(-S*.3,S*.3),y:-S*.15,vy:-rnd(30,60),s:rnd(14,22)*E.k,grow:1.2,m:.9,del:rnd(.2,.6),c:'rgba(70,60,60,.6)',ad:false});},
+ f:(t,T)=>{T.tint=c(2);T.tA=.55*cl(1-t*1.5);if(E.freeze)return;E.P.forEach(p=>{if(!p.lava||p.del>0)return;if(!p.landed){add({x:p.x+rnd(-2,2),y:p.y-p.s*.4,vy:-rnd(30,70),vx:rnd(-10,10),s:p.s*rnd(.5,.8),shrink:1,m:rnd(.18,.3),cols:['#ffffff',c(0),c(1),c(2)]});}else if(!p.splash){p.splash=1;burst(p.x,p.y,4,60,140,{a:-PI/2,sp:1,g:500,s:2.2*E.k,m:.35,cols:['#ffffff',c(0),c(1)]});}else if(R()<.15)add({x:p.x+rnd(-4,4),y:p.y,vy:-rnd(20,40),s:p.s*.5,shrink:1,m:.3,cols:[c(0),c(1),c(2)]});});}},
  {n:'火・爆燃火環',c:'fire',d:1.0,i:()=>{flash(0,0,40*E.k,.2,c(0));for(let i=0;i<N(30);i++){const a=i/N(30)*2*PI,v=rnd(220,300)*E.k;add({vx:Math.cos(a)*v,vy:Math.sin(a)*v*.6,dr:.93,s:rnd(7,11)*E.k,shrink:1,m:rnd(.5,.7),c:cr()});}ring(0,0,12*E.k,7,.5,c(1),8*E.k);},f:(t,T)=>{T.tint='#fff';T.tA=cl(1-t*4);}},
  {n:'冰・冰晶包覆',c:'ice',d:1.7,i:()=>{const base=[[-.42,.42,-.5],[-.3,.46,-.2],[-.12,.48,-.05],[.08,.48,.08],[.26,.46,.25],[.42,.42,.5],[-.48,.2,-1.0],[.48,.18,1.0]];base.forEach((q,i)=>{const big=i<6;add({sh:'icecr',x:q[0]*S,y:q[1]*S,r:q[2]+rnd(-.12,.12),s:(big?rnd(.42,.6):rnd(.25,.35))*S*E.k,m:1.05,del:i*.03,hold:true,a:1,ad:false,c:'#fff'});});for(let i=0;i<N(24);i++){const a=rnd(0,2*PI),r=rnd(.1,.5)*S;add({sh:'shard',x:Math.cos(a)*r,y:Math.sin(a)*r*.9,vx:Math.cos(a)*rnd(220,420)*E.k,vy:Math.sin(a)*rnd(200,380)*E.k-60,g:700,r:a,vr:rnd(-12,12),s:rnd(4,9)*E.k,c:R()<.5?'#dff6ff':c(1),ad:false,del:1.08,m:rnd(.5,.8)});}for(let i=0;i<N(10);i++)add({sh:'flake',x:rnd(-S*.4,S*.4),y:rnd(-S*.35,S*.35),vy:rnd(-40,40),vx:rnd(-60,60),vr:3,s:rnd(4,7)*E.k,c:'#fff',del:1.08,m:.7});flash(0,0,55*E.k,.22,'#fff',1.06);ring(0,0,S*.3,1.3,.4,c(1),6*E.k,1.06);for(let i=0;i<N(8);i++)add({sh:'star',x:rnd(-S*.35,S*.35),y:rnd(-S*.35,S*.3),s:rnd(3,6)*E.k,m:.4,del:rnd(.3,.9),c:'#fff',pt:4});},
  f:(t,T)=>{const enc=t<.62?cl((t-.15)/.35):1,br=t>.62?1:0;T.tint=c(1);T.tA=t<.62?enc*.7:cl(1-(t-.62)*4)*.7;T.x=t>.5&&t<.62?Math.sin(t*120)*2.5*E.k:0;
@@ -417,6 +426,16 @@ function sumUI(){const C=cfg();$('vT').textContent=STN[C.st||0];const dc=C.col==
 function desc(x){const [cat,i]=x.split(':'),p=Object.assign({},DEF,ST.picks[x]);const r=v=>(+v).toFixed(2);return FX[cat].name+'｜'+FX[cat].list[+i].n+'（風格 '+STN[p.st||0]+'、顏色 '+CN[p.col]+'、大小 '+r(p.k)+'、速度 '+r(p.s)+'、數量 '+r(p.n)+'、亮度 '+r(p.b)+'、線粗 '+r(p.lw)+'、光暈 '+r(p.gs)+'、閃爍 '+r(p.fl)+'、拖尾 '+r(p.tr)+'、震動 '+r(p.sk)+'、亮芯 '+(p.core?'同色':'白')+(p.lay&&Object.keys(p.lay).length?'；個別調整：'+Object.entries(p.lay).map(([k,v])=>k+' 大小'+r(v.s==null?1:v.s)+' 亮度'+r(v.a==null?1:v.a)).join('、'):'')+'）';}
 function origUI(){const k=FX[ST.cat].spr;$('bOrig').style.display=CUSTOM[k]?'':'none';}
 $('bOrig').onclick=()=>{const k=FX[ST.cat].spr;loadImg(k,k==='mon'?(MON||genImg('mon')):(ITEM||genImg('item')),false);setTimeout(play,200);};
+
+let DB=null,REPSHOT=null;
+(async()=>{try{DB=await window.claude.use('db');}catch(e){DB=null;}if(DB)watchReps();})();
+function watchReps(){try{DB.collection('reports').orderBy('t','desc').limit(15).onSnapshot(sn=>{const L=$('repList');L.innerHTML='';if(!sn.docs.length){L.textContent='還沒有回報。';return;}sn.docs.forEach(d=>{const v=d.data();const row=document.createElement('div');row.style.cssText='padding:6px 0;border-bottom:1px solid #26305a';const h=document.createElement('div');h.style.color=v.done?'#9fe8b0':'#ffd24a';h.textContent=(v.done?'✅ ':'⏳ ')+(v.what||'')+'：'+(v.note||'');row.appendChild(h);if(v.reply){const r=document.createElement('div');r.style.color='#cfd8ff';r.textContent='↳ '+v.reply;row.appendChild(r);}L.appendChild(row);});},()=>{});}catch(e){}}
+$('bRep').onclick=()=>{const w=320,h=Math.round(w*cv.height/cv.width);const c2=document.createElement('canvas');c2.width=w;c2.height=h;const g=c2.getContext('2d');g.fillStyle='#121628';g.fillRect(0,0,w,h);g.drawImage(cv,0,0,w,h);REPSHOT=c2.toDataURL('image/jpeg',.7);$('repImg').src=REPSHOT;const fx=FX[ST.cat],ef=fx.list[ST.idx[ST.cat]||0];$('repWhat').textContent=fx.name+'・'+ef.n+'（'+STN[cfg().st||0]+'）';$('repTxt').value='';$('repMsg').textContent=DB?'':'這裡連不到存檔，回報會失敗；可以改用截圖傳到聊天室。';$('rep').style.display='block';};
+$('repNo').onclick=()=>{$('rep').style.display='none';};
+$('repGo').onclick=async()=>{if(!DB){$('repMsg').textContent='存不了：這個畫面連不到存檔。';return;}const note=$('repTxt').value.trim();const fx=FX[ST.cat],ef=fx.list[ST.idx[ST.cat]||0];const id='r'+Date.now();$('repGo').disabled=true;$('repMsg').textContent='送出中…';
+ try{await DB.doc('reportimg/'+id).set({img:REPSHOT||''});await DB.doc('reports/'+id).set({t:new Date().toISOString(),what:fx.name+'・'+ef.n,style:STN[cfg().st||0],key:key(),cfg:JSON.stringify(cfg()),note,done:false});$('repMsg').textContent='已送出 ✓ 跟 Claude 說「去看回報」就好';setTimeout(()=>{$('rep').style.display='none';},1400);}catch(e){$('repMsg').textContent='送出失敗，再按一次，或改用截圖傳到聊天室。';}
+ $('repGo').disabled=false;};
+
 $('bPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();};
 function selUI(){const bar=$('selbar');bar.classList.toggle('on',PAUSE);$('bPause').textContent=PAUSE?'繼續':'暫停';$('bPause').className='rb'+(PAUSE?' on':'');
  const k=E.selK;$('selk').textContent=k?('已選：'+k):'點畫面上的東西';const L=k?LY(k):{s:1,a:1};$('selA').value=L.a;$('selS').value=L.s;$('selAv').textContent=k?(+L.a).toFixed(2):'';$('selSv').textContent=k?(+L.s).toFixed(2):'';$('selA').disabled=$('selS').disabled=!k;if(run)$('tScrub').value=Math.min(1,run.t);}
