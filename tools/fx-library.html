@@ -324,12 +324,12 @@ skill:{name:'技能',spr:'mon',dcol:'thunder',list:[
 noise:{name:'屬性受擊',spr:'mon',groups:['閃一下','纏著'],list:[
  {n:'閃一下・火',c:'fire',d:.9,i:()=>{const G=E.nz;for(let i=0;i<N(14*G);i++)add(gly({x:rnd(-.3,.3)*S,y:rnd(-.15,.3)*S,vy:-rnd(90,190)*E.k,vx:rnd(-25,25),sway:rnd(10,30),sf:rnd(3,6),sd:rnd(0,6),s:rnd(10,19)*E.k,m:rnd(.45,.85),del:rnd(0,.12),cols:['#ffffff','#ffd27a',NC.fire[0],NC.fire[0]]}));for(let i=0;i<N(8);i++)add({x:rnd(-.25,.25)*S,y:rnd(0,.3)*S,vy:-rnd(80,160)*E.k,vx:rnd(-30,30),s:rnd(1.5,3)*E.k,m:rnd(.3,.6),cols:['#ffffff','#ffd27a','#ff4a2e']});},f:(t,T)=>{const sec=t*.9;nzBody(T,Ihit(sec),'火',sec);}},
  {n:'閃一下・冰',c:'ice',d:1.15,i:()=>{iceInit();},f:(t,T)=>{const sec=t*1.15;nzBody(T,Ihit(sec)*.6,'冰',sec,sec<.75?.45*cl((.75-sec)/.2):0);iceDraw(sec,false);}},
- {n:'閃一下・毒',c:'poison',d:1.4,i:()=>{const G=E.nz;for(let i=0;i<N(11*G);i++)add(gly({x:rnd(-.28,.28)*S,y:rnd(0,.3)*S,vy:rnd(10,40),g:rnd(240,340)*E.k,floor:S*.44,s:rnd(10,16)*E.k,m:rnd(1,1.3),del:rnd(0,.25),ft:.3,cols:['#ffffff',NC.poison[1],NC.poison[0],NC.poison[0]]}));},f:(t,T)=>{const sec=t*1.4;nzBody(T,Ihit(sec),'毒',sec);puddle(sec,1.4);}},
+ {n:'閃一下・毒',c:'poison',d:1.4,i:()=>{const G=E.nz;for(let i=0;i<N(11*G);i++)add(gly({x:rnd(-.25,.25)*S,y:rnd(-.38,-.18)*S,vy:rnd(0,30),g:rnd(300,420)*E.k,floor:S*.44,s:rnd(10,16)*E.k,m:rnd(1,1.3),del:rnd(0,.25),ft:.3,cols:['#ffffff',NC.poison[1],NC.poison[0],NC.poison[0]]}));},f:(t,T)=>{const sec=t*1.4;nzBody(T,Ihit(sec),'毒',sec);puddle(sec,1.4);}},
  {n:'閃一下・雷',c:'thunder',d:.75,i:()=>{const G=E.nz;for(let i=0;i<N(12*G);i++)add(gly({jump:1,x:rnd(-.32,.32)*S,y:rnd(-.3,.35)*S,s:rnd(10,18)*E.k,m:rnd(.25,.45),del:rnd(0,.08),cols:['#ffffff',NC.thunder[1],NC.thunder[0]]}));},f:(t,T)=>{const sec=t*.75,I=Ihit(sec);nzBody(T,I,'雷',sec);if(I>.3&&!E.freeze)E.over.push(()=>{for(let k=0;k<2;k++){const x=rnd(-.3,.3)*S,y=rnd(-.3,.3)*S;glowLine(bolt(x,y,x+rnd(-40,40),y+rnd(-30,30),4,6*E.k),1.6*E.k,NC.thunder[0],I);}});}},
  {n:'閃一下・詛咒',c:'curse',d:1.4,i:()=>{curseRise(N(9*E.nz/1.7*1.5),.25);},f:(t,T)=>{const sec=t*1.4,I=Ihit(sec);nzBody(T,I,'詛咒',sec,0,1-.25*cl(1-sec/1.2));darkVeil(T,.35*cl(1-(sec-.3)/1.1));}},
  {n:'纏著・火',c:'fire',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.75,'火',sec);if(!E.freeze&&R()<26*G*dt*E.n){const n=1+(R()<.5);for(let j=0;j<n;j++)add(gly({x:rnd(-.25,.25)*S,y:rnd(-.1,.3)*S,vy:-rnd(70,150)*E.k,vx:rnd(-20,20),sway:rnd(10,25),sf:rnd(3,6),sd:rnd(0,6),s:rnd(9,17)*E.k,m:rnd(.6,1.1),cols:['#ffffff','#ffd27a',NC.fire[0],NC.fire[0]]}));}}},
  {n:'纏著・冰',c:'ice',d:3,cont:1,i:()=>{iceInit();},f:(t,T)=>{const sec=t*3,dt=kdt(sec),cyc=sec%1.5;if(cyc<dt*1.5&&!E.freeze&&sec>.1)iceInit();nzBody(T,kGl(dt)*.45,'冰',sec,.38);iceDraw(cyc,true);}},
- {n:'纏著・毒',c:'poison',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.7,'毒',sec);if(!E.freeze&&R()<14*G*dt*E.n)add(gly({x:rnd(-.25,.25)*S,y:rnd(0,.3)*S,vy:20,g:rnd(160,220)*E.k,floor:S*.44,s:rnd(9,15)*E.k,m:rnd(1.3,1.7),ft:.3,cols:['#ffffff',NC.poison[1],NC.poison[0],NC.poison[0]]}));}},
+ {n:'纏著・毒',c:'poison',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.7,'毒',sec);if(!E.freeze&&R()<14*G*dt*E.n)add(gly({x:rnd(-.25,.25)*S,y:rnd(-.38,-.18)*S,vy:10,g:rnd(220,300)*E.k,floor:S*.44,s:rnd(9,15)*E.k,m:rnd(1.3,1.7),ft:.3,cols:['#ffffff',NC.poison[1],NC.poison[0],NC.poison[0]]}));}},
  {n:'纏著・雷',c:'thunder',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz,I=kGl(dt);nzBody(T,I,'雷',sec);if(!E.freeze&&R()<18*G*dt*E.n)add(gly({jump:1,x:rnd(-.32,.32)*S,y:rnd(-.3,.35)*S,s:rnd(10,17)*E.k,m:.35,cols:['#ffffff',NC.thunder[1],NC.thunder[0]]}));if(I>.3)E.over.push(()=>{const x=rnd(-.3,.3)*S,y=rnd(-.3,.3)*S;glowLine(bolt(x,y,x+rnd(-40,40),y+rnd(-30,30),4,6*E.k),1.5*E.k,NC.thunder[0],.9);});}},
  {n:'纏著・詛咒',c:'curse',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.8,'詛咒',sec,0,.78+.14*Math.sin(sec*3));darkVeil(T,.28+.08*Math.sin(sec*2.2));if(!E.freeze&&R()<8*G*dt*E.n)curseRise(1,0);}},
 ]},
@@ -432,8 +432,8 @@ function shine(key,p){const sp=SPR[key];if(!sp)return;tx.clearRect(0,0,tc.width,
  ctx.save();ctx.globalAlpha=cl(E.b);ctx.drawImage(tc,0,0,w,w,E.cx-S/2,E.cy-S/2,S,S);ctx.restore();}
 /* ---------- state ---------- */
 const KN={k:[.6,.8,1,1.3,1.6],s:[.5,.75,1,1.5,2],n:[.5,.75,1,1.5,2],b:[.6,.8,1,1.2,1.4]};
-const SL={base:[['k','📏 大小',.4,2,1],['s','⏩ 速度',.3,2.5,1],['n','🔢 數量',.3,2.5,1],['b','☀️ 亮度',.4,1.6,1]],light:[['lw','〰️ 線粗',.4,2.5,1],['gs','🔆 光暈',.3,2.5,1],['fl','⚡ 閃爍',0,1,0],['tr','☄️ 拖尾',.3,3,1],['sk','📳 震動',0,2.5,1]]};
-const DEF={nz:1.7,k:1,s:1,n:1,b:1,lw:1,gs:1,fl:0,tr:1,sk:1,core:0,st:0};
+const SL={base:[['k','📏 大小',.4,2,1],['s','⏩ 速度',.3,2.5,1],['n','🔢 數量',.3,2.5,1],['b','☀️ 亮度',.4,1.6,1],['ox','↔ 左右位置',-.6,.6,0],['oy','↕ 上下位置',-.6,.6,0]],light:[['lw','〰️ 線粗',.4,2.5,1],['gs','🔆 光暈',.3,2.5,1],['fl','⚡ 閃爍',0,1,0],['tr','☄️ 拖尾',.3,3,1],['sk','📳 震動',0,2.5,1]]};
+const DEF={ox:0,oy:0,nz:1.7,k:1,s:1,n:1,b:1,lw:1,gs:1,fl:0,tr:1,sk:1,core:0,st:0};
 const KL={k:['很小','小','中','大','很大'],s:['很慢','慢','正常','快','很快'],n:['很少','少','正常','多','很多'],b:['很暗','暗','正常','亮','很亮']};
 let ST={cat:'hit',idx:{},cfg:{},picks:{},loop:true,img:{}};
 try{let s=JSON.parse(localStorage.getItem('fxlib_v2')||'null');if(!s){s=JSON.parse(localStorage.getItem('fxlib_v1')||'null');if(s){const mg=o=>{['k','s','n','b'].forEach(f=>{if(o[f]!=null&&Number.isInteger(o[f])&&o[f]<=4)o[f]=KN[f][o[f]];});return o;};for(const x in s.cfg||{})mg(s.cfg[x]);for(const x in s.picks||{})mg(s.picks[x]);}}if(s)ST=Object.assign(ST,s);}catch(e){}
@@ -442,7 +442,7 @@ function save(){ST.ts=Date.now();try{localStorage.setItem('fxlib_v2',JSON.string
 const key=()=>ST.cat+':'+(ST.idx[ST.cat]||0);
 function cfg(){const ef=FX[ST.cat].list[ST.idx[ST.cat]||0];const d=Object.assign({},DEF,{col:(ef&&ef.c)||FX[ST.cat].dcol||'white'});return Object.assign(d,ST.cfg[key()]||{});}
 function setCfg(f,v,live){ST.cfg[key()]=Object.assign(cfg(),{[f]:v});if(ST.cur&&ST.cur[key()]&&!/（改過）$/.test(ST.cur[key()]))ST.cur[key()]+='（改過）';save();if(live){apply(cfg());sumUI();}else{ui();play();}}
-function apply(C){E.nz=C.nz==null?1.7:C.nz;E.lay=C.lay||{};E.k=C.k;E.n=C.n;E.b=C.b;E.lw=C.lw;E.gs=C.gs;E.fl=C.fl;E.tr=C.tr;E.skm=C.sk;E.core=C.core;E.col=C.col;E.st=C.st||0;if(E.st===3)E.gs=(E.gs||1)*1.6;E.hc=C.col==='rainbow'?'#39ff6a':COL[C.col][1];E.sp=C.s;}
+function apply(C){E.ox=C.ox||0;E.oy=C.oy||0;E.nz=C.nz==null?1.7:C.nz;E.lay=C.lay||{};E.k=C.k;E.n=C.n;E.b=C.b;E.lw=C.lw;E.gs=C.gs;E.fl=C.fl;E.tr=C.tr;E.skm=C.sk;E.core=C.core;E.col=C.col;E.st=C.st||0;if(E.st===3)E.gs=(E.gs||1)*1.6;E.hc=C.col==='rainbow'?'#39ff6a':COL[C.col][1];E.sp=C.s;}
 /* ---------- run ---------- */
 let run=null,last=performance.now(),idleT=0,PAUSE=false,REC=[],DRAG=null;
 function play(soft){if(typeof selUI==='function'&&PAUSE&&!E._scr){}const fx=FX[ST.cat],ef=fx.list[ST.idx[ST.cat]||0],C=cfg();
@@ -465,8 +465,8 @@ function frame(now){let dt=Math.min(.05,(now-last)/1000);last=now;if(PAUSE)dt=0;
    if(ST.loop&&run.wait>(run.ef.cont?0:(dead?1.0:.7)))play(run.ef.cont);}
  E.under.forEach(f=>f());
  if(!T.hide){const ly=LY('主體');T.a*=ly.a;T.s*=ly.s;drawSpr(E.sk||FX[ST.cat].spr,T.x,T.y,T);if(E.rec)for(let k=0;k<9;k++)E.rec.push({k:'主體',x:E.cx+T.x+((k%3)-1)*S*.25,y:E.cy+T.y+((k/3|0)-1)*S*.25,far:1});}
- stepP(dt*(E.sp||1));
- E.over.forEach(f=>f());
+ ctx.save();ctx.translate((E.ox||0)*S,(E.oy||0)*S);stepP(dt*(E.sp||1));
+ E.over.forEach(f=>f());ctx.restore();
  COMIC();
  if(PAUSE)REC=E.rec;
  if(E.st===1&&run&&!run.done){const t=Math.min(1,run.t),q=Math.sin(PI*t);
@@ -536,7 +536,7 @@ $('selA').oninput=e=>setLay('a',+e.target.value);$('selS').oninput=e=>setLay('s'
 $('tScrub').oninput=e=>{const target=+e.target.value;if(!run)return;const ef=run.ef;PAUSE=false;E.freeze=false;play();const steps=Math.round(target*ef.d/(1/60)/E.sp);const T0={};for(let i=0;i<steps;i++){run.t+=1/60*E.sp/ef.d;const T={x:0,y:0,s:1,sx:1,sy:1,rot:0,a:1};E.under=[];E.over=[];ctx.save();ctx.globalAlpha=0;ef.f(Math.min(1,run.t),T);ctx.restore();stepSim(1/60*E.sp);}PAUSE=true;selUI();};
 function stepSim(dt){for(const p of E.P){if(p.del>0){p.del-=dt;continue;}p.l+=dt;if(p.to){const f=p.ez?p.ez(cl(p.l/p.m)):eio(p.l/p.m);p.x=p.fx+(p.tx-p.fx)*f;p.y=p.fy+(p.ty-p.fy)*f-Math.sin(PI*f)*(p.arc||0);}else{const d=Math.pow(p.dr,dt*60);p.vx*=d;p.vy*=d;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;}p.r+=p.vr*dt;if(p.c2&&p.l>0&&!p.sw){p.c=p.c2;p.sw=1;if(p.ad2!=null)p.ad=p.ad2;}}E.P=E.P.filter(p=>p.l<p.m||p.keep);}
 function stagePt(ev){const r=cv.getBoundingClientRect();const t=ev.touches?ev.touches[0]:ev;return [t.clientX-r.left,t.clientY-r.top];}
-function pick(x,y){let best=null,bd=1e9;(REC||[]).forEach(o=>{const d=Math.hypot(o.x-x,o.y-y)+(o.far?25:0);if(d<bd){bd=d;best=o;}});return bd<45?best.k:null;}
+function pick(x,y){let best=null,bd=1e9;(REC||[]).forEach(o=>{const sx=o.k==='主體'?0:(E.ox||0)*S,sy=o.k==='主體'?0:(E.oy||0)*S;const d=Math.hypot(o.x+sx-x,o.y+sy-y)+(o.far?25:0);if(d<bd){bd=d;best=o;}});return bd<45?best.k:null;}
 cv.addEventListener('pointerdown',ev=>{if(!PAUSE)return;const [x,y]=stagePt(ev);const k=pick(x,y);if(k)E.selK=k;DRAG={y,s0:E.selK?LY(E.selK).s:1,moved:false};selUI();});
 cv.addEventListener('pointermove',ev=>{if(!PAUSE||!DRAG||!E.selK)return;const [x,y]=stagePt(ev);const dy=DRAG.y-y;if(Math.abs(dy)>4)DRAG.moved=true;setLay('s',Math.max(.2,Math.min(3,DRAG.s0*Math.pow(1.01,dy))));});
 addEventListener('pointerup',()=>{DRAG=null;});
