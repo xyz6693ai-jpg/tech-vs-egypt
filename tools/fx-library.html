@@ -98,6 +98,11 @@ html,body{height:100%;overflow:hidden}
    <button class="rb" id="bImg">🖼<br>換圖</button>
    <button class="rb" id="bOrig" style="display:none">原圖</button>
   </div>
+  <div class="side r" id="playRow" style="top:62px">
+   <button class="rb" id="tPlay" style="border-color:#3ddc84;width:58px;height:58px;font-size:12px">▶<br>播放</button>
+   <button class="rb" id="tPause">⏸<br>暫停</button>
+   <button class="rb" id="tLoop">🔁<br>重複</button>
+  </div>
   <div id="lab"></div>
  </div>
 <div id="selbar"><div id="selk"></div><div class="sl2"><span>🔆</span><input id="selA" type="range" min="0" max="2" step="0.05"><b id="selAv"></b></div><div class="sl2"><span>📏</span><input id="selS" type="range" min="0.2" max="3" step="0.05"><b id="selSv"></b></div><div class="sl2"><span>⏱</span><input id="tScrub" type="range" min="0" max="1" step="0.01"></div></div>
@@ -565,13 +570,12 @@ const PRM=[
  {k:'k',ic:'📏',n:'大小',c:'#4af0ff'},{k:'s',ic:'⏩',n:'速度',c:'#4af0ff'},{k:'n',ic:'🔢',n:'數量',c:'#4af0ff'},{k:'b',ic:'☀️',n:'亮度',c:'#4af0ff'},{k:'col',ic:'🎨',n:'顏色',c:'#ff9a2e',seg:'col'},{k:'st',ic:'🎛',n:'風格',c:'#39ff6a',seg:'st'},
  {k:'gs',ic:'🔆',n:'光暈',c:'#c264ff'},{k:'fl',ic:'⚡',n:'閃爍',c:'#c264ff'},{k:'lw',ic:'〰️',n:'線粗',c:'#c264ff'},{k:'tr',ic:'☄️',n:'拖尾',c:'#c264ff'},{k:'sw',ic:'⬌',n:'寬度',c:'#ffd24a'},{k:'ts',ic:'🔤',n:'文字',c:'#ffd24a'},{k:'pos',ic:'✥',n:'位置',c:'#ffd24a',pos:1},{k:'nz',ic:'📶',n:'雜訊',c:'#39ff6a',seg:'nz',only:'noise'}];
 const RNG={};[...SL.base,...SL.light].forEach(([f,l,mn,mx])=>RNG[f]=[mn,mx]);RNG.sk=RNG.sk||[0,2.5];
-function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=6;
+function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=9;
  const mk=(cls,x,y,html,fn,col)=>{const b=document.createElement('button');b.className='pb '+cls;b.style.left=x+'px';b.style.top=y+'px';b.innerHTML=html+'<span class="no">'+(no++)+'</span>';if(col)b.style.setProperty('--pc',col);b.onclick=fn;pad.appendChild(b);return b;};
  const lx=50,ly=H-58,rx=W-48,ry=H-58;
- mk('big',lx,ly,'<span class="ic">▶</span>播放',()=>{PAUSE=false;E.selK=null;selUI();play();padBuild();}).style.background='#1f7a3a';
- const L=[['◀','上一款',()=>stepVar(-1)],['▶','下一款',()=>stepVar(1)],[PAUSE?'▶':'⏸',PAUSE?'繼續':'暫停',()=>{$('bPause').click();padBuild();}],['🔁',ST.loop?'重複':'單次',()=>{$('bLoop').click();padBuild();}]];
- L.forEach((q,i)=>{const a=(-90+i*30)*PI/180;mk('mid',lx+Math.cos(a)*84,ly+Math.sin(a)*84,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
- [['↺','預設',()=>{$('bDef').click();}],['📋','更多',()=>openMore()]].forEach((q,i)=>{const a=(-78+i*30)*PI/180;mk('sm',lx+Math.cos(a)*150,ly+Math.sin(a)*150,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
+ mk('big',lx,ly,'<span class="ic">▶</span>下一款',()=>stepVar(1)).style.background='#1f7a3a';
+ [['◀','上一款',()=>stepVar(-1)],['↺','預設',()=>{$('bDef').click();}],['📋','更多',()=>openMore()]].forEach((q,i)=>{const a=(-90+i*45)*PI/180;mk('mid',lx+Math.cos(a)*88,ly+Math.sin(a)*88,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
+ topUI();
  const ps=PRM.filter(p=>!p.only||p.only===ST.cat);const pg=ST.ppg||0;const page=pg?ps.slice(8):ps.slice(0,8);const cur=ST.pp||'k';
  const r1=page.slice(0,3),r2=page.slice(3);
  [[r1,80,195,270,'mid'],[r2,145,190,270,'sm']].forEach(([arr,r,a0,a1,cls])=>{arr.forEach((p,i)=>{const a=(a0+(arr.length>1?i*(a1-a0)/(arr.length-1):0))*PI/180;mk(cls+(cur===p.k?' on':''),rx+Math.cos(a)*r,ry+Math.sin(a)*r,'<span class="ic">'+p.ic+'</span>'+p.n,()=>{ST.pp=p.k;save();padBuild();},p.c);});});
@@ -587,8 +591,10 @@ function midUI(){const m=$('mid');const p=PRM.find(q=>q.k===(ST.pp||'k'))||PRM[0
 function openMore(){const b=$('moreBody');if(!b.childNodes.length){[...$('panel').querySelectorAll('.box')].forEach(x=>b.appendChild(x));}$('sheetMore').style.display='block';}
 $('moreClose').onclick=()=>{$('sheetMore').style.display='none';};
 $('sSave').onclick=()=>$('bSave').click();
+function topUI(){$('tPause').innerHTML=(PAUSE?'▶<br>繼續':'⏸<br>暫停')+'<span class="no">7</span>';$('tLoop').innerHTML=(ST.loop?'🔁<br>重複':'1️⃣<br>單次')+'<span class="no">8</span>';$('tPlay').innerHTML='▶<br>播放<span class="no">6</span>';}
+$('tPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();padBuild();};$('tPause').onclick=()=>{$('bPause').click();padBuild();};$('tLoop').onclick=()=>{$('bLoop').click();padBuild();};
 ['bFold','bStar','sSave','sLoad','bRep','bImg'].forEach((id,i)=>{const n=document.createElement('span');n.className='no';n.textContent=i;if(i)$(id).appendChild(n);});
-$('bFold').onclick=()=>{ST.fold=!ST.fold;save();foldUI();};function foldUI(){['bStar','sSave','sLoad','bRep','bImg'].forEach(id=>$(id).style.display=ST.fold?'none':'');$('bFold').textContent=ST.fold?'☰':'⋯';}foldUI();$('sLoad').onclick=()=>$('bLoad').click();
+$('bFold').onclick=()=>{ST.fold=!ST.fold;save();foldUI();};function foldUI(){['bStar','sSave','sLoad','bRep','bImg','playRow'].forEach(id=>$(id).style.display=ST.fold?'none':'');$('bFold').textContent=ST.fold?'☰':'⋯';}foldUI();$('sLoad').onclick=()=>$('bLoad').click();
 addEventListener('resize',()=>padBuild());
 
 $('bPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();};
