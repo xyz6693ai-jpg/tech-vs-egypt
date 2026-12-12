@@ -39,23 +39,33 @@
 </style>
 </head>
 <body>
+<div style="background:#3a2a10;color:#ffe7a8;border:2px solid #ffd27a;border-radius:10px;padding:8px 12px;margin:6px;font-size:15px;font-weight:800">已搬到 fxlib.html（遊戲畫面總控制台）：這頁只留著對照，調特效請到 <a href="fxlib.html" style="color:#9fe8ff">fxlib.html</a></div>
 <div class="lead">動畫總覽：每一格都一直重播</div>
 <div class="sum">每格下面點「太少／太醜／OK」，最後按右下「匯出記號」貼回來。記號存在這台手機。</div>
 <div id="out"></div>
 <div id="exp" class="hidden"><textarea readonly></textarea><small id="expMsg"></small></div>
 <div class="bar"><span id="cnt"></span><button type="button" id="btnClear" style="background:#3b3350;color:#ddd">清掉記號</button><button type="button" id="btnExp">匯出記號</button></div>
-<script src="js/balance.js?v=20261212c"></script>
-<script src="js/data.js?v=20261212c"></script>
-<script src="fxlib/general/hit.js?v=20261212c"></script>
-<script src="fxlib/general/death.js?v=20261212c"></script>
-<script src="fxlib/general/tierup.js?v=20261212c"></script>
-<script src="fxlib/general/merge.js?v=20261212c"></script>
-<script src="fxlib/weapon/drone.js?v=20261212c"></script>
-<script src="fxlib/weapon/sat.js?v=20261212c"></script>
-<script src="fxlib/weapon/mortar.js?v=20261212c"></script>
-<script src="js/draw.js?v=20261212c"></script>
-<script src="js/art.js?v=20261212c"></script>
-<script src="js/fx.js?v=20261212c"></script>
+<script src="js/balance.js?v=20261212d"></script>
+<script src="js/data.js?v=20261212d"></script>
+<script src="fxlib/general/hit.js?v=20261212d"></script>
+<script src="fxlib/general/death.js?v=20261212d"></script>
+<script src="fxlib/general/tierup.js?v=20261212d"></script>
+<script src="fxlib/general/merge.js?v=20261212d"></script>
+<script src="fxlib/weapon/drone.js?v=20261212d"></script>
+<script src="fxlib/weapon/sat.js?v=20261212d"></script>
+<script src="fxlib/weapon/mortar.js?v=20261212d"></script>
+<script src="fxlib/game/walk.js?v=20261212d"></script>
+<script src="fxlib/game/boss.js?v=20261212d"></script>
+<script src="fxlib/game/feel.js?v=20261212d"></script>
+<script src="fxlib/game/cooldown.js?v=20261212d"></script>
+<script src="fxlib/game/weapons.js?v=20261212d"></script>
+<script src="fxlib/game/scene.js?v=20261212d"></script>
+<script src="fxlib/game/look.js?v=20261212d"></script>
+<script src="fxlib/config.js?v=20261212d"></script>
+<script src="fxlib/apply.js?v=20261212d"></script>
+<script src="js/draw.js?v=20261212d"></script>
+<script src="js/art.js?v=20261212d"></script>
+<script src="js/fx.js?v=20261212d"></script>
 <script>
 // 工單18：動畫總覽（預覽頁，不改遊戲）。用遊戲自己的畫圖程式（drawMonsterArt、fxDrawWeapon、fxStatus…、fxDrawMerge），看到的就是遊戲裡的樣子
 // 只畫畫面上看得到的格子（手機不卡）

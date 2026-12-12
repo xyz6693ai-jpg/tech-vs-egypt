@@ -296,23 +296,7 @@ function badgeSpot(item, cells, u, pad, r) {
 }
 
 // 工單24：背包格子外觀。數字照母圖清單「階級光暈 調整台」董事長存的設定（cards/glowcfg）
-const CELL_LOOK = {
-  artPct: 0.8,           // 道具圖佔格子 80%
-  outline: 1.5,          // 道具外形黑描邊（四個方向 1.5px）＋往下 2px 淡影子
-  frameIn: 0.2,          // A04 金屬框的厚度（格子的幾成）：內光從框的內緣往裡面透（調整台沒有這個框）
-  // 階級內光：142% 的圓形漸層放正中間、切在格子裡；1 階沒光
-  glowSize: 1.42,
-  glowStops: [[0.38, 0], [0.55, 0.35], [0.66, 0.8], [0.71, 1]],
-  rainbowStops: [[0.38, 0], [0.55, 0.53], [0.66, 1]],
-  glow: { 2: { a: 0.45, sp: 2.4 }, 3: { a: 0.8, sp: 2.4 }, 4: { a: 1, sp: 1.71 }, 5: { a: 1, rainbow: true, rot: 4.8 } },
-  pulse: [0.93, 1.05],    // 呼吸：光圈大小在這兩個倍數之間
-  rainbow: ['#ff5a5a', '#ffd24a', '#5aff8a', '#4ad8ff', '#8a6bff', '#ff5ad8'],
-  starColor: '#ffd257',
-  edgeW: 5, edgeGlow: 6,  // 色邊：滿一格的一整邊，平滑實線，同色外光
-  pcbScale: 1.6,          // 電路板圖放大 160%
-  litBright: 0.6, litSp: 2.4, // 接上同色遺物：電路線變屬性色，亮度 1→1.6 呼吸
-  muralTint: 0.28,        // 屬性遺物：壁畫上蓋一層屬性色
-};
+const CELL_LOOK = FXLIB.pack.P; // 工單26：數字搬到 fxlib/game/look.js（FXLIB.pack），一個都沒改
 function cellClip(ctx, cells, x, y, u) { shapePath(ctx, cells, x, y, u, u * 0.06, u * 0.18); ctx.clip(); }
 const tintCellCache = new Map();
 function litPcb(col) { // 電路板圖整張換成屬性色（色相換掉、亮暗不變）
@@ -431,11 +415,11 @@ function drawTierGlow(ctx, item, cells, x, y, u, w, h) {
 function drawCellHot(ctx, cells, x, y, u, w, h, col, k) {
   const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
   ctx.save(); cellClip(ctx, cells, x, y, u);
-  ctx.globalAlpha *= k * (0.42 + 0.18 * Math.sin(now * 8));
+  ctx.globalAlpha *= k * (CELL_LOOK.hotA + CELL_LOOK.hotPulse * Math.sin(now * 8));
   ctx.fillStyle = col; ctx.fillRect(x, y, w * u, h * u);
   if (k >= 1) { // 裡面一圈亮邊（在框的內緣，不畫在外框上）
     ctx.globalAlpha = Math.min(1, ctx.globalAlpha * 1.8); shapePath(ctx, cells, x, y, u, u * CELL_LOOK.frameIn + 2, u * 0.14);
-    ctx.lineWidth = 4; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.stroke();
+    ctx.lineWidth = CELL_LOOK.hotW; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.stroke();
   }
   ctx.restore();
 }
@@ -470,7 +454,10 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
       ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
     }
     // 工單24：拿掉工單18 的「整格屬性淡底色」（改由電路板／壁畫底、色邊亮不亮表示）
-    drawItemArt(ctx, item, x, y, u, true);
+    if (opts.artK && opts.artK !== 1) { // 工單26：塔格子蓄力縮一點、開火彈大一下
+      const cx = x + w * u / 2, cy = y + h * u / 2; ctx.save(); ctx.translate(cx, cy); ctx.scale(opts.artK, opts.artK); ctx.translate(-cx, -cy);
+      drawItemArt(ctx, item, x, y, u, true); ctx.restore();
+    } else drawItemArt(ctx, item, x, y, u, true);
     if (opts.hot) drawCellHot(ctx, cells, x, y, u, w, h, opts.hot, 0.35);
     if (opts.flash) FXLIB.tierup.overlay(ctx, x, y, w * u, h * u, opts.flash, g => shapePath(g, cells, x, y, u, pad, 10)); // 工單24：特效庫 fxlib/general/tierup.js
   } else {
@@ -667,7 +654,7 @@ function drawPlayer(ctx, x, y, t, hurt) {
   const bn = typeof baseArtName === 'function' ? baseArtName() : 'base';
   const im = typeof artImg === 'function' ? (artImg(bn) || artImg('base')) : null;
   if (im) { // 工單16：駭客基地 A103（外觀可換 A104），圖還沒載好先用 A28
-    const dh = 84, dw = dh * im.naturalWidth / im.naturalHeight;
+    const dh = typeof heroH === 'function' ? heroH() : 84, dw = dh * im.naturalWidth / im.naturalHeight; // 工單26：戰鬥時主角放大一點
     const left = x - dw / 2, top = y + 24 - dh;
     ctx.drawImage(im, left, top, dw, dh);
     if (bn === 'A103' && typeof fxHackerIdle === 'function') fxHackerIdle(ctx, left, top, dw, dh, t); // 工單19 待機：駭客打字

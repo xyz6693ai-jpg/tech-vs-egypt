@@ -3,53 +3,195 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>特效庫（fxlib）</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>遊戲畫面總控制台</title>
 <style>
   html, body { margin: 0; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
-  .wrap { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 30px); }
-  h1 { font-size: 19px; color: #ffd27a; margin: 4px 2px; }
-  .say { font-size: 13px; color: #b9b0cc; margin: 0 2px 8px; line-height: 1.55; }
-  .cat { font-size: 15px; color: #9fe8ff; margin: 16px 2px 4px; font-weight: 800; }
-  .card { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; margin: 10px 0; overflow: hidden; }
-  .card .lab { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 8px 10px 4px; font-size: 15px; font-weight: 800; }
-  .card .lab span { white-space: nowrap; }
-  .card .lab small { font-weight: 400; color: #9a90b8; font-size: 12px; }
-  .card .file { font: 11px ui-monospace, Menlo, monospace; color: #776e92; padding: 0 10px 4px; }
-  .card canvas { display: block; width: 100%; height: 190px; background: #0c0a12; }
-  .ctl { padding: 6px 10px 10px; }
-  .row { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
-  .row label { flex: 0 0 92px; color: #d8cfe8; }
-  .row input[type=range] { flex: 1; height: 30px; }
-  .row input[type=color] { width: 54px; height: 34px; border: 0; background: none; padding: 0; }
-  .row .v { flex: 0 0 46px; text-align: right; font-variant-numeric: tabular-nums; color: #ffd27a; font-size: 13px; }
-  details { margin-top: 4px; border-top: 1px dashed #2e2840; padding-top: 4px; }
-  summary { font-size: 14px; color: #9fe8ff; min-height: 36px; display: flex; align-items: center; cursor: pointer; }
-  .btns { display: flex; gap: 8px; margin-top: 8px; }
-  .btns button { flex: 1; min-height: 40px; border-radius: 20px; border: 2px solid #39414f; background: #151a23; color: #e8ecf3; font-size: 14px; font-weight: 700; }
-  .empty { font-size: 13px; color: #9a90b8; background: #171324; border: 1px dashed #2e2840; border-radius: 10px; padding: 8px 10px; margin: 6px 0; line-height: 1.6; }
-  .msg { font-size: 12px; color: #3fe0d0; min-height: 16px; padding: 0 10px 6px; }
+  * { box-sizing: border-box; }
+  .wrap { max-width: 620px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 6px) 10px calc(env(safe-area-inset-bottom) + 40px); }
+  .top { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+  .top h1 { flex: 1; font-size: 19px; color: #ffd27a; margin: 0; white-space: nowrap; }
+  .big { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid #ffd27a; background: #3a2a10; color: #ffe7a8; font-size: 15px; font-weight: 800; }
+  .stagebox { position: sticky; top: 0; z-index: 5; background: #100d18; padding-bottom: 6px; }
+  .stage { position: relative; overflow: hidden; margin: 0 auto; border-radius: 12px; border: 2px solid #2e2840; background: #000; }
+  .stage iframe { position: absolute; left: 0; top: 0; width: 390px; height: 844px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .stage.touch iframe { pointer-events: auto; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; justify-content: center; }
+  .bar button, .bar select { min-height: 38px; padding: 0 12px; border-radius: 19px; border: 2px solid #39414f; background: #151a23; color: #e8ecf3; font-size: 14px; font-weight: 700; }
+  .cats { display: flex; justify-content: space-between; gap: 6px; margin: 10px 0 4px; }
+  .cats button { flex: 1; aspect-ratio: 1; max-width: 72px; border-radius: 50%; border: 3px solid #39414f; background: #1b1726; color: #f3ead7; font-size: 22px; font-weight: 900; }
+  .cats button.on { border-color: #ffd27a; background: #3a2a10; color: #ffe7a8; box-shadow: 0 0 12px rgba(255,210,122,.45); }
+  .card { background: #1b1726; border: 2px solid #2e2840; border-radius: 14px; margin: 10px 0; overflow: hidden; }
+  .card .lab { padding: 10px 12px 2px; font-size: 17px; font-weight: 800; }
+  .card .note { padding: 0 12px 4px; font-size: 13px; color: #9a90b8; line-height: 1.5; }
+  .card .file { font: 11px ui-monospace, Menlo, monospace; color: #6f6789; padding: 0 12px 4px; }
+  .card canvas { display: block; width: 100%; height: 170px; background: #0c0a12; }
+  .ctl { padding: 4px 12px 12px; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+  .row label { flex: 0 0 104px; color: #d8cfe8; line-height: 1.25; }
+  .row input[type=range] { flex: 1; min-width: 0; height: 34px; }
+  .row input[type=color] { width: 60px; height: 36px; border: 0; background: none; padding: 0; }
+  .row input[type=checkbox] { width: 26px; height: 26px; }
+  .row select { flex: 1; min-height: 38px; font-size: 15px; border-radius: 10px; background: #151a23; color: #e8ecf3; border: 2px solid #39414f; }
+  .row .v { flex: 0 0 50px; text-align: right; font-variant-numeric: tabular-nums; color: #ffd27a; font-size: 14px; }
+  details { margin-top: 4px; border-top: 1px dashed #2e2840; padding-top: 2px; }
+  summary { font-size: 15px; color: #9fe8ff; min-height: 42px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .btns button { flex: 1; min-height: 44px; border-radius: 22px; border: 2px solid #39414f; background: #151a23; color: #e8ecf3; font-size: 14px; font-weight: 700; }
+  .foot { margin-top: 16px; background: #171324; border: 2px solid #2e2840; border-radius: 14px; padding: 10px 12px; }
+  .foot h2 { font-size: 16px; color: #9fe8ff; margin: 2px 0 6px; }
+  .foot .btns button { flex: 1 1 45%; }
+  .msg { font-size: 13px; color: #3fe0d0; min-height: 18px; padding: 4px 2px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .modal.hidden { display: none; }
+  .modal .box { width: 100%; max-width: 560px; max-height: 88vh; overflow: auto; background: #1b1726; border: 2px solid #ffd27a; border-radius: 16px; padding: 14px; }
+  .modal h3 { margin: 0 0 6px; font-size: 18px; color: #ffd27a; }
+  .modal p { font-size: 14px; color: #d8cfe8; line-height: 1.55; margin: 4px 0 8px; }
+  .modal textarea { width: 100%; height: 220px; font: 12px ui-monospace, Menlo, monospace; background: #0c0a12; color: #e8ecf3; border: 2px solid #39414f; border-radius: 10px; padding: 8px; }
+  .modal input[type=text] { width: 100%; min-height: 44px; font-size: 16px; border-radius: 10px; border: 2px solid #39414f; background: #0c0a12; color: #fff; padding: 0 10px; }
+  .slot { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid #2e2840; font-size: 15px; }
+  .slot span { flex: 1; }
+  .slot button { min-height: 38px; padding: 0 14px; border-radius: 19px; border: 2px solid #39414f; background: #151a23; color: #e8ecf3; font-size: 14px; font-weight: 700; }
+  .slot button.del { border-color: #6b2a2a; color: #ffb0b0; }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>特效庫（fxlib）</h1>
-  <div class="say">每個特效是一個獨立的檔案（在 fxlib/ 資料夾），不靠遊戲也能用，之後別款遊戲可以直接挑來用。每格一直重播；下面拉桿可以調顏色、大小、時間、數量，細的在「進階」。這裡調只看效果，不會改到遊戲。</div>
-  <div class="cat">通用（4 個）</div>
+  <div class="top"><h1>遊戲畫面總控制台</h1><button class="big" id="bCfg" type="button">存成遊戲設定</button></div>
+  <div class="stagebox">
+    <div class="stage" id="stage"><iframe id="gf" title="遊戲播放"></iframe></div>
+    <div class="bar" id="sceneBar"></div>
+  </div>
+  <div class="cats" id="cats"></div>
   <div id="cards"></div>
-  <div class="cat">武器（3 個，工單25 從 pick6 選定款搬進來）</div>
-  <div id="cards2"></div>
-  <div class="cat">屬性（下一步做）</div>
-  <div class="empty">火、冰、毒、雷、詛咒五個資料夾先開好（fxlib/element/），裡面只有說明，特效還沒搬。</div>
+  <div class="foot">
+    <h2>全部設定</h2>
+    <div class="btns">
+      <button type="button" id="bCopy">複製全部設定</button>
+      <button type="button" id="bLoad">讀入設定</button>
+      <button type="button" id="bSave">存檔</button>
+      <button type="button" id="bOpen">讀檔</button>
+      <button type="button" id="bExport">匯出存檔</button>
+      <button type="button" id="bImport">匯入存檔</button>
+      <button type="button" id="bResetAll">全部回到遊戲現在的樣子</button>
+    </div>
+    <div class="msg" id="msg">每拉一下就自動記住（關掉再開還在）。這裡調的只在控制台播；要遊戲也變，按最上面「存成遊戲設定」。</div>
+  </div>
 </div>
-<script src="fxlib/general/hit.js"></script>
-<script src="fxlib/general/death.js"></script>
-<script src="fxlib/general/tierup.js"></script>
-<script src="fxlib/general/merge.js"></script>
-<script src="fxlib/weapon/drone.js"></script>
-<script src="fxlib/weapon/sat.js"></script>
-<script src="fxlib/weapon/mortar.js"></script>
+<div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
+
+<script src="fxlib/general/hit.js?v=20261212d"></script>
+<script src="fxlib/general/death.js?v=20261212d"></script>
+<script src="fxlib/general/tierup.js?v=20261212d"></script>
+<script src="fxlib/general/merge.js?v=20261212d"></script>
+<script src="fxlib/weapon/drone.js?v=20261212d"></script>
+<script src="fxlib/weapon/sat.js?v=20261212d"></script>
+<script src="fxlib/weapon/mortar.js?v=20261212d"></script>
+<script src="fxlib/game/walk.js?v=20261212d"></script>
+<script src="fxlib/game/boss.js?v=20261212d"></script>
+<script src="fxlib/game/feel.js?v=20261212d"></script>
+<script src="fxlib/game/cooldown.js?v=20261212d"></script>
+<script src="fxlib/game/weapons.js?v=20261212d"></script>
+<script src="fxlib/game/scene.js?v=20261212d"></script>
+<script src="fxlib/game/look.js?v=20261212d"></script>
+<script src="fxlib/config.js?v=20261212d"></script>
+<script src="fxlib/apply.js?v=20261212d"></script>
 <script>
 'use strict';
+/* =========================================================================
+   工單26 遊戲畫面總控制台
+   上面：真的遊戲（index.html?panel=1，存檔放記憶體，不會動到真的進度），照分類擺好場面一直播
+   中間：五個大圓鈕（怪／王／武器／背包／場景）
+   下面：每個特效一張卡：常用 2～4 條拉桿＋「進階」（其他所有數字，自動列出）
+   設定一律記成「跟特效檔案原始預設不一樣的地方」，跟 fxlib/config.js 同一種格式
+   ========================================================================= */
+const clone = o => JSON.parse(JSON.stringify(o));
+const getP = (o, k) => k.split('.').reduce((a, b) => (a == null ? a : a[b]), o);
+const setP = (o, k, v) => { const ks = k.split('.'), last = ks.pop(); ks.reduce((a, b) => a[b], o)[last] = v; };
+const LS = { cur: 'phk-fxpanel-cur', saves: 'phk-fxpanel-saves', adv: 'phk-fxpanel-adv', cat: 'phk-fxpanel-cat' };
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無 */ } };
+const DEF = FXLIB.__defaults, GAME = FXLIB.__game, MODS = Object.keys(DEF);
+// 跟 base 不一樣的地方（陣列整個比）
+function diff(a, base) {
+  const out = {};
+  for (const k of Object.keys(a)) {
+    const v = a[k], b = base ? base[k] : undefined;
+    if (v && typeof v === 'object' && !Array.isArray(v) && b && typeof b === 'object' && !Array.isArray(b)) { const d = diff(v, b); if (Object.keys(d).length) out[k] = d; }
+    else if (JSON.stringify(v) !== JSON.stringify(b)) out[k] = clone(v);
+  }
+  return out;
+}
+// 現在的設定（每個特效一份完整的 P）
+let cur = {};
+function fromCfg(cfg) { const o = {}; for (const m of MODS) { o[m] = clone(DEF[m]); if (cfg && cfg[m]) FXLIB.__merge(o[m], cfg[m]); } return o; }
+function toCfg() { const out = {}; for (const m of MODS) { const d = diff(cur[m], DEF[m]); if (Object.keys(d).length) out[m] = d; } return out; }
+function gameCfg() { const out = {}; for (const m of MODS) { const d = diff(GAME[m], DEF[m]); if (Object.keys(d).length) out[m] = d; } return out; }
+const saved = lsGet(LS.cur, null);
+cur = saved ? fromCfg(saved) : clone(GAME);
+// 把 cur 推到某個 FXLIB（這頁自己的＋遊戲畫面裡的）
+function pushTo(F, only) {
+  if (!F) return;
+  for (const m of only ? [only] : MODS) {
+    if (!F[m] || !F[m].P) continue;
+    const P = F[m].P;
+    for (const k of Object.keys(P)) if (!(k in cur[m])) delete P[k];
+    FXLIB.__merge(P, clone(cur[m]));
+  }
+}
+function gw() { const f = document.getElementById('gf'); try { return f.contentWindow; } catch (e) { return null; } }
+function pushAll(only) {
+  pushTo(FXLIB, only);
+  const w = gw(); if (w && w.FXLIB) { pushTo(w.FXLIB, only); try { w.eval('typeof glowMaskCache!=="undefined"&&glowMaskCache.clear()'); } catch (e) { /* 無 */ } }
+}
+let saveT = 0;
+function changed(mod) { pushAll(mod); clearTimeout(saveT); saveT = setTimeout(() => lsSet(LS.cur, toCfg()), 150); }
+pushTo(FXLIB);
+
+/* ---------------- 白話名字（進階自動列出時用） ---------------- */
+const WORD = {
+  col: '顏色', color: '顏色', dur: '多久', w: '粗細', h: '高度', r: '半徑', n: '數量', a: '多亮', blur: '光暈', glow: '光的顏色', size: '大小', on: '開', rate: '多快',
+  amp: '幅度', alpha: '透明', maxA: '最濃', gain: '亮度倍數', shake: '震多大', shakeT: '震多久', back: '底色', edge: '邊框', core: '白芯', pulse: '呼吸', blink: '閃多快',
+  fillA: '填色多濃', y: '位置（上下）', x: '位置（左右）', k: '倍數', t: '時間', at: '從幾成開始', sat: '多灰', dark: '多暗', hand: '指針多亮', gap: '間隔', per: '每格', dot: '光點',
+  shrink: '縮多少', glowA: '光多亮', glowR: '光多大', flashA: '閃多亮', wGrow: '變粗多少', spread: '張開多大', inner: '內圈', hot: '發燙顏色', hotAt: '幾成發燙', tip: '尖端',
+  wHeat: '發燙變粗', tipHeat: '發燙尖端', arcN: '電弧幾條', arcCol: '電弧顏色', arcW: '電弧粗細', dimA: '暗時多亮', stroke: '黑邊粗細', strokeCol: '黑邊顏色', popK: '跳多大', res: '抗性顏色',
+  wk: '跟身體比例', up: '離頭多高', bossW: '王的寬', bossH: '王的高', bossUp: '王離頭', bossCol: '王的顏色', bossEdge: '王的邊框', drain: '白條縮多快', drainCol: '白條顏色',
+  force: '強制幾級', shieldA: '護盾多濃', shieldW: '護盾線', ringK: '圈擴多大', ringW: '圈的線', ringT: '圈多久', dashN: '速度線幾條', dashW: '速度線粗細',
+  low: '剩多少變紅', lowCol: '變紅顏色', hurtT: '閃紅多久', scrA: '螢幕多暗', lineSp: '字跑多快', lamp: '紅燈一輪幾秒', spark: '火花多少（越小越多）', xs: '位置', sparkN: '火星幾顆', glowSize: '光圈大小',
+  side: '左右留白', ghost: '被扣那段', nameSize: '名字大小', nameCol: '名字顏色', slideT: '滑進來多久', ry: '扁', fadeAt: '幾秒開始淡',
+  wait: '停住後等', zoomIn: '推近幾秒', hold: '特寫幾秒', zoomOut: '拉回幾秒', zoom: '推近幾倍', lookUp: '對準身上哪', band: '黑底多高', bandA: '黑底多黑', subSize: '小字大小', subCol: '小字顏色', tint: '停住蓋藍', skipTxt: '跳過的字',
+  sway: '左右搖擺', rot: '晃多大', dx: '左右移', bob: '上下', squash: '壓扁', stepAt: '幾成算踩下', dustN: '揚灰幾團', dustCol: '灰的顏色', oldRate: '舊步伐',
+  crit: '暴擊停', heavy: '重擊停', gap2: '', elemOn: '有主屬性變屬性色', hScarab: '巨型聖甲蟲高', fightK: '戰鬥時放大', bgDim: '背景暗', bgDesat: '背景灰',
+  styles: '', names: '', adUnlock: '幾次廣告解鎖', breathe: '呼吸', bobC: '跳的比例', rotC: '搖多少', sxC: '橫壓', syC: '直壓', artPct: '圖佔格子', outline: '描邊', frameIn: '框厚',
+  edgeW: '色邊粗', edgeGlow: '色邊光', pcbScale: '電路板放大', litBright: '電路亮多少', litSp: '電路呼吸', muralTint: '壁畫蓋色', starColor: '星星顏色', hotA: '拖曳格子亮', hotPulse: '拖曳閃', hotW: '拖曳亮邊',
+  sp: '呼吸幾秒', rainbow: '彩虹', busyCols: '很多隻時沙粒', busyN: '幾隻算很多', bossCols: '王的沙粒', sandMix: '往米黃靠', lift: '往上飄', gravity: '掉多快', dissolve: '散完幾秒', cols: '沙粒細',
+};
+const NUMS = { 0: '第1', 1: '第2', 2: '第3', 3: '第4', 4: '第5', 5: '第6' };
+function niceName(path) {
+  return path.split('.').map(s => (s in WORD ? WORD[s] : s in NUMS ? NUMS[s] : /^\d$/.test(s) ? s + '階' : s)).filter(Boolean).join('・') || path;
+}
+// 數字的拉桿範圍：看預設值猜
+function range(v) {
+  if (v === 0) return [0, 1, 0.01];
+  const a = Math.abs(v);
+  if (Number.isInteger(v) && a >= 2) return [0, Math.max(10, Math.round(a * 3)), 1];
+  if (a <= 1) return [0, Math.max(1, Math.round(a * 30) / 10), 0.01];
+  return [0, Math.round(a * 30) / 10, a < 5 ? 0.05 : 0.5];
+}
+// 一個 P 裡所有調得到的（數字、顏色、開關）
+function leaves(o, pre = '') {
+  const out = [];
+  for (const k of Object.keys(o)) {
+    const v = o[k], p = pre ? pre + '.' + k : k;
+    if (k === 'styles' || k === 'names' || k === 'skipTxt') continue;
+    if (v && typeof v === 'object') out.push(...leaves(v, p));
+    else if (typeof v === 'number' || typeof v === 'boolean' || (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v))) out.push(p);
+  }
+  return out;
+}
+
+/* ---------------- 每張卡：mod＝哪個特效；ctl＝常用（2～4 條）；adv＝進階先列的（其餘自動補） ---------------- */
+// ctl 的寫法：[路徑, 名字, 最小, 最大, 一格]；'color'＝選顏色；'bool'＝開關；['sel', [[值,名字]...]]＝選一個
 const IMG = {};
 for (const n of ['m_mummy', 'A05a-03', 'A05a-04', 'A05a-01h', 'A98', 'A05e-01', 'm_scarab', 'm_jackal']) { const im = new Image(); im.src = `img/${n}.png`; IMG[n] = im; }
 // 工單25：武器卡片用的小戰場（怪從右往左走，打到就閃一下，走出去再從右邊回來）
@@ -75,7 +217,6 @@ function drawMini(c, S, W, H, sc, dt) {
 }
 function art(c, n, x, y, h, rot = 0) { const im = IMG[n]; if (!ok(im)) return; const w = h * im.naturalWidth / im.naturalHeight; c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(im, -w / 2, -h / 2, w, h); c.restore(); }
 const ok = im => im && im.complete && im.naturalWidth;
-const clone = o => JSON.parse(JSON.stringify(o));
 // 取／設巢狀的參數（像 'burst.n'）
 const get = (o, k) => k.split('.').reduce((a, b) => a[b], o);
 const set = (o, k, v) => { const ks = k.split('.'), last = ks.pop(); ks.reduce((a, b) => a[b], o)[last] = v; };
@@ -192,53 +333,292 @@ const DEMOS = [
     },
   },
 ];
+const DEMO = {}; for (const D of DEMOS) DEMO[D.id] = D;
+const sel = (k, lab, opts) => [k, lab, 'sel', opts];
+const CARDS = {
+  怪: [
+    { mod: 'walk', name: '小怪走路', note: '彈跳＋輕輕搖（C 款）。工單26 修了走路一卡一卡（怪攻擊完沒切回走路狀態）', file: 'fxlib/game/walk.js',
+      ctl: [['amp', '跳多高', 0, 0.2, 0.005], ['rate.other', '步伐多快（一般怪）', 1, 10, 0.1], ['rotC', '搖多少', 0, 0.2, 0.005]], adv: [['rate.scarab', '步伐（聖甲蟲）', 1, 15, 0.1], ['rate.jackal', '步伐（胡狼）', 1, 12, 0.1], sel('style', '款', [['A', 'A 彈跳壓扁'], ['B', 'B 只搖'], ['C', 'C 彈跳＋搖']])], skip: ['boss'] },
+    { mod: 'hit', name: '受擊', note: '閃白＋抖。抖是董事長 12/12 調的；閃白照精緻守則縮短到 0.08 秒、更亮，外面多一圈光', file: 'fxlib/general/hit.js', demo: 'hit' },
+    { mod: 'death', name: '死亡變沙', note: '從頭往下散成沙＋噴沙（董事長 12/12 的值）。同時很多隻變沙時小怪沙粒自動變粗（手機才不卡）', file: 'fxlib/general/death.js', demo: 'death' },
+    { mod: 'styles', name: '暴擊數字／冰凍款式', note: '暴擊用 2 款（紅色爆炸）；冰凍用 2 款', file: 'fxlib/game/look.js',
+      ctl: [sel('crit', '暴擊數字', [[1, '1 款'], [2, '2 款（現在）'], [3, '3 款']]), sel('freeze', '冰凍', [[1, '1 款'], [2, '2 款（現在）']])], skip: ['walk', 'merge'] },
+    { mod: 'dmg', name: '一般傷害數字', note: '顏色跟屬性走：火紅、冰藍、毒綠、雷黃、詛咒紫、沒屬性白', file: 'fxlib/game/look.js',
+      ctl: [['colors.none', '沒屬性', 'color'], ['stroke', '黑邊粗細', 0, 8, 0.5], ['popK', '跳一下多大', 0, 6, 0.1]], adv: [['colors.fire', '火', 'color'], ['colors.ice', '冰', 'color'], ['colors.poison', '毒', 'color'], ['colors.bolt', '雷', 'color'], ['colors.curse', '詛咒', 'color'], ['res', '打到抗性（灰）', 'color']], skip: ['critSizeK', 'strokeCol'] },
+    { mod: 'aura', name: '五種屬性特效（分級）', note: '0＝照遊戲算的級數；選 1～3 就全部強制那一級，方便看', file: 'fxlib/game/look.js',
+      ctl: [sel('force', '看第幾級', [[0, '照遊戲算'], [1, '1 級'], [2, '2 級'], [3, '3 級']])] },
+    { mod: 'mskill', name: '怪物技能特效', note: '石像護盾泡泡、詛咒光環、胡狼衝刺線、放技能的圈', file: 'fxlib/game/look.js',
+      ctl: [['shieldA', '護盾多濃', 0, 0.6, 0.01], ['ringK', '技能圈擴多大', 0, 3, 0.05], ['dashN', '衝刺線幾條', 0, 8, 1]] },
+    { mod: 'hpbar', name: '怪的血條', note: '小怪細條、王粗條有金框；被打掉那段先白再縮', file: 'fxlib/game/look.js',
+      ctl: [['h', '小怪多粗', 2, 10, 0.5], ['col', '顏色', 'color'], ['drain', '白條縮多快', 0.002, 0.05, 0.001]] },
+    { mod: 'feel', name: '打擊停頓', note: '暴擊、重擊、王放大招時畫面停一下下（精緻守則 0.04～0.06 秒）；可以關', file: 'fxlib/game/feel.js',
+      ctl: [['stop.on', '開', 'bool'], ['stop.crit', '暴擊停幾秒', 0, 0.12, 0.005], ['stop.heavy', '重擊停幾秒', 0, 0.12, 0.005]] },
+  ],
+  王: [
+    { mod: 'boss', name: '王出場（特寫停格）', note: '每個王進畫面：時間停住、鏡頭推近、名字＋一行小字，點一下跳過', file: 'fxlib/game/boss.js',
+      ctl: [['intro.on', '開', 'bool'], ['intro.zoom', '推近幾倍', 1, 4, 0.05], ['intro.hold', '特寫幾秒', 0.3, 4, 0.05], ['intro.nameSize', '名字大小', 20, 70, 1]], skip: ['bar', 'glow', 'warn', 'h', 'hScarab'], act: 'intro' },
+    { mod: 'walk', id: 'bosswalk', name: '王走路（左右搖擺）', note: '重心左右換腳、每踩一步畫面震一下＋腳下揚灰', file: 'fxlib/game/walk.js',
+      ctl: [['boss.rot', '晃多大', 0, 0.4, 0.01], ['boss.rate', '一秒幾步', 0.5, 5, 0.1], ['boss.shake', '踩地震多大', 0, 8, 0.1], ['boss.dustN', '揚灰幾團', 0, 20, 1]], only: 'boss' },
+    { mod: 'boss', id: 'bossbar', name: '王的大血條', note: '畫面最上面一條，有王的名字', file: 'fxlib/game/boss.js',
+      ctl: [['bar.y', '位置（上下）', 30, 120, 1], ['bar.h', '多粗', 6, 24, 1], ['bar.col', '顏色', 'color']], only: 'bar' },
+    { mod: 'boss', id: 'bossult', name: '大招蓄力光＋紅色預警圈', note: '蓄力時王身上越來越亮；要打的地方先閃紅圈', file: 'fxlib/game/boss.js',
+      ctl: [['glow.a', '蓄力光多亮', 0, 1, 0.05], ['warn.r', '紅圈多大', 10, 80, 1], ['warn.blink', '紅圈閃多快', 0, 60, 1]], only: ['glow', 'warn'] },
+    { mod: 'boss', id: 'bosssize', name: '王的大小', note: '約小怪 2.5 倍（巨型聖甲蟲本來就扁，另外一個數字）', file: 'fxlib/game/boss.js',
+      ctl: [['h', '王多高', 2, 5, 0.05], ['hScarab', '巨型聖甲蟲', 1.5, 4, 0.05]], only: ['h', 'hScarab'], reload: true },
+  ],
+  武器: [
+    { mod: 'wcol', name: '子彈顏色', note: '每把武器一個預設色；有主屬性（亮的色邊）就變屬性色，形狀一樣、白芯不變', file: 'fxlib/game/weapons.js',
+      ctl: [['elemOn', '有主屬性變色', 'bool'], ['col.laser', '雷射', 'color'], ['col.tesla', '特斯拉', 'color'], ['col.mortar', '迫擊砲', 'color']] },
+    { mod: 'cooldown', name: '塔格子冷卻（灰轉彩）', note: '雷射、特斯拉、迫擊砲、聲波、冷凍、鑽頭不在戰場上了，在背包格子裡冷卻；最後 25% 蓄力，開火彈一下＋格子閃', file: 'fxlib/game/cooldown.js',
+      ctl: [['gray.sat', '多灰', 0, 1, 0.05], ['charge.at', '從幾成開始蓄力', 0.4, 0.98, 0.01], ['pop.k', '開火彈多大', 0, 0.5, 0.01]], act: 'cd' },
+    { mod: 'laser', name: '雷射', note: '一直線、白芯', file: 'fxlib/game/look.js', ctl: [['w', '多粗', 1, 12, 0.5], ['blur', '光暈', 0, 30, 1]] },
+    { mod: 'tesla', name: '特斯拉（待機電弧）', note: '頂端不規則亂閃；打怪的電弧顏色在「子彈顏色」', file: 'fxlib/game/look.js', ctl: [['on', '多常閃（越小越常）', 0, 1, 0.01], ['arcN', '電弧幾條', 0, 6, 1], ['glowA', '光多亮', 0, 1, 0.01]] },
+    { mod: 'drill', name: '電漿鑽頭', note: '越鑽越熱變粉紅', file: 'fxlib/game/look.js', ctl: [['hot', '發燙顏色', 'color'], ['w', '多粗', 1, 10, 0.5], ['tip', '尖端多大', 0, 12, 0.5]] },
+    { mod: 'mortar', name: '迫擊砲（砲彈／爆炸／光圈）', note: '砲彈實心 #ffb33a 邊 #c46a10、大小 6、短拖尾', file: 'fxlib/weapon/mortar.js', demo: 'mortar' },
+    { mod: 'sonic', name: '聲波', note: '兩道弧往前推', file: 'fxlib/game/look.js', ctl: [['w', '多粗', 1, 10, 0.5], ['spread', '張開多大', 0.3, 1.6, 0.05], ['blur', '光暈', 0, 30, 1]] },
+    { mod: 'frost', name: '冷凍砲', note: '冰彈', file: 'fxlib/game/look.js', ctl: [['r', '冰彈多大', 1, 10, 0.5], ['blur', '光暈', 0, 20, 1]] },
+    { mod: 'drone', name: '無人機', note: '飛到最前面那隻怪頭上往下打', file: 'fxlib/weapon/drone.js', demo: 'drone' },
+    { mod: 'sat', name: '衛星光炮', note: '先閃紅色瞄準圈，再一道光打下來', file: 'fxlib/weapon/sat.js', demo: 'sat' },
+    { mod: 'swarm', name: '蜂群', note: '小蜂飛出去', file: 'fxlib/game/look.js', ctl: [['h', '小蜂多大', 6, 26, 1]] },
+    { mod: 'dog', name: '機械狗咬', note: '三道爪痕', file: 'fxlib/game/look.js', ctl: [['col', '顏色', 'color'], ['w', '多粗', 1, 8, 0.5], ['gap', '爪痕間隔', 2, 14, 0.5]] },
+  ],
+  背包: [
+    { mod: 'merge', name: '合成', note: '程式碼吸進來→砰→六角形衝擊波（董事長 12/12：大小 1.05、程式碼 39、綠色衝擊波、時間 ×1.25 真的變慢）', file: 'fxlib/general/merge.js', demo: 'merge', act: 'merge' },
+    { mod: 'tierup', name: '升階', note: '整件閃白退掉；升到最高階畫面再亮一下', file: 'fxlib/general/tierup.js', demo: 'tierup', act: 'merge' },
+    { mod: 'pack', name: '格子內光（階級光暈）', note: '2 階綠、3 階紫、4 階橘、5 階彩虹慢慢轉', file: 'fxlib/game/look.js',
+      ctl: [['glow.2.a', '2 階多亮', 0, 1, 0.05], ['glow.3.a', '3 階多亮', 0, 1, 0.05], ['glowSize', '光圈大小', 0.8, 2, 0.02]], only: ['glow', 'glowSize', 'glowStops', 'rainbowStops', 'pulse', 'rainbow'] },
+    { mod: 'pack', id: 'packedge', name: '色邊＋電路光', note: '屬性色邊；接上同色遺物電路線變色呼吸', file: 'fxlib/game/look.js',
+      ctl: [['edgeW', '色邊多粗', 0, 12, 0.5], ['edgeGlow', '色邊光', 0, 20, 0.5], ['litBright', '電路亮多少', 0, 2, 0.05]], only: ['edgeW', 'edgeGlow', 'litBright', 'litSp', 'pcbScale', 'muralTint'] },
+    { mod: 'pack', id: 'packmisc', name: '拖曳提示＋星星＋道具圖', note: '拖遺物經過會被影響的格子裡面亮；星星（階數）的顏色', file: 'fxlib/game/look.js',
+      ctl: [['hotA', '拖曳格子多亮', 0, 1, 0.02], ['starColor', '星星顏色', 'color'], ['artPct', '道具圖佔格子', 0.5, 1, 0.01]], only: ['hotA', 'hotPulse', 'hotW', 'starColor', 'artPct', 'outline', 'frameIn'] },
+  ],
+  場景: [
+    { mod: 'torch', name: '火把', note: '牆上兩支（火焰之後換美術素材，那是美術線的事）', file: 'fxlib/game/look.js', ctl: [['on', '開', 'bool'], ['size', '大小', 0.3, 1.6, 0.05], ['glowA', '光多亮', 0, 0.6, 0.01]] },
+    { mod: 'base', name: '基地被打＋血條', note: '被打抖一下閃紅；血條綠色，剩 30% 變紅閃', file: 'fxlib/game/look.js', ctl: [['shake', '被打抖多大', 0, 10, 0.5], ['w', '血條多寬', 20, 100, 1], ['col', '血條顏色', 'color']], act: 'basehit' },
+    { mod: 'hacker', name: '駭客待機', note: '螢幕跑字、紅燈閃、鍵盤小火花', file: 'fxlib/game/look.js', ctl: [['lineSp', '字跑多快', 0, 30, 0.5], ['lamp', '紅燈一輪幾秒', 0.3, 3, 0.05], ['spark', '火花（越小越多）', 0, 1, 0.02]] },
+    { mod: 'scene', name: '主角大小', note: '戰鬥時主角放大', file: 'fxlib/game/scene.js', ctl: [['hero.h', '主角多高', 50, 130, 1], ['hero.fightK', '戰鬥時放大', 1, 1.8, 0.02]], skip: ['bgDim', 'bgDesat'] },
+  ],
+};
 
-const box = document.getElementById('cards'), box2 = document.getElementById('cards2'), live = [];
-for (const D of DEMOS) {
-  const base = Object.assign(clone(D.lib.P), D.extra || {});
-  const st = { D, p: clone(base), base, S: {}, t0: performance.now(), last: 0 };
-  const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = `<div class="lab"><span>${D.name}</span><small>${D.note}</small></div><div class="file">${D.file}</div><canvas></canvas><div class="ctl"></div><div class="msg"></div>`;
-  (D.cat === 2 ? box2 : box).appendChild(card);
-  st.cv = card.querySelector('canvas');
-  const ctl = card.querySelector('.ctl'), msg = card.querySelector('.msg');
-  const mkRow = ([k, lab, a, b, step], parent) => {
-    const r = document.createElement('div'); r.className = 'row';
-    const v = get(st.p, k);
-    if (a === 'color') { r.innerHTML = `<label>${lab}</label><input type="color" value="${v}">`; r.querySelector('input').oninput = e => set(st.p, k, e.target.value); }
-    else {
-      r.innerHTML = `<label>${lab}</label><input type="range" min="${a}" max="${b}" step="${step}" value="${v}"><span class="v">${v}</span>`;
-      const inp = r.querySelector('input'), out = r.querySelector('.v');
-      inp.oninput = () => { set(st.p, k, +inp.value); out.textContent = inp.value; };
-    }
-    parent.appendChild(r);
-  };
-  const build = () => {
-    ctl.innerHTML = '';
-    D.ctl.forEach(c => mkRow(c, ctl));
-    const det = document.createElement('details'); det.innerHTML = '<summary>進階</summary>'; D.adv.forEach(c => mkRow(c, det)); ctl.appendChild(det);
-    const btns = document.createElement('div'); btns.className = 'btns'; btns.innerHTML = '<button type="button" data-a="reset">回到遊戲現在的樣子</button><button type="button" data-a="copy">複製參數</button>';
-    btns.querySelector('[data-a=reset]').onclick = () => { st.p = clone(st.base); st.S = {}; build(); msg.textContent = '已回到遊戲現在用的數字'; };
-    btns.querySelector('[data-a=copy]').onclick = async () => { const txt = JSON.stringify(st.p); try { await navigator.clipboard.writeText(txt); msg.textContent = '已複製（貼給施工線就能照這組數字改）'; } catch (e) { msg.textContent = txt; } };
-    ctl.appendChild(btns);
-  };
-  build();
-  live.push(st);
+/* ---------------- 卡片 ---------------- */
+let advOpen = new Set(lsGet(LS.adv, []));
+let cat = lsGet(LS.cat, '怪'); if (!CARDS[cat]) cat = '怪';
+const cardsBox = document.getElementById('cards'), live = [];
+function inScope(C, path) {
+  const top = path.split('.')[0];
+  if (C.only) return [].concat(C.only).includes(top);
+  if (C.skip) return !C.skip.includes(top);
+  return true;
 }
-let vis = new Set(live);
-if ('IntersectionObserver' in window) { vis = new Set(); const io = new IntersectionObserver(es => es.forEach(e => { const s = live.find(q => q.cv === e.target); if (s) e.isIntersecting ? vis.add(s) : vis.delete(s); })); live.forEach(s => io.observe(s.cv)); }
+function mkRow(C, [k, lab, a, b, step], parent) {
+  const r = document.createElement('div'); r.className = 'row';
+  const v = getP(cur[C.mod], k);
+  if (v === undefined) return;
+  const set = val => { setP(cur[C.mod], k, val); changed(C.mod); if (C.reload) msg('王的大小要重新播才看得到（按「重播」）'); };
+  if (a === 'color' || (typeof v === 'string' && a == null)) {
+    r.innerHTML = `<label>${lab}</label><input type="color" value="${v.length === 4 ? '#' + [...v.slice(1)].map(c => c + c).join('') : v.slice(0, 7)}">`;
+    r.querySelector('input').oninput = e => set(e.target.value);
+  } else if (a === 'bool' || typeof v === 'boolean') {
+    r.innerHTML = `<label>${lab}</label><input type="checkbox" ${v ? 'checked' : ''}>`;
+    r.querySelector('input').onchange = e => set(e.target.checked);
+  } else if (a === 'sel') {
+    r.innerHTML = `<label>${lab}</label><select>${b.map(([val, n]) => `<option value="${val}" ${String(val) === String(v) ? 'selected' : ''}>${n}</option>`).join('')}</select>`;
+    r.querySelector('select').onchange = e => set(typeof v === 'number' ? +e.target.value : e.target.value);
+  } else {
+    if (a == null) [a, b, step] = range(v);
+    const mx = Math.max(b, v), mn = Math.min(a, v);
+    r.innerHTML = `<label>${lab}</label><input type="range" min="${mn}" max="${mx}" step="${step}" value="${v}"><span class="v">${+(+v).toFixed(3)}</span>`;
+    const inp = r.querySelector('input'), out = r.querySelector('.v');
+    inp.oninput = () => { set(+inp.value); out.textContent = inp.value; };
+  }
+  parent.appendChild(r);
+}
+function buildCard(C) {
+  const id = C.id || C.mod, D = C.demo ? DEMO[C.demo] : null;
+  const card = document.createElement('div'); card.className = 'card'; card.dataset.id = id;
+  card.innerHTML = `<div class="lab">${C.name}</div><div class="note">${C.note}</div><div class="file">${C.file}</div><div class="ctl"></div>`;
+  const ctl = card.querySelector('.ctl');
+  const ctlList = C.ctl || (D ? D.ctl.slice(0, 4) : []);
+  const used = new Set(ctlList.map(c => c[0]));
+  ctlList.forEach(c => mkRow(C, c, ctl));
+  const det = document.createElement('details'); det.innerHTML = '<summary>進階</summary>';
+  if (advOpen.has(id)) det.open = true;
+  det.ontoggle = () => { det.open ? advOpen.add(id) : advOpen.delete(id); lsSet(LS.adv, [...advOpen]); };
+  const advList = (C.adv || []).concat(D ? D.ctl.slice(4).concat(D.adv) : []).filter(c => !used.has(c[0]));
+  advList.forEach(c => { used.add(c[0]); mkRow(C, c, det); });
+  for (const p of leaves(cur[C.mod])) if (!used.has(p) && inScope(C, p)) mkRow(C, [p, niceName(p)], det);
+  if (D) { // 單獨播：舊的 fxlib 小格（不靠遊戲）
+    const box = document.createElement('div'); box.style.margin = '6px -12px 0';
+    const cv = document.createElement('canvas'); box.appendChild(cv); det.appendChild(box);
+    live.push({ D, cv, S: {}, t0: performance.now(), last: 0, card, mod: C.mod });
+  }
+  ctl.appendChild(det);
+  const btns = document.createElement('div'); btns.className = 'btns';
+  btns.innerHTML = '<button type="button" data-a="reset">回到遊戲現在的樣子</button>' + (C.act ? '<button type="button" data-a="act">再播一次</button>' : '');
+  btns.querySelector('[data-a=reset]').onclick = () => {
+    const keep = clone(GAME[C.mod]);
+    if (C.only || C.skip) { for (const p of leaves(keep)) if (inScope(C, p) || used.has(p)) setP(cur[C.mod], p, clone(getP(keep, p))); for (const p of Object.keys(keep)) if (Array.isArray(keep[p]) && inScope(C, p)) cur[C.mod][p] = clone(keep[p]); }
+    else cur[C.mod] = keep;
+    changed(C.mod); showCat(cat); msg(`「${C.name}」回到遊戲現在的樣子`);
+  };
+  const act = btns.querySelector('[data-a=act]'); if (act) act.onclick = () => ACTS[C.act] && ACTS[C.act]();
+  ctl.appendChild(btns);
+  return card;
+}
+function showCat(k) {
+  cat = k; lsSet(LS.cat, k);
+  for (const b of document.querySelectorAll('#cats button')) b.classList.toggle('on', b.dataset.k === k);
+  live.length = 0; cardsBox.innerHTML = '';
+  for (const C of CARDS[k]) cardsBox.appendChild(buildCard(C));
+}
+const catsBox = document.getElementById('cats');
+for (const k of Object.keys(CARDS)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.k = k; b.textContent = k; b.onclick = () => { if (k !== cat) { showCat(k); scene(k); } }; catsBox.appendChild(b); }
+
+/* ---------------- 單獨播的小格 ---------------- */
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 function loop(now) {
-  for (const st of vis) {
+  for (const st of live) {
+    if (!st.cv.offsetParent) continue;
     const t = (now - st.t0) / 1000, W = st.cv.clientWidth, H = st.cv.clientHeight;
     st.S.dt = Math.min(0.05, Math.max(0, t - st.last)); st.last = t;
     if (st.cv.width !== Math.round(W * dpr)) { st.cv.width = Math.round(W * dpr); st.cv.height = Math.round(H * dpr); }
     const c = st.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
-    try { st.D.run(c, W, H, t, st.p, st.S); } catch (e) { if (!st.err) { st.err = 1; console.error(e); } }
+    const p = Object.assign(clone(cur[st.mod]), st.D.extra && !(Object.keys(st.D.extra)[0] in cur[st.mod]) ? st.D.extra : {});
+    try { st.D.run(c, W, H, t, p, st.S); } catch (e) { if (!st.err) { st.err = 1; console.error(e); } }
   }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+/* ---------------- 上面的遊戲畫面 ---------------- */
+const stage = document.getElementById('stage'), gf = document.getElementById('gf'), sceneBar = document.getElementById('sceneBar');
+let crop = { y: 0, h: 420 }, sceneKind = cat, bossCh = 9, watchT = 0;
+function fit() {
+  const W = stage.parentElement.clientWidth, maxH = Math.max(200, window.innerHeight * (sceneKind === '武器' ? 0.55 : 0.42));
+  const k = Math.min(W / 390, maxH / crop.h);
+  stage.style.width = Math.round(390 * k) + 'px'; stage.style.height = Math.round(crop.h * k) + 'px';
+  gf.style.transform = `scale(${k}) translate(0, ${-crop.y}px)`;
+}
+window.addEventListener('resize', fit);
+function rectOf(sel) { const w = gw(); const e = w && w.document.querySelector(sel); return e ? e.getBoundingClientRect() : null; }
+function setCrop(kind) {
+  if (stage.classList.contains('touch')) return;
+  const f = rectOf('#fieldCanvas'), p = rectOf('#packCanvas');
+  if (!f) return;
+  if (kind === '背包' && p) crop = { y: Math.max(0, p.top - 70), h: p.bottom - p.top + 80 };
+  else if (kind === '武器' && p) crop = { y: f.top, h: p.bottom - f.top + 4 };
+  else crop = { y: f.top, h: f.height };
+  fit();
+}
+const WEAPONS = { 怪: [['laser', 2], ['tesla', 1], ['mortar', 1], ['frost', 1], ['drone', 2], ['dog', 1]], 王: [['laser', 3], ['mortar', 2], ['tesla', 2], ['drone', 2], ['dog', 2], ['frost', 2]],
+  武器: [['laser', 2], ['tesla', 2], ['mortar', 2], ['sonic', 1], ['frost', 1], ['drill', 1], ['drone', 2], ['sat', 1], ['swarm', 1], ['dog', 1]], 場景: [['drone', 1], ['dog', 1]],
+  背包: [['laser', 1], ['tesla', 2], ['mortar', 3], ['drone', 4], ['frost', 5], ['dog', 2], ['sun', 1], ['eye', 2]] };
+function scene(kind) {
+  sceneKind = kind; const w = gw(); if (!w || !w.PHK) return;
+  try {
+    const P = w.PHK, M = P.META;
+    M.cuts = ['intro']; M.tut = true; M.runs = 3; M.adSeen = 0; P.SETTINGS.cdSkin = P.SETTINGS.cdSkin || 'gray';
+    w.document.querySelectorAll('#loginScreen').forEach(e => e.classList.add('hidden'));
+    P.beginRun(1);
+    const G = P.G; G.items = [];
+    for (const [id, t] of WEAPONS[kind]) { if (!w.eval('ITEMS')[id]) continue; const s = P.findSpot(id); if (s) G.items.push(w.eval('makeItem')(id, t, s.x, s.y, s.rot || 0)); }
+    G.life = G.maxLife = kind === '場景' ? 60 : 1e7; P.renderUI();
+    if (kind !== '背包') { G.wave = kind === '王' ? bossCh * 5 : kind === '場景' ? 3 : 8; P.startWave(); }
+    hideTalk();
+  } catch (e) { console.error(e); }
+  setTimeout(() => setCrop(kind), 60);
+  bar(kind);
+}
+function hideTalk() { const w = gw(); if (w) w.document.querySelectorAll('#bossTalk,#cutScreen,#loginScreen,#bossPreview,#tutBox').forEach(e => e.classList.add('hidden')); }
+// 一直播：打完了就重來、基地血補滿
+function watch() {
+  const w = gw(); if (!w || !w.PHK) return;
+  const G = w.PHK.G; hideTalk(); setCrop(sceneKind);
+  if (sceneKind === '背包') return;
+  if (G.phase !== 'fight') { scene(sceneKind); return; }
+  if (sceneKind !== '場景') G.life = G.maxLife;
+  else if (G.life < G.maxLife * 0.15) G.life = G.maxLife;
+}
+const ACTS = {
+  intro() { scene('王'); },
+  cd() { const w = gw(); if (w && w.PHK) for (const it of w.PHK.G.items) it.cd = 0.01; },
+  merge() { const w = gw(); if (!w || !w.PHK) return; const its = w.PHK.G.items; if (!its.length) return; const it = its[Math.floor(Math.random() * its.length)]; it.flash = FXLIB.tierup.P.start; w.PHK.mergeFx(it); },
+  basehit() { const w = gw(); if (!w) return; try { w.eval('G.hurt=FXLIB.base.P.hurtT;G.baseShake=0.22'); } catch (e) { /* 無 */ } },
+};
+function bar(kind) {
+  sceneBar.innerHTML = '';
+  const add = (txt, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = txt; b.onclick = fn; sceneBar.appendChild(b); return b; };
+  add('重播', () => scene(kind));
+  if (kind === '王') {
+    const s = document.createElement('select');
+    for (let i = 1; i <= 12; i++) s.innerHTML += `<option value="${i}" ${i === bossCh ? 'selected' : ''}>第 ${i} 章的王</option>`;
+    s.onchange = () => { bossCh = +s.value; scene('王'); }; sceneBar.appendChild(s);
+  }
+  if (kind === '武器') {
+    const w = gw(), s = document.createElement('select'), C = FXLIB.cooldown.P;
+    s.innerHTML = C.styles.map(k => `<option value="${k}">冷卻：${C.names[k]}</option>`).join('');
+    if (w && w.PHK) s.value = w.PHK.SETTINGS.cdSkin || 'gray';
+    s.onchange = () => { const w2 = gw(); if (w2 && w2.PHK) w2.PHK.SETTINGS.cdSkin = s.value; }; sceneBar.appendChild(s);
+  }
+  if (kind === '背包') add('合成一下', ACTS.merge);
+  if (kind === '場景') add('基地被打', ACTS.basehit);
+  add('手指操作：關', e => { const on = stage.classList.toggle('touch'); e.target.textContent = '手指操作：' + (on ? '開' : '關'); });
+}
+gf.onload = () => {
+  const w = gw();
+  const ready = () => {
+    if (!w.PHK || !w.FXLIB) { setTimeout(ready, 150); return; }
+    pushAll(); scene(cat); clearInterval(watchT); watchT = setInterval(watch, 500);
+  };
+  ready();
+};
+gf.src = 'index.html?panel=1&test=1';
+fit();
+
+/* ---------------- 全部設定：複製、讀入、存檔、讀檔、匯出匯入、存成遊戲設定 ---------------- */
+const msgEl = document.getElementById('msg'), modal = document.getElementById('modal'), mbox = document.getElementById('mbox');
+function msg(t) { msgEl.textContent = t; }
+function openModal(html) { mbox.innerHTML = html; modal.classList.remove('hidden'); }
+function closeModal() { modal.classList.add('hidden'); }
+modal.onclick = e => { if (e.target === modal) closeModal(); };
+async function copyText(t) { try { await navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
+function textModal(title, say, text, okTxt, onOk) {
+  openModal(`<h3>${title}</h3><p>${say}</p><textarea id="mt"></textarea><div class="btns">${onOk ? `<button type="button" id="mok">${okTxt}</button>` : '<button type="button" id="mcp">複製</button>'}<button type="button" id="mx">關掉</button></div>`);
+  const ta = document.getElementById('mt'); ta.value = text || '';
+  document.getElementById('mx').onclick = closeModal;
+  const cp = document.getElementById('mcp'); if (cp) cp.onclick = async () => { ta.select(); const ok = await copyText(ta.value); cp.textContent = ok ? '已複製' : '請長按文字自己複製'; };
+  const ok = document.getElementById('mok'); if (ok) ok.onclick = () => onOk(ta.value);
+}
+function parseCfg(t) {
+  t = String(t || '').replace(/^[\s\S]*?FXLIB_CONFIG\s*=\s*/, '').replace(/;\s*$/, '').trim();
+  const o = JSON.parse(t); if (!o || typeof o !== 'object') throw new Error('不是設定');
+  return o;
+}
+function useCfg(cfg, what) { cur = fromCfg(cfg); pushAll(); lsSet(LS.cur, toCfg()); showCat(cat); msg(what); }
+const cfgText = () => '// 遊戲畫面設定檔（工單26）：fxlib.html 按「存成遊戲設定」跳出來的整段文字，原封不動貼進這個檔案就好。\n// 只寫跟預設值不一樣的地方；空的＝全部用預設（各特效檔案裡的 P）。遊戲一打開就照這裡的數字畫。\nwindow.FXLIB_CONFIG = ' + JSON.stringify(toCfg(), null, 2) + ';\n';
+document.getElementById('bCfg').onclick = () => textModal('存成遊戲設定', '下面整段就是遊戲的設定檔 <b>fxlib/config.js</b>。按「複製」，貼給施工線（或整段蓋掉那個檔案），遊戲一打開就照這組數字畫。', cfgText());
+document.getElementById('bCopy').onclick = async () => { const t = JSON.stringify(toCfg()); msg(await copyText(t) ? '已複製全部設定（貼給施工線就能照這組改）' : t); };
+document.getElementById('bLoad').onclick = () => textModal('讀入設定', '把「複製全部設定」或「存成遊戲設定」的文字貼進來。', '', '讀入', t => { try { useCfg(parseCfg(t), '已讀入設定'); closeModal(); } catch (e) { alert('看不懂這段文字：' + e.message); } });
+document.getElementById('bResetAll').onclick = () => { if (confirm('全部回到遊戲現在的樣子？（存檔不會刪）')) useCfg(gameCfg(), '全部回到遊戲現在的樣子'); };
+const saves = () => lsGet(LS.saves, {});
+document.getElementById('bSave').onclick = () => {
+  openModal('<h3>存檔</h3><p>取個名字（同名會蓋掉）</p><input type="text" id="mn" placeholder="例如：爆炸大一點"><div class="btns"><button type="button" id="mok">存</button><button type="button" id="mx">關掉</button></div>');
+  document.getElementById('mx').onclick = closeModal;
+  document.getElementById('mok').onclick = () => { const n = document.getElementById('mn').value.trim(); if (!n) return; const s = saves(); s[n] = { cfg: toCfg(), at: new Date().toLocaleString('zh-TW') }; lsSet(LS.saves, s); closeModal(); msg(`已存成「${n}」`); };
+};
+function openList() {
+  const s = saves(), names = Object.keys(s);
+  openModal(`<h3>讀檔</h3><div class="slot"><span>遊戲現在的樣子</span><button type="button" data-g="1">讀</button></div>${names.map((n, i) => `<div class="slot"><span>${n.replace(/</g, '&lt;')}<br><small style="color:#9a90b8">${s[n].at || ''}</small></span><button type="button" data-l="${i}">讀</button><button type="button" class="del" data-d="${i}">刪</button></div>`).join('')}${names.length ? '' : '<p>還沒有存檔。</p>'}<p>Safari 和加到主畫面的 App 存檔是分開的，要搬就用「匯出存檔」「匯入存檔」。</p><div class="btns"><button type="button" id="mx">關掉</button></div>`);
+  document.getElementById('mx').onclick = closeModal;
+  mbox.querySelector('[data-g]').onclick = () => { useCfg(gameCfg(), '已讀「遊戲現在的樣子」'); closeModal(); };
+  mbox.querySelectorAll('[data-l]').forEach(b => { b.onclick = () => { const n = names[+b.dataset.l]; useCfg(s[n].cfg, `已讀「${n}」`); closeModal(); }; });
+  mbox.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { const n = names[+b.dataset.d]; if (!confirm(`刪掉「${n}」？`)) return; const s2 = saves(); delete s2[n]; lsSet(LS.saves, s2); openList(); }; });
+}
+document.getElementById('bOpen').onclick = openList;
+document.getElementById('bExport').onclick = () => textModal('匯出存檔', '全部存檔變成一段文字，複製起來，到另一邊按「匯入存檔」貼上。', JSON.stringify(saves()));
+document.getElementById('bImport').onclick = () => textModal('匯入存檔', '貼上「匯出存檔」的文字（同名的會蓋掉）。', '', '匯入', t => { try { const o = JSON.parse(t); const s = saves(); let n = 0; for (const k of Object.keys(o)) if (o[k] && o[k].cfg) { s[k] = o[k]; n++; } lsSet(LS.saves, s); closeModal(); msg(`匯入了 ${n} 個存檔`); } catch (e) { alert('看不懂這段文字'); } });
+
+showCat(cat);
 </script>
 </body>
 </html>

@@ -621,3 +621,9 @@ body.fight-b .dmg-btn { font-size: 17px; border-radius: 12px; }
 #monCard .nw-txt img.ic { width: auto; height: 14px; vertical-align: -3px; }
 .speed-btn .sp-tv { font-size: 10px; margin-right: 1px; vertical-align: 1px; }
 body.cheat-open .toast { z-index: 99; } /* 工單23：作弊面板開著時提示字不要被面板蓋住 */
+/* 工單26：冷卻造型（五顆，換行） */
+.set-row.cd-row { height: auto; align-items: flex-start; padding: 4px 0; gap: 8px; }
+.set-row.cd-row span { padding-top: 6px; flex: none; }
+#segCd { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+#segCd button { padding: 0 8px; font-size: 13px; }
+#segCd button.locked { opacity: 0.55; }

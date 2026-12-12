@@ -7,12 +7,14 @@
   const FXLIB = root.FXLIB = root.FXLIB || {};
   const P = {
     color: '#ffffff', // 閃的顏色
-    dur: 0.16,        // 閃多久（秒）
-    gain: 7,          // 亮度：剩下時間 × gain＝蓋上去的濃度
-    maxA: 0.92,       // 最濃到多少
-    shakeDur: 0.18,   // 抖多久（秒）
-    shakeAmp: 3.2,    // 抖多大（像素）
-    shakeFreq: 90,    // 抖多快
+    // 工單26：董事長 12/12 16:34 調的是 dur 0.26、gain 14、maxA 0.64；照「特效精緻守則」閃白縮短到 0.08 秒、閃得更亮（太久會像暈眩）
+    dur: 0.08,        // 閃多久（秒）
+    gain: 14,         // 亮度：剩下時間 × gain＝蓋上去的濃度
+    maxA: 0.9,        // 最濃到多少
+    glowA: 0.35,      // 工單26：外面再加一圈同色的光（疊加發光；0＝不要）
+    shakeDur: 0.16,   // 抖多久（秒）（董事長 16:34）
+    shakeAmp: 10,     // 抖多大（像素）（董事長 16:34）
+    shakeFreq: 55,    // 抖多快（董事長 16:34）
   };
   const cache = new Map(); // 圖＋顏色 → 剪影
   function silhouette(img, color) {
@@ -39,7 +41,13 @@
       const a = FXLIB.hit.alpha(flash, p);
       if (!img || a <= 0) return;
       const a0 = ctx.globalAlpha;
-      ctx.globalAlpha = a0 * a; ctx.drawImage(silhouette(img, p.color), x, y, w, h); ctx.globalAlpha = a0;
+      const sil = silhouette(img, p.color);
+      if (p.glowA > 0) { // 工單26：外圈光暈（剪影放大一點、疊加）
+        const k = 0.08, gco = ctx.globalCompositeOperation;
+        ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a0 * a * p.glowA;
+        ctx.drawImage(sil, x - w * k / 2, y - h * k / 2, w * (1 + k), h * (1 + k)); ctx.globalCompositeOperation = gco;
+      }
+      ctx.globalAlpha = a0 * a; ctx.drawImage(sil, x, y, w, h); ctx.globalAlpha = a0;
     },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

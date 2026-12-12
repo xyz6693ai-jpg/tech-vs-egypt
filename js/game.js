@@ -675,7 +675,8 @@ function elemFxScore() {
 }
 function calcElemLv() {
   const sc = elemFxScore(), L = ELEM_FX_LV, out = {};
-  for (const k of ELEM_KEYS) out[k] = G.elemLvForce && G.elemLvForce[k] ? G.elemLvForce[k] : sc[k] >= L.lv3 ? 3 : sc[k] >= L.lv2 ? 2 : 1;
+  const F = FXLIB.aura.P.force; // 工單26：控制台可以強制幾級（0＝照算的）
+  for (const k of ELEM_KEYS) out[k] = F ? F : G.elemLvForce && G.elemLvForce[k] ? G.elemLvForce[k] : sc[k] >= L.lv3 ? 3 : sc[k] >= L.lv2 ? 2 : 1;
   G.elemScore = sc;
   FX.ELEM_LV = out;
   return out;
@@ -848,6 +849,7 @@ function swarmOut(it) {
 }
 // 子彈從武器身上射出去
 function muzzle(w) {
+  if (isTower(w)) { w.popT = FXLIB.cooldown.P.pop.t; return cellMuzzle(w); } // 工單26：塔在背包格子裡：子彈從那格射出去，格子亮一下
   const p0 = weaponSpots().get(w.uid);
   if (!p0) return { x: PLAYER_X + 18, y: PLAYER_Y - 40 };
   const p = (p0.it.id === 'drone' && droneSpot(p0)) || satBase(p0); // 工單25：無人機在怪頭上、衛星在巡航
@@ -855,6 +857,31 @@ function muzzle(w) {
   const f = G.wfx.get(w.uid); if (f) f.kick = 1;
   return p.fly ? { x: p.x + p.size * 0.35, y: p.y + Math.sin(G.time * 2.4 + w.uid) * 3 } : { x: p.x + p.size * 0.35, y: p.y - p.size * 0.55 };
 }
+// 工單26：主角（駭客）畫多高：商店 84，戰鬥時放大（塔不站戰場了，主角放大一點）
+function heroH() { const H = FXLIB.scene.P.hero; return H.h * (1 + (H.fightK - 1) * fieldK); }
+/* ---------------- 工單26：塔改成背包格子（挑款頁 A：冷卻畫在戰鬥時縮小的背包格子上） ---------------- */
+function isTower(it) { return ITEMS[it.id].kind === 'atk' && !FLY_WEAPONS.has(it.id) && it.id !== 'dog'; }
+// 那件武器在背包格子上的位置（換成戰場座標；在戰場下面，子彈從下面飛進戰場）
+function cellMuzzle(w) {
+  const { gx, gy } = gridOrigin(), cs = cellsOf(w);
+  const x0 = Math.min(...cs.map(c => c[0])), x1 = Math.max(...cs.map(c => c[0])) + 1, y0 = Math.min(...cs.map(c => c[1]));
+  const lx = gx + (x0 + x1) / 2 * CELL, ly0 = gy + y0 * CELL;
+  const pr = packCanvas.getBoundingClientRect(), fr = fieldCanvas.getBoundingClientRect();
+  if (!pr.width || !fr.width) return { x: PLAYER_X + 18, y: FIELD_H + 10 };
+  const kx = FIELD_W / fr.width;
+  return { x: (pr.left + lx * pr.width / PACK_W - fr.left) * kx, y: (pr.top + ly0 * pr.height / PACK_H - fr.top) * kx, cell: true };
+}
+// 子彈顏色：預設色；有主屬性（亮的色邊）換屬性色（工單26 二之二）
+function wColor(w) { const s = wstats(w); return FXLIB.wcol.of(w.id, fxMainElem(s.elem), ELEMS); }
+// 冷卻造型：設定裡選的；沒解鎖就用灰轉彩（測試模式全開）
+function cdSkin() { const k = SETTINGS.cdSkin || 'gray'; return cdSkinOpen(k) ? k : 'gray'; }
+// 工單26：冷卻造型照順序解鎖，每種累積看 10 次廣告（圓圈 10、能量格 20、掃描填滿 30、邊框跑光 40；遊戲裡任何廣告都算，是原本獎勵之外額外送的）；測試模式全開
+function cdSkinNeed(k) { return Math.max(0, FXLIB.cooldown.P.styles.indexOf(k)) * FXLIB.cooldown.P.adUnlock; }
+function cdSkinOpen(k) { return k === 'gray' || (typeof testMode !== 'undefined' && testMode.on) || (META.adSeen || 0) >= cdSkinNeed(k); }
+// 背包上的塔：冷卻（灰轉彩等）、蓄力、開火閃；drawItem 之前／之後各叫一次
+function towerCdBox(it, gx, gy) { return { x: gx + it.x * CELL, y: gy + it.y * CELL, w: it.w * CELL, h: it.h * CELL }; }
+function towerCdP(it) { if (!(fieldK > 0.5 && G.phase === 'fight') || !isTower(it) || it.offT > 0) return null; const ev = wstats(it).every; return Math.max(0, Math.min(1, 1 - Math.max(0, it.cd) / ev)); }
+
 // 基地被打：抖一下＋閃紅＋小火花；首領打到整個畫面輕輕震
 function fxBaseHit(m, blocked) {
   ensureFx();
@@ -1125,6 +1152,7 @@ function updateFireTalents(dt) {
 function hit(m, dmg, crit, w, s, noJump = false) {
   if (m.hp <= 0) return;
   if (MONSTERS[m.type].evade && Math.random() < MONSTERS[m.type].evade) { fxMiss(m); return; } // 工單17 N08 冥界黑貓：20% 閃避
+  if (crit) hitStop('crit'); // 工單26：暴擊時戰場停一下（打擊停頓，只是畫面）
   const R = ELEM_RULE, TR = TALENT_RULE;
   const slowed = m.slowT > 0 || m.frozenT > 0;
   const wd = w && ITEMS[w.id];
@@ -1201,7 +1229,7 @@ function hurtBase(m, raw) {
   }
   G.life -= atk;
   G.killer = m.type; // 工單23：每局紀錄「被誰打倒」
-  G.hurt = 0.25;
+  G.hurt = FXLIB.base.P.hurtT;
   fxBaseHit(m, false);
   G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 72, txt: `-${fmtNum(atk)}`, color: '#ff4d6a', size: 20, t: 0.8, max: 0.8, pop: 0.12 });
   if (G.life <= 0) { lose(); return G.phase !== 'fight'; }
@@ -1404,9 +1432,10 @@ function fire(w) {
   const t = targets[0];
   const mz = muzzle(w), fromY = mz.y;
   w.flash = 0.6;
+  const col = wColor(w); // 工單26：子彈顏色（有主屬性就換屬性色，形狀不變）
   switch (d.fire) {
     case 'shot': // 單體子彈（無人機連射、冷凍砲冰彈）
-      G.shots.push({ x: mz.x, y: fromY + rand(-2, 2), target: t, dmg, crit, src: w, st: s, spd: d.shotSpd || 600, kind: d.shotKind });
+      G.shots.push({ x: mz.x, y: fromY + rand(-2, 2), target: t, dmg, crit, src: w, st: s, spd: d.shotSpd || 600, kind: d.shotKind, col });
       break;
     case 'swarm': { // 三架小無人機各追一隻
       // 工單14 追加：3 隻小蜂飛到後排，各打不同的怪（從最後面的往前挑）
@@ -1427,7 +1456,7 @@ function fire(w) {
       const band = d.band * s.area;
       // 工單23：光束從砲口一直線打向那隻怪，延長到戰場右邊（不再拐直角彎）
       const ex = FIELD_W + 10, ey = mz.y + (t.y - mz.y) * (ex - mz.x) / Math.max(20, t.x - mz.x);
-      G.beams.push({ kind: 'laser', x1: mz.x, y1: mz.y, x2: ex, y2: ey, w: band * laneK(), t: 0.2, max: 0.2 });
+      G.beams.push({ kind: 'laser', x1: mz.x, y1: mz.y, x2: ex, y2: ey, w: band * laneK(), t: 0.2, max: 0.2, col });
       for (const m of targets) if (Math.abs(ly(m) - ly(t)) <= band) hit(m, dmg, crit, w, s);
       break;
     }
@@ -1446,7 +1475,7 @@ function fire(w) {
         hitList.push(best); cur = best;
       }
       for (const m of hitList) {
-        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y - 8, t: 0.24, max: 0.24 });
+        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y - 8, t: 0.24, max: 0.24, col });
         m.zapT = 0.5;
         last = m;
         hit(m, dmg, crit, w, s);
@@ -1454,11 +1483,11 @@ function fire(w) {
       break;
     }
     case 'shell': // 範圍爆炸：砲彈飛過去落地才炸
-      G.shells.push({ x0: mz.x, y0: fromY - 4, x1: t.x - 10, y1: t.y, ly1: ly(t), f: 0, dmg, crit, src: w, st: s, r: s.radius });
+      G.shells.push({ x0: mz.x, y0: fromY - 4, x1: t.x - 10, y1: t.y, ly1: ly(t), f: 0, dmg, crit, src: w, st: s, r: s.radius, col });
       break;
     case 'ring': { // 震一圈，前排往後推
       const r = (t.x - PLAYER_X) + d.reach * s.area;
-      G.beams.push({ kind: 'ring', x1: mz.x, y1: mz.y, x2: 0, y2: 0, r: Math.max(20, r - (mz.x - PLAYER_X)), t: 0.45, max: 0.45 });
+      G.beams.push({ kind: 'ring', x1: mz.x, y1: mz.y, x2: 0, y2: 0, r: Math.max(20, r - (mz.x - PLAYER_X)), t: 0.45, max: 0.45, col });
       for (const m of [...G.monsters]) {
         if (m.hp <= 0 || m.x - PLAYER_X > r) continue;
         hit(m, dmg, crit, w, s);
@@ -1475,7 +1504,8 @@ function fire(w) {
       if (!G.drills) G.drills = [];
       // 工單13 補做：塔上的鑽頭（A99-top）飛出去，底座上再長一顆（fxDrawDrillWeapon 看 _drillShot）
       w._drillShot = G.time; w._drillEvery = s.every;
-      G.drills.push({ x: sp ? sp.x + 13 : PLAYER_X + 30, lane, ly: ly(t), y0: sp ? sp.y - sp.size * 0.8 : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
+      const dm = isTower(w) ? muzzle(w) : null; // 工單26：鑽頭從背包格子飛出去
+      G.drills.push({ x: dm ? dm.x : sp ? sp.x + 13 : PLAYER_X + 30, lane, ly: ly(t), y0: dm ? dm.y : sp ? sp.y - sp.size * 0.8 : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
       break;
     }
     case 'sky': { // 全場一起扣血
@@ -1488,7 +1518,7 @@ function fire(w) {
       }
       const sm = satMuzzle(w); // 砲口朝下：光從砲口打下去
       for (const m of list) {
-        G.beams.push({ kind: 'sky', x0: sm.x, y0: sm.y, x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.5, max: 0.5 });
+        G.beams.push({ kind: 'sky', x0: sm.x, y0: sm.y, x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.5, max: 0.5, col });
         hit(m, dmg, crit, w, s);
       }
       G.flashSky = 0.2;
@@ -1579,9 +1609,10 @@ function droneSpot(p) {
 function satBase(p) {
   if (!p || p.it.id !== 'sat') return p;
   const sats = [...weaponSpots().values()].filter(q => q.it.id === 'sat'), i = Math.max(0, sats.indexOf(p));
-  const home = 66 + i * 34, cx = FXLIB.sat.cruiseX(FIELD_W * 0.5, FIELD_W, G.time, i * 2.1);
-  return Object.assign({}, p, { x: home + (cx - home) * fieldK });
+  const home = SAT_HOME.x + i * SAT_HOME.gap, cx = FXLIB.sat.cruiseX(FIELD_W * 0.5, FIELD_W, G.time, i * 2.1);
+  return Object.assign({}, p, { x: home + (cx - home) * fieldK, y: p.y + SAT_HOME.dy * (1 - fieldK) }); // 工單26：商店時往左下挪開「第1波／共60波」
 }
+const SAT_HOME = { x: 30, gap: 30, dy: 16 };
 /* ---------------- 衛星光炮（工單13 補做）：A98 平常從砲口往下射；每幾次換 A98-1 橫掃 ---------------- */
 const SWEEP_T = { down: 0.3, beam: 0.75, hold: 0.95, end: 1.3 }; // 幾秒時：飛到低處、雷射掃到底、掃完、飛回原位
 // 武器在戰場上畫多大（跟 fxDrawWeapon 同一個算法）
@@ -1678,6 +1709,7 @@ function update(dt) {
   G.time += dt;
   ensureFx();
   G.screenShake = Math.max(0, G.screenShake - dt); G.baseShake = Math.max(0, G.baseShake - dt);
+  if (G.stepShake > 0) G.stepShake -= dt;
   for (const f of G.wfx.values()) f.kick = Math.max(0, f.kick - dt * 6);
   for (const c of G.corpses) c.t -= dt;
   G.corpses = G.corpses.filter(c => c.t > 0);
@@ -1695,7 +1727,7 @@ function update(dt) {
       if (m.puddleT <= 0 && G.puddles.length < 30) { m.puddleT = 0.6; G.puddles.push({ x: m.x + rand(-3, 3), y: m.y + MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - 1, r: MONSTERS[m.type].size * rand(0.6, 0.9), t: 2.4 + tal('puddleTime') }); }
     }
   }
-  for (const it of G.items) it.flash = FXLIB.tierup.tick(it.flash, dt); // 工單24：升階閃白在特效庫 fxlib/general/tierup.js
+  for (const it of G.items) { it.flash = FXLIB.tierup.tick(it.flash, dt); if (it.popT > 0) it.popT -= dt; } // 工單24：升階閃白在特效庫 fxlib/general/tierup.js
   G.hurt = Math.max(0, G.hurt - dt);
   G.shield = Math.max(0, (G.shield || 0) - dt);
   if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
@@ -1792,6 +1824,7 @@ function update(dt) {
       if (m.curseT > 0) m.curseT -= dt;
       if (m.slowT > 0) m.slowT -= dt;
       if (m.fslowT > 0) m.fslowT -= dt;
+      if (def.boss) bossStepFx(m);
       if (def.boss) bossTick(m, dt); // 工單20：王的蓄力、招式（冰住、咬住也照樣蓄力）
       if (G.berserk) { if (m.frozenT > 0) fxIceBreak(m); m.slowT = 0; m.fslowT = 0; m.frozenT = 0; m.stunT = 0; } // 狂暴的怪不怕變慢、冰凍、被咬停
       if (m.frozenT > 0) { m.frozenT -= dt; if (m.frozenT <= 0) { fxIceBreak(m); if (tal('frozenDmg')) m.slowT = TALENT_RULE.iceSlowTime + tal('slowTime'); } continue; } // 冰凍：不走也不打；解凍時冰晶碎掉（ICE10 解凍後減速重置）
@@ -1810,6 +1843,7 @@ function update(dt) {
         const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;             // CUR09 沉重枷鎖
         m.x -= m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * (m.dashT > 0 ? 1 + MON_SKILL.dash.spdUp : 1) * (def.skill === 'dive' && m.age < MON_SKILL.dive.time ? 1 + MON_SKILL.dive.spdUp : 1) * (def.boss ? bossSpdMul(m) : 1) * dt;
         m.attacking = false;
+        m.waiting = false; // 工單26：排過隊、被擊退後又往前走，要清掉「排隊中」，不然 fxPose 以為沒在走（滑行、沒有走路動作）
       } else if (!m.attacking && attackers >= BAL.gate) {
         m.waiting = true; // 排隊等
       } else {
@@ -1824,7 +1858,7 @@ function update(dt) {
           // 受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪打基地 -10%
           let mul = 1;
           if (def.skill === 'smash' && ++m.hitN % 3 === 0) { // 工單17 N01 黑曜石巨蠍：每第 3 下重擊 ×1.5
-            mul = MON_SKILL.smash.mul;
+            mul = MON_SKILL.smash.mul; hitStop('heavy');
             if (G.texts.length < 40) G.texts.push({ x: m.x - 6, y: monsterBox(m).top - 14, txt: '重擊', color: '#ff5a5a', size: 15, t: 0.7, max: 0.7, pop: 0.12 });
           }
           if (hurtBase(m, m.atk * mul * (G.berserk ? B.atk + B.atkUp * Math.floor((G.waveT - BAL.berserkAt) / B.every) : 1))) return;
@@ -1867,6 +1901,7 @@ function update(dt) {
   for (const p of G.particles) {
     p.life -= dt;
     if (p.confetti) { p.vy = Math.min(p.vy + 90 * dt, 70); p.vx += Math.sin((p.life + p.x) * 6) * 60 * dt; }
+    else if (p.dust) { p.vy *= 0.9; p.vx *= 0.9; }
     else p.vy += 420 * dt;
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
@@ -2244,7 +2279,15 @@ function drawField() {
   c.clearRect(0, 0, FIELD_W, FIELD_HMAX);
   c.save();
   c.beginPath(); c.rect(0, 0, FIELD_W, FIELD_H); c.clip();
+  const camBase = c.getTransform();
   if (G.screenShake > 0) { const k = G.screenShake / 0.25; c.translate(rand(-2.2, 2.2) * k, rand(-1.6, 1.6) * k); } // 首領打到基地：畫面輕輕震
+  if (G.stepShake > 0) { const k = G.stepShake / FXLIB.walk.P.boss.shakeT, a = FXLIB.walk.P.boss.shake * k; c.translate(rand(-a, a), rand(-a, a) * 0.6); } // 工單26：王每踩一步震一下（遞減）
+  if (G.intro) { // 工單26：王出場特寫：鏡頭推近王
+    const z = FXLIB.boss.intro.zoom(G.intro.e), m = G.intro.m, b = monsterBox(m), Z = FXLIB.boss.P.intro.zoom, u = Z > 1 ? (z - 1) / (Z - 1) : 0;
+    const tx = Math.max(FIELD_W / (2 * z), Math.min(FIELD_W - FIELD_W / (2 * z), m.x)), ty = Math.max(FIELD_H / (2 * z), Math.min(FIELD_H - FIELD_H / (2 * z), b.bottom - b.dh * FXLIB.boss.P.intro.lookUp));
+    const cx = FIELD_W / 2 + (tx - FIELD_W / 2) * u, cy = FIELD_H / 2 + (ty - FIELD_H / 2) * u;
+    c.translate(FIELD_W / 2, FIELD_H / 2); c.scale(z, z); c.translate(-cx, -cy);
+  }
   const bg = artImg(bgForWave(G.wave)) || artImg('bg1');
   if (bg) c.drawImage(fieldBg(bg, c.getTransform().a), 0, 0, FIELD_W, FIELD_HMAX); // 背景先調暗、調淡畫好一張存起來（每一格不用重算，手機比較順）
   if (!bg) {
@@ -2263,8 +2306,8 @@ function drawField() {
   c.beginPath(); c.moveTo(STOP_X, GROUND_Y + 2); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
-  drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * 3 * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
-  if (artImg(baseArtName()) || artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - 84 - 10, G.life, G.maxLife, G.time);
+  drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
+  if (artImg(baseArtName()) || artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time);
   // 緊急護盾（這一波已經扣到上限）
   if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
     c.save();
@@ -2282,6 +2325,7 @@ function drawField() {
   G.wfxReady = true;
   const ents = [];
   for (const p0 of spots.values()) {
+    if (isTower(p0.it)) continue; // 工單26：不會動的塔不放戰場，改成背包格子上的冷卻（子彈從格子射出去）
     if (!artImg(fieldArtName(p0.it.id))) continue;
     const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
     if (p.it.id === 'sat') FXLIB.sat.drawHalo(c, p.x, p.y, G.time); // 工單25：衛星後面淡淡的光暈（表示在天上）
@@ -2321,13 +2365,13 @@ function drawField() {
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.strokeStyle = '#fff'; c.lineWidth = 3 + 4 * a; c.stroke();
     } else if (b.kind === 'laser') {
-      c.strokeStyle = '#7ff6ff'; c.lineWidth = (4 + 10 * a) * Math.min(3, (b.w || 26) / 26); c.shadowColor = '#18c6d6'; c.shadowBlur = 14;
+      const L = FXLIB.laser.P, lc = b.col || FXLIB.wcol.P.col.laser; c.strokeStyle = lc; c.lineWidth = (L.w + L.wGrow * a) * Math.min(3, (b.w || 26) / 26); c.shadowColor = lc === FXLIB.wcol.P.col.laser ? L.glow : lc; c.shadowBlur = L.blur;
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke(); // 工單23：一直線
-      c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke();
+      c.strokeStyle = '#fff'; c.lineWidth = L.core; c.stroke();
     } else if (b.kind === 'bite') {
-      c.strokeStyle = '#ff9a3c'; c.lineWidth = 3; c.shadowColor = '#ff6a00'; c.shadowBlur = 10;
+      const D = FXLIB.dog.P; c.strokeStyle = b.col || D.col; c.lineWidth = D.w; c.shadowColor = D.glow; c.shadowBlur = D.blur;
       for (let i = -1; i <= 1; i++) {
-        c.beginPath(); c.moveTo(b.x1 - 12 + i * 6, b.y1 - 14); c.lineTo(b.x1 + 6 + i * 6, b.y1 + 12); c.stroke();
+        c.beginPath(); c.moveTo(b.x1 - 12 + i * D.gap, b.y1 - 14); c.lineTo(b.x1 + 6 + i * D.gap, b.y1 + 12); c.stroke();
       }
     } else if (b.kind === 'fireboom' || b.kind === 'firering') { // 天賦：燒死小爆炸／太陽之怒火圈
       const ring = b.kind === 'firering';
@@ -2365,16 +2409,16 @@ function drawField() {
       c.strokeStyle = '#ffe08a'; c.lineWidth = 3; c.stroke();
     } else if (b.kind === 'ring') { // 聲波
       const rr = b.r * (1.05 - a * 0.6);
-      c.strokeStyle = '#9ff6ff'; c.lineWidth = 3 + 5 * a; c.shadowColor = '#45e6ff'; c.shadowBlur = 12;
-      c.beginPath(); c.arc(b.x1, b.y1, rr, -1.1, 1.1); c.stroke();
-      c.beginPath(); c.arc(b.x1, b.y1, rr * 0.8, -1.0, 1.0); c.stroke();
+      const SP = FXLIB.sonic.P, rc = b.col || FXLIB.wcol.P.col.sonic; c.strokeStyle = rc; c.lineWidth = SP.w + SP.wGrow * a; c.shadowColor = rc === FXLIB.wcol.P.col.sonic ? SP.glow : rc; c.shadowBlur = SP.blur;
+      c.beginPath(); c.arc(b.x1, b.y1, rr, -SP.spread, SP.spread); c.stroke();
+      c.beginPath(); c.arc(b.x1, b.y1, rr * SP.inner, -SP.spread + 0.1, SP.spread - 0.1); c.stroke();
     } else if (b.kind === 'drill') { // 電漿鑽：越鑽越紅
-      const col = b.heat > 0.6 ? '#ff5ad1' : '#8fb4ff';
-      c.strokeStyle = col; c.lineWidth = 3 + 4 * b.heat; c.shadowColor = col; c.shadowBlur = 12;
+      const DR = FXLIB.drill.P, col = b.heat > DR.hotAt ? DR.hot : (b.col || FXLIB.wcol.P.col.drill);
+      c.strokeStyle = col; c.lineWidth = DR.w + DR.wHeat * b.heat; c.shadowColor = col; c.shadowBlur = DR.blur;
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x2, b.y2, 4 + 5 * b.heat, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x2, b.y2, DR.tip + DR.tipHeat * b.heat, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'sky' && b.x0 != null && FXLIB.sat) { // 工單25：衛星光束（fxlib/weapon/sat.js）
-      c.globalAlpha = 1; FXLIB.sat.drawBeam(c, b.x0, b.y0, b.x1, b.y1, a);
+      c.globalAlpha = 1; FXLIB.sat.drawBeam(c, b.x0, b.y0, b.x1, b.y1, a, b.col && b.col !== FXLIB.wcol.P.col.sat ? Object.assign({}, FXLIB.sat.P, { beamCol: b.col }) : undefined);
     } else if (b.kind === 'sky' && b.x0 != null) { // 衛星砲口往下打的光（工單13 補做）
       const grd = c.createLinearGradient(b.x0, b.y0, b.x1, b.y1);
       grd.addColorStop(0, 'rgba(220,255,255,.95)'); grd.addColorStop(1, 'rgba(120,230,255,.85)');
@@ -2391,8 +2435,8 @@ function drawField() {
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x1, b.y1, 10 * a, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）：白芯＋黃光，看得清楚
       fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color, FX.busyN > ELEM_FX_LV.busy ? Math.min(2, FX.ELEM_LV.bolt) : FX.ELEM_LV.bolt, 1 - b.t / b.max);
-    } else { // 特斯拉電弧（紫）
-      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, '#b9a6ff');
+    } else { // 特斯拉電弧（紫；有主屬性換屬性色）
+      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, b.col || '#b9a6ff');
     }
     c.restore();
   }
@@ -2401,18 +2445,18 @@ function drawField() {
     if (s.kind === 'mini') { // 蜂群的小蜂（A97s，工單13）；圖沒載到就畫小三角
       const bee = artImg('A97s');
       if (bee) {
-        const bh = 13, bw = bh * bee.naturalWidth / bee.naturalHeight;
+        const bh = FXLIB.swarm.P.h, bw = bh * bee.naturalWidth / bee.naturalHeight;
         const left = s.target && s.target.x < s.x;
         c.save(); c.translate(s.x, s.y); if (left) c.scale(-1, 1);
         c.drawImage(bee, -bw / 2, -bh / 2, bw, bh); c.restore();
       } else { c.fillStyle = '#7fc8ff'; c.beginPath(); c.moveTo(s.x + 6, s.y); c.lineTo(s.x - 4, s.y - 4); c.lineTo(s.x - 4, s.y + 4); c.closePath(); c.fill(); }
     } else if (s.kind === 'ice') {
-      c.fillStyle = ELEMS.ice.color; c.shadowColor = '#bff'; c.shadowBlur = 8;
-      c.beginPath(); c.arc(s.x, s.y, 4.5, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
-    } else if (s.src && s.src.id === 'drone') FXLIB.drone.drawShot(c, s.x, s.y, s.target.x, s.target.y); // 工單25：無人機往下射的光彈
+      const FR = FXLIB.frost.P; c.fillStyle = s.col || ELEMS.ice.color; c.shadowColor = FR.glow; c.shadowBlur = FR.blur;
+      c.beginPath(); c.arc(s.x, s.y, FR.r, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
+    } else if (s.src && s.src.id === 'drone') FXLIB.drone.drawShot(c, s.x, s.y, s.target.x, s.target.y, s.col && s.col !== FXLIB.wcol.P.col.drone ? Object.assign({}, FXLIB.drone.P, { shotCol: s.col }) : undefined); // 工單25：無人機往下射的光彈
     else { c.fillStyle = '#bfe6ff'; c.beginPath(); c.arc(s.x, s.y, 3.5, 0, Math.PI * 2); c.fill(); }
   }
-  for (const sh of G.shells) FXLIB.mortar.drawShell(c, sh.x0, sh.y0, sh.x1, sh.y1, Math.min(1, sh.f)); // 工單25：拋物線火球＋拖尾
+  for (const sh of G.shells) FXLIB.mortar.drawShell(c, sh.x0, sh.y0, sh.x1, sh.y1, Math.min(1, sh.f), sh.col && sh.col !== FXLIB.wcol.P.col.mortar ? Object.assign({}, FXLIB.mortar.P, { shellCol: sh.col, trailCol: sh.col }) : undefined); // 工單25：拋物線火球＋拖尾（工單26 實心、屬性變色）
   // 電漿鑽（往右衝，一路穿過整排）
   if (G.drills) for (const p of G.drills) fxDrawDrillTop(c, p.x, p.y, G.time + p.spin, p.heat || 0, p.f);
   // 衛星 A98-1 橫掃的雷射
@@ -2429,7 +2473,9 @@ function drawField() {
     c.globalAlpha = Math.min(1, p.life * 1.5);
     c.fillStyle = p.color;
     if (p.ice) { c.beginPath(); c.moveTo(p.x, p.y - 4); c.lineTo(p.x + 2.5, p.y); c.lineTo(p.x, p.y + 4); c.lineTo(p.x - 2.5, p.y); c.closePath(); c.fill(); }
-    else if (p.confetti) c.fillRect(p.x, p.y, 6, 4); else c.fillRect(p.x, p.y, 3, 3);
+    else if (p.confetti) c.fillRect(p.x, p.y, 6, 4);
+    else if (p.dust) { c.globalAlpha = Math.min(0.5, p.life); c.beginPath(); c.arc(p.x, p.y, p.dust * (1.3 - p.life), 0, Math.PI * 2); c.fill(); } // 王踩地揚灰
+    else c.fillRect(p.x, p.y, 3, 3);
   }
   c.globalAlpha = 1;
   drawDrops(c); // 工單20：掉落動畫
@@ -2441,7 +2487,7 @@ function drawField() {
     c.globalAlpha = Math.min(1, t.t * 2);
     c.font = `900 ${t.size}px ${FONT_NUM}`;
     if (t.crit) { fxCritText(c, FX.CRIT_STYLE, t.txt, t.x, t.y, t.max - t.t, t.size); continue; } // 暴擊：金色大字（樣式在 js/fx.js 的 CRIT_STYLE）
-    if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * 3)}px ${FONT_NUM}`; // 合併／基地扣血：跳一下
+    if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * FXLIB.dmg.P.popK)}px ${FONT_NUM}`; // 合併／基地扣血：跳一下
     const ic = t.icon ? artImg(t.icon) : null;
     const txt = t.icon && !ic && t.emoji ? t.txt + t.emoji : t.txt;
     const tx = (ic ? t.x - t.size * 0.45 : t.x) + (t.shake > 0 ? Math.sin(t.shake * 80) * 3 * (t.shake / 0.3) : 0); // 弱點：剛出來左右抖一下
@@ -2449,7 +2495,7 @@ function drawField() {
       c.save(); c.font = '900 11px -apple-system, sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
       c.strokeText('弱點', tx, t.y - t.size * 0.85); c.fillStyle = '#fff'; c.fillText('弱點', tx, t.y - t.size * 0.85); c.restore();
     }
-    c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.8)';
+    c.lineWidth = FXLIB.dmg.P.stroke; c.strokeStyle = FXLIB.dmg.P.strokeCol;
     c.strokeText(txt, tx, t.y); c.fillStyle = t.color; c.fillText(txt, tx, t.y);
     if (ic) { // 碎片、金幣、生命：數字後面放小圖
       const ih = t.size * 1.05, iw = ih * ic.naturalWidth / ic.naturalHeight;
@@ -2457,14 +2503,28 @@ function drawField() {
     }
   }
   c.globalAlpha = 1;
+  if (G.intro) { // 工單26：王出場：名字＋一行小字（鏡頭以外的字不跟著放大）
+    c.setTransform(camBase);
+    const m = G.intro.m, ch = MONSTERS[m.type].ch;
+    FXLIB.boss.intro.drawText(c, FIELD_W, FIELD_H, G.intro.e, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[m.type].name, FXLIB.boss.SUB[ch] ? `第 ${ch} 章首領・${FXLIB.boss.SUB[ch]}` : '');
+    c.restore(); return;
+  }
+  const bossBar = G.phase === 'fight' && G.monsters.find(m => m.hp > 0 && MONSTERS[m.type].boss && m.introDone);
+  if (bossBar) { // 工單26：畫面上方大血條（寫王的名字）
+    const pct = Math.max(0, bossBar.hp / bossBar.maxHp); bossBar.hpBig = bossBar.hpBig == null ? pct : Math.max(pct, bossBar.hpBig - 0.006);
+    bossBar.barK = Math.min(1, (bossBar.barK || 0) + 1 / 60 / FXLIB.boss.P.bar.slideT);
+    const ch = MONSTERS[bossBar.type].ch;
+    FXLIB.boss.drawBar(c, FIELD_W, FXLIB.boss.P.bar.y, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[bossBar.type].name, pct, bossBar.hpBig, bossBar.barK);
+  }
   // 狂暴提示：畫面四周紅色脈動＋左上角小字
   if (G.berserk && G.phase === 'fight') {
     const a = 0.25 + 0.2 * Math.sin(G.time * 8);
     c.save();
     c.strokeStyle = `rgba(255,40,60,${a})`; c.lineWidth = 8; c.strokeRect(4, 4, FIELD_W - 8, FIELD_H - 8);
     c.font = '900 18px -apple-system, sans-serif'; c.textAlign = 'left';
-    c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('🔥 狂暴', 10, 76);
-    c.fillStyle = '#ff4d6a'; c.fillText('🔥 狂暴', 10, 76); // 工單17：讓開上面的進度條
+    const ky = bossBar ? 92 : 76; // 工單26：有王大血條時再往下讓
+    c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('🔥 狂暴', 10, ky);
+    c.fillStyle = '#ff4d6a'; c.fillText('🔥 狂暴', 10, ky); // 工單17：讓開上面的進度條
     c.restore();
   }
   fxProgressC(c, G.wave); // 工單17：戰場最上面的進度條（progress.html 的 C 款）
@@ -2713,12 +2773,20 @@ function drawPackRest(c, cols, rows, gx, gy) {
     if (drag && drag.moved && drag.it === it) continue;
     const rf = G.relicFx && G.relicFx.get(it.uid);
     const rfl = rf && rf.t > 0 ? rf.t / 0.5 : 0; // 遺物發揮作用：閃一下光
+    const cdp = towerCdP(it), cbox = cdp != null ? towerCdBox(it, gx, gy) : null, tcol = cbox ? wColor(it) : null;
+    if (cbox) FXLIB.cooldown.drawCharge(c, cbox, cdp, tcol); // 工單26：蓄力光（冷卻最後 25%）
     drawItem(c, it, gx + it.x * CELL, gy + it.y * CELL, CELL, {
+      artK: cbox ? FXLIB.cooldown.artK(cdp, it.popT) : 1, // 蓄力時圖縮一點、開火彈大一下
       selected: G.selected === it.uid,
       flash: Math.max(FXLIB.tierup.alpha(it.flash), rfl * 0.55),
       edgeLit: !!si.lit[it.uid], // 工單22：色邊亮
       hot: hotSet && hotSet.has(it.uid) ? hotCol : null,  // 拖著遺物經過：會被影響的武器格子裡面亮（工單24）
     });
+    if (cbox) { // 工單26：冷卻（灰轉彩等）＋開火時格子閃亮
+      const clip = g => shapePath(g, it.cells, gx + it.x * CELL, gy + it.y * CELL, CELL, 3, 10);
+      FXLIB.cooldown.draw(c, cdSkin(), cbox, cdp, tcol, G.time, clip);
+      FXLIB.cooldown.drawPop(c, cbox, it.popT, tcol, clip);
+    }
     if (G.phase === 'fight') fxPackDebuff(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, G.time); // 工單17 沙暴、毒霧
   }
   // 合成升階特效（畫在道具上面）
@@ -3455,9 +3523,16 @@ function showAd(what, done) {
   tick();
   box.classList.remove('hidden');
   const iv = setInterval(() => { left--; tick(); if (left <= 0) clearInterval(iv); }, 1000);
-  const close = ok => { clearInterval(iv); box.classList.add('hidden'); btn.onclick = null; $('adSkip').onclick = null; G.paused = was; if (ok) done(); };
+  const close = ok => { clearInterval(iv); box.classList.add('hidden'); btn.onclick = null; $('adSkip').onclick = null; G.paused = was; if (ok) { adSeenAdd(); done(); } };
   btn.onclick = () => { if (left <= 0) close(true); };
   $('adSkip').onclick = () => close(false);
+}
+// 工單26：看完一次廣告就累積一次（冷卻造型解鎖用），解鎖了跳一句
+function adSeenAdd() {
+  const before = FXLIB.cooldown.P.styles.filter(cdSkinOpen).length;
+  META.adSeen = (META.adSeen || 0) + 1; saveMeta();
+  const k = FXLIB.cooldown.P.styles.find(s => cdSkinNeed(s) === META.adSeen);
+  if (k && FXLIB.cooldown.P.styles.filter(cdSkinOpen).length > before) toast(`解鎖冷卻造型「${FXLIB.cooldown.P.names[k]}」，到設定裡換`);
 }
 function showPay(what, price, done) {
   $('payWhat').textContent = what; $('payPrice').textContent = price;
@@ -3834,6 +3909,11 @@ function renderStart() {
 }
 function renderSettings() {
   for (const b of $('segRows').children) b.classList.toggle('on', Number(b.dataset.v) === SETTINGS.rows);
+  // 工單26：冷卻造型（沒解鎖的鎖起來；顯示下一個還差幾次廣告）
+  const C = FXLIB.cooldown.P, cur = cdSkin(), seen = META.adSeen || 0;
+  $('segCd').innerHTML = C.styles.map(k => `<button type="button" data-v="${k}" class="${k === cur ? 'on' : ''}${cdSkinOpen(k) ? '' : ' locked'}">${cdSkinOpen(k) ? '' : '🔒'}${C.names[k]}</button>`).join('');
+  const next = C.styles.find(k => !cdSkinOpen(k));
+  $('cdNote').textContent = next ? `看廣告解鎖下一個造型「${C.names[next]}」：已看 ${seen - cdSkinNeed(next) + C.adUnlock}/${C.adUnlock}` : (typeof testMode !== 'undefined' && testMode.on && seen < cdSkinNeed('edge') ? '測試模式：冷卻造型全部打開' : '冷卻造型全部解鎖了');
   for (const b of $('segFast').children) b.classList.toggle('on', (b.dataset.v === '1') === !!SETTINGS.fastTest);
 }
 $('btnStart').addEventListener('click', startPressed);
@@ -3854,6 +3934,11 @@ $('segFast').addEventListener('click', ev => {
   SETTINGS.fastTest = ev.target.dataset.v === '1';
   if (!speedSteps().includes(speedMul)) { speedMul = 1; try { localStorage.setItem(SPEED_KEY, '1'); } catch (e) { /* 無 */ } }
   saveSettings(); renderSettings(); renderUI();
+});
+$('segCd').addEventListener('click', ev => { // 工單26：冷卻造型
+  const k = ev.target.dataset.v; if (!k) return;
+  if (!cdSkinOpen(k)) { toast(`累積看 ${cdSkinNeed(k)} 次廣告解鎖（現在 ${META.adSeen || 0} 次）`); return; }
+  SETTINGS.cdSkin = k; saveSettings(); renderSettings();
 });
 $('btnRunLog').addEventListener('click', exportRunLog); // 工單23
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
@@ -4096,6 +4181,24 @@ function animField(dt) {
   if (window.PHK_LAYOUT) PHK_LAYOUT.apply();
 }
 
+/* ---------------- 工單26：王出場特寫、走路震步、打擊停頓 ---------------- */
+function bossStepFx(m) {
+  const I = FXLIB.boss.P.intro;
+  if (!m.introDone && I.on && G.phase === 'fight' && m.x < FIELD_W - monsterBox(m).dw * 0.45) { m.introDone = true; G.intro = { m, e: 0 }; }
+  if (m.attacking || m.waiting || m.frozenT > 0 || m.stunT > 0 || !FXLIB.walk.stepHit(m, G.time)) return;
+  const B = FXLIB.walk.P.boss, b = monsterBox(m);
+  G.stepShake = B.shakeT;
+  if (G.particles.length < 400) for (let i = 0; i < B.dustN; i++) G.particles.push({ x: m.x - b.dw * 0.35 + i * b.dw * 0.14 + rand(-3, 3), y: b.bottom - rand(0, 3), vx: rand(-25, 25), vy: rand(-30, -8), life: rand(0.35, 0.6), color: B.dustCol, floor: b.bottom + 2, dust: rand(5, 10) });
+}
+const HITSTOP = { on: true, crit: 0.05, heavy: 0.06, gap: 0.35 }; // 打擊停頓：暴擊停 0.05 秒、重擊／王放大招停 0.06 秒；兩次之間至少隔 gap 秒（不然暴擊多時一直卡）
+let hitStopLast = -9;
+function hitStop(kind) {
+  const H = FXLIB.feel ? FXLIB.feel.P.stop : HITSTOP;
+  if (!H.on || G.phase !== 'fight' || G.time - hitStopLast < H.gap) return;
+  hitStopLast = G.time; G.hitStop = Math.max(G.hitStop || 0, H[kind] || 0);
+}
+document.addEventListener('pointerdown', ev => { if (G && G.intro) { G.intro = null; ev.stopPropagation(); ev.preventDefault(); } }, true); // 點一下跳過王出場
+
 /* ---------------- 主迴圈 ---------------- */
 let lastT = performance.now();
 let lastGold = -1;
@@ -4103,7 +4206,9 @@ let dmgUiT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
-  if (!G.paused) {
+  if (G.intro) { G.intro.e += dt; if (G.intro.e >= FXLIB.boss.intro.total() || !G.monsters.includes(G.intro.m)) G.intro = null; } // 工單26：王出場特寫停格（時間停住）
+  else if (G.hitStop > 0) G.hitStop -= dt; // 工單26：打擊停頓（整個戰場停一下）
+  else if (!G.paused) {
     const steps = SPEED * (G.phase === 'fight' ? speedMul : 1);
     for (let i = 0; i < steps && G.phase !== 'lost'; i++) update(dt);
     if (G.phase === 'lost') update(0); // 讓沙粒等停住

@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261212c'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261212d'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -38,7 +38,7 @@ const MONSTER_FIT = {
 // 工單14：每章的王、同章新怪（新怪還沒有圖，借用現有小怪的圖）
 for (let c = 1; c <= 12; c++) {
   MONSTER_ART[`boss${c}`] = CHAPTERS[c].art;
-  MONSTER_FIT[`boss${c}`] = { h: CHAPTERS[c].art === 'b_bigscarab' ? 2.2 : 3.1, foot: 1.1 };
+  MONSTER_FIT[`boss${c}`] = { h: CHAPTERS[c].art === 'b_bigscarab' ? FXLIB.boss.P.hScarab : FXLIB.boss.P.h, foot: 1.1 }; // 工單26：王約小怪 2.5 倍（原本 3.1，數字在 fxlib/game/boss.js）
   const nm = MONSTERS[`new${c}`];
   if (nm) { MONSTER_ART[`new${c}`] = MONSTER_ART[nm.like]; MONSTER_FIT[`new${c}`] = MONSTER_FIT[nm.like]; }
 }

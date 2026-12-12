@@ -12,24 +12,16 @@ const FX = {
   LV_OFF: false,   // true＝不分級（預覽頁舊的「屬性」分區用，維持款1／款2 的樣子）
   busyN: 0,        // 場上有幾隻怪（怪很多時 3 級特效減量）
 };
+// 工單26：用哪一款搬進特效庫 fxlib/game/look.js（FXLIB.styles），控制台調得到
+for (const [k, n] of [['WALK', 'walk'], ['CRIT_STYLE', 'crit'], ['FREEZE_STYLE', 'freeze'], ['MERGE_STYLE', 'merge']]) Object.defineProperty(FX, k, { get: () => FXLIB.styles.P[n], set: v => { FXLIB.styles.P[n] = v; }, enumerable: true });
 
 /* ---------------- 怪物走路／攻擊／受擊（預覽頁 C：彈跳＋輕微搖擺） ---------------- */
 // 回傳：dx、dy 位移，rot 轉角，sx、sy 壓扁
 function fxPose(m, t, style = FX.WALK) {
   const def = MONSTERS[m.type];
   const s = def.size, H = s * (typeof MONSTER_FIT !== 'undefined' && MONSTER_FIT[m.type] ? MONSTER_FIT[m.type].h : 2.4);
-  const step = def.boss ? 3.6 : m.type === 'scarab' ? 9 : m.type === 'jackal' ? 6.5 : 4.4;
-  let dx = 0, dy = 0, rot = 0, sx = 1, sy = 1;
-  const moving = !m.frozenT && !m.attacking && !m.waiting;
-  const ph = t * step + (m.seed || 0) * 3;
-  if (moving) {
-    const up = Math.abs(Math.sin(ph)), amp = H * 0.07;
-    if (style === 'A') { dy = -up * amp; sx = 1 + (1 - up) * 0.05; sy = 1 - (1 - up) * 0.06; }
-    else if (style === 'B') rot = Math.sin(ph) * 0.11;
-    else { dy = -up * amp * 0.7; rot = Math.sin(ph / 2) * 0.06; sx = 1 + (1 - up) * 0.03; sy = 1 - (1 - up) * 0.04; }
-  } else if (!m.frozenT) { // 站著：輕輕呼吸
-    sy = 1 + Math.sin(t * 3 + (m.seed || 0)) * 0.015;
-  }
+  // 工單26：走路搬進特效庫 fxlib/game/walk.js（王改成左右搖擺）
+  let { dx, dy, rot, sx, sy } = FXLIB.walk.pose(m, t, { boss: !!def.boss, size: s, H, kind: m.type === 'scarab' || m.type === 'jackal' ? m.type : 'other' }, style);
   // 攻擊：先往後縮、再往前（左）撞、彈回來
   if (m.lungeT > 0) {
     const k = 1 - m.lungeT / 0.4;
@@ -46,34 +38,35 @@ function fxPose(m, t, style = FX.WALK) {
 const CORPSE_T = FXLIB.death.P.dur;
 function fxDrawCorpse(ctx, c) {
   const name = MONSTER_ART[c.type], D = FXLIB.death.P;
-  return FXLIB.death.draw(ctx, artImg(name), c, { cols: MONSTERS[c.type].boss ? D.bossCols : D.cols, key: name });
+  const busy = typeof G !== 'undefined' && G && G.corpses && G.corpses.length > D.busyN; // 工單26：同時很多隻變沙，小怪粗一點（手機才不卡）
+  return FXLIB.death.draw(ctx, artImg(name), c, { cols: MONSTERS[c.type].boss ? D.bossCols : busy ? D.busyCols : D.cols, key: name });
 }
 
 /* ---------------- 血條 ---------------- */
 // 小怪：細細一條；首領：大一點、粗一點、有框；被扣的那段先變白再慢慢縮（看得出被打掉多少）
 function fxHpBar(ctx, m, x, top) {
-  const def = MONSTERS[m.type], boss = !!def.boss;
-  const w = boss ? 78 : Math.max(24, def.size * 2.1), h = boss ? 8 : 4;
-  const y = top - (boss ? 12 : 7);
+  const def = MONSTERS[m.type], boss = !!def.boss, B = FXLIB.hpbar.P; // 工單26：數字在 fxlib/game/look.js
+  const w = boss ? B.bossW : Math.max(B.w, def.size * B.wk), h = boss ? B.bossH : B.h;
+  const y = top - (boss ? B.bossUp : B.up);
   const pct = Math.max(0, m.hp / m.maxHp);
-  m.hpShow = m.hpShow == null ? pct : Math.max(pct, m.hpShow - 0.012);
-  ctx.fillStyle = 'rgba(0,0,0,.7)';
+  m.hpShow = m.hpShow == null ? pct : Math.max(pct, m.hpShow - B.drain);
+  ctx.fillStyle = B.back;
   ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
-  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.fillStyle = B.drainCol;
   ctx.fillRect(x - w / 2, y, w * m.hpShow, h);
-  ctx.fillStyle = boss ? '#ff2e4d' : '#ff3b4a'; // 怪物的血條一律紅色
+  ctx.fillStyle = boss ? B.bossCol : B.col; // 怪物的血條一律紅色
   ctx.fillRect(x - w / 2, y, w * pct, h);
-  if (boss) { ctx.strokeStyle = '#ffd34d'; ctx.lineWidth = 1.5; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2); }
+  if (boss) { ctx.strokeStyle = B.bossEdge; ctx.lineWidth = 1.5; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2); }
   return { x: x - w / 2, y, w, h };
 }
 
 /* ---------------- 基地：血條、被打抖動＋閃紅＋火花 ---------------- */
 function fxBaseBar(ctx, x, y, life, maxLife, t) {
-  const w = 54, h = 6, pct = Math.max(0, life / maxLife);
-  const low = pct < 0.3;
+  const B = FXLIB.base.P, w = B.w, h = B.h, pct = Math.max(0, life / maxLife); // 工單26：數字在 fxlib/game/look.js
+  const low = pct < B.low;
   ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
-  let col = low ? '#ff3b3b' : '#4dffa0'; // 基地：綠色，剩不到 30% 才變紅、閃
-  if (low && Math.sin(t * 14) > 0) col = '#ffb0b0'; // 血少：會閃
+  let col = low ? B.lowCol : B.col; // 基地：綠色，剩不到 30% 才變紅、閃
+  if (low && Math.sin(t * B.blink) > 0) col = '#ffb0b0'; // 血少：會閃
   ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * pct, h);
   ctx.strokeStyle = low ? '#ff6b6b' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
 }
@@ -198,14 +191,14 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
 // 工單19 待機 A：特斯拉線圈頂端亂閃（不規則，大約一半的時間有 2～3 條小電弧）
 function fxTeslaIdle(ctx, x, y, h, t, seed) {
   const hs = i => { const v = Math.sin(i * 127.1 + seed * 31.7) * 43758.5453; return v - Math.floor(v); };
-  const f = Math.floor(t * 8);
+  const T = FXLIB.tesla.P, f = Math.floor(t * T.rate); // 工單26：數字在 fxlib/game/look.js
   const g = ctx.createRadialGradient(x, y, 0, x, y, h * 0.28);
-  const on = hs(f) > 0.55;
-  g.addColorStop(0, `rgba(160,240,255,${on ? 0.45 : 0.12})`); g.addColorStop(1, 'rgba(160,240,255,0)');
+  const on = hs(f) > T.on;
+  g.addColorStop(0, `rgba(${T.glow},${on ? T.glowA : T.dimA})`); g.addColorStop(1, `rgba(${T.glow},0)`);
   ctx.fillStyle = g; ctx.fillRect(x - h * 0.28, y - h * 0.28, h * 0.56, h * 0.56);
   if (!on) return;
-  ctx.save(); ctx.strokeStyle = '#bff8ff'; ctx.lineWidth = 1; ctx.lineJoin = 'round';
-  for (let k = 0; k < 3; k++) {
+  ctx.save(); ctx.strokeStyle = T.arcCol; ctx.lineWidth = T.arcW; ctx.lineJoin = 'round';
+  for (let k = 0; k < T.arcN; k++) {
     ctx.beginPath(); let px = x, py = y; ctx.moveTo(px, py);
     for (let j = 0; j < 3; j++) { px += (hs(f * 7 + k * 3 + j) - 0.5) * h * 0.22; py += (hs(f * 5 + k + j * 9) - 0.6) * h * 0.12; ctx.lineTo(px, py); }
     ctx.stroke();
@@ -220,17 +213,17 @@ function fxHackerIdle(ctx, left, top, dw, dh, t) {
   const q = HACKER_IDLE.scr.map(P);
   ctx.save();
   ctx.beginPath(); ctx.moveTo(...q[0]); for (let i = 1; i < 4; i++) ctx.lineTo(...q[i]); ctx.closePath(); ctx.clip();
-  ctx.fillStyle = 'rgba(6,34,42,.82)'; ctx.fill();
+  const HP = FXLIB.hacker.P; ctx.fillStyle = `rgba(6,34,42,${HP.scrA})`; ctx.fill();
   const x0 = Math.min(q[0][0], q[3][0]), x1 = Math.max(q[1][0], q[2][0]), y0 = Math.min(q[0][1], q[1][1]), y1 = Math.max(q[2][1], q[3][1]);
   const H = y1 - y0, step = Math.max(1.6, H / 9);
   for (let i = 0; i < 12; i++) {
-    const yy = y0 + ((i * step - t * 10) % (H + step) + H + step) % (H + step);
+    const yy = y0 + ((i * step - t * HP.lineSp) % (H + step) + H + step) % (H + step);
     const v = Math.sin((i + Math.floor(t * 2.75)) * 78.233) * 43758.5453, len = (0.25 + (v - Math.floor(v)) * 0.65) * (x1 - x0);
     ctx.fillStyle = i % 3 ? '#7ff4ff' : '#7dff9a'; ctx.fillRect(x0 + 1, yy, len, Math.max(0.8, step * 0.45));
   }
   ctx.restore();
   // 紅燈：自己一明一暗（不加別的東西）
-  const [lx, ly] = P(HACKER_IDLE.lamp), lr = HACKER_IDLE.lamp[2] * sx, on = (t % 1.2) < 0.6;
+  const [lx, ly] = P(HACKER_IDLE.lamp), lr = HACKER_IDLE.lamp[2] * sx, on = (t % HP.lamp) < HP.lamp / 2;
   if (on) {
     const g = ctx.createRadialGradient(lx, ly, 0, lx, ly, lr * 2.4);
     g.addColorStop(0, 'rgba(255,90,90,.85)'); g.addColorStop(0.4, 'rgba(255,40,40,.35)'); g.addColorStop(1, 'rgba(255,40,40,0)');
@@ -238,18 +231,18 @@ function fxHackerIdle(ctx, left, top, dw, dh, t) {
   } else { ctx.fillStyle = 'rgba(40,0,0,.45)'; ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill(); }
   // 鍵盤小火花
   const f = Math.floor(t * 10), hv = Math.sin(f * 12.9898) * 43758.5453, r = hv - Math.floor(hv);
-  if (r > 0.6) { const [kx, ky] = P([HACKER_IDLE.keys[0] + r * HACKER_IDLE.keys[2], HACKER_IDLE.keys[1]]); ctx.fillStyle = '#ffe680'; ctx.fillRect(kx, ky, 1.5, 1.5); }
+  if (r > HP.spark) { const [kx, ky] = P([HACKER_IDLE.keys[0] + r * HACKER_IDLE.keys[2], HACKER_IDLE.keys[1]]); ctx.fillStyle = '#ffe680'; ctx.fillRect(kx, ky, 1.5, 1.5); }
 }
 // 工單19 待機：牆上火把（款 B 快速抖動＋青光底座，加上往上飄的火星）；火焰之後會換美術素材
 // 位置是戰場比例（x：0～1，y：地平線以上的比例）
-const FIELD_TORCH = { on: true, xs: [0.36, 0.86], y: 0.52, size: 0.8 };
+const FIELD_TORCH = FXLIB.torch.P; // 工單26：數字搬到 fxlib/game/look.js（on、xs、y、size 照舊）
 function fxTorches(ctx, t, W, groundY) {
   if (!FIELD_TORCH.on) return;
   FIELD_TORCH.xs.forEach((fx, i) => {
     const x = W * fx, y = groundY * FIELD_TORCH.y, s = FIELD_TORCH.size;
     ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
     const lg = ctx.createRadialGradient(0, -24, 0, 0, -24, 70);
-    lg.addColorStop(0, `rgba(255,170,60,${0.26 + 0.06 * Math.sin(t * 9 + i)})`); lg.addColorStop(1, 'rgba(255,170,60,0)');
+    lg.addColorStop(0, `rgba(255,170,60,${FIELD_TORCH.glowA + 0.06 * Math.sin(t * 9 + i)})`); lg.addColorStop(1, 'rgba(255,170,60,0)');
     ctx.fillStyle = lg; ctx.fillRect(-70, -94, 140, 140);
     ctx.fillStyle = '#5a3a1a'; ctx.fillRect(-3, 0, 6, 24); ctx.fillStyle = '#c9a64a'; ctx.fillRect(-7, -3, 14, 6);
     ctx.fillStyle = `rgba(53,224,232,${0.5 + 0.3 * Math.sin(t * 7 + i)})`; ctx.fillRect(-7, 3, 14, 1.6); // 科技火把：底座一條青光
@@ -260,7 +253,7 @@ function fxTorches(ctx, t, W, groundY) {
       ctx.fillStyle = ['#ff5a1e', '#ffa53d', '#fff2a0'][k];
       ctx.beginPath(); ctx.moveTo(-fw, 0); ctx.quadraticCurveTo(-fw, -fh * 0.6, 0, -fh); ctx.quadraticCurveTo(fw, -fh * 0.6, fw, 0); ctx.closePath(); ctx.fill(); ctx.restore();
     }
-    for (let k = 0; k < 5; k++) { const a = (t * 0.8 + k * 0.2 + i * 0.13) % 1; ctx.fillStyle = `rgba(255,200,90,${1 - a})`; ctx.fillRect(Math.sin(k * 5 + t * 3 + i) * 6, -22 - a * 38, 1.6, 1.6); } // 火星往上飄
+    for (let k = 0; k < FIELD_TORCH.sparkN; k++) { const a = (t * 0.8 + k * 0.2 + i * 0.13) % 1; ctx.fillStyle = `rgba(255,200,90,${1 - a})`; ctx.fillRect(Math.sin(k * 5 + t * 3 + i) * 6, -22 - a * 38, 1.6, 1.6); } // 火星往上飄
     ctx.restore();
   });
 }
@@ -450,8 +443,8 @@ function fxStar(ctx, x, y, r, col) {
   ctx.closePath(); ctx.fill();
 }
 // 一般數字：顏色＝屬性（火橘、冰藍、毒綠、雷黃、詛咒紫、一般白）
-const DMG_COLOR = { fire: '#ff5a3c', ice: '#5ec8ff', poison: '#5ce65c', bolt: '#ffe94d', curse: '#b56bff', none: '#ffffff' }; // 工單18（挑款 3C）：火紅、冰藍、毒綠、雷黃、詛咒紫
-const DMG_RES_COLOR = '#9a96a6'; // 打到抗性：灰色、縮小
+const DMG_COLOR = FXLIB.dmg.P.colors; // 工單18（挑款 3C）：火紅、冰藍、毒綠、雷黃、詛咒紫
+const DMG_RES_COLOR = FXLIB.dmg.P.res; // 打到抗性：灰色、縮小
 function fxMainElem(elem) {
   let best = 'none', bp = 0;
   for (const [k, p] of Object.entries(elem || {})) if (p > bp) { bp = p; best = k; }
@@ -1018,9 +1011,9 @@ function fxMonSkill(ctx, m, b, t) {
     const pop = m.shieldPop > 0 ? 1 + m.shieldPop * 0.6 : 1; if (m.shieldPop > 0) m.shieldPop -= 1 / 60;
     const k = m.shieldHit > 0 ? 1 : 0.6; if (m.shieldHit > 0) m.shieldHit -= 1 / 60;
     ctx.save();
-    ctx.fillStyle = `rgba(150,210,255,${0.16 * k})`;
+    const MS = FXLIB.mskill.P; ctx.fillStyle = `rgba(150,210,255,${MS.shieldA * k})`;
     ctx.beginPath(); ctx.ellipse(cx, cy, rw * pop, rh * pop, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = `rgba(200,190,160,${0.85 * k})`; ctx.stroke();
+    ctx.lineWidth = MS.shieldW; ctx.strokeStyle = `rgba(200,190,160,${0.85 * k})`; ctx.stroke();
     ctx.lineWidth = 1.5; ctx.strokeStyle = `rgba(160,235,255,${0.9 * k})`;
     ctx.setLineDash([6, 5]); ctx.lineDashOffset = -t * 20; ctx.stroke(); ctx.setLineDash([]);
     ctx.restore();
@@ -1036,8 +1029,8 @@ function fxMonSkill(ctx, m, b, t) {
   }
   // 雷紋胡狼衝刺：身後幾條藍白色速度線
   if (m.dashT > 0) {
-    ctx.save(); ctx.strokeStyle = 'rgba(160,230,255,.85)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
-    for (let i = 0; i < 4; i++) {
+    ctx.save(); ctx.strokeStyle = 'rgba(160,230,255,.85)'; ctx.lineWidth = FXLIB.mskill.P.dashW; ctx.lineCap = 'round';
+    for (let i = 0; i < FXLIB.mskill.P.dashN; i++) {
       const yy = b.top + b.dh * (0.25 + i * 0.18), len = 14 + ((t * 60 + i * 7) % 12);
       const x0 = cx + b.dw * 0.42;
       ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x0 + len, yy); ctx.stroke();
@@ -1046,9 +1039,9 @@ function fxMonSkill(ctx, m, b, t) {
   }
   // 放技能的瞬間：蟲巢紫光、沙暴沙圈、毒霧綠煙、回血綠光、光環擴散
   if (m.fxT > 0) {
-    const f = 1 - m.fxT / 0.6, col = { hatch: '216,107,255', sand: '226,190,120', fog: '90,220,120', heal: '110,255,140', aura: '200,140,255' }[m.fxKind] || '255,255,255';
-    ctx.save(); ctx.strokeStyle = `rgba(${col},${0.9 * (1 - f)})`; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.ellipse(cx, cy, rw * (0.7 + f * 1.1), rh * (0.7 + f * 1.1), 0, 0, Math.PI * 2); ctx.stroke();
+    const MS = FXLIB.mskill.P, f = 1 - m.fxT / MS.ringT, col = { hatch: '216,107,255', sand: '226,190,120', fog: '90,220,120', heal: '110,255,140', aura: '200,140,255' }[m.fxKind] || '255,255,255';
+    ctx.save(); ctx.strokeStyle = `rgba(${col},${0.9 * (1 - f)})`; ctx.lineWidth = MS.ringW;
+    ctx.beginPath(); ctx.ellipse(cx, cy, rw * (0.7 + f * MS.ringK), rh * (0.7 + f * MS.ringK), 0, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
   }
 }

@@ -489,6 +489,25 @@ function talHexChip(ctx, x, y, r, fill, stroke, lw, pin, inner) {
 // 工單25：格框換 A131（銀框、金色針腳露在框外）。圖已轉成尖頭朝上；六角形頂點到中心＝圖寬的 0.3987，針腳伸到 1.09 倍
 // mode：on 點亮（流派色光＋框內一圈流派色）／reach 點得到（框照原色、一圈淡流派色）／off 還不能點（去色、變淡）
 const TAL_FRAME = { art: 'A131', vr: 0.3987, offA: 0.55, innerK: 0.7 };
+// 工單26：圖示自帶的舊六角框，放進 A131 新框變「框中框」→ 用程式裁：只留舊框裡面的圖案（六角形遮罩），放大填滿新框內圈。圖檔不改。
+// 每張圖：k＝留中間多大（圖寬一半的幾倍）、cx/cy＝中心在哪（0～1）。沒列的圖（齒輪、背包、商店…本來就沒有框）照舊畫。
+const TAL_ICON_CUT = { tc_weapon: { k: 0.9 }, tc_life: { k: 0.86, cy: 0.47 }, tc_fire: { k: 0.9 }, tc_ice: { k: 0.9 }, tc_bolt: { k: 0.9 }, tc_poison: { k: 0.9 }, tc_curse: { k: 0.9 }, ic_gold: { k: 0.6, cy: 0.53 }, ic_shard: { k: 0.6, cy: 0.52 } };
+const TAL_ICON_FILL = 0.97; // 裁好的圖填到新框內圈的幾成
+const talCutCache = new Map();
+function talIconCut(name, im, gray) {
+  const key = TAL_CROP_ICON[name] && artImg(TAL_CROP_ICON[name]) ? TAL_CROP_ICON[name] : name, C = TAL_ICON_CUT[key];
+  if (!C) return null;
+  const ck = key + (gray ? '|g' : '');
+  let cv = talCutCache.get(ck);
+  if (cv) return cv;
+  const src = gray ? talGray(key, im) : im, N = 128, iw = im.naturalWidth, ih = im.naturalHeight, half = Math.min(iw, ih) / 2 * C.k;
+  cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  talHexPath(g, N / 2, N / 2, N / 2); g.clip();
+  g.drawImage(src, iw * (C.cx == null ? 0.5 : C.cx) - half, ih * (C.cy == null ? 0.5 : C.cy) - half, half * 2, half * 2, 0, 0, N, N);
+  talCutCache.set(ck, cv);
+  return cv;
+}
 function talFrame(ctx, x, y, r, mode, col) {
   const im = typeof artImg === 'function' ? artImg(TAL_FRAME.art) : null;
   if (!im) return false;
@@ -583,15 +602,21 @@ function drawTalents() {
     if (c.sector === 'combo') { ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = on ? 1 : 0.5; ctx.lineWidth = 1.4 * TV.k; talHexPath(ctx, p.x, p.y, r + 5 * TV.k); ctx.stroke(); ctx.globalAlpha = 1; }
     const im = talIcon(c.icon);
     if (im) {
-      const src = on ? im : talGray(c.icon, im), is = r * 1.28;
       ctx.globalAlpha = on ? 1 : reach ? 0.6 : 0.25;
-      const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is);
+      const cut = artImg(TAL_FRAME.art) && talIconCut(c.icon, im, !on); // 工單26：有舊框的圖示裁掉舊框、放大填滿新框內圈
+      if (cut) { const R = r * TAL_FRAME.innerK * TAL_ICON_FILL; ctx.drawImage(cut, p.x - R, p.y - R, R * 2, R * 2); }
+      else {
+        const src = on ? im : talGray(c.icon, im), is = r * 1.28;
+        const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is);
+      }
       ctx.globalAlpha = 1;
     }
-    if (talNextRun(c.id) && TV.k >= 0.55) { // 工單23：局中點的，下一局才生效
-      ctx.font = `900 ${Math.round(Math.max(8, 8.5 * TV.k))}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('下一局生效', p.x, p.y + r + 4 * TV.k);
-      ctx.fillStyle = '#ffe680'; ctx.fillText('下一局生效', p.x, p.y + r + 4 * TV.k);
+    if (talNextRun(c.id) && TV.k >= 0.55) { // 工單23：局中點的，下一局才生效（工單26：改成格子下緣一個小標籤，不超過格子寬，不疊到別格）
+      const fs = Math.max(5, Math.min(7 * TV.k, r * 1.7 / 5)), tw = fs * 5 + 6 * TV.k, th = fs + 4 * TV.k, ty = p.y + r * 0.86;
+      ctx.save(); ctx.fillStyle = 'rgba(20,14,4,.92)'; ctx.strokeStyle = '#ffe680'; ctx.lineWidth = Math.max(0.8, TV.k);
+      roundRect(ctx, p.x - tw / 2, ty, tw, th, th / 2); ctx.fill(); ctx.stroke();
+      ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe680'; ctx.fillText('下一局生效', p.x, ty + th / 2 + 0.5); ctx.restore();
     }
     if (lock && TV.k >= 0.7) { // 終極天賦：揭開了但還沒通關
       ctx.font = `900 ${Math.round(8.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';

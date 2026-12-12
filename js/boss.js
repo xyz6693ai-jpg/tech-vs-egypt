@@ -117,6 +117,7 @@ function bossInterrupt(m) {
 // 招式放出來
 function bossDo(m, c) {
   const S = bossCfg(m);
+  if (typeof hitStop === 'function') hitStop('heavy'); // 工單26：王放招：打擊停頓
   const atkMul = 1; // 王的攻擊（m.atk）已經含章節、波數
   switch (c.kind) {
     case 'summon': {
@@ -330,6 +331,7 @@ function drawBossFx(c) {
     c.restore();
   }
 }
+const WARN_ON_PACK = new Set(['bite', 'freezeTop', 'delete', 'swap']); // 工單26：這幾招的目標是背包裡的武器，紅圈畫在格子上
 function drawBossOne(c, m) {
   const S = bossCfg(m), b = monsterBox(m), t = G.time;
   const top = b.top - 6, x = m.x;
@@ -375,6 +377,12 @@ function drawBossOne(c, m) {
   }
   // 預兆
   const ch = m.charge;
+  if (ch) { // 工單26：大招蓄力：王身上越來越亮；目標底下紅色預警圈（打背包格子的畫在背包上）
+    const f = Math.min(1, ch.t / ch.len);
+    FXLIB.boss.drawGlow(c, x, (b.top + b.bottom) / 2, b.dh * 0.5, f, t);
+    if (ch.kind === 'pbeam' || ch.kind === 'absorb' || ch.kind === 'format') FXLIB.boss.drawWarn(c, PLAYER_X + 4, PLAYER_Y + 24, 46, null, f, t);
+    else if (!WARN_ON_PACK.has(ch.kind)) FXLIB.boss.drawWarn(c, x, b.bottom, b.dw * 0.55, null, f, t);
+  }
   if (ch) bossOmen(c, m, b, ch, t);
   // 蓄力條
   if (ch) {
@@ -503,6 +511,20 @@ function drawWeaponOff(c, p) {
   const tx = `${w.offT.toFixed(1)}`; c.strokeText(tx, p.x, p.y - s * 0.35 + 4); c.fillStyle = '#fff'; c.fillText(tx, p.x, p.y - s * 0.35 + 4);
   c.restore();
 }
+// 鎖鏈：格子對角兩條，一節一節的環
+function packChains(c, r) {
+  c.save(); c.lineWidth = 2;
+  for (const [x0, y0, x1, y1] of [[r.x + 4, r.y + 4, r.x + r.w - 4, r.y + r.h - 4], [r.x + r.w - 4, r.y + 4, r.x + 4, r.y + r.h - 4]]) {
+    const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(3, Math.round(L / 9)), a = Math.atan2(y1 - y0, x1 - x0);
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+      c.save(); c.translate(x, y); c.rotate(a + (i % 2 ? Math.PI / 2 : 0));
+      c.strokeStyle = '#2a2e36'; c.lineWidth = 4; c.beginPath(); c.ellipse(0, 0, 5.5, 3, 0, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = '#c8d0dc'; c.lineWidth = 2; c.stroke(); c.restore();
+    }
+  }
+  c.restore();
+}
 // 背包上的覆蓋：停掉的道具、托特鎖定框、阿波菲斯交叉箭頭、共鳴光框
 function drawPackBossFx(c, gx, gy, cell) {
   const t = G.time;
@@ -522,8 +544,11 @@ function drawPackBossFx(c, gx, gy, cell) {
     if (!(it.offT > 0)) continue;
     const r = box(it);
     c.save(); c.fillStyle = 'rgba(20,22,30,.62)'; roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 7); c.fill();
-    c.strokeStyle = '#c8d0dc'; c.lineWidth = 2; c.setLineDash([5, 3]);
-    c.beginPath(); c.moveTo(r.x + 6, r.y + 6); c.lineTo(r.x + r.w - 6, r.y + r.h - 6); c.moveTo(r.x + r.w - 6, r.y + 6); c.lineTo(r.x + 6, r.y + r.h - 6); c.stroke(); c.setLineDash([]);
+    if (it.offLabel === '咬住') { packChains(c, r); } // 工單26：索貝克咬住一個塔格子：格子變灰＋鎖鏈
+    else {
+      c.strokeStyle = '#c8d0dc'; c.lineWidth = 2; c.setLineDash([5, 3]);
+      c.beginPath(); c.moveTo(r.x + 6, r.y + 6); c.lineTo(r.x + r.w - 6, r.y + r.h - 6); c.moveTo(r.x + r.w - 6, r.y + 6); c.lineTo(r.x + 6, r.y + r.h - 6); c.stroke(); c.setLineDash([]);
+    }
     c.font = '900 11px -apple-system, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000';
     const tx = `${it.offLabel || '停機'} ${it.offT.toFixed(1)}`; c.strokeText(tx, r.x + r.w / 2, r.y + r.h / 2 + 4); c.fillStyle = '#fff'; c.fillText(tx, r.x + r.w / 2, r.y + r.h / 2 + 4);
     c.restore();
@@ -536,7 +561,9 @@ function drawPackBossFx(c, gx, gy, cell) {
       c.strokeRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2);
       const sy = r.y + ((t * 1.6) % 1) * r.h; c.globalAlpha = 0.8; c.beginPath(); c.moveTo(r.x, sy); c.lineTo(r.x + r.w, sy); c.stroke();
       c.restore();
+      FXLIB.boss.drawWarn(c, r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.48, 1, Math.min(1, ch.t / ch.len), t); // 工單26：紅色預警圈
     }
+    if (ch.kind === 'swap' && ch.pair && ch.pair.every(i => G.items.includes(i))) for (const it of ch.pair) { const r = box(it); FXLIB.boss.drawWarn(c, r.x + r.w / 2, r.y + r.h / 2, Math.min(r.w, r.h) * 0.48, 1, Math.min(1, ch.t / ch.len), t); }
     if (ch.kind === 'swap' && ch.pair && ch.pair.every(i => G.items.includes(i))) { // 阿波菲斯：紫色交叉箭頭
       const [a, b] = ch.pair.map(box), ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2;
       c.save(); c.strokeStyle = '#c99bff'; c.lineWidth = 3; c.shadowColor = '#9b4dff'; c.shadowBlur = 12; c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 8);

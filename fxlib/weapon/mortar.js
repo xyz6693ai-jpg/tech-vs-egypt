@@ -9,10 +9,12 @@
   const P = {
     // 砲彈
     arc: 90,          // 飛多高
-    shellR: 4.5,      // 砲彈多大
-    shellCol: '#2b2b2b',
-    shellEdge: '#ffd34d',
-    trailN: 5,        // 拖尾幾顆
+    shellR: 6,        // 砲彈多大（工單26：5→6，董事長 17:09）
+    shellCol: '#ffb33a', // 工單26：整顆實心橘金（原本深灰 #2b2b2b 在暗背景像空心）
+    shellEdge: '#c46a10', // 邊稍深
+    shellCore: 0.55,  // 工單26：中間白色亮芯多亮（0＝不要；精緻守則：白芯＋主色＋外光）
+    shellGlow: 0.35,  // 工單26：外面一圈光暈多亮
+    trailN: 3,        // 拖尾幾顆（工單26：短尾巴）
     trailGap: 0.025,  // 拖尾間隔
     trailCol: '#ffb35c',
     trailA: 0.5,      // 拖尾多亮
@@ -50,8 +52,10 @@
         ctx.beginPath(); ctx.arc(x, y, Math.max(0.8, p.shellR * (1 - j * 0.12)), 0, TAU); ctx.fill();
       }
       const [x, y] = at(x0, y0, x1, y1, f, p.arc);
+      if (p.shellGlow > 0) { const R = p.shellR * 2.6; ctx.globalAlpha = p.shellGlow; ctx.drawImage(glow(p.shellCol), x - R, y - R, R * 2, R * 2); }
       ctx.globalAlpha = 1; ctx.fillStyle = p.shellCol; ctx.beginPath(); ctx.arc(x, y, p.shellR, 0, TAU); ctx.fill();
-      ctx.strokeStyle = p.shellEdge; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.strokeStyle = p.shellEdge; ctx.lineWidth = 1.5; ctx.stroke();
+      if (p.shellCore > 0) { ctx.globalAlpha = p.shellCore; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x - p.shellR * 0.25, y - p.shellR * 0.25, p.shellR * 0.4, 0, TAU); ctx.fill(); }
       ctx.restore();
     },
     debris(list, x, y, p = P, n = p.debrisN) {

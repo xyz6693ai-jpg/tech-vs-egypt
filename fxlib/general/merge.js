@@ -8,17 +8,18 @@
   const P = {
     time: [0, 0, 1.05, 1.15, 1.3, 1.6],  // 合成到 1～5 階各演多久（秒）
     size: [0, 0, 1, 1.15, 1.35, 1.7],    // 合成到 1～5 階的大小倍數
-    scale: 1,                             // 全部再放大幾倍
+    scale: 1.05,                          // 全部再放大幾倍（工單26：董事長 16:44）
+    timeMul: 1.25,                        // 工單26：整段慢幾倍（董事長 16:44 要遊戲裡也慢 25%；遊戲真的吃這個）
     pull: 0.5,                            // 前面幾秒在「吸」（照 2 階的長度算）
     glyphs: '01{}<>/#=;$&*[]()=>!?%01010110xA3F9C',
-    glyphN: 14, glyphPerTier: 4,          // 字的數量：14＋每階 4 個
+    glyphN: 39, glyphPerTier: 4,          // 字的數量：14＋每階 4 個
     glyphSize: [7, 14],                   // 字多大
     glyphCols: ['#7ff4ff', '#7dff9a', '#ffffff'], glyphMix: [0.7, 0.88], // 字的顏色（七成青、兩成綠、一成白）
     trail: 4,                             // 字的拖尾幾段
     core: 'rgba(53,224,232,.5)',          // 吸的時候中間越來越亮的顏色
     layers: [['255,215,106', 1.6, 1.4, 0.55], ['53,224,232', 1.1, 1, 0.7], ['255,255,255', 0.7, 0.4, 0.9]], // 砰的三層光：顏色、大小、變大、濃度
     rays: 10, rayCol: '#fff6c0', rayLen: 90, // 光芒條
-    hexCol: '#7ff4ff', hexGlow: '#35e0e8', hexReach: 95, hexWidth: 3, hex2At: 4, // 六角形衝擊波（4 階起兩圈）
+    hexCol: '#96d35f', hexGlow: '#35e0e8', hexReach: 95, hexWidth: 3, hex2At: 4, // 六角形衝擊波（4 階起兩圈）
     sparks: 12, sparkCol: '#fff6c0', sparkReach: 120, // 小碎光
   };
   function hash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
@@ -70,6 +71,6 @@
   }
   FXLIB.merge = {
     P, draw, hash, hexPath,
-    time(tier, p = P) { return p.time[Math.min(5, tier)] || 0.7; },
+    time(tier, p = P) { return (p.time[Math.min(5, tier)] || 0.7) * (p.timeMul || 1); },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

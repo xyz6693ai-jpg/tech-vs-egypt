@@ -4,14 +4,16 @@
 (function (root) {
   const FXLIB = root.FXLIB = root.FXLIB || {};
   const P = {
-    dur: 1.0,              // 整段多久（秒）
-    dissolve: 0.55,        // 從頭到腳散完要幾秒
-    fadeAt: 0.65,          // 幾秒後沙開始淡掉
-    cols: 30, bossCols: 48, // 沙粒多細：圖切成幾欄（王比較細）
-    sand: [214, 178, 118], sandMix: 0.55, // 沙粒顏色往這個米黃色靠多少
-    wind: [10, 30], lift: 22, gravity: 170, // 沙被風往右吹、往上一點、往下掉
+    // 工單26：董事長 12/12 16:38 調定的值
+    dur: 2,                // 整段多久（秒）
+    dissolve: 0.25,        // 從頭到腳散完要幾秒
+    fadeAt: 0.7,           // 幾秒後沙開始淡掉
+    cols: 80, bossCols: 48, // 沙粒多細：圖切成幾欄（王比較細）
+    busyCols: 20, busyN: 6, // 工單26：忙的時候粗一點——場上同時變沙超過 busyN 隻，小怪改用 busyCols 欄（手機才不卡；董事長的值不動）
+    sand: [214, 178, 118], sandMix: 1, // 沙粒顏色往這個米黃色靠多少
+    wind: [10, 30], lift: 12, gravity: 370, // 沙被風往右吹、往上一點、往下掉
     // 同時噴出來的沙粒（遊戲的粒子系統負責飛和落地：重力 420、落到 floor 停住）
-    burst: { n: 14, nBoss: 40, nBusy: 4, colors: ['#e8c77d', '#d4a95a', '#f3dba0', '#b8893f'], vx: [-60, 90], vy: [-140, -20], life: [0.7, 1.4], floorJit: 8 },
+    burst: { n: 29, nBoss: 40, nBusy: 4, colors: ['#c99000', '#d4a95a', '#f3dba0', '#b8893f'], vx: [-60, 90], vy: [-140, -20], life: [0.7, 1.4], floorJit: 8 },
   };
   const rnd = (a, b) => a + Math.random() * (b - a);
   const grains = new Map();
