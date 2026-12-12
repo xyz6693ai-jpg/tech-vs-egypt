@@ -64,9 +64,13 @@ body{margin:0;background:#0c1020;color:#e9eefc;font-family:-apple-system,"PingFa
 html,body{height:100%;overflow:hidden}
 #top{position:relative;box-shadow:none}
 #stage{height:calc(100vh - 470px);min-height:240px;max-height:420px}
-#egs{flex-wrap:nowrap;overflow-x:auto}
-#vars{display:flex;overflow-x:auto;gap:6px;margin-top:6px;padding-bottom:2px}
-#vars .vb{flex:none;min-width:86px;min-height:44px}
+#egs{display:grid!important;grid-template-columns:repeat(4,1fr);gap:5px}#egs button{min-height:38px!important;font-size:15px!important;padding:0!important}
+#vars{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-top:5px}
+#vars .vb{min-width:0;min-height:38px;font-size:14px;padding:2px;overflow:hidden;white-space:nowrap;text-overflow:clip}
+html,body{overflow:hidden;overscroll-behavior:none}
+#plw{top:62px!important}
+.lay .pb{outline:3px dashed #ffd24a;outline-offset:2px;touch-action:none}
+#layBar{display:none;position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:50;gap:10px}.lay #layBar{display:flex}#layBar button{min-width:110px;min-height:56px;border-radius:28px;border:3px solid #ffd24a;background:#2a2410;color:#fff;font-size:19px;font-weight:900}
 #panel{display:none}
 #pad{position:fixed;left:0;right:0;bottom:0;height:310px;z-index:12;background:linear-gradient(#0c102000,#0c1020 18%);}
 #mid{position:absolute;left:8px;right:8px;top:4px;min-height:58px;background:#161c36ee;border:2px solid var(--pc,#4af0ff);border-radius:16px;padding:6px 10px;display:flex;align-items:center;gap:8px}
@@ -97,9 +101,10 @@ html,body{height:100%;overflow:hidden}
    <button class="rb" id="sLoad">📂<br>讀檔</button>
    <button class="rb" id="bRep" style="border-color:#ff9a2e">📮<br>回報</button>
    <button class="rb" id="bImg">🖼<br>換圖</button>
+   <button class="rb" id="bLay" style="border-color:#ffd24a">✋<br>排版</button>
    <button class="rb" id="bOrig" style="display:none">原圖</button>
   </div>
-  <div id="plw"><button id="plb">▶ 播放 ▾<span class="no">6</span></button><div id="pls">
+  <div id="plw"><button id="plb">▶ 播放 ▾<span class="no">7</span></button><div id="pls">
    <button id="tPlay">▶ 播放</button><button id="tPause">⏸ 暫停</button><button id="tLoop">🔁 重複</button></div></div>
   <div id="lab"></div>
  </div>
@@ -119,6 +124,7 @@ html,body{height:100%;overflow:hidden}
  <div id="slotList"></div><button class="big gray" id="slotClose" style="display:none">關閉</button>
 </div>
 <div id="pad"><div id="mid"></div></div>
+<div id="layBar"><button id="layDone">✅ 完成</button><button id="layReset">↺ 還原</button></div>
 <div id="sheetMore"><button class="big gray" id="moreClose" style="margin:0 0 6px">關閉</button><div id="moreBody"></div></div>
 <input type="file" id="file" accept="image/*" style="display:none">
 <div id="panel">
@@ -508,7 +514,9 @@ function frame(now){let dt=Math.min(.05,(now-last)/1000);last=now;if(PAUSE)dt=0;
   ctx.globalAlpha=cl(.5*q*E.b);ctx.font='700 11px monospace';for(let k=0;k<6;k++){ctx.fillText(R()<.5?'0x'+(R()*65535|0).toString(16).toUpperCase():'>_',rnd(20,W-40),rnd(20,H-20));}ctx.restore();}
  requestAnimationFrame(frame);}
 /* ---------- UI ---------- */
-function ui(){
+function fitStage(){const st=$('stage');const below=$('egs').offsetHeight+$('vars').offsetHeight+24;const top=st.getBoundingClientRect().top;const h=innerHeight-310-top-below;st.style.height=Math.max(200,h)+'px';}
+addEventListener('resize',()=>setTimeout(fitStage,50));
+function ui(){setTimeout(fitStage,0);
  $('catb').textContent=FX[ST.cat].name+' ▾';$('catb').onclick=()=>$('catw').classList.toggle('open');$('cats').innerHTML='';CATS.forEach(k=>{const b=document.createElement('button');b.className=(ST.cat===k?'on':'');b.textContent=FX[k].name;b.onclick=()=>{$('catw').classList.remove('open');ST.cat=k;setTimeout(padBuild,0);if(!ST.egc)ST.egc={};{const e=FX[k].list[ST.idx[k]||0];if(e&&e.n.includes('・'))ST.egc[k]=e.n.split('・')[0];}save();ui();play();};$('cats').appendChild(b);});
  const fx=FX[ST.cat],cur=ST.idx[ST.cat]||0;
  const eg=$('egs');eg.innerHTML='';const GRP=fx.groups||(ST.cat==='ele'?['火','冰','毒','雷','詛咒','駭客','金']:null);eg.style.display=GRP?'flex':'none';
@@ -568,8 +576,12 @@ const PRM=[
  {k:'k',ic:'📏',n:'大小',c:'#4af0ff'},{k:'s',ic:'⏩',n:'速度',c:'#4af0ff'},{k:'n',ic:'🔢',n:'數量',c:'#4af0ff'},{k:'b',ic:'☀️',n:'亮度',c:'#4af0ff'},{k:'col',ic:'🎨',n:'顏色',c:'#ff9a2e',seg:'col'},{k:'st',ic:'🎛',n:'風格',c:'#39ff6a',seg:'st'},
  {k:'gs',ic:'🔆',n:'光暈',c:'#c264ff'},{k:'fl',ic:'⚡',n:'閃爍',c:'#c264ff'},{k:'lw',ic:'〰️',n:'線粗',c:'#c264ff'},{k:'tr',ic:'☄️',n:'拖尾',c:'#c264ff'},{k:'sw',ic:'⬌',n:'寬度',c:'#ffd24a'},{k:'ts',ic:'🔤',n:'文字',c:'#ffd24a'},{k:'pos',ic:'✥',n:'位置',c:'#ffd24a',pos:1},{k:'nz',ic:'📶',n:'雜訊',c:'#39ff6a',seg:'nz',only:'noise'}];
 const RNG={};[...SL.base,...SL.light].forEach(([f,l,mn,mx])=>RNG[f]=[mn,mx]);RNG.sk=RNG.sk||[0,2.5];
-function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=7;
- const mk=(cls,x,y,html,fn,col)=>{const b=document.createElement('button');b.className='pb '+cls;b.style.left=x+'px';b.style.top=y+'px';b.innerHTML=html+'<span class="no">'+(no++)+'</span>';if(col)b.style.setProperty('--pc',col);b.onclick=fn;pad.appendChild(b);return b;};
+function dragable(b,W,H){b.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('lay'))return;e.preventDefault();b.setPointerCapture(e.pointerId);const r=$('pad').getBoundingClientRect();
+ const mv=ev=>{const x=Math.max(20,Math.min(W-20,ev.clientX-r.left)),y=Math.max(-(innerHeight-330),Math.min(H-20,ev.clientY-r.top));b.style.left=x+'px';b.style.top=y+'px';};
+ const up=ev=>{b.removeEventListener('pointermove',mv);b.removeEventListener('pointerup',up);ST.lay=ST.lay||{};ST.lay[b.dataset.id]=[parseFloat(b.style.left)/W,H-parseFloat(b.style.top)];save();};
+ b.addEventListener('pointermove',mv);b.addEventListener('pointerup',up);});}
+function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=8;
+ const mk=(cls,x,y,html,fn,col)=>{const id=no;const L=(ST.lay||{})[id];if(L){x=L[0]*W;y=H-L[1];}const b=document.createElement('button');b.dataset.id=id;b.className='pb '+cls;b.style.left=x+'px';b.style.top=y+'px';b.innerHTML=html+'<span class="no">'+(no++)+'</span>';if(col)b.style.setProperty('--pc',col);b.onclick=e=>{if(document.body.classList.contains('lay'))return;fn(e);};dragable(b,W,H);pad.appendChild(b);return b;};
  const lx=50,ly=H-58,rx=W-48,ry=H-58;
  mk('big',lx,ly,'<span class="ic">📂</span>'+FX[ST.cat].name,()=>$('catw').classList.toggle('open')).style.background='#11455a';
  [['◀','上一款',()=>stepVar(-1)],['▶','下一款',()=>stepVar(1)],['↺','預設',()=>{$('bDef').click();}],['📋','更多',()=>openMore()]].forEach((q,i)=>{const a=(-90+i*30)*PI/180;mk('mid',lx+Math.cos(a)*90,ly+Math.sin(a)*90,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
@@ -589,11 +601,12 @@ function midUI(){const m=$('mid');const p=PRM.find(q=>q.k===(ST.pp||'k'))||PRM[0
 function openMore(){const b=$('moreBody');if(!b.childNodes.length){[...$('panel').querySelectorAll('.box')].forEach(x=>b.appendChild(x));}$('sheetMore').style.display='block';}
 $('moreClose').onclick=()=>{$('sheetMore').style.display='none';};
 $('sSave').onclick=()=>$('bSave').click();
+$('bLay').onclick=()=>{document.body.classList.add('lay');toast('✋ 拖按鈕到你要的位置');};$('layDone').onclick=()=>{document.body.classList.remove('lay');toast('✅ 位置已記住');};$('layReset').onclick=()=>{ST.lay={};save();padBuild();toast('↺ 已還原');};
 function topUI(){$('tPause').textContent=PAUSE?'▶ 繼續':'⏸ 暫停';$('tLoop').textContent=ST.loop?'🔁 重複':'1️⃣ 單次';}
 document.body.appendChild($('catw'));$('plb').onclick=()=>$('plw').classList.toggle('open');
 $('tPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();padBuild();};$('tPause').onclick=()=>{$('bPause').click();padBuild();};$('tLoop').onclick=()=>{$('bLoop').click();padBuild();};
-['bFold','bStar','sSave','sLoad','bRep','bImg'].forEach((id,i)=>{const n=document.createElement('span');n.className='no';n.textContent=i;if(i)$(id).appendChild(n);});
-$('bFold').onclick=()=>{ST.fold=!ST.fold;save();foldUI();};function foldUI(){['bStar','sSave','sLoad','bRep','bImg'].forEach(id=>$(id).style.display=ST.fold?'none':'');$('bFold').textContent=ST.fold?'☰':'⋯';}foldUI();$('sLoad').onclick=()=>$('bLoad').click();
+['bFold','bStar','sSave','sLoad','bRep','bImg','bLay'].forEach((id,i)=>{const n=document.createElement('span');n.className='no';n.textContent=i;if(i)$(id).appendChild(n);});
+$('bFold').onclick=()=>{ST.fold=!ST.fold;save();foldUI();};function foldUI(){['bStar','sSave','sLoad','bRep','bImg','bLay'].forEach(id=>$(id).style.display=ST.fold?'none':'');$('bFold').textContent=ST.fold?'☰':'⋯';}foldUI();$('sLoad').onclick=()=>$('bLoad').click();
 addEventListener('resize',()=>padBuild());
 
 $('bPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();};
