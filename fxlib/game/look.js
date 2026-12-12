@@ -39,10 +39,11 @@
     pcbScale: 1.6,
     litBright: 0.6, litSp: 2.4,
     muralTint: 0.28,
+    muralK: 2.6,     // 工單27：遺物格壁畫 A132 放多大（一格寬×幾倍＝整張圖寬；越大磚越大）
     hotA: 0.42, hotPulse: 0.18, hotW: 4,  // 拖遺物經過：格子裡亮多少、閃多少、亮邊多粗
   } };
   // 場景
-  FXLIB.torch = { P: { on: true, xs: [0.36, 0.86], y: 0.52, size: 0.8, glowA: 0.26, sparkN: 5 } };
+  // 工單27：火把搬到 fxlib/game/torch.js
   FXLIB.base = { P: { w: 54, h: 6, col: '#4dffa0', low: 0.3, lowCol: '#ff3b3b', blink: 14, shake: 3, hurtT: 0.25 } };
   FXLIB.hacker = { P: { scrA: 0.82, lineSp: 10, lamp: 1.2, spark: 0.6 } };
 })(typeof window !== 'undefined' ? window : globalThis);

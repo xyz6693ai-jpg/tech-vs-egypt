@@ -777,6 +777,12 @@ function monHp(type, w) {
   return Math.max(1, Math.round(hp));
 }
 function monAtk(type, w) { return Math.round(MONSTERS[type].atk * atkScale(w) * 10) / 10; }
+// 工單27：怪停在哪：身體前緣（圖寬的 front 成）頂到防火牆，再前後隨機錯開一點
+function stopAt(m) {
+  const H = FXLIB.hero.P;
+  if (m.halfW == null) m.halfW = monsterBox(m).dw;
+  return H.fwX + m.halfW * H.front + (m.sj || 0) * H.jit;
+}
 function spawn(type, at = null) {
   const d = MONSTERS[type];
   const hp = monHp(type, G.wave);
@@ -790,7 +796,7 @@ function spawn(type, at = null) {
     res1: Object.keys(res).sort((a, b) => res[b] - res[a]).find(k => res[k] > 0) || null,
     hitT: 0.15, // 一到門口馬上打第一下
     flash: 0, attacking: false, seed: Math.random() * 10, lungeT: 0, shakeT: 0, zapT: 0,
-    stopX: STOP_X + d.size + rand(0, 26),
+    stopX: STOP_X + d.size + rand(0, 26), sj: Math.random(), // 工單27：停的位置改成每幀照防火牆算（stopAt）
   });
   if (d.boss) bossInit(G.monsters[G.monsters.length - 1]); // 工單20：王的技能
 }
@@ -933,6 +939,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     if (dmg <= 0) { if (!dot) m.flash = 0.08; return; }
   }
   dmgRecord(src, Math.min(dmg, m.hp), el); // 工單20：輸出統計
+  m.hitShow = FXLIB.hero.P.hpShow; // 工單27：被打才顯示頭上血條
   m.hp -= dmg;
   if (def.skill === 'shield' && !m.shieldUsed && m.hp > 0 && m.hp < m.maxHp * MON_SKILL.shield.at) { // 第一次掉到半血：開一次護盾
     m.shieldUsed = true; m.shieldHp = m.maxHp * MON_SKILL.shield.hp; m.shieldPop = 0.4;
@@ -941,7 +948,8 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   // CUR10：被詛咒的小怪血低於 12% 直接斬殺
   if (m.hp > 0 && m.curseT > 0 && !def.boss && tal('curseExec') && m.hp < m.maxHp * tal('curseExec')) m.hp = 0;
   if (!dot) {
-    FXLIB.hit.start(m); // 工單24：受擊（閃白＋抖）在特效庫 fxlib/general/hit.js
+    if (el && FXLIB.noise && FXLIB.noise.hit(m, el)) m.shakeT = FXLIB.hit.P.shakeDur; // 工單27：屬性攻擊改播「屬性受擊・閃一下」（美術單04）
+    else FXLIB.hit.start(m); // 工單24：受擊（閃白＋抖）在特效庫 fxlib/general/hit.js；沒有屬性的攻擊維持閃白
     const kb = def.boss ? 1.5 : Math.min(14, (dmg / m.maxHp) * 26); // 打得越痛退越多；小傷害幾乎不退（避免怪被一直推回去）
     if (!G.berserk) { m.x = Math.min(FIELD_W + 10, m.x + kb); m.attacking = false; } // 狂暴的怪不會被擊退
   }
@@ -1382,7 +1390,7 @@ function kill(m, src) {
     G.corpses.push({ type: m.type, x: b.x, top: b.top, bottom: b.bottom, dw: b.dw, dh: b.dh, y: m.y, t: CORPSE_T });
   }
   const DB = FXLIB.death.P.burst; // 工單24：死亡噴沙在特效庫 fxlib/general/death.js
-  FXLIB.death.burst(G.particles, m.x, m.y, def.size, def.boss ? DB.nBoss : (G.particles.length > 500 || G.corpses.length < 14 ? DB.nBusy : DB.n));
+  FXLIB.death.burst(G.particles, m.x, m.y, def.size, def.boss ? DB.nBoss : (G.particles.length > 500 || G.corpses.length >= 14 ? DB.nBusy : DB.n));
   if (src && ITEMS[src.id].kind === 'atk') {
     const st = wstats(src);
     if (st.heal > 0 && G.life < G.maxLife) {
@@ -1502,7 +1510,7 @@ function fire(w) {
       const sp = weaponSpots().get(w.uid);
       const lane = t.lane;
       if (!G.drills) G.drills = [];
-      // 工單13 補做：塔上的鑽頭（A99-top）飛出去，底座上再長一顆（fxDrawDrillWeapon 看 _drillShot）
+      // 工單13 補做：塔上的鑽頭飛出去，底座上再長一顆（工單27 換 A09 切出來的鑽頭；格子上 drawItemArt、戰場上 fxDrawDrillWeapon 看 _drillShot）
       w._drillShot = G.time; w._drillEvery = s.every;
       const dm = isTower(w) ? muzzle(w) : null; // 工單26：鑽頭從背包格子飛出去
       G.drills.push({ x: dm ? dm.x : sp ? sp.x + 13 : PLAYER_X + 30, lane, ly: ly(t), y0: dm ? dm.y : sp ? sp.y - sp.size * 0.8 : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
@@ -1805,6 +1813,8 @@ function update(dt) {
       if (m.hp <= 0) continue;
       const def = MONSTERS[m.type];
       m.flash = Math.max(0, m.flash - dt);
+      if (m.hitShow > 0) m.hitShow -= dt; // 工單27：頭上血條被打後顯示幾秒
+      m.stopX = stopAt(m); // 工單27：怪的身體前緣頂到防火牆就停（fxlib/game/hero.js）
       if (m.burnT > 0) {
         m.burnT -= dt;
         m.burnTick = (m.burnTick || 0) + dt;
@@ -1837,7 +1847,12 @@ function update(dt) {
         if (m.hitT <= 0) { m.hitT = def.hit; m.x -= 4; blk.hp -= m.atk; G.beams.push({ kind: 'bite', x1: blk.x, y1: blk.y - 20, x2: blk.x, y2: blk.y, t: 0.2, max: 0.2 }); }
         continue;
       }
-      if (m.x > m.stopX) {
+      const qd = !m.attacking && attackers >= BAL.gate; // 工單27：前面擠滿了：在後面排隊（往後退一點、上下錯開）
+      if (qd && m.qRank == null) m.qRank = (G.qN = ((G.qN || 0) + 1) % 4);
+      if (!qd) m.qRank = null;
+      const HQ = FXLIB.hero.P, qOff = qd ? HQ.back * (1 + (m.qRank >> 1) * 0.7) : 0;
+      m.qyv = (m.qyv || 0) + ((qd ? (m.qRank % 2 ? 1 : -1) * HQ.qy : 0) - (m.qyv || 0)) * Math.min(1, dt * 4);
+      if (m.x > m.stopX + qOff) {
         if (m.attacking) attackers--;
         const slow = Math.min(m.slowT > 0 ? Math.max(0.1, 1 - TALENT_RULE.iceSlow - tal('slowUp')) : 1, m.fslowT > 0 ? 1 - FROST_SLOW.pct : 1); // ICE04 寒霜減速 35%（ICE06 再 +5%）；冷凍砲自己的減速 25%（取比較慢的）
         const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;             // CUR09 沉重枷鎖
@@ -1853,7 +1868,7 @@ function update(dt) {
         m.hitT -= dt;
         if (m.hitT <= 0) {
           m.hitT = def.hit * (G.berserk ? BAL.berserk.hit : 1) * (def.boss ? bossHitMul(m) : 1);
-          m.x -= 6; // 撲上去
+          m.x = Math.max(m.stopX - 6, m.x - 6); // 撲上去（工單27：最多撲過防火牆 6 像素，不會一直往前擠到主角身上）
           const B = BAL.berserk;
           // 受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪打基地 -10%
           let mul = 1;
@@ -2300,23 +2315,28 @@ function drawField() {
   sand.addColorStop(0, '#7a5530'); sand.addColorStop(1, '#4a321c');
   c.fillStyle = sand; c.fillRect(0, GROUND_Y, FIELD_W, FIELD_H - GROUND_Y);
   }
-  fxTorches(c, G.time, FIELD_W, GROUND_Y); // 工單19 待機：牆上火把
-  // 防線
-  c.strokeStyle = 'rgba(108,199,255,.35)'; c.setLineDash([6, 6]); c.lineWidth = 2;
-  c.beginPath(); c.moveTo(STOP_X, GROUND_Y + 2); c.lineTo(STOP_X, FIELD_H - 4); c.stroke(); c.setLineDash([]);
+  if (bg && FXLIB.torch && FXLIB.torch.draw) { // 工單27：火把換成美術單04 會動的火焰，疊在背景畫的火上（舊的「科技火把」拿掉）
+    const iw = bg.naturalWidth, ih = bg.naturalHeight, W = FIELD_W * BG_ZOOM, Hd = W * ih / iw, x0 = (FIELD_W - W) / 2;
+    FXLIB.torch.draw(c, G.time, bgForWave(G.wave), (rx, ry) => [x0 + rx * W, GROUND_Y - Hd * 0.645 + ry * Hd], Hd);
+  }
+  // 防線（工單27：改成防火牆光牆，怪停在這條線）
+  FXLIB.hero.drawWall(c, FXLIB.hero.P.fwX, GROUND_Y + 2, FIELD_H - 4, G.time);
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
-  drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
-  if (artImg(baseArtName()) || artImg('base')) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time);
-  // 緊急護盾（這一波已經扣到上限）
-  if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
-    c.save();
-    c.globalAlpha = 0.35 + 0.25 * Math.sin(G.time * 6) + (G.shield || 0);
-    c.strokeStyle = '#8ff4ff'; c.lineWidth = 4; c.shadowColor = '#45e6ff'; c.shadowBlur = 16;
-    c.fillStyle = 'rgba(69,230,255,.12)';
-    c.beginPath(); c.arc(PLAYER_X + 4, PLAYER_Y - 14, 50, 0, Math.PI * 2); c.fill(); c.stroke();
-    c.restore();
-  }
+  const drawHero = () => { // 工單27：主角（畫在最上層，怪蓋不到）
+    drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
+    if (G.phase !== 'fight' && (artImg(baseArtName()) || artImg('base'))) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time); // 買東西時頭上小血條照舊；打仗時改看上方血條
+    // 緊急護盾（這一波已經扣到上限）
+    if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
+      c.save();
+      c.globalAlpha = 0.35 + 0.25 * Math.sin(G.time * 6) + (G.shield || 0);
+      c.strokeStyle = '#8ff4ff'; c.lineWidth = 4; c.shadowColor = '#45e6ff'; c.shadowBlur = 16;
+      c.fillStyle = 'rgba(69,230,255,.12)';
+      c.beginPath(); c.arc(PLAYER_X + 4, PLAYER_Y - 14, 50, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.restore();
+    }
+  };
+  if (!FXLIB.hero.P.heroTop) drawHero();
   if (G.flashSky > 0) { c.fillStyle = `rgba(200,240,255,${G.flashSky})`; c.fillRect(0, 0, FIELD_W, FIELD_H); }
   // 戰場上的武器：飛的在上面；地上的和怪、變沙的屍體一起照腳的高低排（前面的蓋後面的）
   const spots = weaponSpots();
@@ -2324,6 +2344,7 @@ function drawField() {
   for (const [uid] of spots) if (!G.wfx.has(uid)) G.wfx.set(uid, { born: G.wfxReady ? G.time : -9, kick: 0 });
   G.wfxReady = true;
   const ents = [];
+  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length); // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
   for (const p0 of spots.values()) {
     if (isTower(p0.it)) continue; // 工單26：不會動的塔不放戰場，改成背包格子上的冷卻（子彈從格子射出去）
     if (!artImg(fieldArtName(p0.it.id))) continue;
@@ -2342,6 +2363,7 @@ function drawField() {
     else if (e.al) drawAlly(c, e.al);
     else fxDrawCorpse(c, e.cp);
   }
+  if (FXLIB.hero.P.heroTop) drawHero();
 
   // 工單25（pick6 衛星 B）：衛星快開火時，要打的怪腳下先閃紅色瞄準圈
   if (G.phase === 'fight') for (const it of G.items) {
@@ -2458,7 +2480,7 @@ function drawField() {
   }
   for (const sh of G.shells) FXLIB.mortar.drawShell(c, sh.x0, sh.y0, sh.x1, sh.y1, Math.min(1, sh.f), sh.col && sh.col !== FXLIB.wcol.P.col.mortar ? Object.assign({}, FXLIB.mortar.P, { shellCol: sh.col, trailCol: sh.col }) : undefined); // 工單25：拋物線火球＋拖尾（工單26 實心、屬性變色）
   // 電漿鑽（往右衝，一路穿過整排）
-  if (G.drills) for (const p of G.drills) fxDrawDrillTop(c, p.x, p.y, G.time + p.spin, p.heat || 0, p.f);
+  if (G.drills) for (const p of G.drills) fxDrawDrillTop(c, p.x, p.y, G.time + p.spin, p.heat || 0, p.f, p.src.tier);
   // 衛星 A98-1 橫掃的雷射
   if (G.sweeps) for (const q of G.sweeps) {
     const p0 = satBase(weaponSpots().get(q.w.uid)), p = p0 && satSpot(q.w, p0);
@@ -2516,13 +2538,17 @@ function drawField() {
     const ch = MONSTERS[bossBar.type].ch;
     FXLIB.boss.drawBar(c, FIELD_W, FXLIB.boss.P.bar.y, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[bossBar.type].name, pct, bossBar.hpBig, bossBar.barK);
   }
+  if (G.phase === 'fight') { // 工單27：主角血條固定在上方（王大血條下面）；血少四邊發紅
+    FXLIB.hero.drawEdge(c, FIELD_W, FIELD_H, G.life, G.maxLife, G.time);
+    FXLIB.hero.drawBar(c, FIELD_W, G.life, G.maxLife, G.time);
+  }
   // 狂暴提示：畫面四周紅色脈動＋左上角小字
   if (G.berserk && G.phase === 'fight') {
     const a = 0.25 + 0.2 * Math.sin(G.time * 8);
     c.save();
     c.strokeStyle = `rgba(255,40,60,${a})`; c.lineWidth = 8; c.strokeRect(4, 4, FIELD_W - 8, FIELD_H - 8);
     c.font = '900 18px -apple-system, sans-serif'; c.textAlign = 'left';
-    const ky = bossBar ? 92 : 76; // 工單26：有王大血條時再往下讓
+    const ky = FXLIB.hero.P.barY + FXLIB.hero.P.barH + 20; // 工單26：有王大血條時再往下讓；工單27：在主角血條下面
     c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('🔥 狂暴', 10, ky);
     c.fillStyle = '#ff4d6a'; c.fillText('🔥 狂暴', 10, ky); // 工單17：讓開上面的進度條
     c.restore();
@@ -3761,7 +3787,10 @@ function playCutscene(key, then) {
   if (!META.cuts.includes(key)) { META.cuts.push(key); saveMeta(); }
   const box = $('cutScreen'), txt = $('cutText');
   const was = G.paused; G.paused = true;
-  box.className = `overlay cut scene-${S.scene}`;
+  box.className = `overlay cut scene-${S.scene}${S.pic ? ' has-pic' : ''}`;
+  // 工單27：過場插圖（上半部放圖、慢慢推近；字幕在下面）
+  $('cutPic').classList.toggle('hidden', !S.pic);
+  if (S.pic) { const im = $('cutPicImg'); im.src = `img/${S.pic}.jpg?v=${ART_V}`; im.style.animation = 'none'; void im.offsetWidth; im.style.animation = ''; }
   let i = 0, stage = 0;
   const draw = () => {
     if (stage === 0) {

@@ -46,8 +46,11 @@ function fxDrawCorpse(ctx, c) {
 // 小怪：細細一條；首領：大一點、粗一點、有框；被扣的那段先變白再慢慢縮（看得出被打掉多少）
 function fxHpBar(ctx, m, x, top) {
   const def = MONSTERS[m.type], boss = !!def.boss, B = FXLIB.hpbar.P; // 工單26：數字在 fxlib/game/look.js
-  const w = boss ? B.bossW : Math.max(B.w, def.size * B.wk), h = boss ? B.bossH : B.h;
+  const HA = FXLIB.hero ? FXLIB.hero.headA(m, boss) : 1; // 工單27：小怪被打才顯示、2 秒後淡出；王頭上不畫（只留上方大血條）
+  const w = boss ? B.bossW : Math.max(B.w, def.size * B.wk), h = (boss ? B.bossH : B.h) * (FXLIB.hero && !boss ? FXLIB.hero.P.hpH : 1);
   const y = top - (boss ? B.bossUp : B.up);
+  if (HA <= 0) return { x: x - w / 2, y, w, h, hide: true };
+  ctx.save(); ctx.globalAlpha *= HA;
   const pct = Math.max(0, m.hp / m.maxHp);
   m.hpShow = m.hpShow == null ? pct : Math.max(pct, m.hpShow - B.drain);
   ctx.fillStyle = B.back;
@@ -57,6 +60,7 @@ function fxHpBar(ctx, m, x, top) {
   ctx.fillStyle = boss ? B.bossCol : B.col; // 怪物的血條一律紅色
   ctx.fillRect(x - w / 2, y, w * pct, h);
   if (boss) { ctx.strokeStyle = B.bossEdge; ctx.lineWidth = 1.5; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2); }
+  ctx.restore();
   return { x: x - w / 2, y, w, h };
 }
 
@@ -235,28 +239,7 @@ function fxHackerIdle(ctx, left, top, dw, dh, t) {
 }
 // 工單19 待機：牆上火把（款 B 快速抖動＋青光底座，加上往上飄的火星）；火焰之後會換美術素材
 // 位置是戰場比例（x：0～1，y：地平線以上的比例）
-const FIELD_TORCH = FXLIB.torch.P; // 工單26：數字搬到 fxlib/game/look.js（on、xs、y、size 照舊）
-function fxTorches(ctx, t, W, groundY) {
-  if (!FIELD_TORCH.on) return;
-  FIELD_TORCH.xs.forEach((fx, i) => {
-    const x = W * fx, y = groundY * FIELD_TORCH.y, s = FIELD_TORCH.size;
-    ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
-    const lg = ctx.createRadialGradient(0, -24, 0, 0, -24, 70);
-    lg.addColorStop(0, `rgba(255,170,60,${FIELD_TORCH.glowA + 0.06 * Math.sin(t * 9 + i)})`); lg.addColorStop(1, 'rgba(255,170,60,0)');
-    ctx.fillStyle = lg; ctx.fillRect(-70, -94, 140, 140);
-    ctx.fillStyle = '#5a3a1a'; ctx.fillRect(-3, 0, 6, 24); ctx.fillStyle = '#c9a64a'; ctx.fillRect(-7, -3, 14, 6);
-    ctx.fillStyle = `rgba(53,224,232,${0.5 + 0.3 * Math.sin(t * 7 + i)})`; ctx.fillRect(-7, 3, 14, 1.6); // 科技火把：底座一條青光
-    const sway = Math.sin(t * 5 + i) * 0.08 + Math.sin(t * 13 + i * 2) * 0.04;
-    for (let k = 0; k < 3; k++) {
-      const fh = (24 - k * 6.5) * (1 + 0.12 * Math.sin(t * 11 + k + i)), fw = 8.5 - k * 2.2;
-      ctx.save(); ctx.translate(0, -3); ctx.rotate(sway * (1 + k * 0.4));
-      ctx.fillStyle = ['#ff5a1e', '#ffa53d', '#fff2a0'][k];
-      ctx.beginPath(); ctx.moveTo(-fw, 0); ctx.quadraticCurveTo(-fw, -fh * 0.6, 0, -fh); ctx.quadraticCurveTo(fw, -fh * 0.6, fw, 0); ctx.closePath(); ctx.fill(); ctx.restore();
-    }
-    for (let k = 0; k < FIELD_TORCH.sparkN; k++) { const a = (t * 0.8 + k * 0.2 + i * 0.13) % 1; ctx.fillStyle = `rgba(255,200,90,${1 - a})`; ctx.fillRect(Math.sin(k * 5 + t * 3 + i) * 6, -22 - a * 38, 1.6, 1.6); } // 火星往上飄
-    ctx.restore();
-  });
-}
+// 工單27：舊的「科技火把」fxTorches 拿掉，改用 fxlib/game/torch.js（美術單04 火焰）
 // 蜂群母機旁邊的小蜂（A97s）：最多 3 隻，飛出去的不畫；飛回來的那隻從小變大、淡入
 function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
   const bee = artImg('A97s');
@@ -279,54 +262,48 @@ function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
     ctx.restore();
   }
 }
-// 電漿鑽頭（工單13 補做）：A99 底座站著，上面的鑽頭 A99-top 打出去之後，再從底座上放大淡入長回來
-// regrow：長回來要幾秒（跟著攻擊間隔，來得及在下一發之前長好）
+// 電漿鑽頭（工單13 補做；工單27 換成 A09 鑽探機台）：底座站著，上面的鑽頭（A09-0N-top）打出去之後，再從鑽頭根部放大淡入長回來
+// 現在鑽頭是背包格子裡的塔（工單26），格子上的長回來在 art.js drawItemArt；這裡留給站在戰場上的情況
 function fxDrawDrillWeapon(ctx, im, p, t, w, h, kick) {
-  const x = p.x - (kick || 0) * 2, top = p.y - h;
+  const x = p.x - (kick || 0) * 2, top = p.y - h, nm = itemArtName('drill', p.it.tier);
+  const bs = artImg(nm + '-base'), tp = artImg(nm + '-top');
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.drawImage(im, x - w / 2, top, w, h);
-  const tp = artImg('A99-top');
-  if (!tp) return;
-  const it = p.it;
-  const since = it._drillShot == null ? 99 : t - it._drillShot;
-  const grow = Math.max(0.08, Math.min(0.3, (it._drillEvery || 0.3) * 0.7));
-  let k = Math.min(1, since / grow);
+  if (!bs || !tp) { ctx.drawImage(im, x - w / 2, top, w, h); return; }
+  ctx.drawImage(bs, x - w / 2, top, w, h);
+  const k = drillRegrow(p.it);
   if (k <= 0) return;
-  k = 1 - (1 - k) * (1 - k); // 先快後慢
-  const [bx0, , bx1, by1] = ART_PT.drillTop;
-  const px = x - w / 2 + w * (bx0 + bx1) / 2, py = top + h * by1; // 從鑽頭底部中間長出來
+  const pv = drillPt(p.it.tier).base, px = x - w / 2 + w * pv[0], py = top + h * pv[1];
   ctx.save();
   ctx.globalAlpha *= k;
   ctx.translate(px, py); ctx.scale(k, k);
-  ctx.drawImage(tp, -w * (bx0 + bx1) / 2, -h * by1, w, h);
+  ctx.drawImage(tp, -w * pv[0], -h * pv[1], w, h);
   ctx.restore();
 }
-// 射出去的鑽頭（A99-top）：從塔上轉成鑽尖朝右，邊轉邊往前衝，後面拖一條光；越鑽越紅
-// age：飛了幾秒；L：鑽頭多長
-function fxDrawDrillTop(ctx, x, y, t, heat, age) {
-  const tp = artImg('A99-top');
+// 射出去的鑽頭（A09-0N-top，從新圖切下來）：一開始照圖上斜斜朝右上，轉成鑽尖朝右，邊轉邊往前衝，後面拖一條光；越鑽越紅
+// age：飛了幾秒；L：鑽頭多長；tier：幾階（換那一階的鑽頭）
+function fxDrawDrillTop(ctx, x, y, t, heat, age, tier) {
+  const tp = artImg(itemArtName('drill', tier || 1) + '-top');
   if (!tp) return fxDrawDrill(ctx, x, y, t, heat);
-  const [bx0, by0, bx1, by1] = ART_PT.drillTop;
-  const L = 26;
-  const s = L / ((by1 - by0) * tp.naturalHeight);
-  const W = tp.naturalWidth * s, H = tp.naturalHeight * s;
-  const cw = (bx1 - bx0) * W; // 鑽頭多粗
+  const P = drillPt(tier), L = 26;
+  const len = Math.hypot(P.tip[0] - P.base[0], P.tip[1] - P.base[1]); // 鑽頭佔圖寬幾成
+  const W = L / len, H = W * tp.naturalHeight / tp.naturalWidth;
+  const cw = L * 0.42; // 鑽頭多粗
   const col = heat > 0.6 ? '#ff7ad9' : '#8fc8ff';
   ctx.save();
-  const turn = Math.min(1, age / 0.12); // 一開始鑽尖朝上，轉成朝右
+  const turn = Math.min(1, age / 0.12); // 一開始照圖上的斜角，轉成朝右
   if (turn >= 1) { // 尾巴
     const g = ctx.createLinearGradient(x - L - 40, 0, x - L * 0.5, 0);
     g.addColorStop(0, 'rgba(120,180,255,0)'); g.addColorStop(1, heat > 0.6 ? 'rgba(255,120,220,.6)' : 'rgba(150,210,255,.6)');
     ctx.fillStyle = g; ctx.fillRect(x - L - 40, y - cw * 0.35, 40 + L * 0.5, cw * 0.7);
   }
   ctx.translate(x - L / 2, y);
-  ctx.rotate(turn * Math.PI / 2);
+  ctx.rotate((turn - 1) * DRILL_ANG); // 轉完：鑽頭的軸朝右
   const spin = Math.cos(t * 40);
-  ctx.scale(0.72 + 0.28 * Math.abs(spin), 1); // 繞著自己轉：一下寬一下窄
+  ctx.scale(1, 0.72 + 0.28 * Math.abs(spin)); // 繞著自己轉：一下粗一下細
+  ctx.rotate(DRILL_ANG); // 換回圖上的斜角來畫
   if (heat > 0) { ctx.shadowColor = col; ctx.shadowBlur = 6 + 10 * heat; }
-  // 鑽頭的中心放在原點
-  ctx.drawImage(tp, -W * (bx0 + bx1) / 2, -H * (by0 + by1) / 2, W, H);
+  ctx.drawImage(tp, -W * P.mid[0], -H * P.mid[1], W, H); // 鑽頭中間放在原點
   ctx.restore();
 }
 // 射出去的電漿鑽：一根發光的鑽，鑽尖朝右，邊轉邊衝，後面拖一條光

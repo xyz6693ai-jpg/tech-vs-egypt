@@ -7,6 +7,28 @@
  * 相鄰流派中間放組合格，正下方空出一塊給兩條削弱格（單數章一條、雙數章一條）；
  * 內圈和機率操控格放在它連到的格子中間（自動排開，不會疊在一起）
  */
+// 工單27：天賦格 → 新圖示（ti_*.png）。看格子的效果字（eff 的 key）判斷是哪一種
+const TAL_NEW_ICON = {
+  inner: { atk: 'atk', rate: 'rate', lifePct: 'life', dmgReduce: 'life', startGold: 'gold', shardPct: 'shard', pickSlots: 'pick', rerollUnlock: 'shop', rerollMax: 'shop', shopSlot: 'shop', critUnlock: 'crit', crit: 'crit', packExpand: 'pack', packRow: 'pack', reservePack: 'pack2', weaponCap: 'wcap', lockN: 'lock', tierLuck: 'luck', sellUp: 'sell', maxTierUp: 'maxtier', compile: 'compile' },
+  // 屬性：先比對第 2、3 種（看 key 有沒有含這些字），都不是就用基礎
+  fire: [['fire2', /burnSpread/], ['fire3', /burnBoom|fireLv2|fireLv3|fireWave|meteor/]],
+  ice: [['ice3', /shatter|iceLv3/], ['ice2', /freeze|frozen|iceLv2/]],
+  poison: [['poison3', /doublePoison/], ['poison2', /poisonStack|poisonLv1|poisonVuln|poisonMaxBonus/]],
+  bolt: [['bolt3', /strike|thunder|boltLv2|boltLv3/], ['bolt2', /boltJump|boltLv1|boltRange|boltArc|boltStun/]],
+  curse: [['curse3', /curseBoom|curseLv2|curseBoss|curseExec/], ['curse2', /curseVuln|curseWeaken|curseSlow/]],
+};
+function talNewIcon(c) {
+  const ks = Object.keys(c.def.eff).join('+'), T = TAL_NEW_ICON;
+  if (c.id === 'T000') return 'ti_atk';
+  if (c.sector === 'combo') return 'ti_combo';
+  if (c.sector === 'weak') return /ctrlc/.test(ks) ? 'ti_ctrlc' : /ctrlz/.test(ks) ? 'ti_ctrlz' : /bksp/.test(ks) ? 'ti_bksp' : 'ti_boss';
+  if (c.sector === 'ctl') return /banElem/.test(ks) ? 'ti_lock' : /boostItem/.test(ks) ? 'ti_shop' : null; // 屬性專精池沒有對應的圖，照舊錢袋
+  if (c.sector === 'inner') { const k = T.inner[Object.keys(c.def.eff)[0] || '']; return k ? 'ti_' + k : null; }
+  const L = T[c.sector];
+  if (!L) return null;
+  for (const [n, re] of L) if (re.test(ks)) return 'ti_' + n;
+  return `ti_${c.sector}1`;
+}
 const TAL_SECTOR = { ICE: { el: 'ice', a: 240 }, POI: { el: 'poison', a: 300 }, CUR: { el: 'curse', a: 0 }, FIR: { el: 'fire', a: 60 }, BLT: { el: 'bolt', a: 120 } };
 const TAL_R = [0, 3.0, 6.0, 9.2, 11.0, 12.8, 14.6, 16.3]; // 第 0～6 圈的半徑（一格約 1）。工單18：整體拉開 1.35 倍，價錢字不再壓到隔壁
 const TAL_GAP = 1.6; // 工單18：同一圈兩格中心最少隔多遠（格子 0.8＋價錢字的寬度）
@@ -46,6 +68,8 @@ const TALENT_BOARD = (() => {
     const t = c.branch.split('/')[1], M = { 冰: 'ice', 毒: 'poison', 咒: 'curse', 火: 'fire', 雷: 'bolt' };
     c.combo = [M[t[0]] || 'curse', M[t[t.length - 1]]]; c.icon = `ic_${c.combo[0]}`;
   }
+  // 工單27：美術單03 天賦圖示（A125～A129 切成 ti_*.png，36 個）照格子的效果換上；對不到的格子照舊用 ic_*
+  for (const c of cells) { const t = talNewIcon(c); if (t) c.icon = t; }
   // ---- 位置 ----
   const ang = new Map(), rad = new Map(), fixed = new Set();
   const fix = (id, a, r) => { if (!byId.has(id)) return; ang.set(id, a); rad.set(id, r); fixed.add(id); };

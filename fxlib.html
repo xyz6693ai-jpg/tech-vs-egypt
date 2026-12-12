@@ -80,22 +80,25 @@
 </div>
 <div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
 
-<script src="fxlib/general/hit.js?v=20261212d"></script>
-<script src="fxlib/general/death.js?v=20261212d"></script>
-<script src="fxlib/general/tierup.js?v=20261212d"></script>
-<script src="fxlib/general/merge.js?v=20261212d"></script>
-<script src="fxlib/weapon/drone.js?v=20261212d"></script>
-<script src="fxlib/weapon/sat.js?v=20261212d"></script>
-<script src="fxlib/weapon/mortar.js?v=20261212d"></script>
-<script src="fxlib/game/walk.js?v=20261212d"></script>
-<script src="fxlib/game/boss.js?v=20261212d"></script>
-<script src="fxlib/game/feel.js?v=20261212d"></script>
-<script src="fxlib/game/cooldown.js?v=20261212d"></script>
-<script src="fxlib/game/weapons.js?v=20261212d"></script>
-<script src="fxlib/game/scene.js?v=20261212d"></script>
-<script src="fxlib/game/look.js?v=20261212d"></script>
-<script src="fxlib/config.js?v=20261212d"></script>
-<script src="fxlib/apply.js?v=20261212d"></script>
+<script src="fxlib/general/hit.js?v=20261212e"></script>
+<script src="fxlib/general/death.js?v=20261212e"></script>
+<script src="fxlib/general/tierup.js?v=20261212e"></script>
+<script src="fxlib/general/merge.js?v=20261212e"></script>
+<script src="fxlib/weapon/drone.js?v=20261212e"></script>
+<script src="fxlib/weapon/sat.js?v=20261212e"></script>
+<script src="fxlib/weapon/mortar.js?v=20261212e"></script>
+<script src="fxlib/game/walk.js?v=20261212e"></script>
+<script src="fxlib/game/boss.js?v=20261212e"></script>
+<script src="fxlib/game/feel.js?v=20261212e"></script>
+<script src="fxlib/game/cooldown.js?v=20261212e"></script>
+<script src="fxlib/game/weapons.js?v=20261212e"></script>
+<script src="fxlib/game/scene.js?v=20261212e"></script>
+<script src="fxlib/game/look.js?v=20261212e"></script>
+<script src="fxlib/game/hero.js?v=20261212e"></script>
+<script src="fxlib/game/torch.js?v=20261212e"></script>
+<script src="fxlib/element/noise.js?v=20261212e"></script>
+<script src="fxlib/config.js?v=20261212e"></script>
+<script src="fxlib/apply.js?v=20261212e"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -164,7 +167,10 @@ const WORD = {
   crit: '暴擊停', heavy: '重擊停', gap2: '', elemOn: '有主屬性變屬性色', hScarab: '巨型聖甲蟲高', fightK: '戰鬥時放大', bgDim: '背景暗', bgDesat: '背景灰',
   styles: '', names: '', adUnlock: '幾次廣告解鎖', breathe: '呼吸', bobC: '跳的比例', rotC: '搖多少', sxC: '橫壓', syC: '直壓', artPct: '圖佔格子', outline: '描邊', frameIn: '框厚',
   edgeW: '色邊粗', edgeGlow: '色邊光', pcbScale: '電路板放大', litBright: '電路亮多少', litSp: '電路呼吸', muralTint: '壁畫蓋色', starColor: '星星顏色', hotA: '拖曳格子亮', hotPulse: '拖曳閃', hotW: '拖曳亮邊',
-  sp: '呼吸幾秒', rainbow: '彩虹', busyCols: '很多隻時沙粒', busyN: '幾隻算很多', bossCols: '王的沙粒', sandMix: '往米黃靠', lift: '往上飄', gravity: '掉多快', dissolve: '散完幾秒', cols: '沙粒細',
+  hitOn: '被打閃一下', contOn: '有狀態纏著', refS: '對照怪大小', kMin: '最小縮到', nK: '數量倍數', light: '冰詛咒淡幾成', maxCont: '最多幾隻纏著', maxHit: '最多幾隻閃', again: '播到幾成能重播', stackK: '每層放大', stackMax: '最多放大', minK: '最少減到幾成', manyN: '超過幾隻怪開始減', auto: '自動減量',
+  bright: '亮度', fwX: '防火牆位置', fwOn: '畫光牆', fwW: '光牆寬', fwA: '光牆亮', fwCol: '光牆顏色', fwScan: '掃描線', front: '身體前緣', jit: '前後錯開', qy: '排隊上下錯開',
+  heroTop: '主角最上層', barY: '血條位置（上下）', barH: '血條粗', label: '字', labelCol: '字的顏色', edge: '四邊最紅', hpShow: '被打顯示幾秒', hpFade: '淡出幾秒', hpH: '粗細倍數', bossHead: '王頭上也畫',
+  muralK: '壁畫磚多大', sp: '呼吸幾秒', rainbow: '彩虹', busyCols: '很多隻時沙粒', busyN: '幾隻算很多', bossCols: '王的沙粒', sandMix: '往米黃靠', lift: '往上飄', gravity: '掉多快', dissolve: '散完幾秒', cols: '沙粒細',
 };
 const NUMS = { 0: '第1', 1: '第2', 2: '第3', 3: '第4', 4: '第5', 5: '第6' };
 function niceName(path) {
@@ -345,11 +351,11 @@ const CARDS = {
       ctl: [sel('crit', '暴擊數字', [[1, '1 款'], [2, '2 款（現在）'], [3, '3 款']]), sel('freeze', '冰凍', [[1, '1 款'], [2, '2 款（現在）']])], skip: ['walk', 'merge'] },
     { mod: 'dmg', name: '一般傷害數字', note: '顏色跟屬性走：火紅、冰藍、毒綠、雷黃、詛咒紫、沒屬性白', file: 'fxlib/game/look.js',
       ctl: [['colors.none', '沒屬性', 'color'], ['stroke', '黑邊粗細', 0, 8, 0.5], ['popK', '跳一下多大', 0, 6, 0.1]], adv: [['colors.fire', '火', 'color'], ['colors.ice', '冰', 'color'], ['colors.poison', '毒', 'color'], ['colors.bolt', '雷', 'color'], ['colors.curse', '詛咒', 'color'], ['res', '打到抗性（灰）', 'color']], skip: ['critSizeK', 'strokeCol'] },
-    { mod: 'aura', name: '五種屬性特效（分級）', note: '0＝照遊戲算的級數；選 1～3 就全部強制那一級，方便看', file: 'fxlib/game/look.js',
-      ctl: [sel('force', '看第幾級', [[0, '照遊戲算'], [1, '1 級'], [2, '2 級'], [3, '3 級']])] },
+    { mod: 'noise', name: '屬性受擊（雜訊閃，美術單04）', note: '屬性打到閃一下；燒、毒整套纏著，冰、詛咒淡一點，身上淡淡上色；雷只有閃一下。每款的值是董事長在特效庫 ★ 的那一版。上面按「火／冰／毒／雷／詛咒」試', file: 'fxlib/element/noise.js',
+      ctl: [['on', '開', 'bool'], ['maxCont', '最多幾隻纏著', 0, 30, 1], ['maxHit', '最多幾隻閃一下', 0, 30, 1], ['auto', '自動減量', 'bool'], ['manyN', '超過幾隻怪開始減', 4, 40, 1], ['fps', '低於幾幀開始減', 20, 60, 1], ['light', '冰、詛咒纏著淡幾成', 0.1, 1, 0.05], ['stackK', '每多一層放大', 0, 0.5, 0.01]], only: ['on', 'hitOn', 'contOn', 'refS', 'kMin', 'nK', 'light', 'maxCont', 'maxHit', 'again', 'auto', 'manyN', 'fps', 'minK', 'stackK', 'stackMax'], act: 'nzfire' },
     { mod: 'mskill', name: '怪物技能特效', note: '石像護盾泡泡、詛咒光環、胡狼衝刺線、放技能的圈', file: 'fxlib/game/look.js',
       ctl: [['shieldA', '護盾多濃', 0, 0.6, 0.01], ['ringK', '技能圈擴多大', 0, 3, 0.05], ['dashN', '衝刺線幾條', 0, 8, 1]] },
-    { mod: 'hpbar', name: '怪的血條', note: '小怪細條、王粗條有金框；被打掉那段先白再縮', file: 'fxlib/game/look.js',
+    { mod: 'hpbar', name: '怪的血條', note: '小怪細條（被打才出現，在「場景」調幾秒、多粗）；王頭上不畫了，只留上方大血條；被打掉那段先白再縮', file: 'fxlib/game/look.js',
       ctl: [['h', '小怪多粗', 2, 10, 0.5], ['col', '顏色', 'color'], ['drain', '白條縮多快', 0.002, 0.05, 0.001]] },
     { mod: 'feel', name: '打擊停頓', note: '暴擊、重擊、王放大招時畫面停一下下（精緻守則 0.04～0.06 秒）；可以關', file: 'fxlib/game/feel.js',
       ctl: [['stop.on', '開', 'bool'], ['stop.crit', '暴擊停幾秒', 0, 0.12, 0.005], ['stop.heavy', '重擊停幾秒', 0, 0.12, 0.005]] },
@@ -388,12 +394,15 @@ const CARDS = {
     { mod: 'pack', name: '格子內光（階級光暈）', note: '2 階綠、3 階紫、4 階橘、5 階彩虹慢慢轉', file: 'fxlib/game/look.js',
       ctl: [['glow.2.a', '2 階多亮', 0, 1, 0.05], ['glow.3.a', '3 階多亮', 0, 1, 0.05], ['glowSize', '光圈大小', 0.8, 2, 0.02]], only: ['glow', 'glowSize', 'glowStops', 'rainbowStops', 'pulse', 'rainbow'] },
     { mod: 'pack', id: 'packedge', name: '色邊＋電路光', note: '屬性色邊；接上同色遺物電路線變色呼吸', file: 'fxlib/game/look.js',
-      ctl: [['edgeW', '色邊多粗', 0, 12, 0.5], ['edgeGlow', '色邊光', 0, 20, 0.5], ['litBright', '電路亮多少', 0, 2, 0.05]], only: ['edgeW', 'edgeGlow', 'litBright', 'litSp', 'pcbScale', 'muralTint'] },
+      ctl: [['edgeW', '色邊多粗', 0, 12, 0.5], ['edgeGlow', '色邊光', 0, 20, 0.5], ['litBright', '電路亮多少', 0, 2, 0.05]], only: ['edgeW', 'edgeGlow', 'litBright', 'litSp', 'pcbScale', 'muralTint', 'muralK'] },
     { mod: 'pack', id: 'packmisc', name: '拖曳提示＋星星＋道具圖', note: '拖遺物經過會被影響的格子裡面亮；星星（階數）的顏色', file: 'fxlib/game/look.js',
       ctl: [['hotA', '拖曳格子多亮', 0, 1, 0.02], ['starColor', '星星顏色', 'color'], ['artPct', '道具圖佔格子', 0.5, 1, 0.01]], only: ['hotA', 'hotPulse', 'hotW', 'starColor', 'artPct', 'outline', 'frameIn'] },
   ],
   場景: [
-    { mod: 'torch', name: '火把', note: '牆上兩支（火焰之後換美術素材，那是美術線的事）', file: 'fxlib/game/look.js', ctl: [['on', '開', 'bool'], ['size', '大小', 0.3, 1.6, 0.05], ['glowA', '光多亮', 0, 0.6, 0.01]] },
+    { mod: 'torch', name: '火把（美術單04 火焰）', note: '疊在背景畫的火上；bg1 三支大的＋走廊近的四支，bg2 紫火、bg5 青火（第 6～10 波、21～25 波看得到）', file: 'fxlib/game/torch.js', ctl: [['on', '開', 'bool'], ['size', '大小', 0.5, 1.6, 0.05], ['bright', '亮度', 0.3, 2, 0.05], ['glow', '暖光多大', 0, 2, 0.05]], only: ['on', 'size', 'bright', 'glow', 'sparkN'] },
+    { mod: 'hero', id: 'herofw', name: '防火牆（怪停在這條線）', note: '主角前面一道青色光牆；怪身體前緣頂到就停下來打，擠不下的在後面排隊、上下錯開', file: 'fxlib/game/hero.js', ctl: [['fwX', '防火牆位置', 50, 140, 1], ['fwA', '光牆多亮', 0, 1, 0.02], ['back', '排隊往後退', 0, 60, 1]], only: ['fwX', 'fwOn', 'fwW', 'fwA', 'fwScan', 'front', 'jit', 'back', 'qy'] },
+    { mod: 'hero', id: 'herobar', name: '主角層＋上方血條', note: '主角畫在最上層；血條固定在上方、王大血條下面；剩 30% 閃紅＋畫面四邊發紅。上面按「血少」試', file: 'fxlib/game/hero.js', ctl: [['heroTop', '主角最上層', 'bool'], ['barY', '血條位置（上下）', 56, 120, 1], ['barH', '血條多粗', 4, 16, 1]], only: ['heroTop', 'barY', 'barH', 'side', 'label', 'labelCol', 'col', 'lowCol', 'low', 'blink', 'edge', 'edgeW'], act: 'lowhp' },
+    { mod: 'hero', id: 'herohp', name: '小怪頭上血條', note: '平常不顯示，被打才出現，幾秒沒被打就淡出', file: 'fxlib/game/hero.js', ctl: [['hpShow', '顯示幾秒', 0.5, 6, 0.1], ['hpH', '粗細（原本的幾倍）', 0.3, 1.5, 0.05], ['bossHead', '王頭上也畫', 'bool']], only: ['hpShow', 'hpFade', 'hpH', 'bossHead'] },
     { mod: 'base', name: '基地被打＋血條', note: '被打抖一下閃紅；血條綠色，剩 30% 變紅閃', file: 'fxlib/game/look.js', ctl: [['shake', '被打抖多大', 0, 10, 0.5], ['w', '血條多寬', 20, 100, 1], ['col', '血條顏色', 'color']], act: 'basehit' },
     { mod: 'hacker', name: '駭客待機', note: '螢幕跑字、紅燈閃、鍵盤小火花', file: 'fxlib/game/look.js', ctl: [['lineSp', '字跑多快', 0, 30, 0.5], ['lamp', '紅燈一輪幾秒', 0.3, 3, 0.05], ['spark', '火花（越小越多）', 0, 1, 0.02]] },
     { mod: 'scene', name: '主角大小', note: '戰鬥時主角放大', file: 'fxlib/game/scene.js', ctl: [['hero.h', '主角多高', 50, 130, 1], ['hero.fightK', '戰鬥時放大', 1, 1.8, 0.02]], skip: ['bgDim', 'bgDesat'] },
@@ -544,6 +553,17 @@ const ACTS = {
   cd() { const w = gw(); if (w && w.PHK) for (const it of w.PHK.G.items) it.cd = 0.01; },
   merge() { const w = gw(); if (!w || !w.PHK) return; const its = w.PHK.G.items; if (!its.length) return; const it = its[Math.floor(Math.random() * its.length)]; it.flash = FXLIB.tierup.P.start; w.PHK.mergeFx(it); },
   basehit() { const w = gw(); if (!w) return; try { w.eval('G.hurt=FXLIB.base.P.hurtT;G.baseShake=0.22'); } catch (e) { /* 無 */ } },
+  lowhp() { const w = gw(); if (w && w.PHK) w.PHK.G.life = Math.max(1, Math.round(w.PHK.G.maxLife * 0.18)); },
+  // 工單27：屬性受擊：前幾隻怪都上這個屬性的狀態＋打一下
+  nz(el) {
+    const w = gw(); if (!w || !w.PHK) return;
+    const G = w.PHK.G, ms = G.monsters.filter(m => m.hp > 0).slice(0, 8);
+    for (const m of ms) {
+      if (el === 'fire') m.burnT = 3; if (el === 'poison') m.poison = [1, 2, 3].map(() => ({ dps: 0, t: 3 })); if (el === 'ice') m.slowT = 3; if (el === 'curse') { m.curseT = 3; m.curseP = m.curseP || 0; } if (el === 'bolt') m.zapT = 0.5;
+      try { w.damage(m, 1, false, null, false, w.eval('ELEMS')[el].color); } catch (e) { /* 無 */ }
+    }
+  },
+  nzfire() { ACTS.nz('fire'); },
 };
 function bar(kind) {
   sceneBar.innerHTML = '';
@@ -561,7 +581,8 @@ function bar(kind) {
     s.onchange = () => { const w2 = gw(); if (w2 && w2.PHK) w2.PHK.SETTINGS.cdSkin = s.value; }; sceneBar.appendChild(s);
   }
   if (kind === '背包') add('合成一下', ACTS.merge);
-  if (kind === '場景') add('基地被打', ACTS.basehit);
+  if (kind === '場景') { add('基地被打', ACTS.basehit); add('血少', ACTS.lowhp); }
+  if (kind === '怪') for (const [k, n] of [['fire', '火'], ['ice', '冰'], ['poison', '毒'], ['bolt', '雷'], ['curse', '詛咒']]) add(n, () => ACTS.nz(k));
   add('手指操作：關', e => { const on = stage.classList.toggle('touch'); e.target.textContent = '手指操作：' + (on ? '開' : '關'); });
 }
 gf.onload = () => {

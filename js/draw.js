@@ -339,7 +339,7 @@ function drawCellBack(ctx, item, def, cells, x, y, u, w, h, opts) {
   } else {
     const im = artImg('A132-cell');
     if (im) {
-      pat(im, Math.max(u / im.naturalWidth, u / im.naturalHeight)); // 一格＝整張壁畫（cover）
+      pat(im, (u * (CELL_LOOK.muralK || 2.6)) / im.naturalWidth); // 工單27：A132 是可以接起來的磚牆，一格只看到約兩排磚（整張鋪滿，接縫對齊）
       if (def.elemOf) { ctx.globalAlpha *= CELL_LOOK.muralTint; ctx.fillStyle = ELEMS[def.elemOf].color; ctx.fillRect(x, y, w * u, h * u); }
     }
   }
@@ -524,7 +524,7 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
 
 // 怪物
 function drawMonster(ctx, m, t) {
-  if (typeof drawMonsterArt === 'function' && drawMonsterArt(ctx, m, m.x, m.y, t)) return; // 正式圖＋動作
+  if (typeof drawMonsterArt === 'function' && drawMonsterArt(ctx, m, m.x, m.y + (m.qyv || 0), t)) return; // 正式圖＋動作（工單27：排隊的上下錯開一點）
   const def = MONSTERS[m.type];
   const s = def.size;
   const bob = Math.sin(t * 8 + m.seed) * (m.attacking ? 0 : 2);
