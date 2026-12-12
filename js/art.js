@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261212a'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = '20261212b'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
 const ART = {
   imgs: {},
   loaded: 0,
@@ -63,6 +63,7 @@ function artImg(name) {
   for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
+  artLoad('A114-cell', 'A114-cell.webp'); artLoad('A132-cell', 'A132-cell.webp'); // 工單24 武器格電路板、遺物格壁畫
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
     // 天賦樹用的（A01、A35 切出來的）
@@ -80,8 +81,8 @@ const FR = { S: 256, C: 74, PLAIN: 58, PLAIN_W: 22 };
 const frameCache = new Map();
 
 // 用格子拼出外框，回傳一張畫好的小畫布（每種形狀、大小只拼一次）
-function frameCanvas(kind, cells, u, dpr) {
-  const key = `${kind}|${cellsKey(cells)}|${u}|${dpr}`;
+function frameCanvas(kind, cells, u, dpr, bare) {
+  const key = `${kind}|${cellsKey(cells)}|${u}|${dpr}|${bare ? 1 : 0}`;
   let cv = frameCache.get(key);
   if (cv) return cv;
   const src = artImg(kind === 'atk' ? 'frame_atk' : 'frame_buf');
@@ -98,9 +99,11 @@ function frameCanvas(kind, cells, u, dpr) {
   const k = S / 256;
   const sC = C * k, sM = S - 2 * sC;
   // 底：深色石板（照框圖原本的顏色）
-  shapePath(g, cells, 0, 0, u, u * 0.06, u * 0.18);
-  g.fillStyle = kind === 'atk' ? '#121a26' : '#1a1712';
-  g.fill();
+  if (!bare) { // 工單24：bare＝只要框，底圖另外畫（武器電路板、遺物壁畫）
+    shapePath(g, cells, 0, 0, u, u * 0.06, u * 0.18);
+    g.fillStyle = kind === 'atk' ? '#121a26' : '#1a1712';
+    g.fill();
+  }
   const d = (sx, sy, sw, sh, dx, dy, dw, dh) => g.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
   for (const [x, y] of cells) {
     const X = x * u, Y = y * u, m = u - 2 * c;
@@ -132,14 +135,14 @@ function frameCanvas(kind, cells, u, dpr) {
 }
 
 // 畫道具圖：照道具原本的方向畫好，再跟著道具一起轉
-function drawItemArt(ctx, item, x, y, u) {
+function drawItemArt(ctx, item, x, y, u, outlineOn) {
   const def = ITEMS[item.id];
   const im = artImg(itemArtName(item.id, item.tier)) || artImg(ITEM_ART[item.id]);
   if (!im) return false;
   const rot = item.rot || 0;
   const w0 = def.w, h0 = def.h; // 沒轉之前的大小
   const W = rot % 2 ? h0 : w0, H = rot % 2 ? w0 : h0;
-  const pad = u * 0.14;
+  const pad = u * (typeof CELL_LOOK !== 'undefined' ? (1 - CELL_LOOK.artPct) / 2 : 0.14); // 工單24：道具圖佔格子 80%（四邊各留 10%）
   const bw = w0 * u - pad * 2, bh = h0 * u - pad * 2;
   const fit = ITEM_FIT[item.id] || { s: 1, dx: 0, dy: 0 };
   const s = Math.min(bw / im.naturalWidth, bh / im.naturalHeight) * fit.s;
@@ -147,9 +150,35 @@ function drawItemArt(ctx, item, x, y, u) {
   ctx.save();
   ctx.translate(x + (W * u) / 2, y + (H * u) / 2);
   ctx.rotate((rot * Math.PI) / 2);
-  ctx.drawImage(im, -dw / 2 + fit.dx * u, -dh / 2 + fit.dy * u, dw, dh);
+  const ol = outlineOn && typeof CELL_LOOK !== 'undefined' ? outlinedArt(im, dw, dh, ctx) : null;
+  if (ol) ctx.drawImage(ol.cv, -dw / 2 + fit.dx * u - ol.pad, -dh / 2 + fit.dy * u - ol.pad, dw + ol.pad * 2, dh + ol.pad * 2);
+  else ctx.drawImage(im, -dw / 2 + fit.dx * u, -dh / 2 + fit.dy * u, dw, dh);
   ctx.restore();
   return true;
+}
+// 工單24：道具外形描邊加粗（四個方向黑邊 1.5px＋往下 2px 的淡影子），每種圖、每種大小只做一次
+const outlineCache = new Map();
+function outlinedArt(im, dw, dh, ctx) {
+  if (!im.naturalWidth) return null;
+  const dpr = Math.min(3, Math.max(1, Math.abs(ctx.getTransform ? ctx.getTransform().a : 2) || 2));
+  const o = CELL_LOOK.outline, pad = o + 4;
+  const key = `${im.src}|${Math.round(dw)}|${Math.round(dh)}|${dpr}`;
+  let r = outlineCache.get(key);
+  if (r) return r;
+  const W = Math.ceil((dw + pad * 2) * dpr), H = Math.ceil((dh + pad * 2) * dpr);
+  const sil = document.createElement('canvas'); sil.width = W; sil.height = H;
+  const s = sil.getContext('2d'); s.scale(dpr, dpr);
+  for (const [ax, ay] of [[o, 0], [-o, 0], [0, o], [0, -o]]) s.drawImage(im, pad + ax, pad + ay, dw, dh);
+  s.globalCompositeOperation = 'source-in'; s.fillStyle = '#000'; s.fillRect(0, 0, W, H);
+  s.globalCompositeOperation = 'source-over'; s.drawImage(im, pad, pad, dw, dh);
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.shadowColor = 'rgba(0,0,0,.53)'; g.shadowOffsetY = 2 * dpr; g.shadowBlur = 2 * dpr;
+  g.drawImage(sil, 0, 0);
+  r = { cv, pad };
+  if (outlineCache.size > 300) outlineCache.clear();
+  outlineCache.set(key, r);
+  return r;
 }
 
 /* ---------------- 怪物：閃白、冰藍、毒綠都先做好一張剪影，畫的時候疊上去 ---------------- */
@@ -217,7 +246,7 @@ function drawMonsterArt(ctx, m, x, y, t) {
   else if (m.slowT > 0) over('#7fd8ff', 0.3);
   else if (m.poison && m.poison.length) over('#7dff5a', 0.22);
   else if (m.curseT > 0) over('#9b4dff', 0.2);
-  if (m.flash > 0) over('#ffffff', Math.min(0.92, m.flash * 7));
+  if (m.flash > 0) FXLIB.hit.overlay(ctx, im, L, T, b.dw, b.dh, m.flash); // 工單24：受擊閃白搬進特效庫 fxlib/general/hit.js
   ctx.restore();
   for (const k of st) fxStatusFront(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, { frozen: m.frozenT > 0, lv: lvOf(k) });
   if (typeof fxMonSkill === 'function') fxMonSkill(ctx, m, b, t); // 工單17 新怪技能特效

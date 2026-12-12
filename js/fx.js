@@ -37,64 +37,16 @@ function fxPose(m, t, style = FX.WALK) {
     if (k > 0.25 && k < 0.6) rot -= 0.12;
   }
   // 受擊：抖一下
-  if (m.shakeT > 0) { const a = m.shakeT / 0.18; dx += Math.sin(t * 90 + (m.seed || 0)) * 3.2 * a; }
+  if (m.shakeT > 0) dx += FXLIB.hit.shakeDx(m.shakeT, t, m.seed || 0); // 工單24：特效庫 fxlib/general/hit.js
   return { dx, dy, rot, sx, sy };
 }
 
-/* ---------------- 變沙：先把怪物圖拆成沙粒表（每種怪只算一次） ---------------- */
-const grainCache = new Map();
-function fxGrains(name, cols = 34) {
-  if (grainCache.has(name)) return grainCache.get(name);
-  const im = typeof artImg === 'function' ? artImg(name) : null;
-  if (!im) return null;
-  let out = null;
-  try {
-    const iw = im.naturalWidth, ih = im.naturalHeight;
-    const w = cols, h = Math.max(4, Math.round(cols * ih / iw));
-    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    const g = cv.getContext('2d'); g.drawImage(im, 0, 0, w, h);
-    const d = g.getImageData(0, 0, w, h).data;
-    out = { w, h, list: [] };
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      if (d[i + 3] < 110) continue;
-      // 顏色往沙子的米黃色靠
-      const r = d[i] * 0.45 + 214 * 0.55, gg = d[i + 1] * 0.45 + 178 * 0.55, b = d[i + 2] * 0.45 + 118 * 0.55;
-      out.list.push({ fx: (x + 0.5) / w, fy: (y + 0.5) / h, c: `rgb(${r | 0},${gg | 0},${b | 0})`, vx: 10 + Math.random() * 30, vy: -Math.random() * 22, j: Math.random() });
-    }
-  } catch (e) { out = null; } // 讀不到像素（檔案不是同一個網站）就用舊的沙粒
-  grainCache.set(name, out);
-  return out;
-}
-
+/* ---------------- 變沙（工單24 搬進特效庫 fxlib/general/death.js，這裡只接遊戲的圖） ---------------- */
 // 一隻死掉的怪：從頭往下一層一層散成沙，沙被風吹一點、掉到地上
-const CORPSE_T = 1.0;
+const CORPSE_T = FXLIB.death.P.dur;
 function fxDrawCorpse(ctx, c) {
-  const name = MONSTER_ART[c.type];
-  const im = artImg(name), gr = fxGrains(name, MONSTERS[c.type].boss ? 48 : 30);
-  if (!im || !gr) return false;
-  const { x, top, bottom, dw, dh } = c;
-  const e = CORPSE_T - c.t; // 死了幾秒
-  const dissolve = Math.min(1, e / 0.55);
-  if (dissolve < 1) {
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x - dw, top + dh * dissolve, dw * 2, dh * 2); ctx.clip();
-    ctx.globalAlpha = 0.95; ctx.drawImage(im, x - dw / 2, top, dw, dh);
-    ctx.restore();
-  }
-  const sz = Math.max(1.6, dw / gr.w);
-  const fade = Math.max(0, 1 - Math.max(0, e - 0.65) / 0.35);
-  ctx.globalAlpha = fade;
-  for (const p of gr.list) {
-    if (p.fy > dissolve + 0.02) continue;
-    const st = e - p.fy * 0.55 * 0.9 - p.j * 0.05;
-    if (st < 0) continue;
-    const px = x - dw / 2 + p.fx * dw + p.vx * st;
-    const py = Math.min(bottom + p.j * 4, top + p.fy * dh + p.vy * st + 170 * st * st);
-    ctx.fillStyle = p.c; ctx.fillRect(px, py, sz, sz);
-  }
-  ctx.globalAlpha = 1;
-  return true;
+  const name = MONSTER_ART[c.type], D = FXLIB.death.P;
+  return FXLIB.death.draw(ctx, artImg(name), c, { cols: MONSTERS[c.type].boss ? D.bossCols : D.cols, key: name });
 }
 
 /* ---------------- 血條 ---------------- */
@@ -970,7 +922,7 @@ const MERGE_FX = { time: [0, 0, 0.7, 0.85, 1.0, 1.3], size: [0, 0, 1, 1.25, 1.55
 // 款3「柔光」（工單10）：沒有圓圈，一層淡淡半透明的光往外散開再慢慢淡掉；階數越高越大、停越久
 const MERGE_FX3 = { time: [0, 0, 0.9, 1.1, 1.4, 1.9], size: [0, 0, 1, 1.3, 1.7, 2.3], alpha: 0.42, white: 0.6 };
 function fxMergeColor(tier) { return (typeof TIER_COLORS !== 'undefined' && TIER_COLORS[tier - 1]) || '#ffffff'; }
-function fxMergeTime(tier, style = 1) { const T = Math.min(5, tier); return (style === 4 ? MERGE_FX4.time[T] : style === 3 ? MERGE_FX3.time[T] : MERGE_FX.time[T]) || 0.7; }
+function fxMergeTime(tier, style = 1) { const T = Math.min(5, tier); if (style === 4) return FXLIB.merge.time(T); return (style === 3 ? MERGE_FX3.time[T] : MERGE_FX.time[T]) || 0.7; }
 // 顏色跟白色混（混越多越淡、越不飽和）
 function fxSoftRGB(hex, w) {
   const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
@@ -992,55 +944,9 @@ function fxDrawMerge3(c, e) {
   c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fill();
   c.restore();
 }
-// 款4（工單20，pick5 合成 C）：發光的程式碼字從四周被吸進道具中間 → 「砰」分層強光 → 六角形衝擊波往外擴 → 小碎光
-const MERGE_FX4 = { time: [0, 0, 1.05, 1.15, 1.3, 1.6], size: [0, 0, 1, 1.15, 1.35, 1.7], pull: 0.5, glyphs: '01{}<>/#=;$&*[]()=>!?%01010110xA3F9C' };
-function fxHash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
-function fxHexPath(c, x, y, r) { c.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); }
-function fxDrawMerge4(c, e) {
-  const M = MERGE_FX4, T = Math.min(5, e.tier), k = M.size[T] || 1, lt = e.max - e.t, P = M.pull * e.max / M.time[2];
-  const cx = e.x + e.w / 2, cy = e.y + e.h / 2, R0 = Math.max(e.w, e.h) * 0.5, sd = Math.floor((e.seed || 0) * 100);
-  c.save();
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  if (lt < P + 0.04) { // 1) 程式碼從四周被吸進來（有拖尾）
-    const n = 14 + T * 4;
-    for (let i = 0; i < n; i++) {
-      const h = j => fxHash(i * 7 + sd + j);
-      const ch = M.glyphs[Math.floor(h(1) * M.glyphs.length)], size = 7 + h(2) * 7, sp = 0.7 + h(3) * 0.6, a0 = h(4) * Math.PI * 2;
-      const col = h(5) < 0.7 ? '#7ff4ff' : h(5) < 0.88 ? '#7dff9a' : '#ffffff';
-      c.font = `900 ${size}px ui-monospace, Menlo, monospace`;
-      for (let j = 4; j >= 0; j--) {
-        const u = Math.max(0, Math.min(1, (lt - j * 0.025) / P * sp * 1.15 - h(6) * 0.25));
-        if (u <= 0 || u >= 1) continue;
-        const R = (1 - u * u) * (R0 * 1.6 + 40 * k + h(7) * 30), a = a0 + u * 1.5;
-        c.globalAlpha = j ? (5 - j) / 5 * 0.22 : 0.95; c.fillStyle = col;
-        c.fillText(ch, cx + Math.cos(a) * R, cy + Math.sin(a) * R * 0.75);
-      }
-    }
-    const g = Math.min(1, lt / P); // 中間越來越亮
-    c.globalAlpha = 0.25 + 0.45 * g; c.fillStyle = 'rgba(53,224,232,.5)'; c.beginPath(); c.arc(cx, cy, R0 * (0.6 + 0.4 * g), 0, Math.PI * 2); c.fill();
-  }
-  const b = lt - P;
-  if (b > -0.06) { // 2) 砰：白 → 青 → 金的分層強光＋光芒條
-    const q = Math.max(0, Math.min(1, b / (e.max - P))), pre = b < 0 ? (b + 0.06) / 0.06 : 1;
-    c.globalCompositeOperation = 'lighter';
-    for (const [col, r, al] of [['255,215,106', 1.6 + q * 1.4, 0.55], ['53,224,232', 1.1 + q, 0.7], ['255,255,255', 0.7 + q * 0.4, 0.9]]) {
-      const RR = R0 * r * k, gr = c.createRadialGradient(cx, cy, 0, cx, cy, RR);
-      gr.addColorStop(0, `rgba(${col},${al * (1 - q) * pre})`); gr.addColorStop(1, `rgba(${col},0)`);
-      c.globalAlpha = 1; c.fillStyle = gr; c.beginPath(); c.arc(cx, cy, RR, 0, Math.PI * 2); c.fill();
-    }
-    if (q < 0.5) { c.save(); c.translate(cx, cy); c.globalAlpha = (1 - q * 2) * pre; c.fillStyle = '#fff6c0'; for (let i = 0; i < 10; i++) { c.rotate(Math.PI / 5); const L = (R0 * 0.8 + q * 90 * (0.6 + fxHash(i + sd) * 0.6)) * k; c.beginPath(); c.moveTo(0, -2); c.lineTo(L, 0); c.lineTo(0, 2); c.fill(); } c.restore(); }
-    c.globalCompositeOperation = 'source-over';
-    if (b > 0) { // 3) 六角形衝擊波
-      for (let i = 0; i < (T >= 4 ? 2 : 1); i++) {
-        const qq = Math.max(0, Math.min(1, q - i * 0.15)); if (qq <= 0 || qq >= 1) continue;
-        c.globalAlpha = 1 - qq; c.strokeStyle = '#7ff4ff'; c.lineWidth = 3 * (1 - qq) + 0.6; c.shadowColor = '#35e0e8'; c.shadowBlur = 10;
-        fxHexPath(c, cx, cy, (R0 * 0.5 + qq * 95) * k); c.stroke(); c.shadowBlur = 0;
-      }
-      if (q < 0.6) { c.fillStyle = '#fff6c0'; for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + fxHash(i + sd), d = R0 * 0.4 + q * 120 * (0.5 + fxHash(i + 3 + sd)) * k; c.globalAlpha = 1 - q / 0.6; c.fillRect(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, 2, 2); } }
-    }
-  }
-  c.restore();
-}
+// 款4（工單20，pick5 合成 C）：工單24 搬進特效庫 fxlib/general/merge.js（數字、顏色都在那裡調）
+const fxHash = FXLIB.merge.hash, fxHexPath = FXLIB.merge.hexPath;
+function fxDrawMerge4(c, e) { FXLIB.merge.draw(c, e); }
 function fxDrawMerge(c, e) {
   if (e.style === 4) { fxDrawMerge4(c, e); return; }
   if (e.style === 3) { fxDrawMerge3(c, e); return; }

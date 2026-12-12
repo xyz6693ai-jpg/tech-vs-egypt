@@ -132,29 +132,20 @@ function compileWatch(dt) {
 function drawEdgeSeg(ctx, it, x, y, u, lit) {
   const L = edgeLocal(it);
   if (!L) return;
-  const col = ELEMS[L.el].color, ins = Math.max(2, u * 0.06), cut = Math.max(3, u * 0.14), lw = Math.max(3, u * 0.1);
+  // 工單24：色邊＝一格的一整邊（角到角，約 92% 長），平滑實線約 5px，外面一圈同色光（照調整台）
+  const col = ELEMS[L.el].color, lw = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeW : 5, ins = Math.max(2.5, u * 0.05), e0 = u * 0.04, e1 = u * 0.96;
   const cx = x + L.x * u, cy = y + L.y * u;
   const seg = [
-    [cx + cut, cy + ins, cx + u - cut, cy + ins],
-    [cx + u - ins, cy + cut, cx + u - ins, cy + u - cut],
-    [cx + cut, cy + u - ins, cx + u - cut, cy + u - ins],
-    [cx + ins, cy + cut, cx + ins, cy + u - cut],
+    [cx + e0, cy + ins, cx + e1, cy + ins],
+    [cx + u - ins, cy + e0, cx + u - ins, cy + e1],
+    [cx + e0, cy + u - ins, cx + e1, cy + u - ins],
+    [cx + ins, cy + e0, cx + ins, cy + e1],
   ][L.dir];
-  const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
-  const a0 = ctx.globalAlpha;
-  const line = (w, st, a) => { ctx.globalAlpha = a0 * a; ctx.strokeStyle = st; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(seg[0], seg[1]); ctx.lineTo(seg[2], seg[3]); ctx.stroke(); };
   ctx.save();
-  ctx.lineCap = 'round';
-  if (lit) { // 亮：發光＋白芯
-    ctx.shadowColor = col; ctx.shadowBlur = 10 + 4 * Math.sin(now * 5);
-    line(lw + 2.5, col, 1);
-    ctx.shadowBlur = 0;
-    line(Math.max(1.5, lw * 0.35), 'rgba(255,255,255,.95)', 1);
-  } else { // 暗：深色底＋顏色（不發光），看得出顏色但不搶眼
-    line(lw + 2.5, 'rgba(10,8,16,.85)', 1);
-    line(lw, col, 0.7);
-    line(Math.max(1, lw * 0.3), 'rgba(0,0,0,.45)', 1);
-  }
+  ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = lw;
+  ctx.beginPath(); ctx.moveTo(seg[0], seg[1]); ctx.lineTo(seg[2], seg[3]);
+  if (lit) { ctx.shadowColor = col; ctx.shadowBlur = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeGlow : 6; ctx.stroke(); }
+  else { ctx.globalAlpha *= 0.55; ctx.stroke(); } // 沒貼同色遺物：一樣的線，暗一點、不發光（工單22 規則：只是裝飾）
   ctx.restore();
 }
 // 背包上：色邊第一次亮起來的小火花（整局第一次更大、多一圈光、跳「主屬性！」）

@@ -295,6 +295,151 @@ function badgeSpot(item, cells, u, pad, r) {
   return best;
 }
 
+// 工單24：背包格子外觀。數字照母圖清單「階級光暈 調整台」董事長存的設定（cards/glowcfg）
+const CELL_LOOK = {
+  artPct: 0.8,           // 道具圖佔格子 80%
+  outline: 1.5,          // 道具外形黑描邊（四個方向 1.5px）＋往下 2px 淡影子
+  frameIn: 0.2,          // A04 金屬框的厚度（格子的幾成）：內光從框的內緣往裡面透（調整台沒有這個框）
+  // 階級內光：142% 的圓形漸層放正中間、切在格子裡；1 階沒光
+  glowSize: 1.42,
+  glowStops: [[0.38, 0], [0.55, 0.35], [0.66, 0.8], [0.71, 1]],
+  rainbowStops: [[0.38, 0], [0.55, 0.53], [0.66, 1]],
+  glow: { 2: { a: 0.45, sp: 2.4 }, 3: { a: 0.8, sp: 2.4 }, 4: { a: 1, sp: 1.71 }, 5: { a: 1, rainbow: true, rot: 4.8 } },
+  pulse: [0.93, 1.05],    // 呼吸：光圈大小在這兩個倍數之間
+  rainbow: ['#ff5a5a', '#ffd24a', '#5aff8a', '#4ad8ff', '#8a6bff', '#ff5ad8'],
+  starColor: '#ffd257',
+  edgeW: 5, edgeGlow: 6,  // 色邊：滿一格的一整邊，平滑實線，同色外光
+  pcbScale: 1.6,          // 電路板圖放大 160%
+  litBright: 0.6, litSp: 2.4, // 接上同色遺物：電路線變屬性色，亮度 1→1.6 呼吸
+  muralTint: 0.28,        // 屬性遺物：壁畫上蓋一層屬性色
+};
+function cellClip(ctx, cells, x, y, u) { shapePath(ctx, cells, x, y, u, u * 0.06, u * 0.18); ctx.clip(); }
+const tintCellCache = new Map();
+function litPcb(col) { // 電路板圖整張換成屬性色（色相換掉、亮暗不變）
+  let cv = tintCellCache.get(col);
+  if (cv) return cv;
+  const im = artImg('A114-cell');
+  if (!im) return null;
+  cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+  const g = cv.getContext('2d');
+  g.drawImage(im, 0, 0); g.globalCompositeOperation = 'hue'; g.fillStyle = col; g.fillRect(0, 0, cv.width, cv.height);
+  g.globalCompositeOperation = 'destination-in'; g.drawImage(im, 0, 0);
+  tintCellCache.set(col, cv);
+  return cv;
+}
+function drawCellBack(ctx, item, def, cells, x, y, u, w, h, opts) {
+  ctx.save();
+  cellClip(ctx, cells, x, y, u);
+  ctx.fillStyle = def.kind === 'atk' ? '#121a26' : '#1a1712';
+  ctx.fillRect(x, y, w * u, h * u);
+  const cxm = x + (w * u) / 2, cym = y + (h * u) / 2;
+  const pat = (img, s) => { // 整張圖鋪滿，圖的中心對到道具中心
+    const p = ctx.createPattern(img, 'repeat');
+    if (!p) return;
+    const m = new DOMMatrix().translateSelf(cxm - (img.width * s) / 2, cym - (img.height * s) / 2).scaleSelf(s, s);
+    p.setTransform(m); ctx.fillStyle = p; ctx.fillRect(x, y, w * u, h * u);
+  };
+  if (def.kind === 'atk') {
+    const im = artImg('A114-cell');
+    if (im) {
+      const s = (u * CELL_LOOK.pcbScale) / im.naturalWidth;
+      const L = opts.edgeLit && typeof edgeLocal === 'function' ? edgeLocal(item) : null;
+      const lit = L ? litPcb(ELEMS[L.el].color) : null;
+      if (lit) {
+        pat(lit, s);
+        const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+        const b = CELL_LOOK.litBright * (1 - Math.cos((now / CELL_LOOK.litSp) * Math.PI * 2)) / 2; // 亮度 1→1.6→1
+        if (b > 0.01) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= b; pat(lit, s); }
+      } else pat(im, s);
+    }
+  } else {
+    const im = artImg('A132-cell');
+    if (im) {
+      pat(im, Math.max(u / im.naturalWidth, u / im.naturalHeight)); // 一格＝整張壁畫（cover）
+      if (def.elemOf) { ctx.globalAlpha *= CELL_LOOK.muralTint; ctx.fillStyle = ELEMS[def.elemOf].color; ctx.fillRect(x, y, w * u, h * u); }
+    }
+  }
+  ctx.restore();
+}
+// 階級內光的形狀：每一格像調整台那樣是正中間的圓形漸層；跟同一件道具的別格相連的那一邊不發光（大小圖都一樣）
+const glowMaskCache = new Map();
+function glowMask(cells, u, rb) {
+  const k = 1.5, key = `${cellsKey(cells)}|${Math.round(u)}|${rb ? 1 : 0}`;
+  let m = glowMaskCache.get(key);
+  if (m) return m;
+  const set = new Set(cells.map(p => p.join(',')));
+  const has = (a, b) => set.has(`${a},${b}`);
+  const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
+  const P = Math.ceil(Math.max(w, h) * u * 0.06), W = Math.ceil((w * u + P * 2) * k), H = Math.ceil((h * u + P * 2) * k);
+  const fi = u * CELL_LOOK.frameIn, half = u / 2 - fi;           // 框內緣到格子中心
+  const R = half * 2 * (CELL_LOOK.glowSize / 2) * Math.SQRT2;    // 142% 圓的「最遠角」半徑（CSS radial-gradient circle 的預設）
+  const stops = rb ? CELL_LOOK.rainbowStops : CELL_LOOK.glowStops;
+  const ramp = t => { if (t <= stops[0][0]) return stops[0][1]; for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const [a, va] = stops[i - 1], [b, vb] = stops[i]; return va + (vb - va) * (t - a) / (b - a); } return stops[stops.length - 1][1]; };
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d'), img = g.createImageData(W, H), d = img.data;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const px = i / k - P, py = j / k - P, cx = Math.floor(px / u), cy = Math.floor(py / u);
+    let a = 1;
+    if (has(cx, cy)) {
+      let ox = px - (cx + 0.5) * u, oy = py - (cy + 0.5) * u;
+      const zx = (ox > 0 && has(cx + 1, cy)) || (ox < 0 && has(cx - 1, cy));
+      const zy = (oy > 0 && has(cx, cy + 1)) || (oy < 0 && has(cx, cy - 1));
+      let r;
+      if (zx && zy && !has(cx + Math.sign(ox), cy + Math.sign(oy))) { // 凹進去的角
+        r = Math.max(0, R * 0.71 - Math.hypot(u / 2 - Math.abs(ox), u / 2 - Math.abs(oy)));
+      } else r = Math.hypot(zx ? 0 : ox, zy ? 0 : oy);
+      a = ramp(r / R);
+    }
+    const o = (j * W + i) * 4; d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.round(a * 255);
+  }
+  g.putImageData(img, 0, 0);
+  m = { cv, P };
+  if (glowMaskCache.size > 200) glowMaskCache.clear();
+  glowMaskCache.set(key, m);
+  return m;
+}
+let glowTmp = null;
+function drawTierGlow(ctx, item, cells, x, y, u, w, h) {
+  const G0 = CELL_LOOK.glow[item.tier];
+  if (!G0) return; // 1 階沒光
+  const m = glowMask(cells, u, !!G0.rainbow);
+  const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+  const W = w * u, H = h * u, cxm = x + W / 2, cym = y + H / 2;
+  ctx.save();
+  cellClip(ctx, cells, x, y, u);
+  if (!G0.rainbow) {
+    const ph = (1 - Math.cos((now / G0.sp) * Math.PI * 2)) / 2, [s0, s1] = CELL_LOOK.pulse, s = s0 + (s1 - s0) * ph;
+    ctx.globalAlpha *= G0.a;
+    ctx.translate(cxm, cym); ctx.scale(s, s);
+    ctx.drawImage(m.cv, -W / 2 - m.P, -H / 2 - m.P, W + m.P * 2, H + m.P * 2);
+  } else if (ctx.createConicGradient) { // 5 階：彩虹慢慢轉，形狀跟內光一樣
+    const cw = m.cv.width, ch = m.cv.height;
+    if (!glowTmp) glowTmp = document.createElement('canvas');
+    if (glowTmp.width < cw || glowTmp.height < ch) { glowTmp.width = Math.max(glowTmp.width, cw); glowTmp.height = Math.max(glowTmp.height, ch); }
+    const g = glowTmp.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, glowTmp.width, glowTmp.height);
+    const cg = g.createConicGradient((now / G0.rot) * Math.PI * 2, cw / 2, ch / 2);
+    CELL_LOOK.rainbow.forEach((c, i) => cg.addColorStop(i / CELL_LOOK.rainbow.length, c)); cg.addColorStop(1, CELL_LOOK.rainbow[0]);
+    g.fillStyle = cg; g.fillRect(0, 0, cw, ch);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(m.cv, 0, 0);
+    ctx.globalAlpha *= G0.a;
+    ctx.drawImage(glowTmp, 0, 0, cw, ch, x - m.P, y - m.P, W + m.P * 2, H + m.P * 2);
+  }
+  ctx.restore();
+}
+// 拖遺物經過：會被影響的格子「裡面」亮（under＝畫在道具圖下面的一層；over＝圖上面淡淡一層）
+function drawCellHot(ctx, cells, x, y, u, w, h, col, k) {
+  const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+  ctx.save(); cellClip(ctx, cells, x, y, u);
+  ctx.globalAlpha *= k * (0.42 + 0.18 * Math.sin(now * 8));
+  ctx.fillStyle = col; ctx.fillRect(x, y, w * u, h * u);
+  if (k >= 1) { // 裡面一圈亮邊（在框的內緣，不畫在外框上）
+    ctx.globalAlpha = Math.min(1, ctx.globalAlpha * 1.8); shapePath(ctx, cells, x, y, u, u * CELL_LOOK.frameIn + 2, u * 0.14);
+    ctx.lineWidth = 4; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 8; ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // 畫一個道具：x,y 是左上角，u 是一格多大；item 有 id、tier，轉過的有 rot
 function drawItem(ctx, item, x, y, u, opts = {}) {
   const def = ITEMS[item.id];
@@ -306,12 +451,16 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   if (opts.alpha != null) ctx.globalAlpha = opts.alpha;
   // 正式美術圖：框用 A04 拼、道具圖放裡面；圖還沒載好就先用下面的色塊
   const dpr = Math.min(3, ctx.getTransform ? Math.abs(ctx.getTransform().a) || 1 : 2);
-  const fcv = typeof frameCanvas === 'function' && artImg(ITEM_ART[item.id]) ? frameCanvas(def.kind, cells, u, Math.round(dpr * 2) / 2) : null;
+  const fcv = typeof frameCanvas === 'function' && artImg(ITEM_ART[item.id]) ? frameCanvas(def.kind, cells, u, Math.round(dpr * 2) / 2, true) : null;
   if (fcv) {
     if (opts.glow) { // 連線發光：外面一圈光
       ctx.save(); ctx.shadowColor = opts.glow; ctx.shadowBlur = 16;
       shapePath(ctx, cells, x, y, u, pad, 10); ctx.strokeStyle = opts.glow; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
     }
+    // 工單24：格子底圖（武器＝電路板、遺物＝埃及壁畫）＋階級內光，都在框裡面
+    drawCellBack(ctx, item, def, cells, x, y, u, w, h, opts);
+    drawTierGlow(ctx, item, cells, x, y, u, w, h); // 光從框的內緣往裡面透（框很厚，從最外緣算會被框蓋掉）
+    if (opts.hot) drawCellHot(ctx, cells, x, y, u, w, h, opts.hot, 1);
     ctx.drawImage(fcv, x, y, w * u, h * u);
     // 原本的外框顏色規則：科技青、遺物金（細線描在框外緣）
     shapePath(ctx, cells, x, y, u, 1.5, u * 0.22);
@@ -320,17 +469,10 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
       shapePath(ctx, cells, x, y, u, u * 0.2, u * 0.12);
       ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
     }
-    // 工單18（挑款 4A，調亮調淡）：自己的屬性＝整格淡淡的底色
-    const own = def.elemOf || (def.elem ? Object.keys(def.elem)[0] : null);
-    if (own) {
-      ctx.save(); shapePath(ctx, cells, x, y, u, pad + 1, u * 0.16); ctx.clip();
-      ctx.fillStyle = paleElem(own, 0.30); ctx.fillRect(x, y, w * u, h * u); ctx.restore();
-    }
-    drawItemArt(ctx, item, x, y, u);
-    if (opts.flash) {
-      ctx.save(); shapePath(ctx, cells, x, y, u, pad, 10); ctx.clip();
-      ctx.fillStyle = `rgba(255,255,255,${opts.flash})`; ctx.fillRect(x, y, w * u, h * u); ctx.restore();
-    }
+    // 工單24：拿掉工單18 的「整格屬性淡底色」（改由電路板／壁畫底、色邊亮不亮表示）
+    drawItemArt(ctx, item, x, y, u, true);
+    if (opts.hot) drawCellHot(ctx, cells, x, y, u, w, h, opts.hot, 0.35);
+    if (opts.flash) FXLIB.tierup.overlay(ctx, x, y, w * u, h * u, opts.flash, g => shapePath(g, cells, x, y, u, pad, 10)); // 工單24：特效庫 fxlib/general/tierup.js
   } else {
   ctx.shadowColor = opts.glow || frame;
   ctx.shadowBlur = opts.glow ? 18 : 8;
@@ -363,37 +505,28 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   drawSymbol(ctx, item.id, sx, sy, ss);
   }
   // 工單18（挑款 2A 改）：每件都放「★階數」，很小，放在左上角那一格的左上角
+  // 工單24：改成金色字 #ffd257＋細黑邊＋淡黑影，拿掉深色小底
   if (!opts.noTier) {
     let tl = cells[0];
     for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
-    const fs = Math.max(8, Math.min(10, u * 0.2)), bh = fs + 3, bw = fs * 1.75 + 2;
-    const bx = x + tl[0] * u + pad + 1, by = y + tl[1] * u + pad + 1;
+    const fs = Math.max(9, Math.min(12, u * 0.24));
+    const bx = x + tl[0] * u + pad + 1, by = y + tl[1] * u + pad;
+    const txt = '★' + item.tier;
     ctx.save();
-    ctx.fillStyle = 'rgba(8,6,14,.62)'; roundRectPath(ctx, bx, by, bw, bh, bh / 2); ctx.fill();
-    tierStar(ctx, bx + bh * 0.5, by + bh / 2, fs * 0.42, item.tier >= TIER_MAX ? '#fff3a0' : '#ffd34d');
-    ctx.fillStyle = '#fff'; ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(item.tier), bx + bh * 0.5 + fs * 0.45, by + bh / 2 + 0.5);
+    ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
+    ctx.fillStyle = CELL_LOOK.starColor; ctx.fillText(txt, bx, by);
+    ctx.shadowBlur = 0; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000'; ctx.strokeText(txt, bx, by); // 細黑邊（畫在字外面 0.6px）
+    ctx.fillText(txt, bx, by);
     ctx.restore();
   }
   // 工單22：色邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
   if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(ctx, item, x, y, u, !!opts.edgeLit);
-  // 工單18（挑款 4A）：吸到旁邊遺物的屬性＝右上角小圓點（一個屬性一顆）
-  if (opts.absorb && opts.absorb.length) {
-    let tr = cells[0];
-    for (const p of cells) if (p[1] < tr[1] || (p[1] === tr[1] && p[0] > tr[0])) tr = p;
-    const r = Math.max(3, Math.min(4.5, u * 0.09));
-    opts.absorb.forEach((el, i) => {
-      const dx = x + (tr[0] + 1) * u - pad - r - 2 - i * (r * 2 + 2), dy = y + tr[1] * u + pad + r + 2;
-      ctx.beginPath(); ctx.arc(dx, dy, r, 0, Math.PI * 2); ctx.fillStyle = paleElem(el, 1, 0.25); ctx.fill();
-      ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(10,8,16,.9)'; ctx.stroke();
-    });
-  }
-  // 工單18：外框平常不發光；拖著遺物經過時，會被它影響的武器外框才亮
-  if (opts.hot) {
+  // 工單24：拿掉右上角屬性小圓點；拖遺物時的提示改在格子裡面亮（上面 drawCellHot），不動外框（外框留給色邊）
+  if (opts.hot && !fcv) {
     const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
-    ctx.save(); shapePath(ctx, cells, x, y, u, 2, u * 0.2); ctx.strokeStyle = opts.hot;
-    ctx.globalAlpha = 0.3 + 0.2 * Math.sin(now * 10); ctx.lineWidth = 8; ctx.stroke();
-    ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+    ctx.save(); shapePath(ctx, cells, x, y, u, pad + 2, 8); ctx.fillStyle = opts.hot;
+    ctx.globalAlpha = 0.25 + 0.15 * Math.sin(now * 8); ctx.fill(); ctx.restore();
   }
   if (opts.selected) {
     shapePath(ctx, cells, x, y, u, 1, 11);

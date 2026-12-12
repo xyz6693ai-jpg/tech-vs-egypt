@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>特效庫（fxlib）</title>
+<style>
+  html, body { margin: 0; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  .wrap { max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 30px); }
+  h1 { font-size: 19px; color: #ffd27a; margin: 4px 2px; }
+  .say { font-size: 13px; color: #b9b0cc; margin: 0 2px 8px; line-height: 1.55; }
+  .cat { font-size: 15px; color: #9fe8ff; margin: 16px 2px 4px; font-weight: 800; }
+  .card { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; margin: 10px 0; overflow: hidden; }
+  .card .lab { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; padding: 8px 10px 4px; font-size: 15px; font-weight: 800; }
+  .card .lab span { white-space: nowrap; }
+  .card .lab small { font-weight: 400; color: #9a90b8; font-size: 12px; }
+  .card .file { font: 11px ui-monospace, Menlo, monospace; color: #776e92; padding: 0 10px 4px; }
+  .card canvas { display: block; width: 100%; height: 190px; background: #0c0a12; }
+  .ctl { padding: 6px 10px 10px; }
+  .row { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 14px; }
+  .row label { flex: 0 0 92px; color: #d8cfe8; }
+  .row input[type=range] { flex: 1; height: 30px; }
+  .row input[type=color] { width: 54px; height: 34px; border: 0; background: none; padding: 0; }
+  .row .v { flex: 0 0 46px; text-align: right; font-variant-numeric: tabular-nums; color: #ffd27a; font-size: 13px; }
+  details { margin-top: 4px; border-top: 1px dashed #2e2840; padding-top: 4px; }
+  summary { font-size: 14px; color: #9fe8ff; min-height: 36px; display: flex; align-items: center; cursor: pointer; }
+  .btns { display: flex; gap: 8px; margin-top: 8px; }
+  .btns button { flex: 1; min-height: 40px; border-radius: 20px; border: 2px solid #39414f; background: #151a23; color: #e8ecf3; font-size: 14px; font-weight: 700; }
+  .empty { font-size: 13px; color: #9a90b8; background: #171324; border: 1px dashed #2e2840; border-radius: 10px; padding: 8px 10px; margin: 6px 0; line-height: 1.6; }
+  .msg { font-size: 12px; color: #3fe0d0; min-height: 16px; padding: 0 10px 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>特效庫（fxlib）</h1>
+  <div class="say">每個特效是一個獨立的檔案（在 fxlib/ 資料夾），不靠遊戲也能用，之後別款遊戲可以直接挑來用。每格一直重播；下面拉桿可以調顏色、大小、時間、數量，細的在「進階」。這裡調只看效果，不會改到遊戲。</div>
+  <div class="cat">通用（4 個）</div>
+  <div id="cards"></div>
+  <div class="cat">屬性（下一步做）</div>
+  <div class="empty">火、冰、毒、雷、詛咒五個資料夾先開好（fxlib/element/），裡面只有說明，特效還沒搬。</div>
+</div>
+<script src="fxlib/general/hit.js"></script>
+<script src="fxlib/general/death.js"></script>
+<script src="fxlib/general/tierup.js"></script>
+<script src="fxlib/general/merge.js"></script>
+<script>
+'use strict';
+const IMG = {};
+for (const n of ['m_mummy', 'A05a-03', 'A05a-04']) { const im = new Image(); im.src = `img/${n}.png`; IMG[n] = im; }
+const ok = im => im && im.complete && im.naturalWidth;
+const clone = o => JSON.parse(JSON.stringify(o));
+// 取／設巢狀的參數（像 'burst.n'）
+const get = (o, k) => k.split('.').reduce((a, b) => a[b], o);
+const set = (o, k, v) => { const ks = k.split('.'), last = ks.pop(); ks.reduce((a, b) => a[b], o)[last] = v; };
+
+/* ---------- 四個特效：每個一格，畫法只用特效庫 ---------- */
+const DEMOS = [
+  {
+    id: 'hit', name: '受擊', note: '怪被打到：閃白＋抖一下', file: 'fxlib/general/hit.js', lib: FXLIB.hit,
+    ctl: [['color', '顏色', 'color'], ['shakeAmp', '抖多大', 0, 10, 0.2], ['dur', '閃多久', 0.04, 0.6, 0.02]],
+    adv: [['maxA', '最濃', 0.1, 1, 0.02], ['gain', '亮度倍數', 1, 20, 0.5], ['shakeDur', '抖多久', 0.04, 0.6, 0.02], ['shakeFreq', '抖多快', 20, 160, 5]],
+    run(c, W, H, t, p, S) {
+      const every = 0.9, k = t % every, im = IMG.m_mummy;
+      if (!ok(im)) return;
+      const m = { flash: Math.max(0, p.dur - k), shakeT: Math.max(0, p.shakeDur - k) };
+      const h = H * 0.72, w = h * im.naturalWidth / im.naturalHeight, x = W / 2 - w / 2 + FXLIB.hit.shakeDx(m.shakeT, t, 3, p), y = H * 0.12;
+      c.drawImage(im, x, y, w, h);
+      FXLIB.hit.overlay(c, im, x, y, w, h, m.flash, p);
+    },
+  },
+  {
+    id: 'death', name: '死亡', note: '怪倒下：從頭往下散成沙＋噴沙', file: 'fxlib/general/death.js', lib: FXLIB.death,
+    ctl: [['burst.colors.0', '沙的顏色', 'color'], ['burst.n', '噴沙數量', 0, 60, 1], ['dur', '整段多久', 0.4, 3, 0.05], ['cols', '沙粒細', 10, 80, 1]],
+    adv: [['dissolve', '散完要幾秒', 0.1, 1.5, 0.05], ['fadeAt', '幾秒開始淡', 0.1, 2.5, 0.05], ['gravity', '掉多快', 0, 600, 10], ['lift', '往上飄', 0, 80, 2], ['sandMix', '往米黃靠', 0, 1, 0.05]],
+    run(c, W, H, t, p, S) {
+      const im = IMG.m_mummy; if (!ok(im)) return;
+      const cyc = p.dur + 0.6, k = t % cyc, n = Math.floor(t / cyc);
+      const h = H * 0.72, w = h * im.naturalWidth / im.naturalHeight, top = H * 0.12, bottom = top + h;
+      S.parts = S.parts || [];
+      if (S.n !== n) { S.n = n; FXLIB.death.burst(S.parts, W / 2, bottom - h * 0.35, h * 0.3, p.burst.n, p); }
+      if (k < p.dur) FXLIB.death.draw(c, im, { x: W / 2, top, bottom, dw: w, dh: h, t: p.dur - k }, { cols: p.cols, key: 'demo' + p.sand + p.sandMix + p.lift }, p);
+      FXLIB.death.stepParts(S.parts, S.dt); FXLIB.death.drawParts(c, S.parts);
+    },
+  },
+  {
+    id: 'tierup', name: '升階', note: '道具升一階：整件閃白退掉；升到最高階畫面再亮一下', file: 'fxlib/general/tierup.js', lib: FXLIB.tierup,
+    ctl: [['color', '顏色', 'color'], ['maxA', '最亮', 0.1, 1, 0.05], ['fade', '退多快', 0.5, 8, 0.1]],
+    adv: [['start', '停在最亮', 0.2, 4, 0.1], ['screen.dur', '畫面亮多久', 0.3, 4, 0.1], ['screen.peakA', '畫面多亮', 0, 1, 0.05]],
+    run(c, W, H, t, p, S) {
+      const cyc = 2.4, k = t % cyc, n = Math.floor(t / cyc), top = n % 2 === 1; // 每兩次有一次「升到最高階」
+      if (S.n !== n) { S.n = n; S.flash = p.start; }
+      S.flash = FXLIB.tierup.tick(S.flash || 0, S.dt, p);
+      const sz = H * 0.62, x = W / 2 - sz / 2, y = H * 0.16, im = IMG[top ? 'A05a-04' : 'A05a-03'];
+      c.fillStyle = '#121a26'; c.strokeStyle = '#45e6ff'; c.lineWidth = 2; c.beginPath(); c.roundRect ? c.roundRect(x, y, sz, sz, 10) : c.rect(x, y, sz, sz); c.fill(); c.stroke();
+      if (ok(im)) c.drawImage(im, x + sz * 0.1, y + sz * 0.1, sz * 0.8, sz * 0.8);
+      FXLIB.tierup.overlay(c, x, y, sz, sz, FXLIB.tierup.alpha(S.flash, p), g => { g.beginPath(); g.roundRect ? g.roundRect(x, y, sz, sz, 10) : g.rect(x, y, sz, sz); }, p);
+      if (top) FXLIB.tierup.screen(c, W, H, k, p);
+      c.fillStyle = '#9a90b8'; c.font = '12px -apple-system, sans-serif'; c.textAlign = 'center'; c.fillText(top ? '升到最高階（畫面也亮）' : '一般升階', W / 2, H - 8);
+    },
+  },
+  {
+    id: 'merge', name: '合成', note: '兩件合成一件（挑款 5 合成 C）：程式碼吸進來→砰→六角形衝擊波', file: 'fxlib/general/merge.js', lib: FXLIB.merge,
+    ctl: [['hexCol', '衝擊波顏色', 'color'], ['glyphCols.0', '程式碼顏色', 'color'], ['scale', '大小', 0.3, 2.5, 0.05], ['glyphN', '程式碼數量', 0, 60, 1], ['timeMul', '時間倍數', 0.3, 3, 0.05]],
+    adv: [['tier', '合成到幾階', 2, 5, 1], ['rays', '光芒條', 0, 30, 1], ['sparks', '小碎光', 0, 60, 1], ['hexReach', '衝擊波多遠', 20, 200, 5], ['pull', '吸多久', 0.1, 1, 0.05], ['glyphSize.1', '字最大', 8, 30, 1]],
+    extra: { timeMul: 1, tier: 3 },
+    run(c, W, H, t, p, S) {
+      const max = FXLIB.merge.time(p.tier, p) * p.timeMul, cyc = max + 0.5, k = t % cyc, n = Math.floor(t / cyc);
+      const sz = H * 0.36, x = W / 2 - sz / 2, y = H / 2 - sz / 2, im = IMG['A05a-03'];
+      c.fillStyle = '#121a26'; c.fillRect(x, y, sz, sz);
+      if (ok(im)) c.drawImage(im, x + sz * 0.1, y + sz * 0.1, sz * 0.8, sz * 0.8);
+      if (k < max) FXLIB.merge.draw(c, { x, y, w: sz, h: sz, tier: p.tier, t: max - k, max, seed: (n % 7) * 0.37 }, p);
+    },
+  },
+];
+
+const box = document.getElementById('cards'), live = [];
+for (const D of DEMOS) {
+  const base = Object.assign(clone(D.lib.P), D.extra || {});
+  const st = { D, p: clone(base), base, S: {}, t0: performance.now(), last: 0 };
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = `<div class="lab"><span>${D.name}</span><small>${D.note}</small></div><div class="file">${D.file}</div><canvas></canvas><div class="ctl"></div><div class="msg"></div>`;
+  box.appendChild(card);
+  st.cv = card.querySelector('canvas');
+  const ctl = card.querySelector('.ctl'), msg = card.querySelector('.msg');
+  const mkRow = ([k, lab, a, b, step], parent) => {
+    const r = document.createElement('div'); r.className = 'row';
+    const v = get(st.p, k);
+    if (a === 'color') { r.innerHTML = `<label>${lab}</label><input type="color" value="${v}">`; r.querySelector('input').oninput = e => set(st.p, k, e.target.value); }
+    else {
+      r.innerHTML = `<label>${lab}</label><input type="range" min="${a}" max="${b}" step="${step}" value="${v}"><span class="v">${v}</span>`;
+      const inp = r.querySelector('input'), out = r.querySelector('.v');
+      inp.oninput = () => { set(st.p, k, +inp.value); out.textContent = inp.value; };
+    }
+    parent.appendChild(r);
+  };
+  const build = () => {
+    ctl.innerHTML = '';
+    D.ctl.forEach(c => mkRow(c, ctl));
+    const det = document.createElement('details'); det.innerHTML = '<summary>進階</summary>'; D.adv.forEach(c => mkRow(c, det)); ctl.appendChild(det);
+    const btns = document.createElement('div'); btns.className = 'btns'; btns.innerHTML = '<button type="button" data-a="reset">回到遊戲現在的樣子</button><button type="button" data-a="copy">複製參數</button>';
+    btns.querySelector('[data-a=reset]').onclick = () => { st.p = clone(st.base); st.S = {}; build(); msg.textContent = '已回到遊戲現在用的數字'; };
+    btns.querySelector('[data-a=copy]').onclick = async () => { const txt = JSON.stringify(st.p); try { await navigator.clipboard.writeText(txt); msg.textContent = '已複製（貼給施工線就能照這組數字改）'; } catch (e) { msg.textContent = txt; } };
+    ctl.appendChild(btns);
+  };
+  build();
+  live.push(st);
+}
+let vis = new Set(live);
+if ('IntersectionObserver' in window) { vis = new Set(); const io = new IntersectionObserver(es => es.forEach(e => { const s = live.find(q => q.cv === e.target); if (s) e.isIntersecting ? vis.add(s) : vis.delete(s); })); live.forEach(s => io.observe(s.cv)); }
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+function loop(now) {
+  for (const st of vis) {
+    const t = (now - st.t0) / 1000, W = st.cv.clientWidth, H = st.cv.clientHeight;
+    st.S.dt = Math.min(0.05, Math.max(0, t - st.last)); st.last = t;
+    if (st.cv.width !== Math.round(W * dpr)) { st.cv.width = Math.round(W * dpr); st.cv.height = Math.round(H * dpr); }
+    const c = st.cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+    try { st.D.run(c, W, H, t, st.p, st.S); } catch (e) { if (!st.err) { st.err = 1; console.error(e); } }
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

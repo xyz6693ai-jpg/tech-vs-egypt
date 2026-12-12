@@ -561,7 +561,7 @@ function buy(i) {
     if (!twin) { toast(resFullMsg(probe)); return false; }
     G.gold -= cost;
     twin.tier++;
-    twin.flash = 1.5;
+    twin.flash = FXLIB.tierup.P.start;
     mergeFx(twin);
     mergeEdge(twin, o); // 工單22：合成時留下來的那件沒色邊，才拿另一件的
     it = twin;
@@ -649,7 +649,7 @@ function autoMerge() {
     for (const a of G.items) {
       if (a.tier >= maxTier()) continue;
       const b = G.items.find(c => c !== a && c.id === a.id && c.tier === a.tier);
-      if (b) { a.tier++; a.flash = 1.5; mergeFx(a); mergeEdge(a, b); G.items = G.items.filter(i => i !== b); n++; found = true; break; }
+      if (b) { a.tier++; a.flash = FXLIB.tierup.P.start; mergeFx(a); mergeEdge(a, b); G.items = G.items.filter(i => i !== b); n++; found = true; break; }
     }
   }
   G.selected = null;
@@ -692,8 +692,7 @@ function mergeFx(it) {
   const t = fxMergeTime(it.tier, FX.MERGE_STYLE);
   G.mergeFx.push({ uid: it.uid, tier: it.tier, t, max: t, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
   if (it.tier >= TIER_MAX) {
-    const f = $('mergeFlash');
-    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+    FXLIB.tierup.screenCss($('mergeFlash')); // 工單24：升到最高階整個畫面亮一下（fxlib/general/tierup.js）
   }
 }
 function tickMergeFx(dt) {
@@ -705,7 +704,7 @@ function tryMerge(src, dst) {
   if (src === dst || src.id !== dst.id || src.tier !== dst.tier) return false;
   if (dst.tier >= maxTier()) { toast(maxTier() < TIER_MAX ? `合成上限 ${maxTier()} 階（點天賦可以解鎖）` : '已經是最高階'); return false; }
   dst.tier++;
-  dst.flash = 1.5;
+  dst.flash = FXLIB.tierup.P.start;
   mergeFx(dst);
   mergeEdge(dst, src); // 工單22：留下來的（被疊上去的）有色邊用它的，沒有才拿拖過來那件的
   takeOut(src);
@@ -914,7 +913,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   // CUR10：被詛咒的小怪血低於 12% 直接斬殺
   if (m.hp > 0 && m.curseT > 0 && !def.boss && tal('curseExec') && m.hp < m.maxHp * tal('curseExec')) m.hp = 0;
   if (!dot) {
-    m.flash = 0.16; m.shakeT = 0.18;
+    FXLIB.hit.start(m); // 工單24：受擊（閃白＋抖）在特效庫 fxlib/general/hit.js
     const kb = def.boss ? 1.5 : Math.min(14, (dmg / m.maxHp) * 26); // 打得越痛退越多；小傷害幾乎不退（避免怪被一直推回去）
     if (!G.berserk) { m.x = Math.min(FIELD_W + 10, m.x + kb); m.attacking = false; } // 狂暴的怪不會被擊退
   }
@@ -1353,14 +1352,8 @@ function kill(m, src) {
     const b = monsterBox(m);
     G.corpses.push({ type: m.type, x: b.x, top: b.top, bottom: b.bottom, dw: b.dw, dh: b.dh, y: m.y, t: CORPSE_T });
   }
-  const n = def.boss ? 40 : (G.particles.length > 500 || G.corpses.length < 14 ? 4 : 14);
-  for (let i = 0; i < n; i++) {
-    G.particles.push({
-      x: m.x + rand(-def.size, def.size), y: m.y + rand(-def.size * 1.2, def.size * 0.6),
-      vx: rand(-60, 90), vy: rand(-140, -20), life: rand(0.7, 1.4),
-      color: pick(['#e8c77d', '#d4a95a', '#f3dba0', '#b8893f']), floor: m.y + def.size + rand(0, 8),
-    });
-  }
+  const DB = FXLIB.death.P.burst; // 工單24：死亡噴沙在特效庫 fxlib/general/death.js
+  FXLIB.death.burst(G.particles, m.x, m.y, def.size, def.boss ? DB.nBoss : (G.particles.length > 500 || G.corpses.length < 14 ? DB.nBusy : DB.n));
   if (src && ITEMS[src.id].kind === 'atk') {
     const st = wstats(src);
     if (st.heal > 0 && G.life < G.maxLife) {
@@ -1670,7 +1663,7 @@ function update(dt) {
       if (m.puddleT <= 0 && G.puddles.length < 30) { m.puddleT = 0.6; G.puddles.push({ x: m.x + rand(-3, 3), y: m.y + MONSTERS[m.type].size * MONSTER_FIT[m.type].foot - 1, r: MONSTERS[m.type].size * rand(0.6, 0.9), t: 2.4 + tal('puddleTime') }); }
     }
   }
-  for (const it of G.items) it.flash = Math.max(0, it.flash - dt * 2.5);
+  for (const it of G.items) it.flash = FXLIB.tierup.tick(it.flash, dt); // 工單24：升階閃白在特效庫 fxlib/general/tierup.js
   G.hurt = Math.max(0, G.hurt - dt);
   G.shield = Math.max(0, (G.shield || 0) - dt);
   if (G.banner) { G.banner.t -= dt; if (G.banner.t <= 0) G.banner = null; }
@@ -1984,8 +1977,8 @@ function choosePick(i) {
     const d = ITEMS[o.id];
     const spot = findSpot(o.id);
     const twin = twinOf(o.id, o.tier);
-    if (spot) { const it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot); it.flash = 1.5; G.items.push(it); G.selected = it.uid; }
-    else if (twin) { twin.tier++; twin.flash = 1.5; mergeFx(twin); toast(`直接合成！${d.name} ${tierTxt(twin.tier)}`); }
+    if (spot) { const it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot); it.flash = FXLIB.tierup.P.start; G.items.push(it); G.selected = it.uid; }
+    else if (twin) { twin.tier++; twin.flash = FXLIB.tierup.P.start; mergeFx(twin); toast(`直接合成！${d.name} ${tierTxt(twin.tier)}`); }
     else { const g = itemPrice(o.id, o.tier); G.gold += g; toast(`背包滿了，換成 ${g} 算力`); }
     G.gains.relic = (G.gains.relic || 0) + 1;
   } else if (o.k === 'elem' && ELEM_PICKS[o.el]) {
@@ -2664,9 +2657,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
   const lk = drag && drag.moved ? [] : links();
   const linked = new Set();
   for (const [b, a] of lk) { linked.add(a.uid); linked.add(b.uid); }
-  const absorb = new Map(); // 工單23：武器的主屬性（小圓點）
-  const si = drag && drag.moved ? { prim: {}, lit: {} } : syncInfo();
-  for (const it of G.items) if (si.prim[it.uid]) absorb.set(it.uid, [si.prim[it.uid]]);
+  const si = drag && drag.moved ? { prim: {}, lit: {} } : syncInfo(); // 工單24：主屬性小圓點拿掉了，只剩色邊亮不亮
   // 工單18：拖著遺物時，算出放在那裡會影響哪幾件武器
   let hotSet = null, hotCol = null;
   if (drag && drag.moved && ITEMS[drag.it.id].kind === 'buf') {
@@ -2681,10 +2672,9 @@ function drawPackRest(c, cols, rows, gx, gy) {
     const rfl = rf && rf.t > 0 ? rf.t / 0.5 : 0; // 遺物發揮作用：閃一下光
     drawItem(c, it, gx + it.x * CELL, gy + it.y * CELL, CELL, {
       selected: G.selected === it.uid,
-      flash: Math.max(it.flash > 0 ? Math.min(0.6, it.flash) : 0, rfl * 0.55),
-      absorb: absorb.get(it.uid), // 工單18：吸到的屬性只畫小圓點，外框平常不發光
+      flash: Math.max(FXLIB.tierup.alpha(it.flash), rfl * 0.55),
       edgeLit: !!si.lit[it.uid], // 工單22：色邊亮
-      hot: hotSet && hotSet.has(it.uid) ? hotCol : null,  // 拖著遺物經過：會被影響的武器外框亮
+      hot: hotSet && hotSet.has(it.uid) ? hotCol : null,  // 拖著遺物經過：會被影響的武器格子裡面亮（工單24）
     });
     if (G.phase === 'fight') fxPackDebuff(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, G.time); // 工單17 沙暴、毒霧
   }
@@ -3295,7 +3285,7 @@ function buyPlace(i, it, tgt, toRes) {
   if (tgt && tgt.merge) {
     const tw = tgt.merge;
     if (tw.tier >= maxTier()) return maxTier() < TIER_MAX ? `合成上限 ${maxTier()} 階（點天賦可以解鎖）` : '已經是最高階';
-    G.gold -= cost; tw.tier++; tw.flash = 1.5; mergeFx(tw); mergeEdge(tw, o); G.selected = tw.uid;
+    G.gold -= cost; tw.tier++; tw.flash = FXLIB.tierup.P.start; mergeFx(tw); mergeEdge(tw, o); G.selected = tw.uid;
     toast(`買來直接合成！${d.name} ${tierTxt(tw.tier)}`);
   } else {
     if (o.edge) it.edge = Object.assign({}, o.edge);
