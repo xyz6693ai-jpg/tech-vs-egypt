@@ -195,7 +195,7 @@ function zap(x1,y1,x2,y2,seg,j,w,col,a){const m=bolt(x1,y1,x2,y2,seg,j);glowLine
 let E={P:[],cx:0,cy:0,k:1,n:1,b:1,col:'white'};
 const KIND={glyph:'文字',icespk:'碎片',icecr:'碎片',flake:'星星',dot:'光點',spark:'火花',shard:'碎片',px:'碎片',star:'星星',ring:'光環',smoke:'煙',txt:'文字',drop:'水滴',bub:'水滴',chev:'形狀',spike:'形狀'};
 function LY(k){const L=(E.lay&&E.lay[k])||{};return {s:L.s==null?1:L.s,a:L.a==null?1:L.a};}
-function add(o){if(E.freeze)return {};const p=Object.assign({x:0,y:0,vx:0,vy:0,g:0,dr:1,l:0,m:1,s:4,c:'#fff',sh:'dot',r:0,vr:0,a:1,ad:true,del:0,grow:0,w:3},o);E.P.push(p);return p;}
+function add(o){if(E.freeze||(E.P&&E.P.length>1400))return {};const p=Object.assign({x:0,y:0,vx:0,vy:0,g:0,dr:1,l:0,m:1,s:4,c:'#fff',sh:'dot',r:0,vr:0,a:1,ad:true,del:0,grow:0,w:3},o);E.P.push(p);return p;}
 const N=x=>Math.max(1,Math.round(x*E.n));
 function star(x,y,r,n){ctx.beginPath();for(let i=0;i<n*2;i++){const rr=i%2?r*.38:r,a=i*PI/n-PI/2;ctx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr);}ctx.closePath();}
 function stepP(dt){
@@ -471,7 +471,7 @@ function shine(key,p){const sp=SPR[key];if(!sp)return;tx.clearRect(0,0,tc.width,
  ctx.save();ctx.globalAlpha=cl(E.b);ctx.drawImage(tc,0,0,w,w,E.cx-S/2,E.cy-S/2,S,S);ctx.restore();}
 /* ---------- state ---------- */
 const KN={k:[.6,.8,1,1.3,1.6],s:[.5,.75,1,1.5,2],n:[.5,.75,1,1.5,2],b:[.6,.8,1,1.2,1.4]};
-const SL={base:[['k','📏 大小',.4,2,1],['s','⏩ 速度',.3,2.5,1],['n','🔢 數量',.3,2.5,1],['b','☀️ 亮度',.4,1.6,1],['ts','🔤 文字大小',.4,2.5,1],['sw','⬌ 範圍寬度',.3,2,1],['ox','↔ 左右位置',-.6,.6,0],['oy','↕ 上下位置',-.6,.6,0]],light:[['lw','〰️ 線粗',.4,2.5,1],['gs','🔆 光暈',.3,2.5,1],['fl','⚡ 閃爍',0,1,0],['tr','☄️ 拖尾',.3,3,1],['sk','📳 震動',0,2.5,1]]};
+const SL={base:[['k','📏 大小',.2,3.5,1],['s','⏩ 速度',.15,4,1],['n','🔢 數量',.1,4,1],['b','☀️ 亮度',.1,3,1],['ts','🔤 文字大小',.2,4,1],['sw','⬌ 範圍寬度',.1,3.5,1],['ox','↔ 左右位置',-.9,.9,0],['oy','↕ 上下位置',-.9,.9,0]],light:[['lw','〰️ 線粗',.1,5,1],['gs','🔆 光暈',0,5,1],['fl','⚡ 閃爍',0,1,0],['tr','☄️ 拖尾',.1,6,1],['sk','📳 震動',0,5,1]]};
 const DEF={ts:1,sw:1,ox:0,oy:0,nz:1.7,k:1,s:1,n:1,b:1,lw:1,gs:1,fl:0,tr:1,sk:1,core:0,st:0};
 const KL={k:['很小','小','中','大','很大'],s:['很慢','慢','正常','快','很快'],n:['很少','少','正常','多','很多'],b:['很暗','暗','正常','亮','很亮']};
 let ST={cat:'hit',idx:{},cfg:{},picks:{},loop:true,img:{}};
@@ -504,8 +504,8 @@ function frame(now){let dt=Math.min(.05,(now-last)/1000);last=now;if(PAUSE)dt=0;
    if(ST.loop&&run.wait>(run.ef.cont?0:(dead?1.0:.7)))play(run.ef.cont);}
  E.under.forEach(f=>f());
  if(!T.hide){const ly=LY('主體');T.a*=ly.a;T.s*=ly.s;drawSpr(E.sk||FX[ST.cat].spr,T.x,T.y,T);if(E.rec)for(let k=0;k<9;k++)E.rec.push({k:'主體',x:E.cx+T.x+((k%3)-1)*S*.25,y:E.cy+T.y+((k/3|0)-1)*S*.25,far:1});}
- ctx.save();ctx.translate((E.ox||0)*S,(E.oy||0)*S);stepP(dt*(E.sp||1));
- E.over.forEach(f=>f());ctx.restore();
+ ctx.save();ctx.translate((E.ox||0)*S,(E.oy||0)*S);if(E.b>1.05&&'filter' in ctx)ctx.filter='brightness('+(1+(E.b-1)*1.2).toFixed(2)+') saturate('+(1+(E.b-1)*.4).toFixed(2)+')';stepP(dt*(E.sp||1));
+ E.over.forEach(f=>f());ctx.filter='none';ctx.restore();
  COMIC();
  if(PAUSE)REC=E.rec;
  if(E.st===1&&run&&!run.done){const t=Math.min(1,run.t),q=Math.sin(PI*t);
@@ -575,7 +575,7 @@ async function cloudPull(){if(!DB)return;try{const sn=await DB.doc('state/main')
 const PRM=[
  {k:'k',ic:'📏',n:'大小',c:'#4af0ff'},{k:'s',ic:'⏩',n:'速度',c:'#4af0ff'},{k:'n',ic:'🔢',n:'數量',c:'#4af0ff'},{k:'b',ic:'☀️',n:'亮度',c:'#4af0ff'},{k:'col',ic:'🎨',n:'顏色',c:'#ff9a2e',seg:'col'},{k:'st',ic:'🎛',n:'風格',c:'#39ff6a',seg:'st'},
  {k:'gs',ic:'🔆',n:'光暈',c:'#c264ff'},{k:'fl',ic:'⚡',n:'閃爍',c:'#c264ff'},{k:'lw',ic:'〰️',n:'線粗',c:'#c264ff'},{k:'tr',ic:'☄️',n:'拖尾',c:'#c264ff'},{k:'sw',ic:'⬌',n:'寬度',c:'#ffd24a'},{k:'ts',ic:'🔤',n:'文字',c:'#ffd24a'},{k:'pos',ic:'✥',n:'位置',c:'#ffd24a',pos:1},{k:'nz',ic:'📶',n:'雜訊',c:'#39ff6a',seg:'nz',only:'noise'}];
-const RNG={};[...SL.base,...SL.light].forEach(([f,l,mn,mx])=>RNG[f]=[mn,mx]);RNG.sk=RNG.sk||[0,2.5];
+const RNG={};[...SL.base,...SL.light].forEach(([f,l,mn,mx])=>RNG[f]=[mn,mx]);RNG.sk=RNG.sk||[0,5];
 let LSEL=null;
 function laySave(b){ST.lay=ST.lay||{};const W=innerWidth,H=$('pad').clientHeight;const o=ST.lay[b.dataset.id]||[];ST.lay[b.dataset.id]=[parseFloat(b.style.left)/W,H-parseFloat(b.style.top),o[2]||1];save();}
 function laySel(b){document.querySelectorAll('.pb.lsel').forEach(x=>x.classList.remove('lsel'));LSEL=b;if(b)b.classList.add('lsel');}
