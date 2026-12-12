@@ -70,7 +70,7 @@ html,body{height:100%;overflow:hidden}
 html,body{overflow:hidden;overscroll-behavior:none}
 #plw{top:62px!important}
 .lay .pb{outline:3px dashed #ffd24a;outline-offset:2px;touch-action:none}
-#layBar{display:none;position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:50;gap:10px}.lay #layBar{display:flex}#layBar button{min-width:110px;min-height:56px;border-radius:28px;border:3px solid #ffd24a;background:#2a2410;color:#fff;font-size:19px;font-weight:900}
+#layBar{display:none;position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);z-index:50;gap:8px;flex-wrap:wrap;width:250px;justify-content:center}.pb.lsel{outline:4px solid #ff4ad2!important;z-index:5}.lay #layBar{display:flex}#layBar button{min-width:110px;min-height:56px;border-radius:28px;border:3px solid #ffd24a;background:#2a2410;color:#fff;font-size:19px;font-weight:900}
 #panel{display:none}
 #pad{position:fixed;left:0;right:0;bottom:0;height:310px;z-index:12;background:linear-gradient(#0c102000,#0c1020 18%);}
 #mid{position:absolute;left:8px;right:8px;top:4px;min-height:58px;background:#161c36ee;border:2px solid var(--pc,#4af0ff);border-radius:16px;padding:6px 10px;display:flex;align-items:center;gap:8px}
@@ -124,7 +124,7 @@ html,body{overflow:hidden;overscroll-behavior:none}
  <div id="slotList"></div><button class="big gray" id="slotClose" style="display:none">關閉</button>
 </div>
 <div id="pad"><div id="mid"></div></div>
-<div id="layBar"><button id="layDone">✅ 完成</button><button id="layReset">↺ 還原</button></div>
+<div id="layBar"><button id="layBig">➕ 變大</button><button id="laySmall">➖ 變小</button><button id="layDone">✅ 完成</button><button id="layReset">↺ 還原</button></div>
 <div id="sheetMore"><button class="big gray" id="moreClose" style="margin:0 0 6px">關閉</button><div id="moreBody"></div></div>
 <input type="file" id="file" accept="image/*" style="display:none">
 <div id="panel">
@@ -576,12 +576,16 @@ const PRM=[
  {k:'k',ic:'📏',n:'大小',c:'#4af0ff'},{k:'s',ic:'⏩',n:'速度',c:'#4af0ff'},{k:'n',ic:'🔢',n:'數量',c:'#4af0ff'},{k:'b',ic:'☀️',n:'亮度',c:'#4af0ff'},{k:'col',ic:'🎨',n:'顏色',c:'#ff9a2e',seg:'col'},{k:'st',ic:'🎛',n:'風格',c:'#39ff6a',seg:'st'},
  {k:'gs',ic:'🔆',n:'光暈',c:'#c264ff'},{k:'fl',ic:'⚡',n:'閃爍',c:'#c264ff'},{k:'lw',ic:'〰️',n:'線粗',c:'#c264ff'},{k:'tr',ic:'☄️',n:'拖尾',c:'#c264ff'},{k:'sw',ic:'⬌',n:'寬度',c:'#ffd24a'},{k:'ts',ic:'🔤',n:'文字',c:'#ffd24a'},{k:'pos',ic:'✥',n:'位置',c:'#ffd24a',pos:1},{k:'nz',ic:'📶',n:'雜訊',c:'#39ff6a',seg:'nz',only:'noise'}];
 const RNG={};[...SL.base,...SL.light].forEach(([f,l,mn,mx])=>RNG[f]=[mn,mx]);RNG.sk=RNG.sk||[0,2.5];
-function dragable(b,W,H){b.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('lay'))return;e.preventDefault();b.setPointerCapture(e.pointerId);const r=$('pad').getBoundingClientRect();
+let LSEL=null;
+function laySave(b){ST.lay=ST.lay||{};const W=innerWidth,H=$('pad').clientHeight;const o=ST.lay[b.dataset.id]||[];ST.lay[b.dataset.id]=[parseFloat(b.style.left)/W,H-parseFloat(b.style.top),o[2]||1];save();}
+function laySel(b){document.querySelectorAll('.pb.lsel').forEach(x=>x.classList.remove('lsel'));LSEL=b;if(b)b.classList.add('lsel');}
+function layScale(d){if(!LSEL){toast('先點一顆按鈕');return;}laySave(LSEL);const o=ST.lay[LSEL.dataset.id];o[2]=Math.max(.6,Math.min(2.2,(o[2]||1)+d));LSEL.style.transform='translate(-50%,-50%) scale('+o[2]+')';save();}
+function dragable(b,W,H){b.addEventListener('pointerdown',e=>{if(!document.body.classList.contains('lay'))return;e.preventDefault();b.setPointerCapture(e.pointerId);laySel(b);const r=$('pad').getBoundingClientRect();
  const mv=ev=>{const x=Math.max(20,Math.min(W-20,ev.clientX-r.left)),y=Math.max(-(innerHeight-330),Math.min(H-20,ev.clientY-r.top));b.style.left=x+'px';b.style.top=y+'px';};
- const up=ev=>{b.removeEventListener('pointermove',mv);b.removeEventListener('pointerup',up);ST.lay=ST.lay||{};ST.lay[b.dataset.id]=[parseFloat(b.style.left)/W,H-parseFloat(b.style.top)];save();};
+ const up=ev=>{b.removeEventListener('pointermove',mv);b.removeEventListener('pointerup',up);laySave(b);};
  b.addEventListener('pointermove',mv);b.addEventListener('pointerup',up);});}
 function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=8;
- const mk=(cls,x,y,html,fn,col)=>{const id=no;const L=(ST.lay||{})[id];if(L){x=L[0]*W;y=H-L[1];}const b=document.createElement('button');b.dataset.id=id;b.className='pb '+cls;b.style.left=x+'px';b.style.top=y+'px';b.innerHTML=html+'<span class="no">'+(no++)+'</span>';if(col)b.style.setProperty('--pc',col);b.onclick=e=>{if(document.body.classList.contains('lay'))return;fn(e);};dragable(b,W,H);pad.appendChild(b);return b;};
+ const mk=(cls,x,y,html,fn,col)=>{const id=no;const L=(ST.lay||{})[id];if(L){x=L[0]*W;y=H-L[1];}const b=document.createElement('button');b.dataset.id=id;b.className='pb '+cls;b.style.left=x+'px';b.style.top=y+'px';if(L&&L[2])b.style.transform='translate(-50%,-50%) scale('+L[2]+')';b.innerHTML=html+'<span class="no">'+(no++)+'</span>';if(col)b.style.setProperty('--pc',col);b.onclick=e=>{if(document.body.classList.contains('lay'))return;fn(e);};dragable(b,W,H);pad.appendChild(b);return b;};
  const lx=50,ly=H-58,rx=W-48,ry=H-58;
  mk('big',lx,ly,'<span class="ic">📂</span>'+FX[ST.cat].name,()=>$('catw').classList.toggle('open')).style.background='#11455a';
  [['◀','上一款',()=>stepVar(-1)],['▶','下一款',()=>stepVar(1)],['↺','預設',()=>{$('bDef').click();}],['📋','更多',()=>openMore()]].forEach((q,i)=>{const a=(-90+i*30)*PI/180;mk('mid',lx+Math.cos(a)*90,ly+Math.sin(a)*90,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
@@ -601,7 +605,7 @@ function midUI(){const m=$('mid');const p=PRM.find(q=>q.k===(ST.pp||'k'))||PRM[0
 function openMore(){const b=$('moreBody');if(!b.childNodes.length){[...$('panel').querySelectorAll('.box')].forEach(x=>b.appendChild(x));}$('sheetMore').style.display='block';}
 $('moreClose').onclick=()=>{$('sheetMore').style.display='none';};
 $('sSave').onclick=()=>$('bSave').click();
-$('bLay').onclick=()=>{document.body.classList.add('lay');toast('✋ 拖按鈕到你要的位置');};$('layDone').onclick=()=>{document.body.classList.remove('lay');toast('✅ 位置已記住');};$('layReset').onclick=()=>{ST.lay={};save();padBuild();toast('↺ 已還原');};
+$('bLay').onclick=()=>{document.body.classList.add('lay');toast('✋ 拖動・點一下再按大小');};$('layBig').onclick=()=>layScale(.2);$('laySmall').onclick=()=>layScale(-.2);$('layDone').onclick=()=>{laySel(null);document.body.classList.remove('lay');toast('✅ 位置已記住');};$('layReset').onclick=()=>{ST.lay={};save();padBuild();toast('↺ 已還原');};
 function topUI(){$('tPause').textContent=PAUSE?'▶ 繼續':'⏸ 暫停';$('tLoop').textContent=ST.loop?'🔁 重複':'1️⃣ 單次';}
 document.body.appendChild($('catw'));$('plb').onclick=()=>$('plw').classList.toggle('open');
 $('tPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();padBuild();};$('tPause').onclick=()=>{$('bPause').click();padBuild();};$('tLoop').onclick=()=>{$('bLoop').click();padBuild();};
