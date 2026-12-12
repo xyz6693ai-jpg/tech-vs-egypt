@@ -16,7 +16,8 @@ body{margin:0;background:#0c1020;color:#e9eefc;font-family:-apple-system,"PingFa
 .rb.on{border-color:#4af0ff;background:#11455acc;box-shadow:0 0 12px #4af0ff88}
 .rb.go{width:66px;height:66px;background:#1f7a3a;border-color:#7dff9a;font-size:16px}
 .rb.star.on{border-color:#ffd24a;background:#5a4410cc;box-shadow:0 0 12px #ffd24a88}
-#catw{position:absolute;left:8px;top:60px;z-index:3}
+#catw{position:fixed;left:8px;bottom:112px;z-index:30}#catb{display:none}
+#plw{position:absolute;left:8px;top:8px;z-index:3}#plb{position:relative;min-height:44px;padding:0 14px;border-radius:22px;border:3px solid #3ddc84;background:#123a24dd;color:#fff;font-size:16px;font-weight:900}#plb .no{position:absolute;top:-5px;right:-5px;background:#ffd24a;color:#000;border-radius:9px;font-size:10px;font-weight:900;padding:0 4px;line-height:15px}#pls{display:none;flex-direction:column;gap:6px;margin-top:6px;background:#0c1020ee;border:2px solid #2b3560;border-radius:14px;padding:6px}#plw.open #pls{display:flex}#pls button{min-height:44px;min-width:110px;border-radius:12px;border:2px solid #2f3a68;background:#161c36;color:#fff;font-size:17px;font-weight:800}
 #catb{min-height:44px;padding:0 14px;border-radius:22px;border:3px solid #4af0ff;background:#11455add;color:#fff;font-size:17px;font-weight:900}
 #cats{display:none;flex-direction:column;gap:6px;margin-top:6px;background:#0c1020ee;border:2px solid #2b3560;border-radius:14px;padding:6px}
 #catw.open #cats{display:grid;grid-template-columns:1fr 1fr}
@@ -98,11 +99,8 @@ html,body{height:100%;overflow:hidden}
    <button class="rb" id="bImg">🖼<br>換圖</button>
    <button class="rb" id="bOrig" style="display:none">原圖</button>
   </div>
-  <div class="side r" id="playRow" style="top:62px">
-   <button class="rb" id="tPlay" style="border-color:#3ddc84;width:58px;height:58px;font-size:12px">▶<br>播放</button>
-   <button class="rb" id="tPause">⏸<br>暫停</button>
-   <button class="rb" id="tLoop">🔁<br>重複</button>
-  </div>
+  <div id="plw"><button id="plb">▶ 播放 ▾<span class="no">6</span></button><div id="pls">
+   <button id="tPlay">▶ 播放</button><button id="tPause">⏸ 暫停</button><button id="tLoop">🔁 重複</button></div></div>
   <div id="lab"></div>
  </div>
 <div id="selbar"><div id="selk"></div><div class="sl2"><span>🔆</span><input id="selA" type="range" min="0" max="2" step="0.05"><b id="selAv"></b></div><div class="sl2"><span>📏</span><input id="selS" type="range" min="0.2" max="3" step="0.05"><b id="selSv"></b></div><div class="sl2"><span>⏱</span><input id="tScrub" type="range" min="0" max="1" step="0.01"></div></div>
@@ -511,7 +509,7 @@ function frame(now){let dt=Math.min(.05,(now-last)/1000);last=now;if(PAUSE)dt=0;
  requestAnimationFrame(frame);}
 /* ---------- UI ---------- */
 function ui(){
- $('catb').textContent=FX[ST.cat].name+' ▾';$('catb').onclick=()=>$('catw').classList.toggle('open');$('cats').innerHTML='';CATS.forEach(k=>{const b=document.createElement('button');b.className=(ST.cat===k?'on':'');b.textContent=FX[k].name;b.onclick=()=>{$('catw').classList.remove('open');ST.cat=k;if(!ST.egc)ST.egc={};{const e=FX[k].list[ST.idx[k]||0];if(e&&e.n.includes('・'))ST.egc[k]=e.n.split('・')[0];}save();ui();play();};$('cats').appendChild(b);});
+ $('catb').textContent=FX[ST.cat].name+' ▾';$('catb').onclick=()=>$('catw').classList.toggle('open');$('cats').innerHTML='';CATS.forEach(k=>{const b=document.createElement('button');b.className=(ST.cat===k?'on':'');b.textContent=FX[k].name;b.onclick=()=>{$('catw').classList.remove('open');ST.cat=k;setTimeout(padBuild,0);if(!ST.egc)ST.egc={};{const e=FX[k].list[ST.idx[k]||0];if(e&&e.n.includes('・'))ST.egc[k]=e.n.split('・')[0];}save();ui();play();};$('cats').appendChild(b);});
  const fx=FX[ST.cat],cur=ST.idx[ST.cat]||0;
  const eg=$('egs');eg.innerHTML='';const GRP=fx.groups||(ST.cat==='ele'?['火','冰','毒','雷','詛咒','駭客','金']:null);eg.style.display=GRP?'flex':'none';
  if(!ST.egc)ST.egc={};let G0=null;if(GRP){G0=ST.egc[ST.cat]||(fx.list[cur]?fx.list[cur].n.split('・')[0]:GRP[0]);if(!GRP.includes(G0))G0=GRP[0];GRP.forEach(g=>{const b=document.createElement('button');b.textContent=g;b.className=G0===g?'on':'';b.style.minWidth='40px';b.onclick=()=>{ST.egc[ST.cat]=g;const j=fx.list.findIndex(e=>e.n.startsWith(g+'・'));if(j>=0)ST.idx[ST.cat]=j;save();ui();play();};eg.appendChild(b);});}
@@ -570,11 +568,11 @@ const PRM=[
  {k:'k',ic:'📏',n:'大小',c:'#4af0ff'},{k:'s',ic:'⏩',n:'速度',c:'#4af0ff'},{k:'n',ic:'🔢',n:'數量',c:'#4af0ff'},{k:'b',ic:'☀️',n:'亮度',c:'#4af0ff'},{k:'col',ic:'🎨',n:'顏色',c:'#ff9a2e',seg:'col'},{k:'st',ic:'🎛',n:'風格',c:'#39ff6a',seg:'st'},
  {k:'gs',ic:'🔆',n:'光暈',c:'#c264ff'},{k:'fl',ic:'⚡',n:'閃爍',c:'#c264ff'},{k:'lw',ic:'〰️',n:'線粗',c:'#c264ff'},{k:'tr',ic:'☄️',n:'拖尾',c:'#c264ff'},{k:'sw',ic:'⬌',n:'寬度',c:'#ffd24a'},{k:'ts',ic:'🔤',n:'文字',c:'#ffd24a'},{k:'pos',ic:'✥',n:'位置',c:'#ffd24a',pos:1},{k:'nz',ic:'📶',n:'雜訊',c:'#39ff6a',seg:'nz',only:'noise'}];
 const RNG={};[...SL.base,...SL.light].forEach(([f,l,mn,mx])=>RNG[f]=[mn,mx]);RNG.sk=RNG.sk||[0,2.5];
-function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=9;
+function padBuild(){const pad=$('pad');[...pad.querySelectorAll('.pb')].forEach(x=>x.remove());const W=innerWidth,H=pad.clientHeight;let no=7;
  const mk=(cls,x,y,html,fn,col)=>{const b=document.createElement('button');b.className='pb '+cls;b.style.left=x+'px';b.style.top=y+'px';b.innerHTML=html+'<span class="no">'+(no++)+'</span>';if(col)b.style.setProperty('--pc',col);b.onclick=fn;pad.appendChild(b);return b;};
  const lx=50,ly=H-58,rx=W-48,ry=H-58;
- mk('big',lx,ly,'<span class="ic">▶</span>下一款',()=>stepVar(1)).style.background='#1f7a3a';
- [['◀','上一款',()=>stepVar(-1)],['↺','預設',()=>{$('bDef').click();}],['📋','更多',()=>openMore()]].forEach((q,i)=>{const a=(-90+i*45)*PI/180;mk('mid',lx+Math.cos(a)*88,ly+Math.sin(a)*88,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
+ mk('big',lx,ly,'<span class="ic">📂</span>'+FX[ST.cat].name,()=>$('catw').classList.toggle('open')).style.background='#11455a';
+ [['◀','上一款',()=>stepVar(-1)],['▶','下一款',()=>stepVar(1)],['↺','預設',()=>{$('bDef').click();}],['📋','更多',()=>openMore()]].forEach((q,i)=>{const a=(-90+i*30)*PI/180;mk('mid',lx+Math.cos(a)*90,ly+Math.sin(a)*90,'<span class="ic">'+q[0]+'</span>'+q[1],q[2]);});
  topUI();
  const ps=PRM.filter(p=>!p.only||p.only===ST.cat);const pg=ST.ppg||0;const page=pg?ps.slice(8):ps.slice(0,8);const cur=ST.pp||'k';
  const r1=page.slice(0,3),r2=page.slice(3);
@@ -591,10 +589,11 @@ function midUI(){const m=$('mid');const p=PRM.find(q=>q.k===(ST.pp||'k'))||PRM[0
 function openMore(){const b=$('moreBody');if(!b.childNodes.length){[...$('panel').querySelectorAll('.box')].forEach(x=>b.appendChild(x));}$('sheetMore').style.display='block';}
 $('moreClose').onclick=()=>{$('sheetMore').style.display='none';};
 $('sSave').onclick=()=>$('bSave').click();
-function topUI(){$('tPause').innerHTML=(PAUSE?'▶<br>繼續':'⏸<br>暫停')+'<span class="no">7</span>';$('tLoop').innerHTML=(ST.loop?'🔁<br>重複':'1️⃣<br>單次')+'<span class="no">8</span>';$('tPlay').innerHTML='▶<br>播放<span class="no">6</span>';}
+function topUI(){$('tPause').textContent=PAUSE?'▶ 繼續':'⏸ 暫停';$('tLoop').textContent=ST.loop?'🔁 重複':'1️⃣ 單次';}
+document.body.appendChild($('catw'));$('plb').onclick=()=>$('plw').classList.toggle('open');
 $('tPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();padBuild();};$('tPause').onclick=()=>{$('bPause').click();padBuild();};$('tLoop').onclick=()=>{$('bLoop').click();padBuild();};
 ['bFold','bStar','sSave','sLoad','bRep','bImg'].forEach((id,i)=>{const n=document.createElement('span');n.className='no';n.textContent=i;if(i)$(id).appendChild(n);});
-$('bFold').onclick=()=>{ST.fold=!ST.fold;save();foldUI();};function foldUI(){['bStar','sSave','sLoad','bRep','bImg','playRow'].forEach(id=>$(id).style.display=ST.fold?'none':'');$('bFold').textContent=ST.fold?'☰':'⋯';}foldUI();$('sLoad').onclick=()=>$('bLoad').click();
+$('bFold').onclick=()=>{ST.fold=!ST.fold;save();foldUI();};function foldUI(){['bStar','sSave','sLoad','bRep','bImg'].forEach(id=>$(id).style.display=ST.fold?'none':'');$('bFold').textContent=ST.fold?'☰':'⋯';}foldUI();$('sLoad').onclick=()=>$('bLoad').click();
 addEventListener('resize',()=>padBuild());
 
 $('bPlay').onclick=()=>{PAUSE=false;E.selK=null;selUI();play();};
