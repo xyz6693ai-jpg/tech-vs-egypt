@@ -470,7 +470,7 @@ try{let s=JSON.parse(localStorage.getItem('fxlib_v2')||'null');if(!s){s=JSON.par
 if(!ST.open)ST.open={};
 function save(){ST.ts=Date.now();try{localStorage.setItem('fxlib_v2',JSON.stringify(ST));}catch(e){}if(typeof cloudPush==='function')cloudPush();}
 const key=()=>ST.cat+':'+(ST.idx[ST.cat]||0);
-function cfg(){const ef=FX[ST.cat].list[ST.idx[ST.cat]||0];const d=Object.assign({},DEF,{col:(ef&&ef.c)||FX[ST.cat].dcol||'white'});return Object.assign(d,ST.cfg[key()]||{});}
+function cfg(){const ef=FX[ST.cat].list[ST.idx[ST.cat]||0];const d=Object.assign({},DEF,{col:(ef&&ef.c)||FX[ST.cat].dcol||'white'},ST.cat==='noise'?{oy:-.12}:{});return Object.assign(d,ST.cfg[key()]||{});}
 function setCfg(f,v,live){ST.cfg[key()]=Object.assign(cfg(),{[f]:v});if(ST.cur&&ST.cur[key()]&&!/（改過）$/.test(ST.cur[key()]))ST.cur[key()]+='（改過）';save();if(live){apply(cfg());sumUI();}else{ui();play();}}
 function apply(C){E.ts=C.ts==null?1:C.ts;E.sw=C.sw==null?1:C.sw;E.ox=C.ox||0;E.oy=C.oy||0;E.nz=C.nz==null?1.7:C.nz;E.lay=C.lay||{};E.k=C.k;E.n=C.n;E.b=C.b;E.lw=C.lw;E.gs=C.gs;E.fl=C.fl;E.tr=C.tr;E.skm=C.sk;E.core=C.core;E.col=C.col;E.st=C.st||0;if(E.st===3)E.gs=(E.gs||1)*1.6;E.hc=C.col==='rainbow'?'#39ff6a':COL[C.col][1];E.sp=C.s;}
 /* ---------- run ---------- */
