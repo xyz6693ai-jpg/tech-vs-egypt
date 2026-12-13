@@ -433,8 +433,12 @@ function talNoisePattern(ctx) {
   const n = document.createElement('canvas'); n.width = n.height = 96;
   const g = n.getContext('2d'), im = g.createImageData(96, 96);
   for (let i = 0; i < im.data.length; i += 4) {
-    const v = Math.random();
-    im.data[i] = TAL_LOOK.fog[0] + v * 40 - 20; im.data[i + 1] = TAL_LOOK.fog[1] + v * 34 - 17; im.data[i + 2] = TAL_LOOK.fog[2] + v * 26 - 13; im.data[i + 3] = 215 + v * 40;
+    // 風沙保留原有的隨機取樣次數，加上無縫的沙紋，降低小螢幕顆粒感。
+    const x = (i/4 % 96) * Math.PI / 48, y = Math.floor(i/384) * Math.PI / 48;
+    const grain = (Math.random() - .5) * 9;
+    const drift = 5 * Math.sin(2*y + Math.cos(x)) + 2 * Math.sin(5*y - x + Math.sin(2*x));
+    for (let j = 0; j < 3; j++) im.data[i+j] = TAL_LOOK.fog[j] + grain + drift;
+    im.data[i + 3] = 246;
   }
   g.putImageData(im, 0, 0);
   talNoise = ctx.createPattern(n, 'repeat');
@@ -729,6 +733,14 @@ function drawTalFog(ctx0, now, dpr) {
   // 只取畫面看得到的那一塊來畫
   const sx = (f.ox - cx) * f.fk, sy = (f.oy - cy) * f.fk;
   ctx.drawImage(f.cv, sx, sy, W * f.fk, H * f.fk, 0, 0, W, H);
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const shade = ctx.createLinearGradient(0,0,0,H);
+  shade.addColorStop(0, '#0a1b32f5');
+  shade.addColorStop(.46, '#46312b77');
+  shade.addColorStop(1, '#06182efc');
+  ctx.fillStyle = shade; ctx.fillRect(0,0,W,H);
+  ctx.restore();
   // 終極天賦：還沒揭開時，在霧裡透出一圈發光的輪廓（幾層半透明的圈，不用 shadowBlur）
   const R = S * TAL_NODE * 0.9, pulse = 1;
   ctx.save();

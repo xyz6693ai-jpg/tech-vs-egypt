@@ -5,17 +5,24 @@
   if (/[?&]panel=1/.test(location.search)) try { const m = new Map(); Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), clear: () => m.clear(), key: i => [...m.keys()][i] || null, get length() { return m.size; } } }); } catch (e) { /* 無 */ }</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#120f1a">
+  <meta name="theme-color" content="#071324">
   <title>法老被駭了</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css?v=20261212e">
+  <link rel="stylesheet" href="css/visual.css?v=astra1">
 </head>
 <body>
   <div id="stage">
+    <div id="deck" aria-hidden="true"></div>
     <!-- 每個零件都是一個 .part，排版模式可以單獨拖、縮放 -->
     <div class="part" data-part="field" id="pField"><canvas id="fieldCanvas"></canvas></div>
     <canvas id="fxTop"></canvas>
     <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
+    <div id="mission">
+      <div class="location"><span id="chapterNo"></span><strong id="sceneName"></strong></div>
+      <div class="route" aria-hidden="true"><i id="routeFill"></i></div>
+    </div>
+    <div id="battleFoot"><span id="enemyLeft"></span><span class="auto-fire">自動攻擊</span></div>
 
     <div class="part stat" data-part="wave"><span id="sWave">第1波</span></div>
     <div class="part stat life" data-part="life"><img class="ic" src="img/ic_life.png?v=20261212e" alt="♥"><b id="sLife">30</b></div>
@@ -24,7 +31,7 @@
     <div class="part stat shard" data-part="shards"><img class="ic" src="img/ic_shard.png?v=20261212e" alt="晶片"><b id="sShards">0</b></div>
     <button class="part odds-btn shop-part" data-part="odds" id="btnOdds" type="button" aria-label="商店機率">?</button>
     <button class="part speed-btn" data-part="speed" id="btnSpeed" type="button">▶1倍</button>
-    <button class="part dmg-btn" data-part="dmg" id="btnDmg" type="button">統計</button>
+    <button class="part dmg-btn" data-part="dmg" id="btnDmg" type="button"><i aria-hidden="true"></i>統計</button>
     <!-- 工單22：同頻欄（像羈絆：平常收成小圖示，點一下展開看每色格數、下一階） -->
     <div class="part sync-bar hidden" data-part="sync" id="syncBar"></div>
     <!-- 工單20：三個按鍵（鍵帽樣式在 css/style.css 的 .keycap，之後有正式鍵帽圖換掉就好） -->
@@ -129,7 +136,7 @@
       <button id="btnLogin" class="login-btn" type="button" aria-label="七日登入"><span>🎁</span><small>7日</small></button>
       <div class="home-title has-art"><img src="img/A120.webp?v=20261212e" alt="法老被駭了"></div>
       <div class="home-tiles">
-        <div class="tile"><span class="ti">🏆</span><b id="homeBest">—</b></div>
+        <div class="tile"><span class="ti">最高紀錄</span><b id="homeBest">—</b></div>
         <div class="tile"><span class="ti"><img class="ic" src="img/ic_shard.png?v=20261212e" alt="晶片"></span><b id="homeShards">0</b></div>
       </div>
       <button id="btnContinue" class="home-main go hidden" type="button">▶ 繼續 <small id="contWave"></small></button>
@@ -276,11 +283,12 @@
   <script src="js/draw.js?v=20261212e"></script>
   <script src="js/art.js?v=20261212e"></script>
   <script src="js/fx.js?v=20261212e"></script>
-  <script src="js/talent.js?v=20261212e"></script>
+  <script src="js/talent.js?v=astra1"></script>
   <script src="js/compile.js?v=20261212e"></script>
   <script src="js/boss.js?v=20261212e"></script>
-  <script src="js/game.js?v=20261212e"></script>
-  <script src="js/layout.js?v=20261212e"></script>
+  <script src="js/visual.js?v=astra1"></script>
+  <script src="js/game.js?v=astra1"></script>
+  <script src="js/layout.js?v=astra1"></script>
   <script src="js/screenlayout.js?v=20261212e"></script>
   <script src="js/testmode.js?v=20261212e"></script>
   <script>

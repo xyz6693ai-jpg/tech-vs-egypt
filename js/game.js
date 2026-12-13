@@ -2282,9 +2282,7 @@ function fieldBg(bg, k) {
   c.drawImage(bg, 0, ih * g, iw, ih * (1 - g), x0, GROUND_Y, W, Math.max(1, H - GROUND_Y));
   c.save(); c.globalCompositeOperation = 'saturation'; c.fillStyle = 'rgba(128,128,128,.35)'; c.fillRect(0, 0, FIELD_W, H); c.restore(); // 顏色淡一點，金色的怪才不會跟金色牆混在一起
   c.fillStyle = `rgba(6,4,10,${BG_DIM})`; c.fillRect(0, 0, FIELD_W, H);
-  const fade = c.createLinearGradient(0, 0, 0, 60);
-  fade.addColorStop(0, 'rgba(6,4,10,.35)'); fade.addColorStop(1, 'rgba(6,4,10,0)');
-  c.fillStyle = fade; c.fillRect(0, 0, FIELD_W, 60);
+  Visual.lightScene(c, FIELD_W, H, GROUND_Y);
   bgCache = { key, cv };
   return cv;
 }
@@ -2297,12 +2295,6 @@ function drawField() {
   const camBase = c.getTransform();
   if (G.screenShake > 0) { const k = G.screenShake / 0.25; c.translate(rand(-2.2, 2.2) * k, rand(-1.6, 1.6) * k); } // 首領打到基地：畫面輕輕震
   if (G.stepShake > 0) { const k = G.stepShake / FXLIB.walk.P.boss.shakeT, a = FXLIB.walk.P.boss.shake * k; c.translate(rand(-a, a), rand(-a, a) * 0.6); } // 工單26：王每踩一步震一下（遞減）
-  if (G.intro) { // 工單26：王出場特寫：鏡頭推近王
-    const z = FXLIB.boss.intro.zoom(G.intro.e), m = G.intro.m, b = monsterBox(m), Z = FXLIB.boss.P.intro.zoom, u = Z > 1 ? (z - 1) / (Z - 1) : 0;
-    const tx = Math.max(FIELD_W / (2 * z), Math.min(FIELD_W - FIELD_W / (2 * z), m.x)), ty = Math.max(FIELD_H / (2 * z), Math.min(FIELD_H - FIELD_H / (2 * z), b.bottom - b.dh * FXLIB.boss.P.intro.lookUp));
-    const cx = FIELD_W / 2 + (tx - FIELD_W / 2) * u, cy = FIELD_H / 2 + (ty - FIELD_H / 2) * u;
-    c.translate(FIELD_W / 2, FIELD_H / 2); c.scale(z, z); c.translate(-cx, -cy);
-  }
   const bg = artImg(bgForWave(G.wave)) || artImg('bg1');
   if (bg) c.drawImage(fieldBg(bg, c.getTransform().a), 0, 0, FIELD_W, FIELD_HMAX); // 背景先調暗、調淡畫好一張存起來（每一格不用重算，手機比較順）
   if (!bg) {
@@ -2324,7 +2316,13 @@ function drawField() {
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
   const drawHero = () => { // 工單27：主角（畫在最上層，怪蓋不到）
+    // 只放大立繪。腳下位置、射擊座標與防火牆保持不變。
+    c.save();
+    c.translate(PLAYER_X, PLAYER_Y + 24);
+    c.scale(1 + .13 * fieldK, 1 + .13 * fieldK);
+    c.translate(-PLAYER_X, -PLAYER_Y - 24);
     drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
+    c.restore();
     if (G.phase !== 'fight' && (artImg(baseArtName()) || artImg('base'))) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time); // 買東西時頭上小血條照舊；打仗時改看上方血條
     // 緊急護盾（這一波已經扣到上限）
     if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
@@ -2527,20 +2525,17 @@ function drawField() {
   c.globalAlpha = 1;
   if (G.intro) { // 工單26：王出場：名字＋一行小字（鏡頭以外的字不跟著放大）
     c.setTransform(camBase);
-    const m = G.intro.m, ch = MONSTERS[m.type].ch;
-    FXLIB.boss.intro.drawText(c, FIELD_W, FIELD_H, G.intro.e, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[m.type].name, FXLIB.boss.SUB[ch] ? `第 ${ch} 章首領・${FXLIB.boss.SUB[ch]}` : '');
+    Visual.intro(c, G.intro, bg);
     c.restore(); return;
   }
   const bossBar = G.phase === 'fight' && G.monsters.find(m => m.hp > 0 && MONSTERS[m.type].boss && m.introDone);
   if (bossBar) { // 工單26：畫面上方大血條（寫王的名字）
     const pct = Math.max(0, bossBar.hp / bossBar.maxHp); bossBar.hpBig = bossBar.hpBig == null ? pct : Math.max(pct, bossBar.hpBig - 0.006);
     bossBar.barK = Math.min(1, (bossBar.barK || 0) + 1 / 60 / FXLIB.boss.P.bar.slideT);
-    const ch = MONSTERS[bossBar.type].ch;
-    FXLIB.boss.drawBar(c, FIELD_W, FXLIB.boss.P.bar.y, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[bossBar.type].name, pct, bossBar.hpBig, bossBar.barK);
   }
-  if (G.phase === 'fight') { // 工單27：主角血條固定在上方（王大血條下面）；血少四邊發紅
+  if (G.phase === 'fight') { // 主角血條固定在上方，首領出現時另開第二列；血少四邊發紅
     FXLIB.hero.drawEdge(c, FIELD_W, FIELD_H, G.life, G.maxLife, G.time);
-    FXLIB.hero.drawBar(c, FIELD_W, G.life, G.maxLife, G.time);
+    Visual.vitals(c, bossBar);
   }
   // 狂暴提示：畫面四周紅色脈動＋左上角小字
   if (G.berserk && G.phase === 'fight') {
@@ -2548,12 +2543,11 @@ function drawField() {
     c.save();
     c.strokeStyle = `rgba(255,40,60,${a})`; c.lineWidth = 8; c.strokeRect(4, 4, FIELD_W - 8, FIELD_H - 8);
     c.font = '900 18px -apple-system, sans-serif'; c.textAlign = 'left';
-    const ky = FXLIB.hero.P.barY + FXLIB.hero.P.barH + 20; // 工單26：有王大血條時再往下讓；工單27：在主角血條下面
+    const ky = bossBar ? 114 : 89;
     c.lineWidth = 4; c.strokeStyle = '#000'; c.strokeText('🔥 狂暴', 10, ky);
     c.fillStyle = '#ff4d6a'; c.fillText('🔥 狂暴', 10, ky); // 工單17：讓開上面的進度條
     c.restore();
   }
-  fxProgressC(c, G.wave); // 工單17：戰場最上面的進度條（progress.html 的 C 款）
   // 大字
   const bannerText = G.banner ? G.banner.text : null;
   if (bannerText) {
@@ -2591,16 +2585,16 @@ function drawNextWave(c) {
   const types = all.slice(0, 5);
   const more = all.length - types.length;
   const boss = isBossWave(G.wave);
-  const colW = 44, y0 = 40, h = 56; // 工單17：上面讓給進度條
+  const colW = 44, y0 = 43, h = 54;
   const chn = chapterOf(G.wave);
-  const title = boss ? `第 ${G.wave} 波 ${CHAPTERS[bossChapter(G.wave)].name}！` : `下一波：第 ${G.wave} 波`;
+  const title = boss ? CHAPTERS[bossChapter(G.wave)].name : '敵軍預告';
   c.save();
   c.font = '900 12px -apple-system, sans-serif'; const tw = c.measureText(title).width;
   c.font = '800 10px -apple-system, sans-serif'; const hw = c.measureText('點看詳細 ⓘ').width;
   const w = Math.min(FIELD_W - 8, Math.max(tw + hw + 22, types.length * colW + 12 + (more > 0 ? 22 : 0))), x0 = Math.max(4, Math.min(112, FIELD_W - w - 90)); // 右邊讓開加速鈕
   roundRect(c, x0, y0, w, h, 9);
-  c.fillStyle = 'rgba(10,8,16,.72)'; c.fill();
-  c.lineWidth = boss ? 2.5 : 1.2; c.strokeStyle = boss ? '#ff4d6a' : 'rgba(255,255,255,.25)'; c.stroke();
+  c.fillStyle = 'rgba(5,18,34,.92)'; c.fill();
+  c.lineWidth = 1.2; c.strokeStyle = boss ? '#ff7685' : '#527585'; c.stroke();
   c.textAlign = 'left'; c.textBaseline = 'middle';
   c.font = '900 12px -apple-system, sans-serif';
   c.fillStyle = boss ? '#ff4d6a' : '#ffd34d';
@@ -2610,7 +2604,7 @@ function drawNextWave(c) {
   G.nextHits = [{ x0, x1: x0 + w, y0, y1: y0 + h }]; // 點框裡任何地方：跳詳細
   types.forEach((k, i) => {
     const d = MONSTERS[k];
-    const cx = x0 + 6 + i * colW + colW / 2;
+    const cx = x0 + 5 + i * colW + colW / 2;
     const im = artImg(MONSTER_ART[k]);
     const ih = d.boss ? 30 : 24;
     if (im) { const iw = Math.min(30, ih * im.naturalWidth / im.naturalHeight); c.drawImage(im, cx - iw / 2 - 7, y0 + 38 - ih / 2, iw, ih); }
@@ -2727,22 +2721,26 @@ const packBg = { key: '', cv: null };
 function drawPackGrid(c, cols, rows, gx, gy) {
   // 外框
   roundRect(c, gx - 8, gy - 8, cols * CELL + 16, rows * CELL + 16, 14);
-  c.fillStyle = '#0d0b14'; c.fill();
-  c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
+  c.fillStyle = '#06111f'; c.fill();
+  c.strokeStyle = '#3e677e'; c.lineWidth = 2; c.stroke();
   // 格子：開了的是空格；鎖著的畫鎖頭，能解鎖的（貼著已開格子）標價錢
   const price = unlockCost();
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const px = gx + x * CELL, py = gy + y * CELL;
     if (isOpen(x, y)) {
       roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
-      c.fillStyle = '#1d1828'; c.fill();
+      c.fillStyle = '#142f43'; c.fill();
+      c.strokeStyle = '#2c5063'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#356076';
+      c.fillRect(px + CELL / 2 - 3, py + CELL / 2 - .6, 6, 1.2);
+      c.fillRect(px + CELL / 2 - .6, py + CELL / 2 - 3, 1.2, 6);
       continue;
     }
     const can = G.phase === 'shop' && canUnlock(x, y);
     const sel = G.lockSel && G.lockSel.x === x && G.lockSel.y === y;
     const lockIm = artImg('cell_locked');
     if (lockIm) { // A36 背包上鎖格
-      c.save(); c.globalAlpha = sel ? 1 : can ? 0.85 : 0.4;
+      c.save(); c.globalAlpha = sel ? 1 : can ? 0.85 : 0.28;
       c.drawImage(lockIm, px + 1.5, py + 1.5, CELL - 3, CELL - 3); c.restore();
       if (can) { roundRect(c, px + 2, py + 2, CELL - 4, CELL - 4, 7); c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.45)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
     } else {
@@ -2813,6 +2811,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
       FXLIB.cooldown.draw(c, cdSkin(), cbox, cdp, tcol, G.time, clip);
       FXLIB.cooldown.drawPop(c, cbox, it.popT, tcol, clip);
     }
+    if (G.phase === 'fight' && fieldK > .5 && ITEMS[it.id].kind === 'atk') Visual.cooldown(c, it, gx, gy, cdp);
     if (G.phase === 'fight') fxPackDebuff(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, G.time); // 工單17 沙暴、毒霧
   }
   // 合成升階特效（畫在道具上面）
@@ -3310,7 +3309,7 @@ function toast(msg, ms) {
 /* ---------------- 介面 ---------------- */
 let lastSlots = -1;
 function renderUI() {
-  $('sWave').textContent = `第${G.wave}波`;
+  Visual.mission();
   $('sLife').textContent = fmtNum(Math.ceil(Math.max(0, G.life)));
   $('sGold').textContent = fmtNum(G.gold);
   $('sShards').textContent = fmtNum(G.runShards);
@@ -3931,7 +3930,7 @@ function renderStart() {
     b.type = 'button';
     b.className = 'start-btn' + (w > 1 ? ' boss' : '');
     const ch = chapterOf(w);
-    b.innerHTML = `<b>${w > 1 ? '👑' : '▶'}第${ch}章</b><small>${CHAPTERS[ch] ? CHAPTERS[ch].scene || '' : ''}</small><small>第 ${w} 波起</small><em><i class="coin"></i>${base + jumpGold(w)}</em>`;
+    b.innerHTML = `<img src="img/${CHAPTERS[ch].art}.png?v=${ART_V}" alt=""><b>第 ${ch} 章</b><strong>${CHAPTERS[ch].scene}</strong><small>第 ${w} 波起</small><em><i class="coin"></i>${base + jumpGold(w)}</em>`;
     b.addEventListener('click', () => beginRun(w));
     box.appendChild(b);
   }
@@ -4179,18 +4178,22 @@ stageEl.addEventListener('pointerdown', ev => {
 
 /* ---------------- 畫面大小 ---------------- */
 function fitStage() {
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const { vw, vh, left, top } = Visual.viewport();
   stageK = Math.min(vw / STAGE_W, vh / STAGE_H);
   stageEl.style.transform = `scale(${stageK})`;
-  stageEl.style.left = `${(vw - STAGE_W * stageK) / 2}px`;
-  stageEl.style.top = `${(vh - STAGE_H * stageK) / 2}px`;
+  Visual.resize(vh / stageK - STAGE_H);
+  stageEl.style.left = `${left + (vw - STAGE_W * stageK) / 2}px`;
+  stageEl.style.top = `${top + (vh - (STAGE_H + Visual.air) * stageK) / 2}px`;
   setupCanvas(fieldCanvas, fctx, FIELD_W, FIELD_HMAX);
   setupCanvas(packCanvas, pctx, PACK_W, PACK_H);
   setupCanvas(fxTop, fxTopCtx, STAGE_W, 320);
+  if (window.PHK_LAYOUT) PHK_LAYOUT.apply();
   if (G) renderUI();
+  if (!$('talentScreen').classList.contains('hidden')) renderTalents();
 }
 function setupCanvas(cv, ctx, w, h) {
-  const dpr = Math.min(3, (window.devicePixelRatio || 1) * stageK * 1.5);
+  // 高密度螢幕直接按實體像素畫，避免每幀再放大 1.5 倍後才縮回去。
+  const dpr = Math.min(3, Math.max(1.5, window.devicePixelRatio || 1) * stageK);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   cv.style.width = `${w}px`; cv.style.height = `${h}px`;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -4208,6 +4211,7 @@ function animField(dt) {
   window.PHK_FK = fieldK;
   document.body.classList.toggle('field-big', fieldK > 0.01);
   if (window.PHK_LAYOUT) PHK_LAYOUT.apply();
+  if (p === 0) placeAdReroll();
 }
 
 /* ---------------- 工單26：王出場特寫、走路震步、打擊停頓 ---------------- */
@@ -4243,6 +4247,7 @@ function loop(now) {
     if (G.phase === 'lost') update(0); // 讓沙粒等停住
   }
   animField(dt);
+  Visual.status();
   tickMonCard(dt);
   tickMergeFx(dt);
   tickElemLv(dt);

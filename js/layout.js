@@ -5,31 +5,31 @@
   const KEY = 'phk-layout-v2';
   // 正式版面（董事長輸出的參數貼回來後，改這裡）。w、h 是零件本身的大小（不存，只看這裡）
   const BASE = {
-    wave:   { x: 44, y: 7, w: 64, h: 30 }, // 工單18：左上角讓給返回鍵
-    life:   { x: 108, y: 7, w: 56, h: 30 },
-    gold:   { x: 164, y: 7, w: 76, h: 30 },
-    shards: { x: 242, y: 7, w: 76, h: 30 },
-    odds:   { x: 349, y: 597, w: 24, h: 24 }, // 工單16：圓形金色小問號，掛在商店右上角（最右邊那張卡的右上角）
-    wcap:   { x: 322, y: 7, w: 64, h: 30 },  // 工單14 追加：武器數量／上限
+    wave:   { x: 196, y: 47, w: 94, h: 24 },
+    life:   { x: 51, y: 6, w: 66, h: 33 },
+    gold:   { x: 120, y: 6, w: 86, h: 33 },
+    shards: { x: 209, y: 6, w: 92, h: 33 },
+    odds:   { x: 8, y: 681, w: 36, h: 42 },
+    wcap:   { x: 304, y: 6, w: 79, h: 33 },
     field:  { x: 0, y: 44, w: 390, h: 210 },
-    speed:  { x: 306, y: 52, w: 76, h: 36 },
-    dmg:    { x: 306, y: 92, w: 76, h: 28 },   // 工單20：輸出統計按鈕（商店、戰鬥中都在）
+    speed:  { x: 299, y: 47, w: 84, h: 34 },
+    dmg:    { x: 306, y: 96, w: 76, h: 34 },
     hotkeys: { x: 98, y: 92, w: 204, h: 44 }, // 工單20：三個按鍵（只在戰鬥中出現）
-    sync:   { x: 4, y: 48, w: 46, h: 22 },    // 工單22：同頻欄（戰場左上，收起來一色一顆小圖示往下排）
+    sync:   { x: 7, y: 92, w: 48, h: 25 },
     pack:   { x: 0, y: 254, w: 390, h: 280 },
     rotate: { x: 10, y: 538, w: 64, h: 46 },
     sell:   { x: 80, y: 538, w: 64, h: 46 },
     merge:  { x: 150, y: 538, w: 76, h: 46 },
     tidy:   { x: 232, y: 538, w: 64, h: 46 },  // 工單17：整理背包（整理完變「復原」，可以還原一次）
     go:     { x: 302, y: 538, w: 78, h: 46 },
-    reroll: { x: 100, y: 682, w: 276, h: 42 },
-    lockleft: { x: 14, y: 682, w: 80, h: 42 }, // 工單17：商店鎖定還剩幾次（刷新按鈕左邊）
+    reroll: { x: 118, y: 681, w: 263, h: 42 },
+    lockleft: { x: 49, y: 681, w: 64, h: 42 },
   };
   // 商店卡片：預設照商店有幾格平均排一列
   function cardBase(i) {
     const n = (window.PHK && PHK.G && PHK.G.slots) || 3;
-    const gap = 8, w = (362 - gap * (n - 1)) / n;
-    return { x: 14 + i * (w + gap), y: 592, w, h: 84 };
+    const gap = 6, w = (372 - gap * (n - 1)) / n;
+    return { x: 9 + i * (w + gap), y: 592, w, h: 82 };
   }
   function base(k) {
     if (k.startsWith('card')) return cardBase(Number(k.slice(4)));
@@ -62,10 +62,13 @@
   const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft'].includes(k);
   // 工單25（pick6 戰鬥時版面 B）：打仗時背包縮小靠左（只能看）；Ctrl+C／Ctrl+Z／Backspace／統計四顆大按鍵直排在右邊（右手單手好按）
   // 買東西時背包回正常大小、按鍵收起來（統計回到右上角）
-  const FIGHT_B = { packL: 6, packW: 248, keyX: 262, keyY: 454, keyW: 122, keyH: 54, gap: 8 };
+  const FIGHT_B = { packL: 6, packW: 248, keyX: 263, keyY: 454, keyW: 119, keyH: 54, gap: 8 };
   const mix = (a, b, k) => a + (b - a) * k;
   function apply() {
     const fk = (layoutOn() ? 0 : window.PHK_FK) || 0;
+    const air = Visual.air;
+    const offset = Math.round(air * .57);
+    stageEl.style.setProperty('--deck-y', (254 + offset + GROW * fk) + 'px');
     document.body.classList.toggle('fight-b', fk > 0.5 && !layoutOn());
     for (const [k, el] of Object.entries(parts)) {
       const p = pos(k);
@@ -77,12 +80,28 @@
           y = p.y + GROW * fk;
           const box = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390 };
           const sb = Math.min(1, F.packW / Math.max(1, box.r - box.l));
+          // 7×7 的背包較高，剩餘敵數不可蓋到格子或同頻列。
+          const footY = Math.max(667 + Math.round(air * .68), 454 + offset + Math.ceil(box.b * sb));
+          stageEl.style.setProperty('--foot-y', footY + 'px');
+          stageEl.classList.toggle('compact-foot', footY + 29 > 697 + air);
           s = mix(p.s, sb, fk); x = mix(p.x, F.packL - box.l * sb, fk);
         } else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
         else if (k === 'dmg') { x = mix(p.x, F.keyX, fk); y = mix(p.y, F.keyY + 3 * (F.keyH + F.gap), fk); w = mix(p.w, F.keyW, fk); h = mix(p.h, F.keyH, fk); }
         else if (HIDE_IN_FIGHT(k)) { y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); }
       }
       if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6)); // 工單20：三個按鍵只在戰鬥中
+      // 戰場與格子一起位移，避免改變從背包射出的起點。
+      if (k === 'field' || k === 'pack') y += offset;
+      else if (['life', 'gold', 'shards', 'wcap'].includes(k)) y += Math.round(air * .10);
+      else if (k === 'wave' || k === 'speed') y += Math.round(air * .33);
+      else if (k === 'sync') {
+        y += offset;
+        if (fk > .5) { y = 697 + air; x = 8; }
+        else if (!layoutOn()) { y = 220 + offset; x = 86; }
+      } else if (k === 'dmg' || k === 'hotkeys') y += offset;
+      else if (k.startsWith('card')) y += Math.round(air * .83);
+      else if (['odds', 'reroll', 'lockleft'].includes(k)) y += air;
+      else if (HIDE_IN_FIGHT(k)) y += Math.round(air * .71);
       el.style.left = `${x}px`;
       el.style.top = `${y}px`;
       el.style.width = `${w}px`;

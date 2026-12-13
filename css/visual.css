@@ -1,0 +1,277 @@
+/* 青色是駭客的操作與回饋，金色是古墓、章節與獎勵。 */
+:root {
+  --ink:#071324; --rim:#45677e; --gold:#ffda80; --cyan:#70f7ee;
+  --key:linear-gradient(180deg,#314e66 0%,#203b54 49%,#172d46 51%,#14273e 100%);
+  --edge:inset 0 1px #ffffff24,inset 0 -3px #06132688,0 2px 0 #020812,0 3px 6px #0004;
+  --panel:linear-gradient(145deg,#172f45,#0a172b 65%,#0c2033);
+  --title:'PHK Title','PingFang TC','Microsoft JhengHei',sans-serif;
+  --num:'PHK Num',var(--title);
+}
+body {
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background:radial-gradient(ellipse at center,#12324c,#040a14 80%);
+}
+#stage {
+  --air:0px; --deck-y:254px;
+  background:linear-gradient(125deg,#152c41,#071426 42%,#0b2236);
+  box-shadow:0 0 50px #0009;
+  color:#f1f8ff;
+}
+button {font-family:var(--title); cursor:pointer; background:var(--key); border:1px solid #52728a; border-radius:9px; box-shadow:var(--edge); color:#ecf8ff}
+button:disabled {opacity:.55; cursor:default}
+button:focus-visible {outline:2px solid #fff;outline-offset:-4px}
+button:active:not(:disabled) {filter:brightness(1.13);box-shadow:inset 0 3px 7px #00142866}
+button.go, #btnGo, #homeScreen .go, .lose-box button.go {
+  background:linear-gradient(#95fff0 0%,#4ce6d6 12%,#24cebe 58%,#14b4aa 100%);
+  border:1.5px solid #a2fff0; color:#05212a; text-shadow:0 1px #affff590;
+  box-shadow:inset 0 -4px #078381,inset 0 2px #faffff80,0 3px 0 #052131,0 0 15px #18c9b730;
+}
+.back-btn,#btnHome,#btnOdds {
+  color:#ffe3a3; background:linear-gradient(#4a3929,#2e221e); border:1.5px solid #e9b85d;
+  border-radius:9px; box-shadow:inset 0 1px #fff3a34d,inset 0 -3px #170f0e,0 2px 0 #03090e;
+}
+#btnHome {left:6px;top:calc(4px + var(--air)*.1);width:39px;height:37px}
+#btnOdds {font:18px var(--num)}
+.stat {font:normal 15px var(--num);justify-content:center;gap:4px;color:#eefdff}
+.stat:not([data-part=wave]) {background:#051220b8;border:1px solid #29465c;border-radius:7px;box-shadow:inset 0 2px 4px #0004}
+.stat img.ic {height:21px;margin:0}
+.stat b {font-weight:normal}
+.stat.life b {color:#ffabb4}
+.stat.gold b {color:var(--gold)}
+.stat.shard b {color:#9ddffc}
+.stat.wcap {font:700 13px var(--title);color:#adf6ed}
+#mission {
+  position:absolute;top:calc(44px + var(--air)*.19);left:0;right:0;
+  height:calc(39px + var(--air)*.38); pointer-events:none;
+  background:linear-gradient(105deg,#182d41 0%,#0c192a 75%);
+  border-top:1px solid #3c5264;border-bottom:1px solid #9b783f;
+  box-shadow:inset 0 -3px 0 #07111c,0 4px 9px #0004;
+}
+.location {position:absolute;left:12px;top:calc(1px + var(--air)*.12);display:flex;align-items:center;gap:9px;height:23px}
+#chapterNo {color:var(--gold);font:normal 13px var(--num)}
+#sceneName {font:900 16px var(--title);letter-spacing:1px}
+.stat[data-part=wave] {font:normal 13px var(--num);color:#e4eff8;justify-content:flex-end}
+.route {
+  position:absolute;left:12px;right:102px;bottom:calc(6px + var(--air)*.09);height:5px;
+  transform:skew(-20deg);background:#3b5062;
+  --steps:linear-gradient(to right,#000 calc(100% - 3px),transparent 0);
+  -webkit-mask:var(--steps) left / calc(100% / var(--chapters)) 100%; mask:var(--steps) left / calc(100% / var(--chapters)) 100%;
+}
+.route i {display:block;height:100%;background:linear-gradient(90deg,#e89338,#ffea91)}
+.boss-wave #sceneName {color:var(--gold)}
+.boss-wave .route i {background:linear-gradient(90deg,#d95744,#ffcf64)}
+#mission.complete .route i {background:var(--cyan)}
+#btnSpeed {font-size:12px;letter-spacing:0;color:#c4e4f5;border:1px solid var(--rim);background:var(--key);border-radius:7px}
+#btnSpeed.on {color:#ffe6a7;border-color:#f8c464}
+.cinematic :is(#mission,#btnSpeed,.stat[data-part=wave],#syncBar) {visibility:hidden!important}
+.cinematic:not(.layout-on) #pField {box-shadow:0 -30px 40px #02081a}
+#pField {background:var(--ink)}
+#deck {
+  position:absolute;top:var(--deck-y);bottom:0;left:0;right:0;pointer-events:none;
+  background:
+    linear-gradient(90deg,#53dcda00 0%,#4ee0e0 30%,#3e9796 70%,#84d9df00 100%) top / 100% 2px no-repeat,
+    linear-gradient(90deg,#07101f80,#0f283aea 40%,#081b2ee0),
+    url(../img/A114-cell.webp) center top / 230px;
+}
+#deck::before {content:"";position:absolute;inset:0;background:linear-gradient(180deg,#0c223463,#061321ed 82%);box-shadow:inset 0 4px 12px #0006}
+#battleFoot {display:none}
+body.fight-b #battleFoot {
+  display:flex;align-items:center;justify-content:space-between;position:absolute;
+  top:var(--foot-y,667px);left:9px;width:243px;height:28px;
+  border:1px solid #285065;border-radius:6px;background:#061521dc;padding:0 10px;
+  font:700 12px var(--title);color:#bacddc;pointer-events:none;
+}
+#enemyLeft {color:#ffe1a0;white-space:pre}
+.auto-fire {color:var(--cyan)}
+.auto-fire::before {content:"";display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:6px;vertical-align:2px;background:#4debd1;box-shadow:0 0 5px #4debd1}
+body.fight-b #stage.compact-foot #battleFoot {display:none}
+body:not(.layout-on) .sync-bar {flex-direction:row;align-items:center;gap:4px}
+body:not(.layout-on) .sync-bar > * {flex:none}
+body:not(.layout-on) .sync-panel {position:absolute;bottom:27px;left:0}
+body:not(.fight-b):not(.layout-on) .sync-panel {bottom:auto;top:27px}
+body:not(.fight-b):not(.layout-on) .sync-chip {padding:1px 3px;gap:1px}
+.sync-head {height:25px;background:#122d43;color:#abf4ff;border:1px solid #5a8396}
+.sync-chip {height:21px;background:#07121ee0}
+.sync-chip small {font-size:10px;color:#d5e2e9}
+.sync-panel {background:#09192af7;border-color:#5f9aa9}
+body.fight-b .keycap, #btnDmg {
+  background:var(--key);border:1px solid #527690;border-radius:9px;
+  box-shadow:var(--edge);color:#e3f8ff;overflow:hidden;
+}
+body.fight-b .keycap::before {
+  content:"";position:absolute;left:6px;top:9px;bottom:10px;width:3px;border-radius:2px;
+  background:var(--accent,#62fae2);box-shadow:0 0 6px var(--accent,#62fae2);
+}
+#hk_z {--accent:#7bc5ff}
+#hk_b {--accent:#d3aaff}
+body.fight-b .keycap b {font:900 16px Arial,sans-serif;letter-spacing:.1px}
+body.fight-b .keycap span {font-size:13px;line-height:1;color:var(--accent,#75fff2)}
+body.fight-b .keycap.locked {filter:none;opacity:1;background:linear-gradient(#192838,#101c29);border-color:#2b455c}
+body.fight-b .keycap.locked::before {box-shadow:none;background:#536577}
+body.fight-b .keycap.locked b {color:#93a5b6}
+body.fight-b .keycap.locked small {position:static;color:#c0ccda;font-size:11px}
+body.fight-b .keycap.locked small::after {content:" 解鎖"}
+body.fight-b .keycap.hot {border-color:#a1fff3;background:linear-gradient(#087974,#114254)}
+body.fight-b .keycap.cool b {font-size:13px;transform:translateY(5px)}
+body.fight-b .keycap.cool span {visibility:hidden}
+body.fight-b .keycap.cool small {inset:auto 0 4px;z-index:1;text-align:center;font:normal 13px var(--num)}
+body.fight-b .keycap.cool::after {background:#040b174d}
+#btnDmg {color:var(--gold);border-color:#a7844c;background:linear-gradient(#3d332a,#221f22)}
+#btnDmg i {display:inline-block;width:3px;height:12px;background:currentColor;box-shadow:-5px 4px currentColor,5px -3px currentColor;vertical-align:0;margin-right:12px}
+body.fight-b #btnDmg {font-size:17px}
+body.fight-b #hk_b b {font-size:14px}
+.act,#btnReroll {font:800 16px var(--title);border-radius:8px}
+.act.merge {background:linear-gradient(#6854a8,#3f387c);border-color:#ac90fc}
+.act.merge:disabled,.act:disabled {background:#182939;border-color:#35516a;color:#91a5b9;opacity:.83}
+#btnGo {font-size:20px}
+#btnTidy.undo {color:var(--gold)}
+#stage .card {border-radius:9px;background:linear-gradient(#193750,#0a1929);border:1px solid #40768c;box-shadow:inset 0 2px 0 #70dfff22,0 2px 4px #0006}
+#stage .card.k-buf {border-color:#b1874b;background:linear-gradient(#413423,#191e26);box-shadow:inset 0 2px 0 #ffebaa25}
+#stage .card.sel {border-color:#fff}
+#stage .card.locked {box-shadow:inset 0 0 10px #ffc85288}
+.card-name {left:6px;right:3px;top:3px;font-size:12px;color:#f6f8fb}
+.card canvas {margin-top:3px;max-height:43px;object-fit:contain}
+.card .price {font:normal 13px var(--num);right:5px;bottom:4px}
+.card .price::before {background:transparent url(../img/ic_gold.png) center / contain no-repeat;width:14px;height:14px;vertical-align:-2px}
+.card-lock {bottom:1px;left:1px;min-width:30px;height:25px;border:0;border-radius:6px;box-shadow:none}
+#lockLeft {background:#0e1d2e;border-color:#4b6171;border-radius:7px}
+#btnReroll.locked-feat {opacity:.74}
+#btnReroll small {font-size:12px;margin-left:5px}
+#btnAdReroll {font-size:13px;background:#183f4c;color:#bffdf0;border-color:#4f918e;border-radius:6px}
+#stage .layout-toggle {top:calc(210px + var(--air)*.57)}
+body.layout-on #mission {opacity:.35}
+
+/* 首頁保留完整駭客和金字塔頂。存檔、冥界解鎖時，按鍵往上長。 */
+#homeScreen {
+  padding:0 14px 82px;align-items:flex-end;justify-content:flex-end;gap:10px;
+  background:
+    linear-gradient(0deg,#061121 0 7%,transparent 15%),
+    linear-gradient(180deg,#06102c 0%,transparent 34%),
+    url(../img/A108.jpg) left bottom 52px / 107% auto no-repeat,
+    #06102c;
+}
+#homeScreen::before {
+  content:"";position:absolute;inset:0 0 59% 0;pointer-events:none;
+  background:radial-gradient(ellipse at center,#05b4c51a,transparent 67%),
+    radial-gradient(1px 1px at 13px 39px,#effffc,transparent) 0 0 / 109px 83px,
+    radial-gradient(1px 1px at 46px 8px,#b2dbff,transparent) 0 0 / 79px 117px;
+}
+#homeScreen .home-title {position:absolute;top:calc(61px + var(--air)*.27);left:0;width:100%;text-align:center}
+#homeScreen .home-title img {width:311px;max-width:90%}
+#homeScreen .home-tiles {position:absolute;top:12px;left:14px;gap:8px}
+#homeScreen .tile {
+  height:35px;width:auto;min-width:103px;padding:0 10px;background:#08162ad6;box-shadow:inset 0 1px #ffffff0f;
+  border:1px solid #44627b;border-radius:9px;flex-direction:row;gap:7px
+}
+#homeScreen .tile .ti {font:700 12px var(--title);color:var(--gold);line-height:1}
+#homeScreen .tile b {font:normal 15px var(--num);color:#e2f7ff;white-space:nowrap}
+#homeScreen .ti img.ic {height:22px}
+#homeScreen .login-btn {width:48px;height:46px;right:13px;top:calc(219px + var(--air)*.32);border-radius:10px;background:#11273aee;border-color:#dbab5d}
+#homeScreen .settings-btn {left:13px;bottom:13px;width:44px;height:44px;background:var(--key);border-color:#5d849e;color:#baeaff;border-radius:10px}
+#homeScreen .home-row {position:absolute;bottom:12px;left:68px;right:12px;justify-content:flex-end;gap:9px;margin:0}
+#homeScreen .home-row button {height:45px;border-radius:9px;background:#0e2034;border:1px solid #35526b;color:#d2e8f2}
+#homeScreen #btnSkin {flex:1;justify-content:center;font-size:14px;padding:0 5px;white-space:nowrap}
+#homeScreen .skin-btn img {height:33px}
+#homeScreen .home-main,#homeScreen .home-sub {
+  width:196px;min-height:48px;height:50px;border-radius:12px;
+  font:900 19px var(--title);box-shadow:inset 0 1px #fff3,inset 0 -4px #050d21a6,0 3px 0 #040b19,0 6px 12px #0006;
+}
+#homeScreen .home-main {height:62px;letter-spacing:1px;font-size:25px}
+#homeScreen #contWave {font-size:14px;letter-spacing:0}
+#homeScreen .home-sub {background:linear-gradient(#2d536f,#142741);border:1.5px solid #75a5bd}
+#homeScreen #btnUpg {background:linear-gradient(#284565,#16233f);border-color:#9bc3dd}
+#homeScreen #btnUpg img.ic {height:25px}
+#homeScreen #btnEndless {background:linear-gradient(#4c3369,#241738);border-color:#b498ec;font-size:16px}
+#homeScreen #btnEndless small {font-size:11px}
+#homeScreen:has(#btnEndless:not(.hidden)) .home-sub {height:46px;min-height:46px}
+#homeScreen .rdot,.tal-pages .rdot {border:2px solid #ffe9b4;box-shadow:0 0 5px #ff414c}
+
+/* 章節入口沿用每章守衛原畫，從遊戲資料取得起點與算力。 */
+#startScreen,#setScreen {
+  background:linear-gradient(#061329e6,#091b32eb),url(../img/A108.jpg) center / cover;
+}
+#startScreen {padding:16px 10px;gap:22px}
+#startScreen .sub-head {padding:0 4px;margin:0}
+#startList {grid-template-columns:repeat(3,114px);gap:12px 9px}
+#startList button {
+  height:calc(144px + var(--air)*.19);padding:7px 3px;gap:2px;border-radius:12px;
+  border:1px solid #53718a;background:radial-gradient(ellipse at 50% 27%,#34536d,#0d1c30 75%);
+  box-shadow:inset 0 2px #95e1ff20,0 4px 0 #040a15;
+}
+#startList img {width:88px;height:calc(53px + var(--air)*.16);object-fit:contain}
+#startList b {color:var(--gold);font:normal 13px var(--num)}
+#startList strong {font-size:16px}
+#startList small {font-size:12px;color:#c0d5e4}
+#startList em {font:normal 14px var(--num)}
+#startList .coin {width:15px;height:15px;vertical-align:-2px;margin-right:4px}
+
+/* 天賦、選擇與回報介面共用同一套金屬框及按鈕狀態。 */
+#talentScreen {background:linear-gradient(#112438,#071423 110px)}
+#talentScreen .sub-head {padding:0 10px;gap:9px}
+#talentScreen #talCanvas,#talentScreen #talFog {height:calc(100% - 104px)}
+#talCanvas {background-color:#081523;background-image:linear-gradient(#19787f18 1px,transparent 1px),linear-gradient(90deg,#19787f18 1px,transparent 1px)}
+.tal-pages button,.tal-zoom button,.tal-reset,.seg button,.dmg-tabs button,.lose-box .ad-btn {
+  background:var(--key);border:1px solid var(--rim);border-radius:8px;color:#def0ff;
+}
+.tal-pages button.on,.seg button.on,.dmg-tabs button.on {background:linear-gradient(#ffe096,#ecae48);border-color:#ffdf88;color:#241607}
+.tal-pages button {padding:0 8px;font-size:14px}
+.tal-zoom button,.tal-reset {background:linear-gradient(#243c51,#12243c);border-color:#7797b0}
+.tal-reset {font-size:15px;bottom:14px}
+#talCount {font-size:13px}
+#talShards {font-size:19px}
+#talCard {border-color:var(--tc,#5e899c);background:var(--panel)}
+#talCard .tal-light {min-height:44px}
+.overlay:is(.ad,.ask,.boss-talk,.boss-preview,.pick,.odds,.stats,.dmg,#loseScreen) {
+  background:radial-gradient(ellipse,#071328a8,#010714ed);
+}
+#stage :is(.bp-box,.set-box,.ad-box,.stats-box,.dmg-box,.odds-box,.lose-box,.tip) {
+  background:var(--panel);border:1px solid #638296;border-radius:15px;
+  box-shadow:inset 0 2px #d8fcff20,0 4px 0 #020c18,0 15px 36px #0007;
+}
+#stage :is(.bp-box,.ad-box,.lose-box) {border:1.5px solid #be9657}
+#stage .bp-box {
+  padding:20px;width:342px;background:radial-gradient(ellipse 70% 47% at 50% 27%,#5a3a27,#0d1a2c 85%);
+}
+.bp-box .bp-head {color:#ffce7b;font:800 15px var(--title)}
+.bp-box img {height:178px;width:234px;filter:drop-shadow(0 6px 6px #140904bd);margin:13px auto}
+.bp-name {font:900 29px var(--title)}
+.bp-weak {margin:13px 0;font-size:15px}
+.bp-tease {font-size:16px;font-style:normal}
+.bp-skill {background:#040f20c9;border:1px solid #2a4459;font-size:15px;padding:11px 12px;color:#e7f3fa}
+#bpOk {height:49px}
+#stage .login-box {width:352px;padding:18px}
+.login-days {gap:7px}
+.login-days .ld {border:1px solid #3a5972;background:#0b1b2b;justify-content:center;min-height:78px}
+.login-days .ld.now {border:1.5px solid var(--gold);background:linear-gradient(#59412c,#291d16)}
+.login-days .ld small,.ad-tag,.login-sub,.login-note,.set-note {color:#bcd5e5}
+.ad-box .ad-skip {color:#b7ccdf;border-color:#364e65}
+#stage #setScreen {align-items:center;justify-content:center;pointer-events:auto}
+#stage .set-box {width:360px;margin:0;padding:17px}
+.set-head {margin-bottom:16px;color:var(--gold)}
+.set-row {min-height:51px;border-color:#385165}
+#stage .set-box button.danger {background:#7e273c;border-color:#c44653}
+#stage .lose-box {width:356px;padding:20px 15px;max-height:95%;overflow:auto;touch-action:pan-y}
+#stage .lose-title,#stage .clear-title {font-size:40px;letter-spacing:3px}
+.lose-box .lose-sub {font-size:18px;margin:5px 0 12px}
+.lose-box .lose-note {font-size:14px;line-height:1.5;margin:8px 0;color:#caddf2}
+.lose-box .lose-note.tal-shard {margin:5px 0;color:#9deed7}
+.lose-box .dmg-res {background:#061325;border:1px solid #355570}
+.lose-box button.go {height:50px;font-size:21px}
+#stage .dmg-box {padding:16px 13px}
+.dmg-head {margin-bottom:15px}
+.dmg-tabs button {height:34px}
+.dmg-row {margin:8px 0}
+.dmg-bar,.dmg-bar i {border-radius:3px}
+.dmg-x {height:35px;width:35px;border-radius:8px;background:var(--key)}
+.pick-card {background:var(--panel);border-color:#6cbcbf;border-radius:12px}
+.pick-card.buf {background:linear-gradient(#473728,#142033);border-color:#dbb164}
+.pick-now {background:#071524d9}
+.bt-bubble {color:#15263b;background:#ffedc5;border-color:#c79856}
+.bt-skip,#cutSkip {border:1px solid #54758e;background:#12273aea}
+.cut-pic {top:calc(78px + var(--air)*.35);border-block:2px solid #bd955a}
+.overlay.cut {background:linear-gradient(#091127,#040d1c);padding-bottom:calc(87px + var(--air)*.23)}
+#stage .cut-text {border-left:2px solid #64dadb;padding-left:17px;justify-content:center}
+#stage .cut-text p {font-size:18px;color:#e5f0f7}
+#stage .cut-text p.me {color:var(--cyan)}
+#stage .cut-text p.admin {color:#95ffb9}
+#stage .cut-text p.egg {color:#ff8097}
