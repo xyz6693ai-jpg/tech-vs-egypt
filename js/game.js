@@ -2231,6 +2231,35 @@ function copyText(t) {
 function exportRunLog() { copyText(runLogText(10)); }
 // 工單23：結算頁一行「天賦多拿了 X 個晶片」（天賦「資料萃取」那 20%）
 function talShardLine() { return `天賦多拿了 ${Math.round(G.talShard || 0)} 個晶片`; }
+// 結算成長提示：只列真正符合前置與封鎖條件的格子，不自動配點。
+function loseGrowthHint() {
+  if (talFull()) return '天賦點亮上限已滿，可免費洗點調整配置。';
+  const options = TALENT_BOARD.cells.filter(c => canReach(c.id)).sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id));
+  if (!options.length) return '目前沒有可直接點亮的天賦，可到天賦盤查看條件。';
+  const affordable = options.filter(c => c.cost <= META.shards);
+  const next = options[0];
+  if (affordable.length) return `目前有 ${affordable.length} 格可選，例如「${next.def.name}」（${next.cost} 晶片）`;
+  return `距離「${next.def.name}」還差 ${Math.ceil(next.cost - META.shards)} 晶片`;
+}
+function renderLoseGrowth() {
+  const note = $('loseNote');
+  note.style.whiteSpace = 'pre-line';
+  note.textContent = `${G.floored ? '首局保底已生效｜' : ''}累積 ${META.shards} 資料晶片\n${loseGrowthHint()}`;
+  if (!$('btnLoseTalent')) {
+    const home = $('btnToHome');
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;justify-content:center;gap:8px;max-width:290px;margin:0 auto;';
+    const btn = document.createElement('button');
+    btn.id = 'btnLoseTalent';
+    btn.type = 'button';
+    btn.className = 'go';
+    btn.textContent = '前往天賦';
+    btn.addEventListener('click', () => showScreen('talentScreen'));
+    home.parentNode.insertBefore(row, home);
+    row.append(btn, home);
+    for (const b of [btn, home]) b.style.cssText = 'width:0;flex:1;height:48px;font-size:18px;';
+  }
+}
 function lose() {
   // 天賦「黃金沙漏」：每局第一次死掉，基地回一半血復活
   if (tal('hourglass') && !G.revived) {
@@ -2256,7 +2285,7 @@ function lose() {
   const record = G.wave > G.startBest && G.startBest > 0;
   $('loseSub').textContent = `撐到第 ${G.wave} 波（第 ${Math.min(CHAPTER_N, chapterOf(G.wave))} 章${G.wave > CHAPTER_N * CHAPTER_WAVES ? '・無盡' : ''}）`;
   $('loseShards').textContent = `+${G.runShards}`;
-  $('loseNote').textContent = `${G.floored ? '第一局保底 10 資料晶片｜' : ''}共 ${META.shards} 資料晶片，回主畫面點「天賦」`;
+  renderLoseGrowth();
   $('loseTalShard').textContent = talShardLine(); // 工單23
   $('loseDmg').innerHTML = runDmgHtml(); // 工單20：整局輸出排行＋屬性比例
   $('loseRecord').classList.toggle('hidden', !record);
@@ -3706,7 +3735,7 @@ $('btnDouble').addEventListener('click', () => showAd('資料晶片翻倍', () =
   if (G.doubled) return;
   META.shards += G.runShards; G.runShards *= 2; G.doubled = true; saveMeta();
   $('loseShards').textContent = `+${G.runShards}`;
-  $('loseNote').textContent = `共 ${META.shards} 資料晶片，回主畫面點「天賦」`;
+  renderLoseGrowth();
   renderLoseAds();
 }));
 // 每一波一次：看廣告免費刷新商店（不算在刷新次數裡）
