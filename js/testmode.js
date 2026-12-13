@@ -142,3 +142,35 @@ const testMode = (() => {
   mount(); renderSeg(); bodyFlag();
   return { get on() { return on; }, set, shot, stamp };
 })();
+
+
+// GPT isolated preview: explicit query + home button, never replaces an existing run.
+(function mountWeaponPreview() {
+  const query = new URLSearchParams(location.search);
+  if (query.get('weaponPreview') !== '1' || !testMode.on) return;
+  const home = document.getElementById('homeScreen');
+  const start = document.getElementById('btnStart');
+  if (!home || !start || document.getElementById('gptWeaponTest')) return;
+  const btn = document.createElement('button');
+  btn.id = 'gptWeaponTest'; btn.type = 'button'; btn.className = 'home-sub';
+  btn.textContent = '三武器試玩（測試局）';
+  btn.addEventListener('click', function () {
+    if (hasRun() || !G || !G.noSave || G.phase !== 'shop' || G.gptWeaponTest) {
+      toast('請使用獨立測試網址的全新空白存檔；不覆蓋既有進度。'); return;
+    }
+    if (weaponCap() < 3 || G.slots < 1) { toast('目前武器或商店格數不足，不能建立測試局。'); return; }
+    const before = G.items; G.items = [];
+    for (const id of ['mortar', 'swarm', 'tesla']) {
+      const sp = findSpot(id);
+      if (!sp) { G.items = before; toast('背包空間不足，已取消測試配置。'); return; }
+      G.items.push(makeItem(id, 1, sp.x, sp.y, sp.rot));
+    }
+    G.gptWeaponTest = true; G.noSave = true;
+    G.shop[0] = {id:'mortar',tier:1};
+    G.locks[0] = false; G.lockPaid[0] = false; G.shopSel = -1;
+    G.gold = Math.max(G.gold, 100);
+    resume();
+    toast('三把武器已就位；商店另有一階魔方可購買合成。');
+  });
+  start.insertAdjacentElement('afterend',btn);
+})();
