@@ -2457,6 +2457,8 @@ function drawField() {
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x1, b.y1, 10 * a, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）：白芯＋黃光，看得清楚
       fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color, FX.busyN > ELEM_FX_LV.busy ? Math.min(2, FX.ELEM_LV.bolt) : FX.ELEM_LV.bolt, 1 - b.t / b.max);
+    } else if (b.kind === 'arc' && typeof GPTWeaponFX !== 'undefined') {
+      GPTWeaponFX.beam(c, b);
     } else { // 特斯拉電弧（紫；有主屬性換屬性色）
       fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, b.col || '#b9a6ff');
     }
@@ -2464,7 +2466,9 @@ function drawField() {
   }
   // 無人機子彈
   for (const s of G.shots) {
-    if (s.kind === 'mini') { // 蜂群的小蜂（A97s，工單13）；圖沒載到就畫小三角
+    if (s.kind === 'mini' && s.src && s.src.id === 'swarm' && typeof GPTWeaponFX !== 'undefined') {
+      GPTWeaponFX.mini(c, s);
+    } else if (s.kind === 'mini') { // fallback: 原蜂群圖
       const bee = artImg('A97s');
       if (bee) {
         const bh = FXLIB.swarm.P.h, bw = bh * bee.naturalWidth / bee.naturalHeight;
