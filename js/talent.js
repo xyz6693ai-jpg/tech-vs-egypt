@@ -206,10 +206,16 @@ function talMissingPrerequisite(id) {
   const prior = TALENT_PREREQUISITES[id];
   return prior && !isLit(prior) ? prior : null;
 }
+// 屬性池至少保留一種，否則編譯色邊和屬性特別選項都無法產生。
+const TALENT_ELEMENT_BANS = Object.freeze(['CTL01', 'CTL02', 'CTL03', 'CTL04', 'CTL05']);
+function talLastElementBlocked(id) {
+  return TALENT_ELEMENT_BANS.includes(id) && !isLit(id) &&
+    TALENT_ELEMENT_BANS.every(other => other === id || isLit(other));
+}
 // 點得到：看得到、還沒點、有已點亮的鄰格，且符合明確前置條件。
 function canReach(id) {
   const c = TALENT_BOARD.byId.get(id);
-  if (!c || isLit(id) || !isSeen(id) || ultLocked(id) || talMissingPrerequisite(id)) return false;
+  if (!c || isLit(id) || !isSeen(id) || ultLocked(id) || talMissingPrerequisite(id) || talLastElementBlocked(id)) return false;
   return c.nb.some(isLit);
 }
 function lightTalent(id) {
@@ -788,6 +794,10 @@ function renderTalCard() {
   talEl('talCardTag').textContent = `${c.branch}｜第 ${c.ring} 圈`;
   let say = c.def.say;
   if (c.todo.length) say += '（效果還沒做）';
+  if (TALENT_ELEMENT_BANS.includes(id)) {
+    say += '（至少須保留一種屬性；封鎖也會停止該色編譯色邊）';
+    if (lit && TALENT_ELEMENT_BANS.every(isLit)) say += '（舊配置已封鎖全部屬性，可免費洗點恢復）';
+  }
   if (isUlt(id)) say += ultLocked(id) ? '（終極天賦：主線通關後解鎖）' : '（終極天賦）';
   else if (c.sector === 'combo') say += '（背包裡要同時有這兩種屬性的武器才生效）';
   talEl('talCardSay').textContent = say;
@@ -796,6 +806,7 @@ function renderTalCard() {
   if (lit) label = id === 'T000' ? '起點' : talNextRun(id) ? '已點亮・下一局生效' : '已點亮';
   else if (ultLocked(id)) label = '🔒 通關後解鎖';
   else if (talMissingPrerequisite(id)) label = '需先點亮：' + TALENT_BOARD.byId.get(talMissingPrerequisite(id)).def.name;
+  else if (talLastElementBlocked(id)) label = '至少須保留一種屬性';
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';
   else { ok = META.shards >= c.cost; label = `點亮　${iconHTML('ic_shard', '💎')} ${c.cost}`; }
