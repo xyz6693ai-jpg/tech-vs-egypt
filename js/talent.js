@@ -198,10 +198,18 @@ function talDot(id) {
 function talAnyDot() { return TALENT_BOARD.cells.some(c => talDot(c.id)); }
 function talDotSeen(id) { if (!META.dotSeen) META.dotSeen = []; if (!META.dotSeen.includes(id)) { META.dotSeen.push(id); saveMeta(); } }
 function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear); }
-// 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
+// 明確功能升級必須先解鎖前一級；其他格仍可沿任意相鄰路線點亮。
+const TALENT_PREREQUISITES = Object.freeze({
+  I08: 'PACK1', I11: 'I10', I14: 'I13', I16: 'I15',
+});
+function talMissingPrerequisite(id) {
+  const prior = TALENT_PREREQUISITES[id];
+  return prior && !isLit(prior) ? prior : null;
+}
+// 點得到：看得到、還沒點、有已點亮的鄰格，且符合明確前置條件。
 function canReach(id) {
   const c = TALENT_BOARD.byId.get(id);
-  if (!c || isLit(id) || !isSeen(id) || ultLocked(id)) return false;
+  if (!c || isLit(id) || !isSeen(id) || ultLocked(id) || talMissingPrerequisite(id)) return false;
   return c.nb.some(isLit);
 }
 function lightTalent(id) {
@@ -787,6 +795,7 @@ function renderTalCard() {
   let label, ok = false;
   if (lit) label = id === 'T000' ? '起點' : talNextRun(id) ? '已點亮・下一局生效' : '已點亮';
   else if (ultLocked(id)) label = '🔒 通關後解鎖';
+  else if (talMissingPrerequisite(id)) label = '需先點亮：' + TALENT_BOARD.byId.get(talMissingPrerequisite(id)).def.name;
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';
   else { ok = META.shards >= c.cost; label = `點亮　${iconHTML('ic_shard', '💎')} ${c.cost}`; }
