@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>天賦盤排版工具</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #08111f; color: #eef3f8; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; overflow: hidden; }
+  * { box-sizing: border-box; }
+  button { font-family: inherit; }
+  .app { position: fixed; inset: 0; display: flex; flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .top { display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px; }
+  .top h1 { flex: 1; margin: 0; font-size: 19px; color: #ffd27a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gold { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 2px solid #ffd27a; background: #3a2a10; color: #ffe7a8; font-size: 15px; font-weight: 800; white-space: nowrap; }
+  .status { padding: 0 12px 4px; font-size: 13px; color: #8fe8c8; min-height: 18px; }
+  .status.bad { color: #ff9aa6; }
+  .boardbox { position: relative; flex: 1; min-height: 0; }
+  #board { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; background: #0b1a2e url(img/A114.webp) repeat; background-size: 240px; }
+  .zoom { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; gap: 8px; }
+  .round { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #39557a; background: rgba(16,28,46,.92); color: #eef3f8; font-size: 26px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+  .routes { display: flex; gap: 8px; overflow-x: auto; padding: 8px 10px 4px; scrollbar-width: none; }
+  .routes::-webkit-scrollbar { display: none; }
+  .rb { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 2px; background: none; border: 0; color: #eef3f8; font-size: 12px; font-weight: 700; padding: 0; }
+  .rb i { width: 50px; height: 50px; border-radius: 50%; border: 3px solid var(--c); background: radial-gradient(circle, color-mix(in srgb, var(--c) 45%, transparent) 0%, rgba(10,20,34,.95) 70%); display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 15px; font-weight: 900; color: #fff; }
+  .rb img { width: 34px; height: 34px; object-fit: contain; }
+  .rb.on i { box-shadow: 0 0 0 3px #fff, 0 0 14px var(--c); }
+  .rb.add i { border-style: dashed; border-color: #8a96a8; font-size: 28px; }
+  .rb small { max-width: 62px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acts { display: flex; gap: 8px; padding: 4px 10px 8px; }
+  .acts button { flex: 1; min-height: 48px; border-radius: 24px; border: 2px solid #39557a; background: #13233a; color: #eef3f8; font-size: 15px; font-weight: 800; }
+  .acts button.main { border-color: #3fe0c0; background: #0f3a36; color: #bffff0; }
+  .card { position: absolute; left: 10px; right: 10px; bottom: 10px; background: rgba(12,18,30,.97); border: 2px solid var(--c, #ffd27a); border-radius: 16px; padding: 10px 12px 12px; box-shadow: 0 0 20px rgba(0,0,0,.6); max-height: 70%; overflow: auto; }
+  .card.hidden, .hidden { display: none !important; }
+  .card .head { display: flex; align-items: center; gap: 8px; }
+  .card .head b { flex: 1; font-size: 13px; color: #9fb3c8; font-weight: 700; }
+  .card .x { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #39557a; background: #13233a; color: #fff; font-size: 20px; }
+  .card input[type=text], .card textarea, .modal input[type=text], .modal textarea, .modal select, .card select { width: 100%; font-size: 16px; border-radius: 10px; border: 2px solid #2c4262; background: #08111f; color: #fff; padding: 8px 10px; font-family: inherit; }
+  .card input.name { font-size: 20px; font-weight: 800; color: var(--c, #ffd27a); margin: 6px 0; }
+  .card textarea { height: 76px; line-height: 1.4; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: #c8d4e2; margin: 6px 0; align-items: center; }
+  .meta label { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+  .meta input[type=checkbox] { width: 24px; height: 24px; }
+  .todo { display: inline-block; padding: 2px 8px; border-radius: 8px; border: 1px dashed #9aa1ad; color: #c9ced6; font-size: 12px; }
+  details { margin-top: 6px; border-top: 1px dashed #2c4262; }
+  summary { min-height: 40px; display: flex; align-items: center; color: #9fe8ff; font-size: 15px; font-weight: 700; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 14px; }
+  .row > span { flex: 0 0 86px; color: #c8d4e2; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .btns button { flex: 1 1 45%; min-height: 44px; border-radius: 22px; border: 2px solid #39557a; background: #13233a; color: #eef3f8; font-size: 14px; font-weight: 700; }
+  .btns button.danger { border-color: #7a2a34; color: #ffb0b8; }
+  .btns button.ok { border-color: #3fe0c0; background: #0f3a36; color: #bffff0; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 20; display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .modal .box { width: 100%; max-width: 560px; max-height: 90vh; overflow: auto; background: #0f1828; border: 2px solid #ffd27a; border-radius: 16px; padding: 14px; }
+  .modal h3 { margin: 0 0 6px; font-size: 18px; color: #ffd27a; }
+  .modal p { font-size: 14px; color: #c8d4e2; line-height: 1.55; margin: 4px 0 8px; }
+  .modal textarea { height: 230px; font: 12px ui-monospace, Menlo, monospace; }
+  .modal input[type=color] { width: 64px; height: 44px; border: 0; background: none; }
+  .slot { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid #22324a; font-size: 15px; }
+  .slot span { flex: 1; }
+  .slot button { min-height: 38px; padding: 0 14px; border-radius: 19px; border: 2px solid #39557a; background: #13233a; color: #eef3f8; font-size: 14px; font-weight: 700; }
+  .busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(4,10,20,.6); font-size: 18px; font-weight: 800; color: #ffd27a; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><h1>天賦盤排版工具</h1><button class="gold" id="bExport" type="button">存成遊戲資料</button></div>
+  <div class="status" id="status"></div>
+  <div class="boardbox">
+    <canvas id="board"></canvas>
+    <div class="zoom"><button class="round" id="zIn" type="button" aria-label="放大">＋</button><button class="round" id="zOut" type="button" aria-label="縮小">－</button><button class="round" id="zFit" type="button" aria-label="看全部" style="font-size:16px">全</button></div>
+    <div class="card hidden" id="card"></div>
+    <div class="busy hidden" id="busy">排版中…</div>
+  </div>
+  <div class="routes" id="routes"></div>
+  <div class="acts">
+    <button type="button" class="main" id="bAdd">＋在這條路線加一格</button>
+    <button type="button" id="bRelayout">重新自動排</button>
+    <button type="button" id="bMore">進階</button>
+  </div>
+</div>
+<div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
+
+<!-- 這款遊戲的資料：數字在 balance.js（TALENT_ROWS），路線／大小／位置在 talentlib/talents.js；排版引擎 talentlib/lab.js -->
+<script src="js/balance.js?v=20261212f"></script>
+<script src="talentlib/lab.js?v=20261212f"></script>
+<script src="talentlib/talents.js?v=20261212f"></script>
+<script>
+'use strict';
+/* =========================================================================
+   工單28 天賦盤排版工具（照董事長的工具規矩：像手機遊戲，盤面在中間，大圓鈕，常用的露出來、細的收進「進階」）
+   別款遊戲要用：換掉上面三個 <script>，然後改下面 BASE()（這款遊戲原本的格子從哪裡來）就好。
+   ========================================================================= */
+const GAME_DATA = window.TALENT_DATA; // 遊戲現在用的那份
+// 這款遊戲原本的格子（編號、圈、價錢、名字、效果白話、程式 key、連線），數字照規矩只在 balance.js
+function BASE() {
+  return TALENT_ROWS.trim().split('\n').map(l => {
+    const [id, ring, branch, name, say, cost, links, key] = l.split('|');
+    return { id, ring: +ring, branch, name, say, cost: +cost, key: key || '', links: links.split('/').filter(Boolean) };
+  });
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+const LS = { cur: 'talentlab-cur', saves: 'talentlab-saves' };
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無 */ } };
+const L = window.TALENTLIB, base = BASE(), baseBy = new Map(base.map(c => [c.id, c]));
+let data = lsGet(LS.cur, null) || clone(GAME_DATA);
+let cells = [], by = new Map(), check = { overlap: [], cross: [] };
+const V = { x: 0, y: 0, k: 1, sel: null, route: null, W: 0, H: 0 };
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+// 把 base＋data 合成一張表（遊戲 js/talent.js 也是這樣合的）
+function merge() {
+  cells = [];
+  for (const b of base) {
+    const o = data.cells[b.id] || {};
+    cells.push({ id: b.id, ring: b.ring, cost: b.cost, key: b.key, links: b.links.slice(), name: o.name || b.name, say: o.say || b.say, route: o.route || 'other', big: !!o.big, pos: o.pos || null, edited: !!(o.name || o.say) });
+  }
+  for (const a of data.added || []) cells.push({ id: a.id, ring: a.ring, cost: (data.ringCost || [])[a.ring] || 0, key: '', links: (a.links || []).slice(), name: a.name, say: a.say, route: a.route, big: !!a.big, pos: a.pos || null, added: true });
+  // 連線兩邊都算
+  by = new Map(cells.map(c => [c.id, c]));
+  for (const c of cells) for (const n of c.links) { const o = by.get(n); if (o && !o.links.includes(c.id)) o.links.push(c.id); }
+  const P = data.layout && data.layout.pos || {};
+  for (const c of cells) c.at = c.pos || P[c.id] || null;
+}
+function routeOf(id) { return data.routes.find(r => r.id === id) || { id, name: id, color: '#9aa1ad' }; }
+function save() { lsSet(LS.cur, data); }
+function posMap() { const m = {}; for (const c of cells) if (c.at) m[c.id] = c.at; return m; }
+function rebends() {
+  const pm = posMap();
+  const lc = cells.map(c => ({ id: c.id, ring: c.ring, route: c.route, big: c.big, links: c.links }));
+  data.layout.bends = L.routeEdges(lc, pm).bends;
+  check = L.check(lc, pm, data.layout.bends);
+  const st = $('status');
+  const nOv = check.overlap.length, nCr = check.cross.length;
+  st.className = 'status' + (nOv || nCr ? ' bad' : '');
+  st.textContent = `${cells.length} 格、${data.routes.length} 條路線｜` + (nOv || nCr ? `有 ${nOv} 處疊在一起、${nCr} 條線穿過格子（紅框）：拖開或按「重新自動排」` : '沒有疊在一起、沒有線穿過格子 ✓');
+}
+// 整張重新排（手動位置保留；clearManual＝連手動的也清掉）
+function relayout(clearManual) {
+  $('busy').classList.remove('hidden');
+  setTimeout(() => {
+    if (clearManual) { for (const id in data.cells) delete data.cells[id].pos; for (const a of data.added || []) delete a.pos; merge(); }
+    const lc = cells.map(c => ({ id: c.id, ring: c.ring, route: c.route, big: c.big, links: c.links, pos: c.pos }));
+    const out = L.layout(lc, data.routes);
+    data.layout = out;
+    merge(); rebends(); save(); draw();
+    $('busy').classList.add('hidden');
+  }, 30);
+}
+
+/* ---------------- 畫盤面 ---------------- */
+const S = 26; // 一單位幾 px（k＝1 時）
+function toScr(p) { return [V.W / 2 + V.x + p[0] * S * V.k, V.H / 2 + V.y + p[1] * S * V.k]; }
+function toBoard(x, y) { return [(x - V.W / 2 - V.x) / (S * V.k), (y - V.H / 2 - V.y) / (S * V.k)]; }
+function hex(x, y, r) { ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } ctx.closePath(); }
+const ICON = {}; for (const r of GAME_DATA.routes) if (r.icon) { const im = new Image(); im.src = `img/${r.icon}.png`; ICON[r.icon] = im; im.onload = () => draw(); }
+function draw() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1), R = cv.getBoundingClientRect();
+  V.W = R.width; V.H = R.height;
+  if (cv.width !== Math.round(V.W * dpr) || cv.height !== Math.round(V.H * dpr)) { cv.width = Math.round(V.W * dpr); cv.height = Math.round(V.H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, V.W, V.H);
+  ctx.fillStyle = 'rgba(13,35,64,.45)'; ctx.fillRect(0, 0, V.W, V.H);
+  cv.style.backgroundPosition = `${V.W / 2 + V.x}px ${V.H / 2 + V.y}px`; cv.style.backgroundSize = `${S * V.k * 7}px`;
+  const dim = c => V.route && c.route !== V.route;
+  const bad = new Set(); for (const [a, b] of check.overlap) { bad.add(a); bad.add(b); }
+  const badLine = new Set(check.cross.map(([a, b]) => L.ekey(a, b)));
+  // 線
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const seen = new Set();
+  for (const c of cells) for (const n of c.links) {
+    const o = by.get(n), k = L.ekey(c.id, n); if (!o || seen.has(k) || !c.at || !o.at) continue; seen.add(k);
+    const pts = L.path(c.at, o.at, (data.layout.bends || {})[k] || 'a').map(toScr);
+    ctx.globalAlpha = dim(c) && dim(o) ? 0.12 : 1;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.strokeStyle = '#071318'; ctx.lineWidth = 4.2 * V.k; ctx.stroke();
+    ctx.strokeStyle = badLine.has(k) ? '#ff5a6a' : '#3f9aa6'; ctx.lineWidth = 2.2 * V.k; ctx.stroke();
+    if (pts.length === 3) { ctx.fillStyle = '#3f9aa6'; ctx.beginPath(); ctx.arc(pts[1][0], pts[1][1], 2.4 * V.k, 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  // 格子
+  for (const c of cells) {
+    if (!c.at) continue;
+    const [x, y] = toScr(c.at), rt = routeOf(c.route), col = rt.color, r = L.radius(c) * S * V.k * 1.02;
+    if (x < -40 || y < -40 || x > V.W + 40 || y > V.H + 40) continue;
+    ctx.globalAlpha = dim(c) ? 0.15 : 1;
+    if (c.big && !dim(c)) { const g = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 2.1); g.addColorStop(0, col + '88'); g.addColorStop(1, col + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.1, 0, 7); ctx.fill(); }
+    hex(x, y, r); ctx.fillStyle = c.added ? 'rgba(34,38,46,.95)' : '#0e1726'; ctx.fill();
+    ctx.save();
+    if (c.added) { ctx.setLineDash([4 * V.k, 3 * V.k]); ctx.strokeStyle = '#9aa1ad'; } else ctx.strokeStyle = col;
+    ctx.lineWidth = (c.big ? 3 : 1.8) * V.k; hex(x, y, r); ctx.stroke(); ctx.restore();
+    if (c.big) { ctx.strokeStyle = '#fff6d0'; ctx.lineWidth = 1.2 * V.k; hex(x, y, r * 1.14); ctx.stroke(); }
+    if (bad.has(c.id)) { ctx.strokeStyle = '#ff3b4e'; ctx.lineWidth = 3; hex(x, y, r + 4); ctx.stroke(); }
+    if (c.pos) { ctx.fillStyle = '#ffd27a'; ctx.beginPath(); ctx.arc(x + r * 0.75, y - r * 0.75, 3 * V.k, 0, 7); ctx.fill(); } // 手動放的：右上角小黃點
+    const im = ICON[rt.icon];
+    if (c.added) { if (V.k > 0.55) { ctx.font = `900 ${Math.round(8 * V.k)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c9ced6'; ctx.fillText('待做', x, y); } }
+    else if (im && im.complete && im.naturalWidth) { const s = r * 1.15; ctx.drawImage(im, x - s / 2, y - s / 2, s, s); }
+    if (V.k >= 1.1) { ctx.font = `700 ${Math.round(7.5 * V.k)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(c.name, x, y + r + 2); ctx.fillStyle = '#e8eef5'; ctx.fillText(c.name, x, y + r + 2); }
+    if (V.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; hex(x, y, r + 5); ctx.stroke(); }
+  }
+  ctx.globalAlpha = 1;
+}
+function fitAll() {
+  let m = 1; for (const c of cells) if (c.at) m = Math.max(m, Math.abs(c.at[0]), Math.abs(c.at[1]));
+  const R = cv.getBoundingClientRect(); V.k = Math.min(R.width, R.height) / (2 * (m + 1.5) * S); V.x = 0; V.y = 0; draw();
+}
+
+/* ---------------- 手指：一指拖盤面、拖格子換位置、兩指縮放 ---------------- */
+const ptr = new Map(); let down = null, pinch = null;
+function hit(x, y) { let best = null, bd = 1e9; for (const c of cells) { if (!c.at) continue; const [sx, sy] = toScr(c.at), d = Math.hypot(sx - x, sy - y); if (d < bd) { bd = d; best = c; } } return best && bd < L.radius(best) * S * V.k * 1.4 + 6 ? best : null; }
+cv.addEventListener('pointerdown', ev => {
+  cv.setPointerCapture(ev.pointerId); ptr.set(ev.pointerId, [ev.offsetX, ev.offsetY]);
+  if (ptr.size === 1) { const c = hit(ev.offsetX, ev.offsetY); down = { x: ev.offsetX, y: ev.offsetY, vx: V.x, vy: V.y, c, moved: false, t: performance.now() }; }
+  else if (ptr.size === 2) { const [a, b] = [...ptr.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: V.k, vx: V.x, vy: V.y, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; if (down) down.moved = true; down = down && Object.assign(down, { c: null }); }
+});
+cv.addEventListener('pointermove', ev => {
+  if (!ptr.has(ev.pointerId)) return; ptr.set(ev.pointerId, [ev.offsetX, ev.offsetY]);
+  if (ptr.size >= 2 && pinch) {
+    const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), k = Math.max(0.25, Math.min(4, pinch.k * d / Math.max(1, pinch.d)));
+    const mx = pinch.mx - V.W / 2, my = pinch.my - V.H / 2; V.x = mx - (mx - pinch.vx) * (k / pinch.k); V.y = my - (my - pinch.vy) * (k / pinch.k); V.k = k; draw(); return;
+  }
+  if (!down) return;
+  const dx = ev.offsetX - down.x, dy = ev.offsetY - down.y;
+  if (Math.hypot(dx, dy) > 8) down.moved = true;
+  if (!down.moved) return;
+  if (down.c && down.c.id !== 'T000') { down.c.at = toBoard(ev.offsetX, ev.offsetY); down.dragged = true; V.sel = down.c.id; draw(); }
+  else { V.x = down.vx + dx; V.y = down.vy + dy; draw(); }
+});
+const up = ev => {
+  if (!ptr.has(ev.pointerId)) return; ptr.delete(ev.pointerId);
+  if (ptr.size < 2) pinch = null;
+  if (ptr.size === 0 && down) {
+    if (down.dragged) { // 拖完記住（手動位置）
+      const c = down.c, p = [Math.round(c.at[0] * 1000) / 1000, Math.round(c.at[1] * 1000) / 1000];
+      if (c.added) data.added.find(a => a.id === c.id).pos = p; else (data.cells[c.id] = data.cells[c.id] || { route: c.route }).pos = p;
+      data.layout.pos[c.id] = p; merge(); rebends(); save(); openCard(c.id);
+    } else if (!down.moved) { const c = hit(ev.offsetX, ev.offsetY); if (c) openCard(c.id); else closeCard(); }
+    down = null; draw();
+  }
+};
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', ev => { ev.preventDefault(); zoom(ev.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
+function zoom(f) { const k = Math.max(0.25, Math.min(4, V.k * f)); V.x *= k / V.k; V.y *= k / V.k; V.k = k; draw(); }
+$('zIn').onclick = () => zoom(1.25); $('zOut').onclick = () => zoom(0.8); $('zFit').onclick = fitAll;
+window.addEventListener('resize', draw);
+
+/* ---------------- 路線圓鈕 ---------------- */
+function renderRoutes() {
+  const box = $('routes'); box.innerHTML = '';
+  for (const r of data.routes) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'rb' + (V.route === r.id ? ' on' : ''); b.style.setProperty('--c', r.color);
+    const n = cells.filter(c => c.route === r.id).length;
+    b.innerHTML = `<i>${r.icon ? `<img src="img/${r.icon}.png" alt="">` : r.name.slice(0, 1)}</i><small>${r.name} ${n}</small>`;
+    b.onclick = () => { V.route = V.route === r.id ? null : r.id; renderRoutes(); draw(); };
+    box.appendChild(b);
+  }
+  const a = document.createElement('button'); a.type = 'button'; a.className = 'rb add'; a.innerHTML = '<i>＋</i><small>新增路線</small>'; a.onclick = addRoute; box.appendChild(a);
+  $('bAdd').textContent = V.route ? `＋「${routeOf(V.route).name}」加一格` : '＋在這條路線加一格';
+}
+
+/* ---------------- 點一格：卡片（名稱、價錢、效果白話；可以改字） ---------------- */
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+function closeCard() { V.sel = null; $('card').classList.add('hidden'); draw(); }
+function openCard(id) {
+  const c = by.get(id); if (!c) return; V.sel = id;
+  const rt = routeOf(c.route), box = $('card');
+  box.style.setProperty('--c', rt.color); box.classList.remove('hidden');
+  const nbs = c.links.map(n => by.get(n)).filter(Boolean).map(o => o.name).join('、');
+  box.innerHTML = `<div class="head"><b>${esc(c.id)}｜${esc(rt.name)}｜第 ${c.ring} 圈${c.added ? '　<span class="todo">新效果待做</span>' : ''}</b><button class="x" type="button" id="cx">✕</button></div>
+    <input class="name" type="text" id="cName" value="${esc(c.name)}">
+    <textarea id="cSay">${esc(c.say)}</textarea>
+    <div class="meta"><span>價錢 💎 ${c.cost}</span><label><input type="checkbox" id="cBig" ${c.big ? 'checked' : ''}>大天賦</label>${c.pos ? '<span style="color:#ffd27a">● 手動位置</span>' : ''}</div>
+    <div class="meta" style="font-size:13px;color:#9fb3c8">連到：${esc(nbs) || '（沒有）'}</div>
+    <details><summary>進階</summary>
+      <div class="row"><span>路線</span><select id="cRoute">${data.routes.map(r => `<option value="${r.id}" ${r.id === c.route ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+      ${c.added ? `<div class="row"><span>第幾圈</span><select id="cRing">${Array.from({ length: Math.max(1, (data.ringCost || [0, 0]).length - 1) }, (_, i) => i + 1).map(n => `<option ${n === c.ring ? 'selected' : ''}>${n}</option>`).join('')}</select></div>` : `<div class="row"><span>程式 key</span><code style="font-size:12px;color:#9fe8ff;word-break:break-all">${esc(c.key)}</code></div>`}
+      <div class="btns">${c.pos ? '<button type="button" id="cAuto">這格回到自動位置</button>' : ''}${c.edited ? '<button type="button" id="cOrig">字改回原本的</button>' : ''}${c.added ? '<button type="button" class="danger" id="cDel">拿掉這格</button>' : ''}</div>
+    </details>`;
+  // 點的格子被卡片蓋住、或在畫面外：盤面挪一下讓它露出來
+  { const [sx, sy] = toScr(c.at || [0, 0]), top = box.offsetTop - 30; if (sy > top || sy < 30) V.y += Math.min(top, V.H * 0.35) - sy; if (sx < 30 || sx > V.W - 70) V.x += V.W / 2 - sx; }
+  $('cx').onclick = closeCard;
+  const rec = () => c.added ? data.added.find(a => a.id === c.id) : (data.cells[c.id] = data.cells[c.id] || { route: c.route });
+  const b0 = baseBy.get(c.id);
+  $('cName').oninput = e => { const o = rec(); const v = e.target.value; if (b0 && v === b0.name) delete o.name; else o.name = v; merge(); save(); draw(); };
+  $('cSay').oninput = e => { const o = rec(); const v = e.target.value; if (b0 && v === b0.say) delete o.say; else o.say = v; merge(); save(); };
+  $('cBig').onchange = e => { const o = rec(); if (e.target.checked) o.big = 1; else delete o.big; merge(); rebends(); save(); draw(); };
+  $('cRoute').onchange = e => { rec().route = e.target.value; merge(); save(); renderRoutes(); openCard(id); draw(); };
+  if ($('cRing')) $('cRing').onchange = e => { rec().ring = +e.target.value; merge(); save(); openCard(id); draw(); };
+  if ($('cAuto')) $('cAuto').onclick = () => { delete rec().pos; merge(); relayout(false); openCard(id); };
+  if ($('cOrig')) $('cOrig').onclick = () => { const o = rec(); delete o.name; delete o.say; merge(); save(); openCard(id); draw(); };
+  if ($('cDel')) $('cDel').onclick = () => ask('拿掉這格？', `「${c.name}」是工具新加的格子，拿掉以後連線也一起拿掉。`, '拿掉', () => {
+    data.added = data.added.filter(a => a.id !== c.id);
+    for (const a of data.added) a.links = (a.links || []).filter(n => n !== c.id);
+    delete data.layout.pos[c.id]; merge(); rebends(); save(); closeCard(); renderRoutes();
+  });
+  draw();
+}
+
+/* ---------------- 加一格、加路線 ---------------- */
+function nextId() { let n = 1; while (by.has('N' + String(n).padStart(3, '0'))) n++; return 'N' + String(n).padStart(3, '0'); }
+// 新格子先放在連到的那格外面一點的空位（不整張重排）；要整張排好按「重新自動排」
+function placeNear(c, parent) {
+  const pm = posMap(), lc = cells.map(o => ({ id: o.id, ring: o.ring, route: o.route, big: o.big, links: o.links }));
+  const p0 = parent.at || [0, 0], out = Math.atan2(p0[0], -p0[1]);
+  let best = null, bs = 1e9;
+  for (const dist of [2.0, 2.4, 2.8, 3.3, 3.9, 4.6]) for (let k = 0; k < 24; k++) {
+    const a = out + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 12, x = p0[0] + Math.sin(a) * dist, y = p0[1] - Math.cos(a) * dist;
+    if (cells.some(o => o.at && o.id !== c.id && Math.hypot(o.at[0] - x, o.at[1] - y) < L.radius(o) + L.radius(c) + L.P.gap)) continue;
+    pm[c.id] = [x, y]; const n = L.check(lc, pm, L.routeEdges(lc, pm).bends).cross.length;
+    const sc = n * 100 + dist + Math.abs(k) * 0.05; if (sc < bs) { bs = sc; best = [x, y]; }
+  }
+  return best || [p0[0] * 1.15 + 1, p0[1] * 1.15];
+}
+function addCell() {
+  const rid = V.route || (V.sel && by.get(V.sel).route) || (data.routes[1] || data.routes[0]).id, rt = routeOf(rid);
+  const mine = cells.filter(c => c.route === rid).sort((a, b) => b.ring - a.ring);
+  const defParent = V.sel && by.get(V.sel).route === rid ? V.sel : (mine[0] || cells[0]).id;
+  const maxRing = Math.max(1, (data.ringCost || [0, 0]).length - 1), ringDef = Math.min(maxRing, (by.get(defParent) || { ring: 0 }).ring + 1);
+  modal(`<h3>在「${esc(rt.name)}」加一格</h3>
+    <p>程式 key 不會寫沒關係：沒有 key 的格子標成「新效果待做」（灰色虛框），施工線看到再接程式。</p>
+    <div class="row"><span>名稱</span><input type="text" id="nName" placeholder="例如：燃燒擴散"></div>
+    <div class="row"><span>第幾圈</span><select id="nRing">${Array.from({ length: maxRing }, (_, i) => i + 1).map(n => `<option ${n === ringDef ? 'selected' : ''} value="${n}">${n}（💎 ${(data.ringCost || [])[n] || '?'}）</option>`).join('')}</select></div>
+    <div class="row"><span>效果白話</span><textarea id="nSay" style="height:80px" placeholder="例如：燃燒會傳給旁邊 1 隻怪"></textarea></div>
+    <div class="row"><span>接在哪一格</span><select id="nPar">${cells.filter(c => c.route === rid || c.id === defParent).sort((a, b) => a.ring - b.ring).map(c => `<option value="${c.id}" ${c.id === defParent ? 'selected' : ''}>${esc(c.name)}（第 ${c.ring} 圈）</option>`).join('')}</select></div>
+    <div class="row"><span></span><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="nBig" style="width:24px;height:24px">大天賦（戰鬥畫面看得到的效果）</label></div>
+    <div class="btns"><button type="button" id="mNo">取消</button><button type="button" class="ok" id="mOk">加進去</button></div>`);
+  $('mNo').onclick = closeModal;
+  $('mOk').onclick = () => {
+    const name = $('nName').value.trim(); if (!name) { $('nName').focus(); return; }
+    const a = { id: nextId(), name, route: rid, ring: +$('nRing').value, say: $('nSay').value.trim(), links: [$('nPar').value] };
+    if ($('nBig').checked) a.big = 1;
+    data.added = data.added || []; data.added.push(a); merge();
+    const c = by.get(a.id); data.layout.pos[a.id] = c.at = placeNear(c, by.get(a.links[0]));
+    merge(); rebends(); save(); closeModal(); renderRoutes(); openCard(a.id);
+  };
+}
+function addRoute() {
+  modal(`<h3>新增路線</h3>
+    <div class="row"><span>名字</span><input type="text" id="rName" placeholder="例如：沙暴"></div>
+    <div class="row"><span>顏色</span><input type="color" id="rCol" value="#ffb86b"></div>
+    <details><summary>進階</summary><div class="row"><span>往哪個方向長</span><select id="rDir"><option value="">跟著連到的格子</option>${[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(d => `<option value="${d}">${d} 度（0＝正上方、順時針）</option>`).join('')}</select></div></details>
+    <div class="btns"><button type="button" id="mNo">取消</button><button type="button" class="ok" id="mOk">新增</button></div>`);
+  $('mNo').onclick = closeModal;
+  $('mOk').onclick = () => {
+    const name = $('rName').value.trim(); if (!name) { $('rName').focus(); return; }
+    let id = 'r' + Date.now().toString(36);
+    data.routes.push({ id, name, color: $('rCol').value, icon: null, dir: $('rDir').value === '' ? null : +$('rDir').value });
+    V.route = id; save(); closeModal(); renderRoutes(); draw();
+  };
+}
+
+/* ---------------- 存成遊戲資料、自動記住、具名存檔、匯出匯入（照 fxlib 的做法） ---------------- */
+function gameText() {
+  const out = clone(data);
+  let s = '/* 金字塔駭客 天賦盤資料（工單28）。這份是 talentlab.html「存成遊戲資料」匯出的，整段貼回來就換盤面。\n';
+  s += ' * 效果數字和價錢不在這裡：照數字規矩留在 js/balance.js 的 TALENT_ROWS（這裡只放路線、大小、位置，和工具上改的字、新加的格子）。\n */\n';
+  return s + 'window.TALENT_DATA = ' + JSON.stringify(out, null, 0).replace(/,"routes":\[/, ',\n"routes":[\n').replace(/\},\{"id"/g, '},\n{"id"').replace(/,"cells":\{/, ',\n"cells":{\n').replace(/\},"([A-Z])/g, '},\n"$1').replace(/,"added":/, ',\n"added":').replace(/,"layout":/, ',\n"layout":') + ';\n';
+}
+function copyText(t) { try { navigator.clipboard.writeText(t); return true; } catch (e) { return false; } }
+$('bExport').onclick = () => {
+  const t = gameText();
+  modal(`<h3>存成遊戲資料</h3><p>整段複製，交給總控／施工線貼進 <b>talentlib/talents.js</b>（整份換掉），遊戲就換成這個盤面。${check.overlap.length || check.cross.length ? '<br><b style="color:#ff9aa6">注意：現在還有疊在一起或線穿過格子的地方。</b>' : ''}</p>
+    <textarea id="mt" readonly>${esc(t)}</textarea><div class="btns"><button type="button" id="mNo">關閉</button><button type="button" class="ok" id="mCopy">複製</button></div>`);
+  $('mNo').onclick = closeModal;
+  $('mCopy').onclick = () => { const ta = $('mt'); ta.select(); if (!copyText(t)) document.execCommand('copy'); $('mCopy').textContent = '已複製 ✓'; };
+};
+$('bRelayout').onclick = () => {
+  const n = cells.filter(c => c.pos).length;
+  ask('重新自動排？', n ? `整張盤重新排；手動拖過的 ${n} 格位置會清掉。` : '整張盤重新排一次。', '重新排', () => relayout(true));
+};
+$('bAdd').onclick = addCell;
+$('bMore').onclick = () => {
+  const saves = lsGet(LS.saves, []);
+  modal(`<h3>進階</h3>
+    <p>每改一下就自動記住（關掉再開還在）。</p>
+    <div class="btns"><button type="button" id="aSave">具名存檔</button><button type="button" id="aExp">匯出存檔</button><button type="button" id="aImp">匯入存檔</button><button type="button" class="danger" id="aReset">回到遊戲現在的樣子</button></div>
+    <h3 style="margin-top:12px">存檔</h3>${saves.length ? saves.map((s, i) => `<div class="slot"><span>${esc(s.name)}<br><small style="color:#7f93ab">${esc(s.at)}</small></span><button type="button" data-o="${i}">讀檔</button><button type="button" data-d="${i}">刪</button></div>`).join('') : '<p>還沒有存檔。</p>'}
+    <div class="btns"><button type="button" id="mNo">關閉</button></div>`);
+  $('mNo').onclick = closeModal;
+  $('aSave').onclick = () => { const name = prompt('存檔名字', `盤面 ${new Date().toLocaleString()}`); if (!name) return; const s = lsGet(LS.saves, []); s.unshift({ name, at: new Date().toLocaleString(), data: clone(data) }); lsSet(LS.saves, s); $('bMore').onclick(); };
+  $('aExp').onclick = () => { const t = JSON.stringify(data); modal(`<h3>匯出存檔</h3><p>複製起來，換手機或傳給別人用「匯入存檔」讀回來。</p><textarea id="mt" readonly>${esc(t)}</textarea><div class="btns"><button type="button" id="mNo">關閉</button><button type="button" class="ok" id="mCopy">複製</button></div>`); $('mNo').onclick = closeModal; $('mCopy').onclick = () => { $('mt').select(); if (!copyText(t)) document.execCommand('copy'); $('mCopy').textContent = '已複製 ✓'; }; };
+  $('aImp').onclick = () => { modal(`<h3>匯入存檔</h3><p>貼上「匯出存檔」的文字，或整段 talents.js 也可以。</p><textarea id="mt"></textarea><div class="btns"><button type="button" id="mNo">取消</button><button type="button" class="ok" id="mOk">讀進來</button></div>`); $('mNo').onclick = closeModal; $('mOk').onclick = () => {
+    let t = $('mt').value.trim(); const i = t.indexOf('{'), j = t.lastIndexOf('}'); if (i < 0 || j < i) return;
+    try { const d = JSON.parse(t.slice(i, j + 1)); if (!d.routes || !d.cells) throw 0; data = d; data.layout = data.layout || { pos: {}, bends: {} }; data.added = data.added || []; merge(); rebends(); save(); closeModal(); renderRoutes(); fitAll(); } catch (e) { alert('讀不懂這段文字'); }
+  }; };
+  $('aReset').onclick = () => ask('回到遊戲現在的樣子？', '工具上改的字、新加的格子、手動位置都會回到遊戲現在那份（存檔不會刪）。', '回去', () => { data = clone(GAME_DATA); merge(); rebends(); save(); closeCard(); renderRoutes(); fitAll(); });
+  document.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { data = clone(lsGet(LS.saves, [])[+b.dataset.o].data); merge(); rebends(); save(); closeModal(); renderRoutes(); fitAll(); });
+  document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const s = lsGet(LS.saves, []); s.splice(+b.dataset.d, 1); lsSet(LS.saves, s); $('bMore').onclick(); });
+};
+function modal(h) { $('mbox').innerHTML = h; $('modal').classList.remove('hidden'); }
+function closeModal() { $('modal').classList.add('hidden'); }
+function ask(title, text, ok, fn) { modal(`<h3>${esc(title)}</h3><p>${esc(text)}</p><div class="btns"><button type="button" id="mNo">取消</button><button type="button" class="ok" id="mOk">${esc(ok)}</button></div>`); $('mNo').onclick = closeModal; $('mOk').onclick = () => { closeModal(); fn(); }; }
+
+/* ---------------- 開始 ---------------- */
+data.layout = data.layout || { pos: {}, bends: {} }; data.added = data.added || [];
+merge();
+if (cells.some(c => !c.at)) relayout(false); else { rebends(); }
+renderRoutes();
+requestAnimationFrame(() => { fitAll(); V.k *= 1.6; draw(); });
+// 測試用（截圖腳本）
+window.TL = { get data() { return data; }, cells: () => cells, openCard, addCell, fitAll, V, draw, check: () => check };
+</script>
+</body>
+</html>
