@@ -75,7 +75,7 @@
 `docs/點子筆記.md`：先不做、之後再說的東西。
 
 ## 改版時一定要做（防 iPhone Safari 用到舊檔）
-`index.html` 裡每個 css/js 網址後面都有 `?v=版本號`。每次改了 css 或 js，就把這些 `?v=` 一起改成新的號碼（圖檔的版本號在 `js/art.js` 的 `ART_V`、`css/style.css` 的金幣圖、`index.html` 的小圖示，也要一起換），手機才會抓新檔，不會拿舊的快取檔混著用（12/06 黑畫面就是這樣造成的）。
+版本號只寫在 `js/version.js` 的 `GAME_V` 一行（工單31）。`index.html`、`fxlib.html`、`talentlab.html`、`check.html`、`preview.html`、`anim.html` 的 css/js 都用 `VLOAD`／`VCSS` 載入、網址後面自動加 `?v=GAME_V`；`index.html` 的小圖示用 `data-v`、`js/art.js` 的 `ART_V` 也讀同一個值。`version.js` 自己每次都重新下載（網址加時間），手機不會卡在舊版。**每一次推上去（每個 commit）都改這一行**，首頁右下角和設定頁最下面的「v版本號」會跟著變。（`css/style.css` 裡的金幣圖和首頁背景圖網址還是自己的版本號，換那兩張圖時要另外改。）
 
 ## 美術圖（img 資料夾，對照 Drive「科技VS埃及神話 素材編號表」）
 - 道具：A05 切成 it_drone、it_dog、it_laser、it_tesla、it_mortar；A06～A18、A39～A43 → it_道具代號（A09 電漿鑽頭轉 90 度，鑽尖朝上）

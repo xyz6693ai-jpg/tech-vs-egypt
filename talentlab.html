@@ -2,6 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<script>document.write('<script src="js/version.js?t=' + Date.now() + '"><\/script>');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>天賦盤排版工具</title>
@@ -82,9 +83,7 @@
 <div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
 
 <!-- 這款遊戲的資料：數字在 balance.js（TALENT_ROWS），路線／大小／位置在 talentlib/talents.js；排版引擎 talentlib/lab.js -->
-<script src="js/balance.js?v=20261212h"></script>
-<script src="talentlib/lab.js?v=20261212h"></script>
-<script src="talentlib/talents.js?v=20261212h"></script>
+<script>VLOAD(['js/balance.js', 'talentlib/lab.js', 'talentlib/talents.js']);</script>
 <script>
 'use strict';
 /* =========================================================================

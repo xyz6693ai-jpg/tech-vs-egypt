@@ -651,3 +651,8 @@ body.cheat-open .toast { z-index: 99; } /* 工單23：作弊面板開著時提�
 .tal-legend i.lg-combo { background: linear-gradient(90deg, #ff7a2e 50%, #7fd8ff 50%); }
 .tal-q { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; font-size: 30px; font-weight: 900; color: #fff3dc; background: radial-gradient(circle, var(--tc, #ffd34d) 0%, rgba(0,0,0,0) 72%); }
 .overlay.talent .head-shards { white-space: nowrap; } /* 工單28：晶片 5 位數不折行 */
+
+/* 工單31：版本號（首頁右下角、設定頁最下面），淡淡的小字，不擋按鈕 */
+.ver-tag { position: absolute; right: calc(env(safe-area-inset-right) + 8px); bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 11px; line-height: 1; color: rgba(255, 255, 255, .4); pointer-events: none; z-index: 1; letter-spacing: .02em; }
+.set-ver { margin-top: 10px; text-align: center; font-size: 11px; color: rgba(255, 255, 255, .4); }
+img[data-v]:not([src]) { visibility: hidden; }

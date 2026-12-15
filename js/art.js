@@ -1,7 +1,7 @@
 // 《金字塔駭客》正式美術圖：載入、道具框拼接、怪物閃白／上色（原創）
 'use strict';
 
-const ART_V = '20261212h'; // 圖檔的版本號（換圖時一起換，避免 Safari 快取）
+const ART_V = window.GAME_V || ''; // 圖檔的版本號：跟 js/version.js 同一個（工單31），不用另外改
 const ART = {
   imgs: {},
   loaded: 0,
