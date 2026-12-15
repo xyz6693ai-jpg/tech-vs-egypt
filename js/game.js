@@ -3972,7 +3972,7 @@ $('segCd').addEventListener('click', ev => { // 工單26：冷卻造型
 $('btnRunLog').addEventListener('click', exportRunLog); // 工單23
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
-  askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveMeta(); toast('已清空'); });
+  askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄和這一局的進度都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveMeta(); G.noSave = true; clearSave(); location.reload(); }); // 工單29：這一局的存檔也清掉，重新載入回到首頁（像新玩家）
 });
 
 /* ---------------- 機率查看 ---------------- */
