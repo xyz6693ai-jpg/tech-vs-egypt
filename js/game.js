@@ -2883,6 +2883,45 @@ function fitRotated(it, tgt, d) {
   }
   return best;
 }
+// 工單29：背包對調。放下的位置只被「一件」擋住 → 把那件搬到拖過來那件的舊位置（可以自動轉向），放得下就兩件對調
+// fromRes：從後備背包拿回來的，被擋住的那件換進後備背包。成功回傳 true（已經換好）；不行回傳 false（什麼都沒動）
+function swapBlocker(it, tgt, fromRes) {
+  const cells = it.cells.map(([a, b]) => [tgt.x + a, tgt.y + b]);
+  if (cells.some(([x, y]) => !inGrid(x, y) || !isOpen(x, y))) return false;
+  const blk = new Set();
+  for (const [x, y] of cells) { const o = itemAt(x, y); if (o && o !== it) blk.add(o); }
+  if (blk.size !== 1) return false; // 擋住超過一件（或其實沒擋）：不對調
+  const B = [...blk][0];
+  const keep = G.items.slice(), old = { x: it.x, y: it.y };
+  G.items = G.items.filter(o => o !== B);
+  if (!canPlace(tgt.x, tgt.y, it.cells, it.uid)) { G.items = keep; return false; }
+  if (fromRes) {
+    const isAtk = o => ITEMS[o.id].kind === 'atk';
+    if (isAtk(it) && !isAtk(B) && weaponCount() - (G.items.includes(it) ? 1 : 0) >= weaponCap()) { G.items = keep; return false; }
+    const res = G.reserve.filter(o => o !== it);
+    if (res.reduce((n, o) => n + o.cells.length, 0) + B.cells.length > reserveN()) { G.items = keep; return false; }
+    G.reserve = res; G.reserve.push(B);
+    it.x = tgt.x; it.y = tgt.y; G.items.push(it);
+    return true;
+  }
+  // 背包裡對調：拖過來那件先放到新位置，再找被擋的那件放進舊位置（盡量蓋在舊位置上，可以轉）
+  it.x = tgt.x; it.y = tgt.y;
+  const oldSet = new Set(cellsOf({ x: old.x, y: old.y, cells: it.cells }).map(([a, b]) => cellKey(a, b)));
+  let best = null;
+  for (let r = 0; r < 4; r++) {
+    const rot = (B.rot + r) % 4, nc = rotCells(ITEMS[B.id].cells, rot);
+    for (let y = old.y - 3; y <= old.y + 3; y++) for (let x = old.x - 3; x <= old.x + 3; x++) {
+      const inOld = nc.filter(([a, b]) => oldSet.has(cellKey(x + a, y + b))).length;
+      if (!inOld || !canPlace(x, y, nc, B.uid)) continue;
+      const score = (nc.length - inOld) * 10 + Math.abs(x - old.x) + Math.abs(y - old.y) + r * 0.1;
+      if (!best || score < best.score) best = { x, y, rot, score };
+    }
+  }
+  if (!best) { it.x = old.x; it.y = old.y; G.items = keep; return false; }
+  if (best.rot !== B.rot) setRot(B, best.rot);
+  B.x = best.x; B.y = best.y; B.flash = 0.6; G.items.push(B);
+  return true;
+}
 // 工單17：整理背包——把東西緊緊排好、空出整塊位置；整理前的樣子記住，可以「復原」一次
 function packLayoutKey() { return G.items.map(i => `${i.uid}@${i.x},${i.y},${i.rot}`).sort().join('|'); }
 function tryPack(order) {
@@ -3042,7 +3081,8 @@ function endPackDrag() {
       else { takeOut(d.it); G.reserve.push(d.it); G.selected = null; }
     } else if (tgt.merge) tryMerge(d.it, tgt.merge);
     else if (d.fromRes != null) { // 從後備背包拿回背包
-      if (ITEMS[d.it.id].kind === 'atk' && weaponCount() >= weaponCap()) toast(`武器已滿 ${weaponCount()}/${weaponCap()} 把`);
+      if (swapBlocker(d.it, tgt, true)) { G.selected = d.it.uid; d.it.flash = 0.6; toast('對調了'); } // 工單29：被擋住的那件換進後備背包
+      else if (ITEMS[d.it.id].kind === 'atk' && weaponCount() >= weaponCap()) toast(`武器已滿 ${weaponCount()}/${weaponCap()} 把`);
       else if (canPlace(tgt.x, tgt.y, d.it.cells, d.it.uid)) { takeOut(d.it); d.it.x = tgt.x; d.it.y = tgt.y; G.items.push(d.it); G.selected = d.it.uid; }
       else {
         const sp = fitRotated(d.it, tgt, d); // 工單17：自動轉向
@@ -3052,9 +3092,12 @@ function endPackDrag() {
     }
     else if (canPlace(tgt.x, tgt.y, d.it.cells, d.it.uid)) { d.it.x = tgt.x; d.it.y = tgt.y; G.selected = d.it.uid; }
     else if (tgt.x !== d.it.x || tgt.y !== d.it.y) { // 工單17：這個方向放不下、轉一下放得下：自動轉（不推開別的東西）
-      const sp = fitRotated(d.it, tgt, d);
-      if (sp) { setRot(d.it, sp.rot); d.it.x = sp.x; d.it.y = sp.y; G.selected = d.it.uid; d.it.flash = Math.max(d.it.flash || 0, 0.6); toast('自動轉向放進去了'); }
-      else toast('放不下');
+      if (swapBlocker(d.it, tgt, false)) { G.selected = d.it.uid; d.it.flash = 0.6; toast('對調了'); } // 工單29：只被一件擋住就對調（先試對調）
+      else {
+        const sp = fitRotated(d.it, tgt, d);
+        if (sp) { setRot(d.it, sp.rot); d.it.x = sp.x; d.it.y = sp.y; G.selected = d.it.uid; d.it.flash = Math.max(d.it.flash || 0, 0.6); toast('自動轉向放進去了'); }
+        else toast('放不下');
+      }
     }
   } else {
     drag = null;
