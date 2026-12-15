@@ -39,7 +39,11 @@ const CHEAT = (() => {
     set packStep(v) { ov.packStep = v; save(); },
     nums() { return ov.nums || (ov.nums = {}); },
     setNum(p, v) { const n = this.nums(); if (v === DEF[p] || v == null) delete n[p]; else n[p] = v; save(); },
-    reset() { ov = {}; save(); },
+    reset() { const c = ov.cap; ov = {}; if (c) ov.cap = c; save(); },
+    // 工單32：天賦全開（cap＝'max' 拉到 80 格、'inf' 無上限），測試模式關掉就不算
+    get capOv() { let t = testOn; try { t = localStorage.getItem('phk-test') === '1'; } catch (e) { /* 無 */ } return t && ov.cap ? (ov.cap === 'inf' ? 9999 : TALENT_RULES.litMax) : null; },
+    get cap() { return ov.cap || null; },
+    set cap(v) { if (v) ov.cap = v; else delete ov.cap; save(); },
   };
 })();
 
@@ -89,6 +93,76 @@ function cheatGroupOf(p) {
   return CHEAT_GROUPS.length; // 其他
 }
 
+// 工單32：推薦流派（每個 80 格內，從中心連得到；測試模式一鍵套用，有還原）
+const CHEAT_BASE = ["I01", "I02", "I03", "I04", "I05", "I06", "PACK1", "I08", "I09", "I10", "I11", "I12", "CMP1", "I13", "I14", "I15", "I16", "I07", "WCAP1", "WCAP2", "WCAP3", "PACK3", "LOCK1", "LUCK1"]; // 共用：基礎、經濟、背包、商店、編譯、暴擊、武器上限（24 格）
+const CHEAT_BUILDS = [
+  { id: 'fire', name: '火', say: '火路線點到隕石天降：燒傷會擴散、燒死會爆炸。搭雷射砲塔（貫穿一排一起燒）、迫擊砲，撿拉神之焰、紅邊武器。', cells: CHEAT_BASE.concat(["FIR01", "FIR02", "FIR03", "FIR04", "FIR05", "FIR06", "FIR07", "FIR08", "FIR09", "FIR10", "FIR11", "FIR12", "FIR13", "FIR14", "CTL09", "CTL11"]) },
+  { id: 'ice', name: '冰', say: '冰路線點到冰爆連鎖：先冰凍再碎冰濺射。搭蜂群無人機（分頭打、多隻上冰）、冷凍砲，撿孔蘇冰鏡、藍邊武器。', cells: CHEAT_BASE.concat(["ICE01", "ICE02", "ICE03", "ICE04", "ICE05", "ICE06", "ICE07", "ICE08", "ICE09", "ICE10", "ICE11", "ICE12", "ICE13", "ICE14", "CTL06", "CTL13"]) },
+  { id: 'poison', name: '毒', say: '毒路線點到毒沼：毒一直疊層、死了噴毒霧、地上留毒沼。搭電漿鑽頭（穿一整排、一直鑽）、特斯拉線圈，撿眼鏡蛇冠、綠邊武器。', cells: CHEAT_BASE.concat(["POI01", "POI02", "POI03", "POI04", "POI05", "POI06", "POI07", "POI08", "POI09", "POI10", "POI11", "POI12", "POI13", "POI14", "CTL07", "CTL15"]) },
+  { id: 'bolt', name: '雷', say: '雷路線點到沙暴雷霆：電弧一直跳、天上落雷。搭迫擊砲（炸一圈帶電）、特斯拉線圈，撿賽特雷杖、黃邊武器。', cells: CHEAT_BASE.concat(["BLT01", "BLT02", "BLT03", "BLT04", "BLT05", "BLT06", "BLT07", "BLT08", "BLT09", "BLT10", "BLT11", "BLT12", "BLT13", "BLT14", "CTL10", "CTL12"]) },
+  { id: 'curse', name: '詛咒', say: '詛咒路線點到亡靈軍團：怪中詛咒變脆、死了爆炸、叫木乃伊幫打。搭衛星光炮（全場上詛咒）、無人機，撿法老詛咒、紫邊武器。', cells: CHEAT_BASE.concat(["CUR01", "CUR02", "CUR03", "CUR04", "CUR05", "CUR06", "CUR07", "CUR08", "CUR09", "CUR10", "CUR11", "CUR12", "CUR13", "CUR14", "CTL08", "CTL14"]) },
+  { id: 'boss', name: '破解王', say: '專打王：破解 12 隻王的血量和抗性，三個按鍵冷卻變短，再接詛咒的弒王審判。搭衛星光炮、雷射砲塔打王，王關用 Ctrl+C 讓王當機。', cells: ["I01", "I02", "I03", "I04", "I05", "I06", "PACK1", "I08", "I09", "I11", "I12", "CMP1", "I13", "I14", "I15", "I16", "WCAP1", "WCAP2", "WCAP3", "W01a", "W01b", "W02a", "W02b", "W03a", "W03b", "W04a", "W04b", "W05a", "W05b", "W06a", "W06b", "W07a", "W07b", "W07c", "W08a", "W08b", "W08c", "W09a", "W09b", "W09c", "W10a", "W10b", "W10c", "W11a", "W11b", "W11c", "W12a", "W12b", "W12c", "CUR01", "CUR04", "CUR05", "CUR06", "CUR07", "CUR08", "CUR09", "CUR10", "CTL14"] },
+  { id: 'eco', name: '經濟商店', say: '先賺再打：開局算力、賣價退款、鎖定次數、高階機率、五種屬性的回收各點一格，背包和武器上限開滿。搭什麼都行，靠商店刷出高階武器。', cells: ["I01", "I02", "I03", "I04", "I05", "I06", "PACK1", "I08", "PACK3", "PACK4", "I09", "I07", "I10", "I11", "I12", "CMP1", "I13", "I14", "I15", "I16", "WCAP1", "WCAP2", "WCAP3", "WCAP4", "SELL1", "SELL2", "SELL3", "SELL4", "LOCK1", "LOCK2", "LOCK3", "LOCK4", "LUCK1", "LUCK2", "LUCK3", "LUCK4", "FIR01", "FIR02", "ICE01", "ICE02", "POI01", "POI02", "BLT01", "BLT02", "CUR01", "CUR02"] },
+];
+const CHEAT_BAK = 'phk-cheat-bak';
+// 改天賦之前存一份（只存第一次；按「還原」回到這份）
+function cheatBackup() {
+  try { if (localStorage.getItem(CHEAT_BAK)) return; localStorage.setItem(CHEAT_BAK, JSON.stringify({ talent: talState(), shards: META.shards, cap: CHEAT.cap })); } catch (e) { /* 無 */ }
+}
+function cheatHasBak() { try { return !!localStorage.getItem(CHEAT_BAK); } catch (e) { return false; } }
+function cheatRestore() {
+  let b = null;
+  try { b = JSON.parse(localStorage.getItem(CHEAT_BAK)); } catch (e) { b = null; }
+  if (!b) return false;
+  META.talent = b.talent; META.shards = b.shards; CHEAT.cap = b.cap || null;
+  try { localStorage.removeItem(CHEAT_BAK); } catch (e) { /* 無 */ }
+  cheatTalLive(); saveMeta();
+  return true;
+}
+// 這一局馬上生效（一般點天賦是下一局）
+function cheatTalLive() {
+  const live = typeof G !== 'undefined' && G && G.phase !== 'lost' && G.phase !== 'clear';
+  if (live && Array.isArray(G.talLit)) { G.talLit = talState().lit.slice(); G.statCache = new Map(); try { renderUI(); } catch (e) { /* 無 */ } }
+  if (typeof renderTalents === 'function' && !document.getElementById('talentScreen').classList.contains('hidden')) try { renderTalents(); } catch (e) { /* 無 */ }
+}
+// 天賦全開：上限拉到 80（或無上限）、迷霧全開、終極天賦不用先通關、給夠點滿的晶片；不幫忙點，自己配
+function cheatTalOpen(inf) {
+  cheatBackup();
+  CHEAT.cap = inf ? 'inf' : 'max';
+  const t = talState(), all = [...TALENT_BOARD.byId.keys()];
+  t.seen = all.slice();
+  const need = TALENT_BOARD.cells.reduce((a, c) => a + c.cost, 0) - talentSpent();
+  if (META.shards < need) META.shards = need;
+  saveMeta(); cheatTalLive();
+}
+// 套用流派：天賦盤換成這組（不花晶片）
+function cheatBuild(id) {
+  const b = CHEAT_BUILDS.find(x => x.id === id);
+  if (!b) return false;
+  cheatBackup();
+  if (!CHEAT.cap) CHEAT.cap = 'max';
+  const t = talState(), lit = ['T000', ...b.cells.filter(c => TALENT_BOARD.byId.has(c))];
+  t.lit = lit;
+  for (const id2 of lit) for (const n of TALENT_BOARD.byId.get(id2).nb.concat(id2)) if (!t.seen.includes(n)) t.seen.push(n);
+  saveMeta(); cheatTalLive();
+  return true;
+}
+// 背包空格全部塞 1 階無人機（不管武器上限；測卡不卡）
+function cheatFillDrones() {
+  if (typeof G === 'undefined' || !G || G.phase === 'lost' || G.phase === 'clear') return 0;
+  let n = 0, sp;
+  while (n < 300 && (sp = findSpot('drone'))) { G.items.push(makeItem('drone', 1, sp.x, sp.y, sp.rot)); n++; }
+  G.statCache = new Map(); renderUI();
+  return n;
+}
+// 跳章：第幾章第幾波直接開打（不經過商店）
+function cheatGo(ch, wi) {
+  const w = (Math.max(1, Math.min(CHAPTER_N, ch)) - 1) * CHAPTER_WAVES + Math.max(1, Math.min(CHAPTER_WAVES, wi));
+  beginRun(w);
+  if (!G.paused && G.phase === 'shop') startWave(); // 第 1 波第一次玩會先播過場，看完再自己按開打
+  return w;
+}
+
 // 面板（遊戲都載完才做）
 function cheatMount() {
   if (!document.body.classList.contains('test-on') || document.getElementById('cheatBtn')) return; // 測試模式開著才做（關掉時 .test-only 會藏起來）
@@ -125,6 +199,14 @@ function cheatOpen() {
     <div class="ch-act"><span>每局紀錄</span><button type="button" data-a="runlog">匯出最近 10 局（複製）</button></div>
     <div class="ch-act"><span>無盡冥界</span><button type="button" data-a="hell">解鎖</button><button type="button" data-a="hellOff">關回去</button></div>
     <div class="ch-act ch-pack"><span>背包大小</span>${PACK_STEPS.map((s, i) => `<button type="button" data-a="pack" data-v="${i}" class="${CHEAT.packStep === i ? 'on' : ''}">${s[0]}×${s[1]}</button>`).join('')}<button type="button" data-a="pack" data-v="" class="${CHEAT.packStep == null ? 'on' : ''}">照天賦</button></div>
+  </details>
+  <details class="ch-grp" open><summary>工單32：天賦、跳章、流派、跳過</summary>
+    <div class="ch-act"><span>天賦全開</span><button type="button" data-a="talOpen" class="${CHEAT.cap === 'max' ? 'on' : ''}">上限 ${TALENT_RULES.litMax} 格＋晶片</button><button type="button" data-a="talInf" class="${CHEAT.cap === 'inf' ? 'on' : ''}">無上限</button><button type="button" data-a="talBack" ${cheatHasBak() ? '' : 'disabled'}>還原</button></div>
+    <div class="ch-act"><span>洗點</span><button type="button" data-a="talReset">一鍵洗點（不花晶片）</button></div>
+    <div class="ch-act"><span>跳章叫王</span>第<input type="number" id="chGoCh" value="${runOn ? Math.min(CHAPTER_N, Math.ceil(G.wave / CHAPTER_WAVES)) : 1}" min="1" max="${CHAPTER_N}" style="width:52px">章 第<input type="number" id="chGoW" value="1" min="1" max="${CHAPTER_WAVES}" style="width:44px">波<button type="button" data-a="go">開打</button><button type="button" data-a="boss">叫這章的王</button></div>
+    <div class="ch-act"><span>這一波</span><button type="button" data-a="skip" ${runOn && G.phase === 'fight' ? '' : 'disabled'}>直接打完（跳過）</button><button type="button" data-a="drones" ${runOn ? '' : 'disabled'}>放滿無人機</button></div>
+    <div class="ch-act" style="border-top:0"><span style="width:100%">推薦流派（按一下天賦盤換成這組，有「還原」）</span></div>
+    ${CHEAT_BUILDS.map(b => `<div class="ch-build"><button type="button" data-a="build" data-v="${b.id}">${b.name}（${b.cells.length} 格）</button><small>${b.say}</small></div>`).join('')}
   </details>`;
   CHEAT_GROUPS.forEach((g, i) => {
     const list = i === 0 ? g.paths : buckets[i];
@@ -173,6 +255,19 @@ function cheatOpen() {
       if (live && Array.isArray(G.talLit)) { G.talLit = t.lit.slice(); G.statCache = new Map(); renderUI(); } // 工單23：作弊面板改天賦這一局馬上生效（一般點天賦是下一局）
       saveMeta(); say(a === 'talAll' ? `天賦 ${t.lit.length - 1} 格全部點亮` : '天賦全部洗掉了');
     }
+    if (a === 'talOpen' || a === 'talInf') { cheatTalOpen(a === 'talInf'); say(a === 'talInf' ? '天賦無上限，晶片給夠了，自己配點' : `天賦上限 ${TALENT_RULES.litMax} 格、全開，晶片給夠了，自己配點`); cheatOpen(); return; }
+    if (a === 'talBack') { say(cheatRestore() ? '天賦和晶片還原了' : '沒有可以還原的'); cheatOpen(); return; }
+    if (a === 'talReset') { const back = resetTalents(); cheatTalLive(); say(`洗點了，退回 ${back} 晶片`); }
+    if (a === 'build') { const b = CHEAT_BUILDS.find(x => x.id === ev.target.dataset.v); if (cheatBuild(b.id)) say(`天賦換成「${b.name}」${b.cells.length} 格（可以按還原）`); cheatOpen(); return; }
+    if (a === 'go') { const w = Math.round(val('chGoW')); ov.remove(); document.body.classList.remove('cheat-open'); cheatGo(Math.round(val('chGoCh')), w); return; }
+    if (a === 'boss') {
+      ov.remove(); document.body.classList.remove('cheat-open');
+      if (live && G.phase === 'fight') { spawn(`boss${bossChapter(G.wave)}`); say(`第 ${bossChapter(G.wave)} 章的王出來了`); }
+      else cheatGo(Math.round(val('chGoCh')), CHAPTER_WAVES);
+      return;
+    }
+    if (a === 'skip') { ov.remove(); document.body.classList.remove('cheat-open'); if (typeof testMode !== 'undefined') testMode.skipWave(); return; }
+    if (a === 'drones') { const k = cheatFillDrones(); say(`放了 ${k} 台無人機`); }
     if (a === 'hell' || a === 'hellOff') { META.mainClear = a === 'hell'; saveMeta(); if (typeof renderHome === 'function') renderHome(); say(a === 'hell' ? '無盡冥界解鎖了' : '無盡冥界關回去了'); }
     if (a === 'pack') {
       CHEAT.packStep = ev.target.dataset.v === '' ? null : Number(ev.target.dataset.v);

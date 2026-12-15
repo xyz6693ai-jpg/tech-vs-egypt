@@ -480,6 +480,30 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .ch-reset { background: #6b2a36; color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
 .ch-apply { background: #2d9a4e; color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
 .cheat-open .test-btn, .cheat-open .cheat-btn, .slay-open .test-btn, .slay-open .cheat-btn { display: none !important; }
+/* 工單32：回報鈕、回報畫面、每秒畫面數、跳過鈕、作弊面板的流派 */
+.test-btn { font-size: 13px; font-weight: 800; color: #fff; letter-spacing: 0; }
+.rep-open .test-btn, .rep-open .cheat-btn, .rep-open .skip-btn, .cheat-open .skip-btn { display: none !important; }
+.rep-screen { position: fixed; inset: 0; z-index: 2000; background: #0d0a14; display: flex; flex-direction: column; color: #eee; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', sans-serif; }
+.rep-top { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
+.rep-top b { font-size: 17px; color: #ff6b6b; }
+.rep-tip { flex: 1; font-size: 12px; color: #b9ae94; }
+.rep-top button, .rep-foot button { padding: 7px 14px; border-radius: 10px; font-size: 14px; min-height: 36px; background: #2c2640; color: #fff; border: 1px solid rgba(255,255,255,.2); }
+.rep-pic { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
+.rep-wrap { position: relative; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
+.rep-wrap img, .rep-wrap canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.rep-wrap canvas { touch-action: none; cursor: crosshair; }
+.rep-info { padding: 4px 12px 0; font-size: 11px; color: #8a86a0; }
+.rep-screen textarea { margin: 4px 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: #1d1829; color: #fff; font-size: 16px; resize: none; user-select: text; -webkit-user-select: text; }
+.rep-foot { display: flex; gap: 10px; padding: 4px 10px 8px; }
+.rep-foot button { flex: 1; font-size: 16px; min-height: 44px; }
+.rep-foot .rep-share { background: #2d9a4e; border-color: #2d9a4e; font-weight: 800; }
+.fps-tag { position: fixed; left: calc(env(safe-area-inset-left) + 4px); top: calc(env(safe-area-inset-top) + 2px); z-index: 998; font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 4px; background: rgba(0,0,0,.45); color: #9fffa8; pointer-events: none; }
+.fps-tag.low { color: #ff4a4a; font-weight: 800; }
+.skip-btn { display: none; position: fixed; z-index: 999; left: calc(env(safe-area-inset-left) + 8px); bottom: calc(env(safe-area-inset-bottom) + 6px); height: 40px; padding: 0 12px; border-radius: 20px; font-size: 14px; font-weight: 800; background: rgba(255,90,90,.25); color: #fff; border: 1.5px solid rgba(255,140,140,.6); box-shadow: none; opacity: .75; }
+.skip-btn.show { display: block; }
+.ch-build { display: block; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.ch-build button { padding: 6px 10px; font-size: 13px; border-radius: 8px; min-height: 32px; }
+.ch-build small { display: block; margin-top: 3px; font-size: 12px; color: #b9ae94; line-height: 1.4; }
 .tal-zoom { position: absolute; right: 8px; top: 112px; z-index: 6; display: flex; flex-direction: column; gap: 6px; }
 .tal-zoom button { width: 40px; height: 40px; padding: 0; border-radius: 10px; font-size: 24px; font-weight: 900; line-height: 1; background: linear-gradient(#3a3352, #242036); color: #ffe7a0; border: 1.5px solid rgba(255,215,106,.55); box-shadow: 0 2px 0 rgba(0,0,0,.4); }
 /* 工單18：主畫面左下的駭客不要被切一半（圖比畫面寬，cover 會切掉左右；改成靠左一點、稍微縮小，上面空出來的是同色夜空）；右下齒輪看得清楚 */
@@ -656,3 +680,7 @@ body.cheat-open .toast { z-index: 99; } /* 工單23：作弊面板開著時提�
 .ver-tag { position: absolute; right: calc(env(safe-area-inset-right) + 8px); bottom: calc(env(safe-area-inset-bottom) + 6px); font-size: 11px; line-height: 1; color: rgba(255, 255, 255, .4); pointer-events: none; z-index: 1; letter-spacing: .02em; }
 .set-ver { margin-top: 10px; text-align: center; font-size: 11px; color: rgba(255, 255, 255, .4); }
 img[data-v]:not([src]) { visibility: hidden; }
+/* 工單32：版本號連點 5 下開關測試模式（點的範圍放大一點；測試模式時讓開右下的🛠鈕） */
+.ver-tag, .set-ver { pointer-events: auto; padding: 6px; }
+.ver-tag { right: calc(env(safe-area-inset-right) + 2px); bottom: env(safe-area-inset-bottom); }
+.test-on .ver-tag { pointer-events: auto; right: calc(env(safe-area-inset-right) + 48px); }

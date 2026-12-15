@@ -1,14 +1,14 @@
 /* 工單16：測試模式 —— 一般玩家看不到
-   開法：網址加 ?test=1（?test=0 關掉），或設定後台「測試模式：開」
-   畫面上一顆半透明、可以拖的 📸 按鈕：點一下 → 截目前的畫面 → 錄一句話（再點「停止」或 TEST_MODE.recSec 秒自動停）
-   截圖和錄音一起存，檔名帶時間和第幾波：test_20261210-143005_wave12.png / .webm */
-const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos2', recSec: 8 };
+   開法：網址加 ?test=1（?test=0 關掉）、首頁右下角版本號連點 5 下（再點 5 下關），或設定後台「測試模式：開」
+   工單32：畫面上一顆半透明、可以拖的「回報」圓鈕：點一下 → 暫停、截圖鋪滿 → 紅筆畫圈＋打字 → 分享（合成一張圖）
+   測試模式打開時「測試加速」也一起開；左上角顯示每秒畫面數（30 以下變紅）；戰鬥中右下有「跳過」鈕 */
+const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos2', taps: 5, tapGap: 0.8, fpsLow: 30 };
 const testMode = (() => {
   const q = new URLSearchParams(location.search).get('test');
   try { if (q === '1') localStorage.setItem(TEST_MODE.key, '1'); if (q === '0') localStorage.removeItem(TEST_MODE.key); } catch (e) { /* 無 */ }
   let on = false;
   try { on = localStorage.getItem(TEST_MODE.key) === '1'; } catch (e) { /* 無 */ }
-  let btn = null, rec = null;
+  let btn = null;
   const pad = n => String(n).padStart(2, '0');
   function stamp() {
     const d = new Date();
@@ -39,7 +39,7 @@ const testMode = (() => {
     cssText = css;
     return css;
   }
-  // 整個畫面（#stage：canvas＋文字按鈕）畫成一張 PNG；瀏覽器不讓的話，退回只合成 canvas
+  // 整個畫面（#stage：canvas＋文字按鈕）畫成一張 PNG（工單32：外層用 body＋同樣的 class，戰鬥版面的 CSS 才對得上）；瀏覽器不讓的話，退回只合成 canvas
   async function shot() {
     const st = document.getElementById('stage');
     const W = st.offsetWidth, H = st.offsetHeight, k = 2;
@@ -54,7 +54,7 @@ const testMode = (() => {
       clone.querySelectorAll('script').forEach(s => s.remove());
       const css = await pageCss();
       const html = new XMLSerializer().serializeToString(clone);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${W}px;height:${H}px;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;"><style>${css.replace(/<\/style/gi, '')}</style>${html}</div></foreignObject></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%"><body xmlns="http://www.w3.org/1999/xhtml" class="${document.body.className.replace(/\b(rep-open|cheat-open)\b/g, '')}" style="margin:0;width:${W}px;height:${H}px;overflow:hidden;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;"><style>${css.replace(/<\/style/gi, '')}</style>${html}</body></foreignObject></svg>`;
       const img = new Image();
       await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
       g.drawImage(img, 0, 0, W, H);
@@ -71,39 +71,139 @@ const testMode = (() => {
     }
   }
   function say(t) { if (typeof toast === 'function') toast(t); }
-  async function record(name) {
-    if (!navigator.mediaDevices || !window.MediaRecorder) { say('這台不能錄音，只存了截圖'); return; }
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { say('沒有麥克風權限，只存了截圖'); return; }
-    const type = ['audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-    const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined), parts = [];
-    mr.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
-    mr.onstop = () => {
-      stream.getTracks().forEach(t => t.stop());
-      btn.classList.remove('rec'); btn.textContent = '📸'; rec = null;
-      const mt = mr.mimeType || type || 'audio/webm';
-      const ext = mt.includes('mp4') ? 'm4a' : mt.includes('ogg') ? 'ogg' : 'webm';
-      if (parts.length) { save(new Blob(parts, { type: mt }), `${name}.${ext}`); say('截圖和錄音都存好了'); }
-    };
-    rec = { mr, timer: setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, TEST_MODE.recSec * 1000) };
-    btn.classList.add('rec'); btn.textContent = '■';
-    say(`錄音中，說一句話（${TEST_MODE.recSec} 秒內，再點一下停止）`);
-    mr.start();
+  /* 工單32：回報畫面 —— 暫停、截圖鋪滿、紅筆畫圈、打字（iPhone 鍵盤麥克風可講話）、分享（navigator.share 帶圖；不行就下載） */
+  let rep = null;
+  function where() {
+    if (typeof G === 'undefined' || !G) return '主畫面';
+    const scr = typeof SCREENS !== 'undefined' ? SCREENS.find(k => { const e = document.getElementById(k); return e && !e.classList.contains('hidden'); }) : null;
+    const nm = { homeScreen: '主畫面', talentScreen: '天賦盤', startScreen: '選章節', setScreen: '設定' };
+    const w = G.wave || 1, ch = Math.ceil(w / CHAPTER_WAVES), wi = ((w - 1) % CHAPTER_WAVES) + 1;
+    const ph = { shop: '商店', fight: '戰鬥中', pick: '三選一', lost: '輸了', clear: '通關' }[G.phase] || G.phase;
+    return `${scr ? nm[scr] + '（背景那局：' : ''}第 ${ch} 章 第 ${wi} 波（全部第 ${w} 波）・${ph}${scr ? '）' : ''}`;
   }
-  async function tap() {
-    if (rec) { clearTimeout(rec.timer); if (rec.mr.state === 'recording') rec.mr.stop(); return; }
-    const name = stamp();
+  function nowText() { const d = new Date(); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }
+  async function openReport() {
+    if (rep) return;
+    const paused = typeof G !== 'undefined' && G ? G.paused : false;
+    if (typeof G !== 'undefined' && G) G.paused = true;
+    const info = { where: where(), time: nowText(), ver: window.GAME_V || '' };
     btn.style.visibility = 'hidden';
     let blob = null;
     try { blob = await shot(); } catch (e) { /* 無 */ }
     btn.style.visibility = '';
-    if (blob) save(blob, `${name}.png`);
-    await record(name);
+    if (!blob) { if (typeof G !== 'undefined' && G) G.paused = paused; say('截圖失敗'); return; }
+    const img = new Image();
+    img.src = URL.createObjectURL(blob);
+    await new Promise(res => { img.onload = res; img.onerror = res; });
+    const el = document.createElement('div');
+    el.id = 'repScreen'; el.className = 'rep-screen';
+    el.innerHTML = `<div class="rep-top"><b>回報</b><span class="rep-tip">用手指把問題圈起來</span><button type="button" data-r="undo">上一步</button><button type="button" data-r="clear">清除</button></div>
+      <div class="rep-pic"><div class="rep-wrap"><img alt=""><canvas></canvas></div></div>
+      <div class="rep-info">v${info.ver}｜${info.where}｜${info.time}</div>
+      <textarea rows="3" placeholder="哪裡怪？打字，或按鍵盤上的麥克風直接講"></textarea>
+      <div class="rep-foot"><button type="button" data-r="back">回遊戲</button><button type="button" data-r="share" class="rep-share">分享</button></div>`;
+    document.body.appendChild(el);
+    document.body.classList.add('rep-open');
+    const wrap = el.querySelector('.rep-wrap'), pic = el.querySelector('.rep-pic'), cv = el.querySelector('canvas'), ta = el.querySelector('textarea');
+    el.querySelector('img').src = img.src;
+    const strokes = []; // 每一筆：點的位置用 0～1（跟截圖一樣比例）
+    const PEN = 0.018; // 筆的粗細＝截圖寬的 1.8%
+    let cw = 0, ch = 0;
+    function fit() {
+      const r = pic.getBoundingClientRect(), ar = img.naturalWidth / img.naturalHeight || 1;
+      cw = Math.min(r.width, r.height * ar); ch = cw / ar;
+      wrap.style.width = `${cw}px`; wrap.style.height = `${ch}px`;
+      const k = devicePixelRatio || 1;
+      cv.width = Math.round(cw * k); cv.height = Math.round(ch * k);
+      paint();
+    }
+    function drawStrokes(g, W, H) {
+      g.save(); g.strokeStyle = '#ff2a2a'; g.fillStyle = '#ff2a2a'; g.lineCap = 'round'; g.lineJoin = 'round'; g.lineWidth = PEN * W;
+      for (const s of strokes) {
+        if (s.length === 1) { g.beginPath(); g.arc(s[0][0] * W, s[0][1] * H, PEN * W / 2, 0, Math.PI * 2); g.fill(); continue; }
+        g.beginPath(); g.moveTo(s[0][0] * W, s[0][1] * H);
+        for (let i = 1; i < s.length; i++) g.lineTo(s[i][0] * W, s[i][1] * H);
+        g.stroke();
+      }
+      g.restore();
+    }
+    function paint() { const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); drawStrokes(g, cv.width, cv.height); }
+    let cur = null;
+    const pt = ev => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))]; };
+    cv.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); ta.blur(); cur = { id: ev.pointerId, s: [pt(ev)] }; strokes.push(cur.s); try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* 無 */ } paint(); });
+    cv.addEventListener('pointermove', ev => { if (!cur || cur.id !== ev.pointerId) return; ev.preventDefault(); cur.s.push(pt(ev)); paint(); });
+    const end = () => { cur = null; };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    // 合成一張圖：截圖＋紅圈，下面印版本、第幾章第幾波、時間、打的字
+    function merged() {
+      const W = img.naturalWidth, H = img.naturalHeight, pad2 = Math.round(W * 0.04), fs = Math.round(W * 0.042), lh = Math.round(fs * 1.4);
+      const tmp = document.createElement('canvas').getContext('2d');
+      tmp.font = `${fs}px -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif`;
+      const wrapText = (t, maxW) => {
+        const out = [];
+        for (const para of String(t).split('\n')) {
+          let line = '';
+          for (const chx of para) { if (tmp.measureText(line + chx).width > maxW && line) { out.push(line); line = chx; } else line += chx; }
+          out.push(line);
+        }
+        return out;
+      };
+      const maxW = W - pad2 * 2;
+      const head = wrapText(`金字塔駭客 v${info.ver}｜${info.where}｜${info.time}`, maxW);
+      const body = ta.value.trim() ? wrapText(ta.value.trim(), maxW) : ['（沒有打字）'];
+      const TH = pad2 * 2 + (head.length + body.length) * lh + Math.round(lh * 0.4);
+      const c = document.createElement('canvas'); c.width = W; c.height = H + TH;
+      const g = c.getContext('2d');
+      g.fillStyle = '#120f1a'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, W, H);
+      drawStrokes(g, W, H);
+      g.fillStyle = '#ff2a2a'; g.fillRect(0, H, W, Math.max(2, Math.round(W * 0.006)));
+      g.font = tmp.font; g.textBaseline = 'top';
+      let y = H + pad2;
+      g.fillStyle = '#b9ae94'; for (const l of head) { g.fillText(l, pad2, y); y += lh; }
+      y += Math.round(lh * 0.4);
+      g.fillStyle = '#ffffff'; for (const l of body) { g.fillText(l, pad2, y); y += lh; }
+      return c;
+    }
+    // 同步把圖做成檔案（iPhone 的分享選單要在按下去的同一刻叫，中間不能等）
+    function fileOf(c, name) {
+      const u = c.toDataURL('image/png'), bin = atob(u.split(',')[1]), arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new File([arr], name, { type: 'image/png' });
+    }
+    function close() {
+      removeEventListener('resize', fit);
+      el.remove(); document.body.classList.remove('rep-open'); rep = null;
+      URL.revokeObjectURL(img.src);
+      if (typeof G !== 'undefined' && G) G.paused = paused;
+    }
+    el.addEventListener('pointerdown', ev => ev.stopPropagation());
+    el.addEventListener('click', ev => {
+      ev.stopPropagation();
+      const r = ev.target.dataset && ev.target.dataset.r;
+      if (r === 'undo') { strokes.pop(); paint(); }
+      if (r === 'clear') { strokes.length = 0; paint(); }
+      if (r === 'back') close();
+      if (r === 'share') {
+        const name = `report_${stamp().slice(5)}.png`;
+        const file = fileOf(merged(), name);
+        const text = ta.value.trim();
+        if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: '金字塔駭客回報', text: text ? `金字塔駭客回報：${text}` : '金字塔駭客回報' })
+            .then(() => say('分享出去了'))
+            .catch(e => { if (e && e.name === 'AbortError') return; save(file, name); say('分享選單打不開，改成下載圖片'); });
+        } else { save(file, name); say('這台不能分享，已下載圖片'); }
+      }
+    });
+    addEventListener('resize', fit);
+    fit();
+    rep = { el, merged, strokes, fit, close };
   }
+  function tap() { openReport(); }
   function mount() {
     if (btn || !on) return;
     btn = document.createElement('button');
-    btn.type = 'button'; btn.id = 'testBtn'; btn.className = 'test-btn'; btn.textContent = '📸'; btn.setAttribute('aria-label', '測試：截圖＋錄音');
+    btn.type = 'button'; btn.id = 'testBtn'; btn.className = 'test-btn'; btn.textContent = '回報'; btn.setAttribute('aria-label', '測試：回報問題');
     let pos = { x: innerWidth - 102, y: innerHeight - 50 }; // 工單20：預設放右下角（原本左上會蓋到天賦「第1頁」和進度條）
     try { pos = Object.assign(pos, JSON.parse(localStorage.getItem(TEST_MODE.posKey)) || {}); } catch (e) { /* 無 */ }
     const place = () => { btn.style.left = `${Math.max(0, Math.min(innerWidth - 48, pos.x))}px`; btn.style.top = `${Math.max(0, Math.min(innerHeight - 48, pos.y))}px`; };
@@ -132,13 +232,56 @@ const testMode = (() => {
     on = !!v;
     try { if (on) localStorage.setItem(TEST_MODE.key, '1'); else localStorage.removeItem(TEST_MODE.key); } catch (e) { /* 無 */ }
     if (on) mount(); else unmount();
+    if (on) fastOn();
     renderSeg(); bodyFlag();
+  }
+  // 測試模式打開時「測試加速」也跟著開（加速鍵 1、2、3、5、10 倍）
+  function fastOn() {
+    if (typeof SETTINGS === 'undefined' || SETTINGS.fastTest) return;
+    SETTINGS.fastTest = true;
+    try { saveSettings(); if (typeof G !== 'undefined' && G) renderUI(); } catch (e) { /* 無 */ }
+  }
+  // 首頁右下角（和設定頁）的版本號連點 5 下：開／關測試模式
+  let taps = 0, tapT = 0;
+  document.addEventListener('click', ev => {
+    const v = ev.target.closest && ev.target.closest('[data-ver]');
+    if (!v) return;
+    ev.stopPropagation();
+    const t = performance.now() / 1000;
+    taps = t - tapT < TEST_MODE.tapGap ? taps + 1 : 1; tapT = t;
+    if (taps >= TEST_MODE.taps) { taps = 0; set(!on); say(on ? '測試模式：開（再連點 5 下關掉）' : '測試模式：關'); }
+  }, true);
+  // 每秒畫面數（左上角）＋戰鬥中的「跳過」鈕
+  const fps = document.createElement('div'); fps.id = 'fpsTag'; fps.className = 'fps-tag test-only';
+  const skip = document.createElement('button'); skip.type = 'button'; skip.id = 'skipBtn'; skip.className = 'skip-btn test-only'; skip.textContent = '跳過'; skip.setAttribute('aria-label', '測試：直接打完這一波');
+  skip.addEventListener('pointerdown', ev => ev.stopPropagation());
+  skip.addEventListener('click', ev => { ev.stopPropagation(); skipWave(); });
+  document.body.append(fps, skip);
+  let fN = 0, fT = performance.now();
+  (function tick(now) {
+    fN++;
+    if (now - fT >= 500) {
+      const f = Math.round(fN * 1000 / (now - fT)); fN = 0; fT = now;
+      if (on) { fps.textContent = `每秒畫面 ${f}`; fps.classList.toggle('low', f < TEST_MODE.fpsLow); }
+    }
+    skip.classList.toggle('show', on && typeof G !== 'undefined' && !!G && G.phase === 'fight' && !rep && !document.body.classList.contains('cheat-open'));
+    requestAnimationFrame(tick);
+  })(fT);
+  // 直接打完這一波：用 simWave 快速算完輸贏和獎勵（不畫圖）
+  function skipWave() {
+    if (typeof G === 'undefined' || !G || G.phase !== 'fight') { say('戰鬥中才能跳過'); return; }
+    const w = G.wave;
+    G.intro = null; G.hitStop = 0;
+    const r = simWave(900);
+    try { renderUI(); } catch (e) { /* 無 */ }
+    say(r === 'lost' ? `第 ${w} 波：輸了` : r === 'fight' ? `第 ${w} 波：900 秒還沒打完` : `第 ${w} 波：打完了`);
+    return r;
   }
   function renderSeg() { const s = document.getElementById('segTest'); if (s) for (const b of s.children) b.classList.toggle('on', (b.dataset.v === '1') === on); }
   const seg = document.getElementById('segTest');
   if (seg) seg.addEventListener('click', ev => { if (ev.target.dataset.v) set(ev.target.dataset.v === '1'); });
   const sb = document.getElementById('btnSettings');
   if (sb) sb.addEventListener('click', renderSeg);
-  mount(); renderSeg(); bodyFlag();
-  return { get on() { return on; }, set, shot, stamp };
+  mount(); if (on) fastOn(); renderSeg(); bodyFlag();
+  return { get on() { return on; }, set, shot, stamp, openReport, skipWave, get rep() { return rep; } };
 })();

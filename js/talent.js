@@ -151,7 +151,7 @@ function runPickEff(key) {
 function isLit(id) { return talState().lit.includes(id); }
 function isSeen(id) { const t = talState(); return t.lit.includes(id) || t.seen.includes(id); }
 // 點亮上限：開局 10 格，每打倒一隻「新的」王 +6，最多 80（不含中心）
-function talCap() { const n = (META.bossNew || []).length; return Math.min(TALENT_RULES.litMax, TALENT_RULES.litStart + TALENT_RULES.litPerBoss * n); }
+function talCap() { const ov = typeof CHEAT !== 'undefined' && CHEAT.capOv; if (ov) return ov; const n = (META.bossNew || []).length; return Math.min(TALENT_RULES.litMax, TALENT_RULES.litStart + TALENT_RULES.litPerBoss * n); } // 工單32：測試模式「天賦全開」才有 capOv
 function talCount() { return talState().lit.length - 1; }
 function talFull() { return talCount() >= talCap(); }
 // 工單16 終極天賦：每條分支最後一顆（balance.js 的 ULT_TALENTS），主線通關（META.mainClear）才點得到
@@ -163,7 +163,7 @@ function talDot(id) {
 }
 function talAnyDot() { return TALENT_BOARD.cells.some(c => talDot(c.id)); }
 function talDotSeen(id) { if (!META.dotSeen) META.dotSeen = []; if (!META.dotSeen.includes(id)) { META.dotSeen.push(id); saveMeta(); } }
-function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear); }
+function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear) && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
 // 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
 function canReach(id) {
   const c = TALENT_BOARD.byId.get(id);
