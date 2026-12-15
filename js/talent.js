@@ -145,7 +145,7 @@ const TALENT_BOARD = (() => {
   for (const c of cells) { const [x, y] = xy(c.id); c.px = x; c.py = y; }
   return { cells, byId };
 })();
-const TALENT_COLOR = { fire: '#ff7a2e', ice: '#7fd8ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#c06bff', inner: '#cfc6e6', core: '#f3ead7', weak: '#ff8a9a', ctl: '#ffd34d', combo: '#ffffff' };
+const TALENT_COLOR = { fire: '#ff7a2e', ice: '#7fd8ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#c06bff', inner: '#cfc6e6', core: '#f3ead7', weak: '#ff8a9a', ctl: '#e8eef5', combo: '#ffffff' };
 const TALENT_SECTOR_NAME = { fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', inner: '內圈', core: '起點', weak: '削弱', ctl: '機率操控', combo: '組合' };
 
 /* ---------------- 點亮狀態（存在累積進度 META.talent） ---------------- */
