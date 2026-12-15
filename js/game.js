@@ -471,10 +471,12 @@ function wstats(w) {
 /* ---------------- 商店 ---------------- */
 // 商店權重：天賦「挑形狀」讓選的那種形狀比較常出現
 // 工單15 機率操控（CTL）：封鎖某屬性 → 那屬性的遺物不出現；加權 → 那屬性的遺物（和那一系的武器）×2.2；武器訂單 → 那把武器 ×2.5
+const CRIT_RELICS = ['eye', 'obelisk']; // 荷魯斯之眼、方尖碑
 function ctlWeight(id) {
   const d = ITEMS[id];
   const el = d.kind === 'buf' ? d.elemOf : weaponFam(id);
   if (d.kind === 'buf' && el && tal(`banElem_${el}`)) return 0;
+  if (CRIT_RELICS.includes(id) && !critOn()) return 0; // 工單30：還沒點 I13 暴擊模組，不抽暴擊遺物（沒點時暴擊被歸零，買了沒用）
   let k = 1;
   if (el && tal(`boostElem_${el}`)) k *= tal(`boostElem_${el}`);
   if (tal(`boostItem_${id}`)) k *= tal(`boostItem_${id}`);
@@ -507,7 +509,9 @@ function toggleLock(i) {
   return true;
 }
 function rollOne() {
-  const id = pickWeighted(Math.random() < SHOP_ODDS.atkShare ? ATK_IDS : BUF_IDS, G.wave, shopWeight);
+  const first = Math.random() < SHOP_ODDS.atkShare ? ATK_IDS : BUF_IDS;
+  const id = pickWeighted(first, G.wave, shopWeight) || pickWeighted(first === ATK_IDS ? BUF_IDS : ATK_IDS, G.wave, shopWeight); // 工單30：那一類全部是 0 就換另一類
+  if (!id) return null; // 兩類都抽不到：這格空著
   const odds = tierOdds(G.wave, tal('tierLuck')); // 工單15：1～5 階基本機率表，天賦 tierLuck 可調高高階
   let r = Math.random(), tier = 1;
   for (let t = 0; t < odds.length; t++) { if (r < odds[t]) { tier = t + 1; break; } r -= odds[t]; }
@@ -1993,7 +1997,7 @@ function winWave() {
   if (kind) {
     G.picks = rollPicks(kind);
     G.pickKind = kind;
-    G.phase = 'pick';
+    G.phase = G.picks.length ? 'pick' : 'shop'; // 工單30：一張都抽不到就直接回商店，不卡住
   } else {
     G.phase = 'shop';
   }
@@ -2018,9 +2022,9 @@ function rollPicks(kind) {
   const picks = [];
   while (picks.length < n) { const k = pick(keys); if (!picks.includes(k)) picks.push(k); }
   const boss = kind === 'boss';
-  const out = picks.map(k => (k === 'relic' ? { k, id: pickWeighted(BUF_IDS, G.wave, (id, w) => itemWeight(id, w) * ctlWeight(id)), tier: Math.min(maxTier(), relicTier(G.wave) + (boss ? 1 : 0)) } : { k, boss }));
+  const out = picks.map(k => (k === 'relic' ? { k, id: pickWeighted(BUF_IDS, G.wave, (id, w) => itemWeight(id, w) * ctlWeight(id)), tier: Math.min(maxTier(), relicTier(G.wave) + (boss ? 1 : 0)) } : { k, boss })).filter(o => o.k !== 'relic' || o.id); // 工單30：遺物池全部是 0 就不出遺物卡
   const el = rollElemPick();
-  if (el && Math.random() < ELEM_PICK_CHANCE) out[Math.floor(Math.random() * n)] = { k: 'elem', el, boss };
+  if (el && Math.random() < ELEM_PICK_CHANCE) { if (out.length) out[Math.floor(Math.random() * out.length)] = { k: 'elem', el, boss }; else out.push({ k: 'elem', el, boss }); }
   return out;
 }
 // 屬性特別選項抽哪一個屬性：背包裡已經有這個屬性（武器自帶或屬性遺物）的，機會變 ELEM_PICK_HAVE 倍

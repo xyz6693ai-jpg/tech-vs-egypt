@@ -325,7 +325,7 @@ function jumpGold(w) { return w <= 1 ? 0 : Math.max(0, Math.round(checkpointGold
 function chapterOf(w) { return Math.min(13, Math.ceil(w / CHAPTER_WAVES)); }
 // 無盡模式的王：照 1～12 章輪替
 function bossChapter(w) { const c = Math.ceil(w / CHAPTER_WAVES); return c <= CHAPTER_N ? c : ((c - 1) % CHAPTER_N) + 1; }
-// 血量倍率：第 1 波 2.40，之後每波照那一章的成長率連乘（公式總表）
+// 血量倍率：第 1 波 FORMULA.hpStart（工單30 起 2.65），之後每波照那一章的成長率連乘（公式總表）
 const HP_SCALE = [0, FORMULA.hpStart];
 function hpScale(w) {
   for (let k = HP_SCALE.length; k <= w; k++) {
@@ -378,13 +378,16 @@ function itemWeight(id, w) {
 function itemOdds(id, w, wf = itemWeight) {
   const ids = ITEMS[id].kind === 'atk' ? ATK_IDS : BUF_IDS;
   const tot = ids.reduce((a, k) => a + wf(k, w), 0);
+  if (!(tot > 0)) return 0; // 工單30：權重全部是 0，機率面板顯示 0%，不要 NaN%
   return (ITEMS[id].kind === 'atk' ? SHOP_ODDS.atkShare : 1 - SHOP_ODDS.atkShare) * wf(id, w) / tot;
 }
 function pickWeighted(ids, w, wf = itemWeight) {
   const tot = ids.reduce((a, k) => a + wf(k, w), 0);
+  if (!(tot > 0)) return null; // 工單30：權重全部是 0 → 回傳空（以前會回第一項）
   let r = Math.random() * tot;
-  for (const k of ids) { r -= wf(k, w); if (r < 0) return k; }
-  return ids[0];
+  for (const k of ids) { const v = wf(k, w); r -= v; if (v > 0 && r < 0) return k; }
+  for (let i = ids.length - 1; i >= 0; i--) if (wf(ids[i], w) > 0) return ids[i]; // 浮點誤差：回最後一個權重 > 0 的
+  return null;
 }
 // 工單20（平衡單07）：1～5 階機率表 SHOP_TIER07（balance.js）。luck＝天賦 tierLuck（LUCK1～4 各 0.25，滿 1.0），只影響 4、5 階
 function tierOdds(w, luck = 0) {
