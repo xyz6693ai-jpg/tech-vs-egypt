@@ -28,15 +28,19 @@ function rollEdge(id) {
   let r = Math.random() * tot, el = ELEM_KEYS[ELEM_KEYS.length - 1];
   for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r < 0) { el = ELEM_KEYS[i]; break; } }
   const es = outerEdges(id), e = es[Math.floor(Math.random() * es.length)];
-  return { cell: e.cell, dir: e.dir, el };
+  return { cell: e.cell, dir: e.dir, el: ITEMS[id].born || el }; // 工單33：天生屬性的武器，色邊一定是自己的顏色（只能加強、不能改）
 }
 // 存檔讀回來：檢查色邊合不合法（不合法就當沒有）
 function cleanEdge(id, e) {
   if (!e || !ITEMS[id] || ITEMS[id].kind !== 'atk' || !ELEMS[e.el]) return null;
-  return outerEdges(id).some(o => o.cell === e.cell && o.dir === e.dir) ? { cell: e.cell, dir: e.dir, el: e.el } : null;
+  return outerEdges(id).some(o => o.cell === e.cell && o.dir === e.dir) ? { cell: e.cell, dir: e.dir, el: ITEMS[id].born || e.el } : null;
 }
 // 合成：留下來的那件（被疊上去的）有色邊就用它的；沒有才用另一件的
-function mergeEdge(keep, other) { if (keep && !keep.edge && other && other.edge) keep.edge = Object.assign({}, other.edge); }
+function mergeEdge(keep, other) { if (keep && !keep.edge && other && other.edge) keep.edge = Object.assign({}, other.edge, ITEMS[keep.id].born ? { el: ITEMS[keep.id].born } : {}); }
+// 工單33：天生屬性的強度＝同屬性、同階的屬性遺物 ×BORN.mul（balance.js）
+const ELEM_RELIC = {};
+for (const k of Object.keys(ITEMS)) if (ITEMS[k].buff === 'elem') ELEM_RELIC[ITEMS[k].elemOf] = k;
+function bornVal(el, tier) { const r = ITEMS[ELEM_RELIC[el]]; return r ? r.val[Math.max(0, Math.min(r.val.length, tier) - 1)] * BORN.mul : 0; }
 // 色邊轉向後在道具裡的位置（相對道具左上角）和朝向（跟 rotCells 同一個轉法）
 function edgeLocal(it) {
   const e = it.edge;
@@ -59,8 +63,11 @@ function onEdge(w, b) {
 /* ---------------- 主屬性（工單23 定案） ---------------- */
 // 一把武器只有一個主屬性：同色屬性遺物貼在它的色邊上、色邊亮起來才算（全額，出特效、算同頻／弱點抗性、吃屬性天賦）
 // 其他貼在旁邊的屬性遺物（不在色邊上、或顏色不對）：只加純傷害 COMPILE.flatDmg（沒有特效）
+// 工單33：天生屬性的武器主屬性就是它（不用色邊）；同色編譯（遺物貼在它的色邊上）＝加強，數字跟一般編譯一樣；
+//   別的屬性貼在它的色邊上＝加不上去（blocked，畫面提示「這把是〇屬性，只能加強」），只算純傷害
 function weaponElems(w, lk) {
-  const out = { elem: {}, relicElem: {}, prim: null, edgeLit: false, flat: 0, flatN: 0 };
+  const born = ITEMS[w.id].born || null;
+  const out = { elem: {}, relicElem: {}, prim: born, born, edgeLit: false, flat: 0, flatN: 0, blocked: null };
   for (const [b, a] of lk) {
     if (a.uid !== w.uid) continue;
     const bd = ITEMS[b.id];
@@ -70,7 +77,10 @@ function weaponElems(w, lk) {
       out.prim = el; out.edgeLit = true;
       out.elem[el] = (out.elem[el] || 0) + bd.val[b.tier - 1] * COMPILE.mainMul;
       (out.relicElem[el] = out.relicElem[el] || []).push(b);
-    } else { out.flat += COMPILE.flatDmg[b.tier - 1]; out.flatN++; }
+    } else {
+      if (born && el !== born && w.edge && onEdge(w, b)) out.blocked = el;
+      out.flat += COMPILE.flatDmg[b.tier - 1]; out.flatN++;
+    }
   }
   return out;
 }
@@ -82,12 +92,14 @@ function syncInfo(items = G.items) {
   const key = items.map(i => `${i.uid}:${i.id}:${i.x},${i.y},${i.rot},${i.tier},${i.edge ? i.edge.el + i.edge.cell + i.edge.dir : ''}`).join('|');
   if (items === G.items && syncMemo.v && key === syncMemo.key) return syncMemo.v;
   const lk = linksOf(items), n = {}, prim = {}, lit = {};
+  let blocked = null;
   for (const w of items) if (ITEMS[w.id].kind === 'atk') {
     const r = weaponElems(w, lk);
     if (r.prim) { n[r.prim] = (n[r.prim] || 0) + w.cells.length; prim[w.uid] = r.prim; }
     if (r.edgeLit) lit[w.uid] = true;
+    if (r.blocked) (blocked = blocked || {})[w.uid] = r.blocked;
   }
-  const v = { n, prim, lit };
+  const v = { n, prim, lit, blocked };
   if (items === G.items) syncMemo = { key, v };
   return v;
 }
@@ -110,10 +122,17 @@ function compileWatch(dt) {
       const w = G.items.find(i => i.uid === uid);
       const big = !G.edgeFirst; G.edgeFirst = true;
       (G.edgeFx = G.edgeFx || []).push({ uid, t: big ? 1.6 : 0.7, max: big ? 1.6 : 0.7, big, el: w.edge.el, seed: Math.random() * 10 });
-      if (big) toast(`${COMPILE.names.edge}亮了！${ITEMS[w.id].name}變成${ELEMS[w.edge.el].name}屬性（${COMPILE.names.main}，效果全額）`);
+      if (big) toast(ITEMS[w.id].born ? `${COMPILE.names.edge}亮了！${ITEMS[w.id].name}的${ELEMS[w.edge.el].name}屬性加強了` : `${COMPILE.names.edge}亮了！${ITEMS[w.id].name}變成${ELEMS[w.edge.el].name}屬性（${COMPILE.names.main}，效果全額）`);
     }
   }
   G.edgeLitSet = lit;
+  // 工單33：別的屬性貼到天生屬性武器的色邊上：加不上去，提示一次
+  const bk = new Set();
+  for (const [uid, el] of Object.entries(info.blocked || {})) {
+    const k = `${uid}:${el}`; bk.add(k);
+    if (G.bornWarn && !G.bornWarn.has(k)) { const w = G.items.find(i => String(i.uid) === uid); if (w) toast(`這把是${ELEMS[ITEMS[w.id].born].name}屬性，只能加強（${ELEMS[el].name}加不上去）`); }
+  }
+  G.bornWarn = bk;
   if (G.edgeFx) { for (const f of G.edgeFx) f.t -= dt; G.edgeFx = G.edgeFx.filter(f => f.t > 0); }
   // 同頻升階
   const n = info.n, tiers = {};

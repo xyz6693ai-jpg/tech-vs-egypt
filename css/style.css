@@ -684,3 +684,7 @@ img[data-v]:not([src]) { visibility: hidden; }
 .ver-tag, .set-ver { pointer-events: auto; padding: 6px; }
 .ver-tag { right: calc(env(safe-area-inset-right) + 2px); bottom: env(safe-area-inset-bottom); }
 .test-on .ver-tag { pointer-events: auto; right: calc(env(safe-area-inset-right) + 48px); }
+/* 工單33：天生屬性武器的商店卡：右上角屬性小圖示、外框屬性色 */
+.card-elem { position: absolute; right: 3px; top: 21px; width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,.55); border: 1.5px solid var(--ec); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
+.card-elem .ic { width: 14px; height: 14px; }
+.card.born { box-shadow: inset 0 0 0 2px var(--ec); }

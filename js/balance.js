@@ -32,6 +32,7 @@ const SYNC = { // 同頻：主屬性一樣的武器，所佔格數加起來分�
   main: [0.10, 0.20, 0.35],  // 主線：那色主屬性武器傷害 +（不動）
   hell: [0.25, 0.55, 1.10],  // 冥界（平衡單11：+25/50/80%→+25/55/110%）
 };
+const BORN = { mul: 0.5 }; // 工單33：天生屬性的強度＝同屬性、同階的屬性遺物 ×0.5（例如 1 階迫擊砲火 0.2×0.5＝0.1）；同色編譯再加上去的跟一般編譯一樣（遺物數字 ×COMPILE.mainMul）
 const FROST_SLOW = { pct: 0.25, time: 2 }; // 工單22：冷凍砲自己的減速（不是冰屬性、不吃冰天賦）：打到的怪慢 25%、2 秒
 
 const TALENT_ROWS = `
@@ -164,11 +165,11 @@ CTL02|3|機率操控/封鎖|封鎖劇毒池|商店與三選一不再出現毒屬
 CTL03|3|機率操控/封鎖|封鎖詛咒池|商店與三選一不再出現詛咒遺物與特別選項（集中其他屬性）|160|I12/CUR01|banElem_curse:1
 CTL04|3|機率操控/封鎖|封鎖火焰池|商店與三選一不再出現火屬性遺物與特別選項（集中其他屬性）|160|I07/FIR01|banElem_fire:1
 CTL05|3|機率操控/封鎖|封鎖雷電池|商店與三選一不再出現雷屬性遺物與特別選項（集中其他屬性）|160|I08/BLT01|banElem_bolt:1
-CTL06|4|機率操控/加權|寒冰專精池|冰屬性遺物與冷凍砲出現率 ×2.2|640|ICE03/ICE04|boostElem_ice:2.2
-CTL07|4|機率操控/加權|劇毒專精池|毒屬性遺物出現率 ×2.2|640|POI03/POI04|boostElem_poison:2.2
-CTL08|4|機率操控/加權|詛咒專精池|詛咒遺物出現率 ×2.2|640|CUR03/CUR04|boostElem_curse:2.2
-CTL09|4|機率操控/加權|火焰專精池|火屬性遺物與機械狗出現率 ×2.2|640|FIR03/FIR04|boostElem_fire:2.2
-CTL10|4|機率操控/加權|雷電專精池|雷屬性遺物與特斯拉出現率 ×2.2|640|BLT03/BLT04|boostElem_bolt:2.2
+CTL06|4|機率操控/加權|寒冰專精池|冰屬性遺物與冷凍砲（天生冰）出現率 ×2.2|640|ICE03/ICE04|boostElem_ice:2.2
+CTL07|4|機率操控/加權|劇毒專精池|毒屬性遺物與蜂群無人機（天生毒）出現率 ×2.2|640|POI03/POI04|boostElem_poison:2.2
+CTL08|4|機率操控/加權|詛咒專精池|詛咒遺物與聲波塔（天生詛咒）出現率 ×2.2|640|CUR03/CUR04|boostElem_curse:2.2
+CTL09|4|機率操控/加權|火焰專精池|火屬性遺物與迫擊砲（天生火）出現率 ×2.2|640|FIR03/FIR04|boostElem_fire:2.2
+CTL10|4|機率操控/加權|雷電專精池|雷屬性遺物與特斯拉線圈（天生雷）出現率 ×2.2|640|BLT03/BLT04|boostElem_bolt:2.2
 CTL11|3|機率操控/武器|雷射訂單|「雷射砲塔」在商店出現機率提高為 2.5 倍|160|I13/FIR01|boostItem_laser:2.5
 CTL12|3|機率操控/武器|迫擊砲訂單|「迫擊砲」在商店出現機率提高為 2.5 倍|160|I14/BLT01|boostItem_mortar:2.5
 CTL13|3|機率操控/武器|蜂群訂單|「蜂群無人機」在商店出現機率提高為 2.5 倍|160|I10/ICE01|boostItem_swarm:2.5
@@ -325,7 +326,7 @@ function checkpointGold(startWave) {
 const CHAPTERS = [
   null,
   { name: '木乃伊王', scene: '墓穴長廊', weak: 'fire', resist: {}, bossAtk: 3, newMon: null, cut: 2, art: 'b_mummyking' },
-  { name: '阿努比斯', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.80 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'm_jackal' },
+  { name: '阿努比斯', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'm_jackal' },
   { name: '巨型聖甲蟲', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'm_scarab' },
   { name: '賽特', scene: '沙暴廢墟', weak: 'ice', resist: { bolt: 0.85 }, bossAtk: 3, newMon: { name: '沙暴胡狼', hp: 24, spd: 58, atk: 2 }, cut: 2, art: 'b_set', newArt: 'm_jackal' },
   { name: '甦醒的法老', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'm_mummy' },

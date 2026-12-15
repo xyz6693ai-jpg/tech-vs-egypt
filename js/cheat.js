@@ -9,7 +9,7 @@ const CHEAT = (() => {
   let testOn = false;
   if (!window.CHEAT_READONLY) try { const q = new URLSearchParams(location.search).get('test'); testOn = q === '1' || (q !== '0' && localStorage.getItem('phk-test') === '1'); } catch (e) { /* 無 */ }
   // balance.js 裡可以改的表（單一常數 ARMOR_CAP、CHAPTER_N 這種 const 數字改不了，values.html 照樣列出來）
-  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, BOSS_SKILL, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW };
+  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, BOSS_SKILL, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
   const get = path => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), TABLES);
   function put(path, v) {
     const ks = path.split('.'), last = ks.pop();
@@ -65,7 +65,7 @@ const CHEAT_LABEL = {
   'HOTKEYS.c.cd': 'Ctrl+C 冷卻秒', 'HOTKEYS.z.cd': 'Ctrl+Z 冷卻秒', 'HOTKEYS.z.back': 'Ctrl+Z 倒回幾秒', 'HOTKEYS.b.cd': 'Backspace 冷卻秒', 'HOTKEYS.b.back': 'Backspace 拉回幾秒的路',
   'COMPILE.chance': '色邊：武器帶色邊機率', 'COMPILE.boostMul': '色邊：編譯加速 ×', 'COMPILE.mainMul': '主屬性倍率', 'COMPILE.flatDmg.0': '非色邊屬性遺物傷害 1 階 +', 'COMPILE.flatDmg.1': '非色邊 2 階 +', 'COMPILE.flatDmg.2': '非色邊 3 階 +', 'COMPILE.flatDmg.3': '非色邊 4 階 +', 'COMPILE.flatDmg.4': '非色邊 5 階 +',
   'SYNC.tiers.0': '同頻 1 階格數', 'SYNC.tiers.1': '同頻 2 階格數', 'SYNC.tiers.2': '同頻 3 階格數', 'SYNC.main.0': '同頻 1 階主線 +', 'SYNC.main.1': '同頻 2 階主線 +', 'SYNC.main.2': '同頻 3 階主線 +', 'SYNC.hell.0': '同頻 1 階冥界 +', 'SYNC.hell.1': '同頻 2 階冥界 +', 'SYNC.hell.2': '同頻 3 階冥界 +',
-  'FROST_SLOW.pct': '冷凍砲減速 %', 'FROST_SLOW.time': '冷凍砲減速秒數',
+  'BORN.mul': '天生屬性強度（×同階屬性遺物）', 'FROST_SLOW.pct': '冷凍砲減速 %', 'FROST_SLOW.time': '冷凍砲減速秒數',
   'TALENT_RULES.litStart': '天賦點亮上限：開局', 'TALENT_RULES.litPerBoss': '每首殺一王 +', 'TALENT_RULES.litMax': '天賦點亮上限：最多',
 };
 // 分組（常用的放最上面）
@@ -73,7 +73,7 @@ const CHEAT_GROUPS = [
   { name: '常用數字', open: true, paths: ['FORMULA.startGold', 'FORMULA.startLife', 'FORMULA.hpStart', 'FORMULA.monBase.boss.hp', 'FORMULA.atkPerWave', 'FORMULA.earlyAtkMul', 'SHOP_LOCK.start', 'SHOP_LOCK.max', 'PACK_STEPS.0.0', 'PACK_STEPS.0.1', 'FORMULA.weaponCap', 'FORMULA.maxTier'] },
   { name: '商店階級機率（平衡單07）', pre: ['SHOP_TIER07', 'TIER_PRICE', 'SELL_REFUND', 'BEETLE_GOLD'] },
   { name: '王技能（平衡單09）', pre: ['BOSS_SKILL'] },
-  { name: '三個按鍵、編譯／同頻', pre: ['HOTKEYS', 'HOTKEY_UPG', 'COMPILE', 'SYNC', 'FROST_SLOW'] },
+  { name: '三個按鍵、編譯／同頻', pre: ['HOTKEYS', 'HOTKEY_UPG', 'COMPILE', 'SYNC', 'FROST_SLOW', 'BORN'] },
   { name: '冥界、奇點', pre: ['HELL', 'SINGULARITY'] },
   { name: '舊的商店機率表（已不用）', pre: ['SHOP_TIER', 'FORMULA.tierFrom'] },
   { name: '王的血量（首通倍率）', pre: ['FORMULA.bossFirst', 'FORMULA.bossRepeat', 'FORMULA.monBase.boss'] },
@@ -96,11 +96,11 @@ function cheatGroupOf(p) {
 // 工單32：推薦流派（每個 80 格內，從中心連得到；測試模式一鍵套用，有還原）
 const CHEAT_BASE = ["I01", "I02", "I03", "I04", "I05", "I06", "PACK1", "I08", "I09", "I10", "I11", "I12", "CMP1", "I13", "I14", "I15", "I16", "I07", "WCAP1", "WCAP2", "WCAP3", "PACK3", "LOCK1", "LUCK1"]; // 共用：基礎、經濟、背包、商店、編譯、暴擊、武器上限（24 格）
 const CHEAT_BUILDS = [
-  { id: 'fire', name: '火', say: '火路線點到隕石天降：燒傷會擴散、燒死會爆炸。搭雷射砲塔（貫穿一排一起燒）、迫擊砲，撿拉神之焰、紅邊武器。', cells: CHEAT_BASE.concat(["FIR01", "FIR02", "FIR03", "FIR04", "FIR05", "FIR06", "FIR07", "FIR08", "FIR09", "FIR10", "FIR11", "FIR12", "FIR13", "FIR14", "CTL09", "CTL11"]) },
-  { id: 'ice', name: '冰', say: '冰路線點到冰爆連鎖：先冰凍再碎冰濺射。搭蜂群無人機（分頭打、多隻上冰）、冷凍砲，撿孔蘇冰鏡、藍邊武器。', cells: CHEAT_BASE.concat(["ICE01", "ICE02", "ICE03", "ICE04", "ICE05", "ICE06", "ICE07", "ICE08", "ICE09", "ICE10", "ICE11", "ICE12", "ICE13", "ICE14", "CTL06", "CTL13"]) },
-  { id: 'poison', name: '毒', say: '毒路線點到毒沼：毒一直疊層、死了噴毒霧、地上留毒沼。搭電漿鑽頭（穿一整排、一直鑽）、特斯拉線圈，撿眼鏡蛇冠、綠邊武器。', cells: CHEAT_BASE.concat(["POI01", "POI02", "POI03", "POI04", "POI05", "POI06", "POI07", "POI08", "POI09", "POI10", "POI11", "POI12", "POI13", "POI14", "CTL07", "CTL15"]) },
-  { id: 'bolt', name: '雷', say: '雷路線點到沙暴雷霆：電弧一直跳、天上落雷。搭迫擊砲（炸一圈帶電）、特斯拉線圈，撿賽特雷杖、黃邊武器。', cells: CHEAT_BASE.concat(["BLT01", "BLT02", "BLT03", "BLT04", "BLT05", "BLT06", "BLT07", "BLT08", "BLT09", "BLT10", "BLT11", "BLT12", "BLT13", "BLT14", "CTL10", "CTL12"]) },
-  { id: 'curse', name: '詛咒', say: '詛咒路線點到亡靈軍團：怪中詛咒變脆、死了爆炸、叫木乃伊幫打。搭衛星光炮（全場上詛咒）、無人機，撿法老詛咒、紫邊武器。', cells: CHEAT_BASE.concat(["CUR01", "CUR02", "CUR03", "CUR04", "CUR05", "CUR06", "CUR07", "CUR08", "CUR09", "CUR10", "CUR11", "CUR12", "CUR13", "CUR14", "CTL08", "CTL14"]) },
+  { id: 'fire', name: '火', say: '火路線點到隕石天降：燒傷會擴散、燒死會爆炸。搭迫擊砲（天生火，炸一圈一起燒），撿拉神之焰貼在迫擊砲的紅邊上加強。', cells: CHEAT_BASE.concat(["FIR01", "FIR02", "FIR03", "FIR04", "FIR05", "FIR06", "FIR07", "FIR08", "FIR09", "FIR10", "FIR11", "FIR12", "FIR13", "FIR14", "CTL09", "CTL11"]) },
+  { id: 'ice', name: '冰', say: '冰路線點到冰爆連鎖：先冰凍再碎冰濺射。搭冷凍砲（天生冰，又能減速），撿孔蘇冰鏡貼在冷凍砲的藍邊上加強。', cells: CHEAT_BASE.concat(["ICE01", "ICE02", "ICE03", "ICE04", "ICE05", "ICE06", "ICE07", "ICE08", "ICE09", "ICE10", "ICE11", "ICE12", "ICE13", "ICE14", "CTL06", "CTL13"]) },
+  { id: 'poison', name: '毒', say: '毒路線點到毒沼：毒一直疊層、死了噴毒霧、地上留毒沼。搭蜂群無人機（天生毒，3 架分頭打、多隻一起中毒），撿眼鏡蛇冠貼在蜂群的綠邊上加強。', cells: CHEAT_BASE.concat(["POI01", "POI02", "POI03", "POI04", "POI05", "POI06", "POI07", "POI08", "POI09", "POI10", "POI11", "POI12", "POI13", "POI14", "CTL07", "CTL15"]) },
+  { id: 'bolt', name: '雷', say: '雷路線點到沙暴雷霆：電弧一直跳、天上落雷。搭特斯拉線圈（天生雷，電弧連著跳），撿賽特雷杖貼在線圈的黃邊上加強。', cells: CHEAT_BASE.concat(["BLT01", "BLT02", "BLT03", "BLT04", "BLT05", "BLT06", "BLT07", "BLT08", "BLT09", "BLT10", "BLT11", "BLT12", "BLT13", "BLT14", "CTL10", "CTL12"]) },
+  { id: 'curse', name: '詛咒', say: '詛咒路線點到亡靈軍團：怪中詛咒變脆、死了爆炸、叫木乃伊幫打。搭聲波塔（天生詛咒，震一圈前排一起中咒），撿法老詛咒貼在聲波塔的紫邊上加強。', cells: CHEAT_BASE.concat(["CUR01", "CUR02", "CUR03", "CUR04", "CUR05", "CUR06", "CUR07", "CUR08", "CUR09", "CUR10", "CUR11", "CUR12", "CUR13", "CUR14", "CTL08", "CTL14"]) },
   { id: 'boss', name: '破解王', say: '專打王：破解 12 隻王的血量和抗性，三個按鍵冷卻變短，再接詛咒的弒王審判。搭衛星光炮、雷射砲塔打王，王關用 Ctrl+C 讓王當機。', cells: ["I01", "I02", "I03", "I04", "I05", "I06", "PACK1", "I08", "I09", "I11", "I12", "CMP1", "I13", "I14", "I15", "I16", "WCAP1", "WCAP2", "WCAP3", "W01a", "W01b", "W02a", "W02b", "W03a", "W03b", "W04a", "W04b", "W05a", "W05b", "W06a", "W06b", "W07a", "W07b", "W07c", "W08a", "W08b", "W08c", "W09a", "W09b", "W09c", "W10a", "W10b", "W10c", "W11a", "W11b", "W11c", "W12a", "W12b", "W12c", "CUR01", "CUR04", "CUR05", "CUR06", "CUR07", "CUR08", "CUR09", "CUR10", "CTL14"] },
   { id: 'eco', name: '經濟商店', say: '先賺再打：開局算力、賣價退款、鎖定次數、高階機率、五種屬性的回收各點一格，背包和武器上限開滿。搭什麼都行，靠商店刷出高階武器。', cells: ["I01", "I02", "I03", "I04", "I05", "I06", "PACK1", "I08", "PACK3", "PACK4", "I09", "I07", "I10", "I11", "I12", "CMP1", "I13", "I14", "I15", "I16", "WCAP1", "WCAP2", "WCAP3", "WCAP4", "SELL1", "SELL2", "SELL3", "SELL4", "LOCK1", "LOCK2", "LOCK3", "LOCK4", "LUCK1", "LUCK2", "LUCK3", "LUCK4", "FIR01", "FIR02", "ICE01", "ICE02", "POI01", "POI02", "BLT01", "BLT02", "CUR01", "CUR02"] },
 ];

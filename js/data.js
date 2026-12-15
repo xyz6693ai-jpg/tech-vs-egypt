@@ -12,8 +12,9 @@ function tierVals(base, mult = TIER_MULT) {
 
 // kind: 'atk' 攻擊（科技武器，青色外框）／ 'buf' 加強（被駭的古埃及遺物，金色外框）
 // shape: 形狀（X 是一格），價錢是一階的價錢
-// range: 'melee' 近戰（怪走到 MELEE_X 以內才打得到）／ 'ranged' 遠程；area: 'single' 單體／ 'area' 範圍
-// 工單22：武器本身全部無屬性（屬性只靠屬性遺物＋色邊）；fam＝商店機率用的「系」（CTL 專精池），不是屬性
+// range: 'melee' 近戰／ 'ranged' 遠程（工單33：不再管距離，整個戰場都打得到；只給怪的技能看，例如俯衝減近戰傷害）；area: 'single' 單體／ 'area' 範圍
+// 工單33：born＝天生屬性（迫擊砲火、冷凍砲冰、特斯拉雷、蜂群毒、聲波塔詛咒），換屬性只改這一個字；沒寫的 5 把沒屬性，靠編譯（色邊）加
+//   born 也是商店機率用的「系」（CTL 專精池看它）；工單22 的 fam 拿掉
 // from: 第幾波開始會在商店出現（新道具第 6 波後慢慢變多）
 const ITEMS = {
   drone: {
@@ -23,7 +24,7 @@ const ITEMS = {
   },
   dog: {
     kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'single',
-    dmg: tierVals(14), every: 1.1, fam: 'fire', run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒（工單22：拿掉自帶的火）
+    dmg: tierVals(14), every: 1.1, run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒（工單33：不再是火系）
     style: '撲咬', note: '從基地前跑出去撲咬最前面的怪，被咬到的怪停一下',
   },
   laser: {
@@ -33,28 +34,28 @@ const ITEMS = {
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7], fam: 'bolt', // fam：商店機率用的系（CTL 專精池看它）；工單22 起不是屬性
+    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7], born: 'bolt', // born：天生屬性（工單33）
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
     kind: 'atk', name: '迫擊砲', short: '迫擊砲', fire: 'shell', shape: ['XX', 'XX'], price: 8, color: '#18a3b8', range: 'ranged', area: 'area',
-    dmg: tierVals(22), every: 2.4, radius: [46, 50, 54, 58, 62],
+    dmg: tierVals(22), every: 2.4, radius: [46, 50, 54, 58, 62], born: 'fire',
     style: '範圍爆炸', note: '砲彈落地爆炸，炸到一圈的怪',
   },
   // ---- 工單05 新武器 ----
   swarm: {
     kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(5), every: 1.0, count: 3,
+    dmg: tierVals(5), every: 1.0, count: 3, born: 'poison',
     style: '分頭追打', note: '一次放出 3 架小無人機，各打不同的怪',
   },
   frost: {
     kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(4), every: 0.8, fam: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', // 工單22：拿掉自帶的冰，減速變成它自己的效果（不吃冰天賦）
-    style: '減速', note: '打到的怪變慢 2 秒，傷害低（不算冰屬性）',
+    dmg: tierVals(4), every: 0.8, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性
+    style: '減速', note: '打到的怪變慢 2 秒，傷害低；天生冰屬性',
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
-    dmg: tierVals(14), every: 2.6, push: 46, reach: 70,
+    dmg: tierVals(14), every: 2.6, push: 46, reach: 70, born: 'curse',
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
@@ -93,7 +94,7 @@ const ITEMS = {
   },
   mask: {
     kind: 'buf', name: '法老面具', short: '面具', buff: 'area', shape: ['XX', 'XX'], price: 7, color: '#d4a017', from: 6,
-    val: [0.15, 0.35, 0.75, 1.6, 3.4], note: '旁邊的武器射程和範圍變大',
+    val: [0.15, 0.35, 0.75, 1.6, 3.4], note: '旁邊的武器爆炸、光束這些範圍變大（工單33：不管距離，武器本來就打得到整個戰場）',
   },
   papyrus: {
     kind: 'buf', name: '莎草紙卷', short: '莎草紙', buff: 'rateDown', shape: ['X', 'X'], price: 5, color: '#c8a46a', from: 6,
@@ -178,9 +179,9 @@ const ELEM_RULE = {
   poisonStacks: FORMULA.elemBase.poisonStacks, poisonTime: FORMULA.elemBase.poisonTime, boltRange: 90, curseTime: FORMULA.elemBase.curseTime, resist: 0.25,
 };
 function boltJumps(p) { return Math.min(4, 2 + Math.floor(p / 1.5)); }
-// 近戰（機械狗、聲波塔、電漿鑽頭）：怪走到這條線以內就衝出去打（遠程是 RANGE_X）
+// （工單33 以前）近戰（機械狗、聲波塔、電漿鑽頭）：怪走到這條線以內就衝出去打（遠程是 RANGE_X）
 // 工單23：200 → 290。200 時怪還沒走到就被遠程打死，機械狗整局幾乎 0 傷害；290＝怪一走進畫面右邊四分之一就衝
-let MELEE_X = 290;
+let MELEE_X = 290; // 工單33：攻擊距離拿掉了，遊戲不再用這個數字（留著給舊工具看）
 
 
 /* =====================================================================
@@ -193,7 +194,7 @@ let MELEE_X = 290;
 const BAL = {
   monSlow: 30, monFast: 55,
   monCardShopTop: 188,           // 怪物小卡片：買東西時放在畫面上方第幾點（下一波預告的下面）      // 怪物小卡片：走路速度低於 monSlow 寫「慢」、到 monFast 以上寫「快」（只是顯示，不影響遊戲）
-  rangeX: 320,          // 遠程武器：怪走進這條線以內才打得到
+  rangeX: 320,          // 工單33：攻擊距離拿掉了（所有武器整個戰場都打得到），遊戲不再用這個數字
   stopX: 74,            // 怪物停下來打基地的位置
   gate: Infinity,       // 工單14 公式總表：擠到基地前的怪全部同時攻擊（沒有人數上限）
   critCap: FORMULA.critCap,          // 暴擊率最多 90%

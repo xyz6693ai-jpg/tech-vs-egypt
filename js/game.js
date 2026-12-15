@@ -375,10 +375,11 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   const d = ITEMS[w.id];
   const s = { dmgUp: 0, rateUp: 0, crit: 0, heal: 0, critMult: CRIT_MULT, gold: 0, areaUp: 0, dmgDown: 0, obMult: 0, elem: {}, relics: [], relicElem: {}, absorbed: {} };
   for (const [el, p] of Object.entries(d.elem || {})) s.elem[el] = p;
+  if (d.born) s.elem[d.born] = (s.elem[d.born] || 0) + bornVal(d.born, tier); // 工單33：天生屬性
   // 工單23：屬性遺物貼在同色色邊上＝主屬性（全額、出特效）；其他貼在旁邊的屬性遺物只加純傷害（沒有特效）
   const ce = weaponElems(w, lk);
   for (const [el, p] of Object.entries(ce.elem)) { s.elem[el] = (s.elem[el] || 0) + p; s.absorbed[el] = true; }
-  s.relicElem = ce.relicElem; s.prim = ce.prim; s.edgeLit = ce.edgeLit; s.elemFlat = ce.flat; s.dmgUp += ce.flat;
+  s.relicElem = ce.relicElem; s.prim = ce.prim; s.edgeLit = ce.edgeLit; s.elemFlat = ce.flat; s.dmgUp += ce.flat; s.born = ce.born; s.blocked = ce.blocked;
   for (const [b, a] of lk) {
     if (a.uid !== w.uid) continue;
     const bd = ITEMS[b.id];
@@ -415,12 +416,11 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   s.chain = d.chain ? d.chain[tier - 1] : 1;
   s.area = Math.min(BAL.areaCap, 1 + s.areaUp); // 範圍倍數（法老面具）
   s.radius = d.radius ? d.radius[tier - 1] * s.area : 0;
-  const baseX = d.range === 'melee' ? MELEE_X : RANGE_X;
-  s.rangeX = Math.min(FIELD_W + 20, baseX * (1 + s.areaUp * 0.5));
+  s.rangeX = FIELD_W; // 工單33：拿掉攻擊距離，怪一走進畫面所有武器都打得到（面具只管爆炸、光束範圍）
   return s;
 }
-// 武器屬於哪一系：自帶屬性的看自帶（狗＝火、冷凍砲＝冰），特斯拉＝雷，其他是通用武器（null）
-function weaponFam(id) { const d = ITEMS[id]; return d.fam || Object.keys(d.elem || {})[0] || null; }
+// 武器屬於哪一系（CTL 專精池看它）：工單33 起＝天生屬性（迫擊砲火、冷凍砲冰、特斯拉雷、蜂群毒、聲波塔詛咒），其他是通用武器（null）
+function weaponFam(id) { const d = ITEMS[id]; return d.born || Object.keys(d.elem || {})[0] || null; }
 // 組合天賦（C01～C05）要背包裡同時有兩種屬性的武器才生效（開打時算一次）
 const COMBO_ELEMS = { combo_ice_poison: ['ice', 'poison'], combo_poison_curse: ['poison', 'curse'], combo_curse_fire: ['curse', 'fire'], combo_fire_bolt: ['fire', 'bolt'], combo_bolt_ice: ['bolt', 'ice'] };
 function packElems(items = G.items) {
@@ -805,7 +805,7 @@ function spawn(type, at = null) {
   if (d.boss) bossInit(G.monsters[G.monsters.length - 1]); // 工單20：王的技能
 }
 
-function aliveTargets(rangeX = RANGE_X) {
+function aliveTargets(rangeX = FIELD_W) { // 工單33：沒有攻擊距離，畫面裡的怪都打得到
   return G.monsters.filter(m => m.hp > 0 && m.x < rangeX).sort((a, b) => a.x - b.x);
 }
 
@@ -3163,7 +3163,10 @@ function weaponSay(id, s) {
 // 工單22：武器說明卡的色邊那一行
 function edgeTipHTML(w, s) {
   const N = COMPILE.names, out = [];
-  if (w.edge) {
+  if (s.born) out.push(`${iconHTML(`ic_${s.born}`, ELEMS[s.born].name)}${ELEM_SPAN(s.born, `天生${ELEMS[s.born].name}屬性`)}（只能用同色編譯加強，不能改成別的屬性）`);
+  if (s.blocked) out.push(`${ELEM_SPAN(s.blocked, `${ELEMS[s.blocked].name}遺物`)}貼在色邊上：${DOWN(`這把是${ELEMS[s.born].name}屬性，只能加強`)}`);
+  if (w.edge && s.born) out.push(s.edgeLit ? `${ELEM_SPAN(s.born, `${N.color[s.born]}色${N.edge}亮了`)}：${ELEMS[s.born].name}屬性${UP('加強')}` : `有${ELEM_SPAN(s.born, `${N.color[s.born]}色${N.edge}`)}：貼上${ELEM_SPAN(s.born, `${ELEMS[s.born].name}遺物`)}加強${ELEMS[s.born].name}屬性`);
+  else if (w.edge) {
     const el = w.edge.el, rel = ELEM_KEYS.length && Object.keys(ITEMS).find(k => ITEMS[k].elemOf === el);
     out.push(s.prim === el ? `${ELEM_SPAN(el, `${N.color[el]}色${N.edge}亮了`)}：${N.main} ${ELEM_SPAN(el, ELEMS[el].name)}（全額）`
       : `有${ELEM_SPAN(el, `${N.color[el]}色${N.edge}`)}：貼上${ELEM_SPAN(el, `${ELEMS[el].name}遺物${rel ? `（${ITEMS[rel].name}）` : ''}`)}變成${ELEM_SPAN(el, `${ELEMS[el].name}屬性`)}`);
@@ -3425,6 +3428,12 @@ function renderUI() {
     nm.className = 'card-name';
     nm.textContent = d.short;
     card.appendChild(nm);
+    if (d.born) { // 工單33：天生屬性：右上角屬性小圖示＋卡片外框屬性色
+      const eb = document.createElement('span');
+      eb.className = 'card-elem'; eb.style.setProperty('--ec', ELEMS[d.born].color);
+      eb.innerHTML = iconHTML(`ic_${d.born}`, ELEMS[d.born].name); eb.title = `天生${ELEMS[d.born].name}屬性`;
+      card.appendChild(eb); card.classList.add('born'); card.style.setProperty('--ec', ELEMS[d.born].color);
+    }
     const cw = d.w * unit, ch = d.h * unit;
     const cv = document.createElement('canvas');
     const dpr = Math.min(3, (window.devicePixelRatio || 1) * stageK);
