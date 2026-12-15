@@ -30,8 +30,8 @@ function talNewIcon(c) {
   return `ti_${c.sector}1`;
 }
 const TAL_SECTOR = { ICE: { el: 'ice', a: 240 }, POI: { el: 'poison', a: 300 }, CUR: { el: 'curse', a: 0 }, FIR: { el: 'fire', a: 60 }, BLT: { el: 'bolt', a: 120 } };
-const TAL_R = [0, 3.0, 6.0, 9.2, 11.0, 12.8, 14.6, 16.3]; // 第 0～6 圈的半徑（一格約 1）。工單18：整體拉開 1.35 倍，價錢字不再壓到隔壁
-const TAL_GAP = 1.6; // 工單18：同一圈兩格中心最少隔多遠（格子 0.8＋價錢字的寬度）
+// 工單28：新加的格子照路線決定顏色、圖示那一類
+const TALENT_COLOR_ROUTE_SECTOR = { fire: 'fire', ice: 'ice', poison: 'poison', bolt: 'bolt', curse: 'curse', weak: 'weak', key: 'weak', ctl: 'ctl' };
 const TALENT_BOARD = (() => {
   const cells = [], byId = new Map();
   for (const line of TALENT_ROWS.trim().split('\n')) {
@@ -46,11 +46,21 @@ const TALENT_BOARD = (() => {
     const c = { id, ring: Number(ring), branch, def: { id, name, say, eff }, cost: Number(cost), links: links.split('/').filter(Boolean), later, todo, nb: [] };
     cells.push(c); byId.set(id, c);
   }
+  // 工單28：排版工具新加的格子（還沒有效果程式：標「新效果待做」，畫灰色虛框、點不了）
+  const D = typeof TALENT_DATA !== 'undefined' && TALENT_DATA ? TALENT_DATA : null;
+  const RT = new Map(((D && D.routes) || []).map(r => [r.id, r]));
+  for (const a of (D && D.added) || []) {
+    if (byId.has(a.id)) continue;
+    const R = RT.get(a.route) || {}, ring = Number(a.ring) || 1;
+    const c = { id: a.id, ring, branch: `${R.name || a.route}/新加`, def: { id: a.id, name: a.name || '新天賦', say: a.say || '', eff: {} }, cost: (D.ringCost || [])[ring] || 0, links: (a.links || []).filter(n => n !== a.id), later: [], todo: ['新效果待做'], nb: [], added: true };
+    cells.push(c); byId.set(c.id, c);
+  }
   // 連線：兩邊任何一邊寫了就算連著
   for (const c of cells) for (const n of c.links) { const o = byId.get(n); if (!o) continue; if (!c.nb.includes(n)) c.nb.push(n); if (!o.nb.includes(c.id)) o.nb.push(c.id); }
   // 分類、顏色、圖示
   for (const c of cells) {
     const pre = c.id.replace(/[0-9a-c]+$/, '');
+    if (c.added) { const r = (D.cells[c.id] || D.added.find(a => a.id === c.id) || {}).route; c.sector = TALENT_COLOR_ROUTE_SECTOR[r] || 'inner'; c.icon = (RT.get(r) || {}).icon || 'ic_gear'; continue; }
     if (c.id === 'T000') { c.sector = 'core'; c.icon = 'ic_weapon'; }
     else if (TAL_SECTOR[pre]) { c.sector = TAL_SECTOR[pre].el; c.icon = `ic_${c.sector}`; }
     else if (pre === 'C') c.sector = 'combo';
@@ -69,81 +79,37 @@ const TALENT_BOARD = (() => {
     c.combo = [M[t[0]] || 'curse', M[t[t.length - 1]]]; c.icon = `ic_${c.combo[0]}`;
   }
   // 工單27：美術單03 天賦圖示（A125～A129 切成 ti_*.png，36 個）照格子的效果換上；對不到的格子照舊用 ic_*
-  for (const c of cells) { const t = talNewIcon(c); if (t) c.icon = t; }
-  // ---- 位置 ----
-  const ang = new Map(), rad = new Map(), fixed = new Set();
-  const fix = (id, a, r) => { if (!byId.has(id)) return; ang.set(id, a); rad.set(id, r); fixed.add(id); };
-  fix('T000', 0, 0);
-  for (const [pre, S] of Object.entries(TAL_SECTOR)) {
-    const t = S.a, P = n => `${pre}${String(n).padStart(2, '0')}`;
-    // 工單18：照「弧長」排（不是照角度），每格左右間隔 TAL_GAP；外兩圈跟第 5 圈同一條放射線，排起來是對齊的
-    const at = (n, u, ring) => fix(P(n), t + (u * TAL_GAP / TAL_R[ring]) * 180 / Math.PI, TAL_R[ring]);
-    at(1, 0, 3); at(2, -1, 3); at(3, 1, 3);
-    at(4, 0, 4); at(5, -1, 4); at(6, 1, 4);
-    at(7, -0.5, 5); at(8, -1.5, 5); at(11, 0.5, 5); at(12, 1.5, 5);
-    at(9, -0.5, 6); at(10, -1.5, 6); at(13, 0.5, 6); at(14, 1.5, 6);
+  for (const c of cells) { if (c.added) continue; const t = talNewIcon(c); if (t) c.icon = t; }
+  // ---- 工單28：路線、大／小、改過的字、位置都照 talentlib/talents.js（talentlab.html 匯出的） ----
+  // 效果數字和價錢照舊只看 balance.js；路線沒寫到的格子歸「其他」
+  for (const c of cells) {
+    const o = (D && D.cells && D.cells[c.id]) || (D && D.added && D.added.find(a => a.id === c.id)) || {};
+    c.route = o.route || c.sector;
+    c.big = !!o.big;
+    if (o.name) c.def.name = o.name;
+    if (o.say) c.def.say = o.say;
+    if (o.pos) c.manual = o.pos;
   }
-  fix('C01', 270, TAL_R[6]); fix('C02', 330, TAL_R[6]); fix('C03', 30, TAL_R[6]); fix('C04', 90, TAL_R[6]); fix('C05', 180, TAL_R[7]);
-  // 削弱格：單數章一條（左下）、雙數章一條（右下），同一圈有幾格就左右排開
-  for (const [odd, base] of [[1, 166], [0, 194]]) {
-    const arm = cells.filter(c => c.sector === 'weak' && (c.chapter % 2 === 1) === !!odd);
-    const byRing = {};
-    for (const c of arm) (byRing[c.ring] = byRing[c.ring] || []).push(c);
-    for (const [r, list] of Object.entries(byRing)) {
-      const R = TAL_R[r], d = (TAL_GAP / R) * 180 / Math.PI;
-      list.forEach((c, j) => fix(c.id, base + (odd ? -1 : 1) * (j - (list.length - 1) / 2) * d, R));
-    }
+  const libCells = cells.map(c => ({ id: c.id, ring: c.ring, route: c.route, big: c.big, links: c.links, pos: c.manual || null }));
+  let pos = D && D.layout && D.layout.pos, bends = D && D.layout && D.layout.bends;
+  if (!pos || cells.some(c => !pos[c.id]) || typeof TALENTLIB === 'undefined') {
+    // 資料裡沒有排好的位置（例如工具新加了格子還沒重排）：當場排一次
+    const out = typeof TALENTLIB !== 'undefined' ? TALENTLIB.layout(libCells, (D && D.routes) || []) : { pos: {}, bends: {} };
+    pos = out.pos; bends = out.bends;
   }
-  // 其他格（內圈、機率操控、武器上限）：放在連到的格子的平均方向；每一圈再互相推開（所有格都可以稍微移動）
-  const target = new Map(ang);
-  const free = cells.filter(c => !fixed.has(c.id));
-  free.filter(c => c.ring === 1).forEach((c, i) => ang.set(c.id, i * 60));
-  for (const c of free) { if (!ang.has(c.id)) ang.set(c.id, 0); rad.set(c.id, TAL_R[c.ring]); }
-  const xy = id => { const a = ang.get(id) * Math.PI / 180, r = rad.get(id); return [r * Math.sin(a), -r * Math.cos(a)]; };
-  const rings = {};
-  for (const c of cells) if (c.id !== 'T000') (rings[rad.get(c.id)] = rings[rad.get(c.id)] || []).push(c);
-  for (let it = 0; it < 60; it++) {
-    for (const [id, a] of target) if (id !== 'T000') ang.set(id, a);
-    for (const c of free) {
-      let sx = 0, sy = 0;
-      for (const n of c.nb) { if (n === 'T000') continue; const [x, y] = xy(n); const r = Math.hypot(x, y) || 1; sx += x / r; sy += y / r; }
-      if (sx || sy) ang.set(c.id, (Math.atan2(sx, -sy) * 180 / Math.PI + 360) % 360);
-    }
-    for (const [R, list0] of Object.entries(rings)) {
-      const list = list0.slice();
-      if (list.length < 2) continue;
-      const g = (TAL_GAP / Number(R)) * 180 / Math.PI;
-      for (let k = 0; k < 120; k++) {
-        list.sort((a, b) => ang.get(a.id) - ang.get(b.id));
-        let moved = false;
-        for (let i = 0; i < list.length; i++) {
-          const a = list[i], b = list[(i + 1) % list.length];
-          const d = (ang.get(b.id) - ang.get(a.id) + 360) % 360;
-          if (d >= g) continue;
-          // 工單18：固定位置的格不動，只推自由格（以前兩邊各推一半，固定格下一輪又拉回來，FIR01／CTL04 才會疊在一起）
-          const fa = fixed.has(a.id), fb = fixed.has(b.id), need = g - d + 0.01;
-          const ma = fa && !fb ? 0 : fb && !fa ? need : need / 2, mb = need - ma;
-          ang.set(a.id, (ang.get(a.id) - ma + 360) % 360);
-          ang.set(b.id, (ang.get(b.id) + mb) % 360);
-          moved = true;
-        }
-        if (!moved) break;
-      }
-    }
+  for (const c of cells) if (c.manual) pos[c.id] = c.manual;
+  if (typeof TALENTLIB !== 'undefined' && (!bends || cells.some(c => c.manual))) bends = TALENTLIB.routeEdges(libCells, pos).bends;
+  let maxR = 0;
+  for (const c of cells) { const p = pos[c.id] || [0, 0]; c.px = p[0]; c.py = p[1]; maxR = Math.max(maxR, Math.hypot(c.px, c.py)); }
+  // 每條線的走法（PCB 走線：一段直的＋一段 45 度斜的；點列是盤面座標）
+  const lines = [];
+  for (const c of cells) for (const n of c.nb) {
+    if (n < c.id) continue;
+    const o = byId.get(n), k = c.id < n ? c.id + '|' + n : n + '|' + c.id;
+    const pts = typeof TALENTLIB !== 'undefined' ? TALENTLIB.path([c.px, c.py], [o.px, o.py], (bends || {})[k] || 'a') : [[c.px, c.py], [o.px, c.py], [o.px, o.py]];
+    lines.push({ a: c.id, b: n, pts });
   }
-  // 工單18：最後再檢查一次：自由格如果還跟別格太近（夾在兩個固定格中間推不開），就往兩邊找最近的空位放
-  for (const [R, list] of Object.entries(rings)) {
-    const g = (TAL_GAP / Number(R)) * 180 / Math.PI, placed = list.filter(c => fixed.has(c.id)).map(c => ang.get(c.id));
-    const ok = a => placed.every(b => { const d = Math.abs(((a - b) % 360 + 540) % 360 - 180); return d >= g - 0.01; });
-    for (const c of list.filter(c => !fixed.has(c.id)).sort((a, b) => ang.get(a.id) - ang.get(b.id))) {
-      const a0 = ang.get(c.id);
-      let best = a0;
-      for (let s = 0; s <= 180; s += 0.5) { if (ok(a0 + s)) { best = a0 + s; break; } if (ok(a0 - s)) { best = a0 - s; break; } }
-      best = (best + 360) % 360; ang.set(c.id, best); placed.push(best);
-    }
-  }
-  for (const c of cells) { const [x, y] = xy(c.id); c.px = x; c.py = y; }
-  return { cells, byId };
+  return { cells, byId, lines, maxR, routes: (D && D.routes) || [] };
 })();
 const TALENT_COLOR = { fire: '#ff7a2e', ice: '#7fd8ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#c06bff', inner: '#cfc6e6', core: '#f3ead7', weak: '#ff8a9a', ctl: '#e8eef5', combo: '#ffffff' };
 const TALENT_SECTOR_NAME = { fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', inner: '內圈', core: '起點', weak: '削弱', ctl: '機率操控', combo: '組合' };
@@ -201,7 +167,7 @@ function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && ME
 // 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
 function canReach(id) {
   const c = TALENT_BOARD.byId.get(id);
-  if (!c || isLit(id) || !isSeen(id) || ultLocked(id)) return false;
+  if (!c || c.added || isLit(id) || !isSeen(id) || ultLocked(id)) return false; // 工單28：新加還沒做效果的格子點不了
   return c.nb.some(isLit);
 }
 function lightTalent(id) {
@@ -390,23 +356,24 @@ function talZoom(f) {
 }
 function talScale() { return talRect().width / TV.W; }
 function talClamp() {
-  const lim = TV.S * 15.5 * TV.k; // 工單18：盤面拉開了，可以拖的範圍跟著放大
+  const lim = TV.S * (TALENT_BOARD.maxR + 1.5) * TV.k; // 工單28：可以拖的範圍照盤面實際大小
   TV.x = Math.max(-lim, Math.min(lim, TV.x));
   TV.y = Math.max(-lim, Math.min(lim, TV.y));
 }
 function talPos(c) { return { x: TV.W / 2 + TV.x + c.px * TV.S * TV.k, y: TV.H / 2 + TV.y + c.py * TV.S * TV.k }; }
 const TAL_NODE = 0.4; // 一格的半徑（一圈約 1）
+// 工單28：大天賦大一號（跟 talentlib/lab.js 的 rBig 一樣：0.55／0.4）
+function talNodeK(c) { return c.id === 'T000' ? 1.3 : c.big ? 1.375 : 1; }
 function talTap(cx, cy) {
   const sc = talScale(), r = talRect();
   const x = (cx - r.left) / sc, y = (cy - r.top) / sc;
   let best = null, bd = 1e9;
   for (const c of TALENT_BOARD.cells) {
-    if (!isSeen(c.id)) continue;
-    const p = talPos(c), d = Math.hypot(p.x - x, p.y - y);
+    const p = talPos(c), d = Math.hypot(p.x - x, p.y - y) / talNodeK(c); // 工單28：蓋著的格子也點得到（看是哪一類），大天賦好點一點
     if (d < bd) { bd = d; best = c; }
   }
   TV.sel = best && bd < TV.S * TV.k * TAL_NODE * 1.35 ? best.id : null;
-  if (TV.sel) talDotSeen(TV.sel);
+  if (TV.sel && isSeen(TV.sel)) talDotSeen(TV.sel);
   if (TV.sel && talNextRun(TV.sel)) toast('這格是這局中點的：下一局生效'); // 工單23
   renderTalCard();
   talKeepVisible();
@@ -423,24 +390,12 @@ function talKeepVisible() {
   const need = p.y + TV.S * TV.k * 0.9 - cardTop;
   if (need > 0) TV.ty = TV.y - need;
 }
-function talCellColor(c) { return c.sector === 'combo' ? TALENT_COLOR[c.combo[0]] : TALENT_COLOR[c.sector]; }
+// 工單28：顏色照路線（talentlib/talents.js）：火橘紅、冰淡藍、毒綠、雷黃、詛咒紫、削弱粉紅、內圈／按鍵淡灰紫、機率操控銀白；組合格雙色
+const TAL_ROUTE = new Map(TALENT_BOARD.routes.map(r => [r.id, r]));
+function talCellColor(c) { return c.sector === 'combo' && c.combo ? TALENT_COLOR[c.combo[0]] : (TAL_ROUTE.get(c.route) || {}).color || TALENT_COLOR[c.sector]; }
+function talRouteName(c) { return (TAL_ROUTE.get(c.route) || {}).name || TALENT_SECTOR_NAME[c.sector] || ''; }
 // 工單16（挑款 A）：黑底、晶片節點、直角青色電路線；還沒探索的地方用沙塵迷霧蓋住
 // 終極天賦在迷霧裡透出一圈發光的輪廓（看不到內容）；揭開後標「通關後解鎖」
-const TAL_LOOK = { line: '#3f9aa6', lineOn: '#35e0e8', lineW: 2.0, lineOnW: 3.2, glowW: 10, // 工單29：沒點亮的線調亮成看得清楚的暗青、線加粗；點亮的線更亮、光暈更寬
-   node: '#111821', nodeOn: '#14323a', edge: '#2c3850', fog: [170, 140, 90] };
-let talNoise = null;
-function talNoisePattern(ctx) {
-  if (talNoise) return talNoise;
-  const n = document.createElement('canvas'); n.width = n.height = 96;
-  const g = n.getContext('2d'), im = g.createImageData(96, 96);
-  for (let i = 0; i < im.data.length; i += 4) {
-    const v = Math.random();
-    im.data[i] = TAL_LOOK.fog[0] + v * 40 - 20; im.data[i + 1] = TAL_LOOK.fog[1] + v * 34 - 17; im.data[i + 2] = TAL_LOOK.fog[2] + v * 26 - 13; im.data[i + 3] = 215 + v * 40;
-  }
-  g.putImageData(im, 0, 0);
-  talNoise = ctx.createPattern(n, 'repeat');
-  return talNoise;
-}
 // 晶片節點：圓角方塊＋四邊小針腳
 function talChip(ctx, x, y, r, fill, stroke, lw) {
   const k = TV.k, pin = r * 0.28;
@@ -460,8 +415,8 @@ function talChip(ctx, x, y, r, fill, stroke, lw) {
 }
 /* 工單19（挑款 4 接進遊戲）：①未點亮 B（去色、亮了用流派顏色發光）②通電 C（閃電沿線劈過去，之後淡淡的光像霧散開，沒有光圈）
    ③外框「六角形晶片」（邊上針腳、中間晶片紋路）；有舊六角框的圖示改用裁掉框的 tc_*.png
-   ⑤底圖玻璃基板：等美術交圖，檔名填進 TAL_GLASS_ART 就會換（現在是 null，照舊黑底格線） */
-const TAL_GLASS_ART = null;
+   ⑤底圖玻璃基板：工單28 接上 A114（素材編號表：玻璃基板，天賦盤底圖，可無縫重複；背包武器格也用它） */
+const TAL_GLASS_ART = 'A114';
 const TAL_CROP_ICON = { ic_fire: 'tc_fire', ic_ice: 'tc_ice', ic_bolt: 'tc_bolt', ic_poison: 'tc_poison', ic_curse: 'tc_curse', ic_weapon: 'tc_weapon', ic_life: 'tc_life' };
 const talGrayCache = new Map(), talGlowCache = new Map();
 function talIcon(name) { const k = TAL_CROP_ICON[name]; return (k && typeof artImg === 'function' && artImg(k)) || (typeof artImg === 'function' ? artImg(name) : null); }
@@ -547,73 +502,118 @@ function talFrame(ctx, x, y, r, mode, col) {
   ctx.restore();
   return true;
 }
-// ② 通電 C：從 from 格沿著直角線劈一道閃電到新格（0～0.45 秒），之後淡淡的光像霧慢慢散開（～1.6 秒）
+// 工單28：天賦盤外觀的數字在 fxlib/game/talent.js（總控制台調）；沒載入就用這份
+function talLook() { return (typeof FXLIB !== 'undefined' && FXLIB.talent && FXLIB.talent.P) || TAL_LOOK_DEF; }
+const TAL_LOOK_DEF = { bg: { tile: 7, tint: '#0d2340', tintA: 0.42 }, line: { off: '#3f9aa6', on: '#35e0e8', edge: '#071318', hi: '#d8fbff', w: 2.0, wOn: 3.2, glow: 13, glowA: 0.5, pad: 2.4, hiA: 0.35 },
+  cover: { glow: 1.25, glowR: 2.6, hexA: 0.6, qA: 0.85, lineA: 0.3, gold: '#ffd76a', goldA: 0.85 }, sand: { tileK: 6, a: 0.95, dark: 0.42, waveA: 1, grains: 4 }, legend: true };
+function talPt(p) { return [TV.W / 2 + TV.x + p[0] * TV.S * TV.k, TV.H / 2 + TV.y + p[1] * TV.S * TV.k]; }
+// 沿著點列走 s 的距離在哪裡（閃電用）
+function talAlong(pts, s) {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const a = pts[i], b = pts[i + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (s <= L || i + 2 === pts.length) { const t = L ? Math.min(1, s / L) : 1; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, (b[0] - a[0]) / (L || 1), (b[1] - a[1]) / (L || 1)]; }
+    s -= L;
+  }
+  const e = pts[pts.length - 1]; return [e[0], e[1], 1, 0];
+}
+function talLineOf(a, b) { return TALENT_BOARD.lines.find(l => (l.a === a && l.b === b) || (l.a === b && l.b === a)); }
+// ② 通電 C：從 from 格沿著走線劈一道閃電到新格（0～0.45 秒），之後淡淡的光像霧慢慢散開（～1.6 秒）
 function talPowerFx(ctx) {
   const G = TV.glow;
   if (!G) return;
   const el = (performance.now() - G.t) / 1000;
   if (el > 1.7) { TV.glow = null; return; }
   const c = TALENT_BOARD.byId.get(G.id), col = talCellColor(c), q = talPos(c), k = TV.k;
-  const fromC = G.from && TALENT_BOARD.byId.get(G.from);
-  if (fromC && el < 0.6) {
-    const p = talPos(fromC), L1 = Math.abs(q.x - p.x), L = L1 + Math.abs(q.y - p.y), d = Math.min(1, el / 0.45) * L;
-    const at = s => s <= L1 ? [p.x + Math.sign(q.x - p.x) * s, p.y] : [q.x, p.y + Math.sign(q.y - p.y) * (s - L1)];
-    const seed = Math.floor(performance.now() / 50);
+  const ln = G.from && talLineOf(G.from, G.id);
+  if (ln && el < 0.6) {
+    let pts = ln.pts.map(talPt); if (ln.a !== G.from) pts = pts.reverse();
+    let L = 0; for (let i = 0; i + 1 < pts.length; i++) L += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    const d = Math.min(1, el / 0.45) * L, seed = Math.floor(performance.now() / 50);
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const [w, a, cc] of [[5 * k, 0.25, col], [1.8 * k, 1, '#fff6c0']]) {
-      ctx.beginPath(); ctx.moveTo(p.x, p.y);
-      for (let s = 8 * k; s < d; s += 8 * k) { const [x, y] = at(s), j = (Math.sin((s + seed * 13.1) * 12.9898) * 43758.5453 % 1) * 7 * k; ctx.lineTo(x + (s <= L1 ? 0 : j), y + (s <= L1 ? j : 0)); }
-      const e = at(d); ctx.lineTo(e[0], e[1]);
+      ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let s = 8 * k; s < d; s += 8 * k) { const [x, y, ux, uy] = talAlong(pts, s), j = (Math.sin((s + seed * 13.1) * 12.9898) * 43758.5453 % 1) * 7 * k; ctx.lineTo(x - uy * j, y + ux * j); }
+      const e = talAlong(pts, d); ctx.lineTo(e[0], e[1]);
       ctx.globalAlpha = a * (el < 0.45 ? 1 : 1 - (el - 0.45) / 0.15); ctx.strokeStyle = cc; ctx.lineWidth = w; ctx.stroke();
     }
     ctx.restore();
   }
   if (el > 0.4) { // 淡色光，像霧一樣變大、變淡
-    const f = (el - 0.4) / 1.3, R = TV.S * k * TAL_NODE * (1.4 + f * 2.6);
+    const f = (el - 0.4) / 1.3, R = TV.S * k * TAL_NODE * talNodeK(c) * (1.4 + f * 2.6);
     ctx.save(); ctx.globalAlpha = 0.55 * (1 - f) * Math.min(1, f * 6);
     const g = talGlow(col); ctx.drawImage(g, q.x - R, q.y - R, R * 2, R * 2);
     ctx.globalAlpha *= 0.6; ctx.drawImage(g, q.x - R * 0.7 + Math.sin(el * 3) * R * 0.15, q.y - R * 0.9, R * 1.6, R * 1.6);
     ctx.restore();
   }
 }
+// 質感 C：金屬走線（深色外緣＋金屬本體＋細亮線）＋轉角焊點；點亮的外面一圈強光
+function talTrace(ctx, pts, on, a) {
+  const L = talLook().line, k = TV.k;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.globalAlpha = a;
+  if (on) { ctx.strokeStyle = `rgba(80,240,255,${L.glowA})`; ctx.lineWidth = L.glow * k; ctx.stroke(); ctx.globalAlpha = a * 0.5; ctx.lineWidth = L.glow * 0.5 * k; ctx.stroke(); ctx.globalAlpha = a; }
+  const w = (on ? L.wOn : L.w) * k;
+  ctx.strokeStyle = L.edge; ctx.lineWidth = w + 2 * k; ctx.stroke();
+  ctx.strokeStyle = on ? L.on : L.off; ctx.lineWidth = w; ctx.stroke();
+  ctx.globalAlpha = a * (on ? 0.9 : L.hiA); ctx.strokeStyle = L.hi; ctx.lineWidth = Math.max(0.6, w * 0.3); ctx.stroke();
+  ctx.globalAlpha = a;
+  for (let i = 1; i + 1 < pts.length; i++) { // 轉角焊點：外圈深色、裡面金屬、中間一個小孔
+    const [x, y] = pts[i], r = L.pad * k * (on ? 1.15 : 1);
+    ctx.fillStyle = L.edge; ctx.beginPath(); ctx.arc(x, y, r + k, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = on ? L.on : L.off; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = on ? '#effeff' : L.edge; ctx.beginPath(); ctx.arc(x, y, r * 0.38, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+// 組合格：框外一圈六角形，一半一個屬性色
+function talHalfHex(ctx, x, y, r, c1, c2, lw, a) {
+  const pts = []; for (let k = 0; k < 6; k++) { const t = Math.PI / 6 + k * Math.PI / 3; pts.push([x + Math.cos(t) * r, y + Math.sin(t) * r]); }
+  ctx.save(); ctx.globalAlpha = a; ctx.lineWidth = lw; ctx.lineJoin = 'round';
+  // 頂點 k＝0 右下、1 下、2 左下、3 左上、4 上、5 右上 → 左半 1→2→3→4、右半 4→5→0→1
+  for (const [col, seq] of [[c1, [1, 2, 3, 4]], [c2, [4, 5, 0, 1]]]) { ctx.strokeStyle = col; ctx.beginPath(); seq.forEach((i, j) => j ? ctx.lineTo(pts[i][0], pts[i][1]) : ctx.moveTo(pts[i][0], pts[i][1])); ctx.stroke(); }
+  ctx.restore();
+}
 function drawTalents() {
   if (!talCtx) return;
-  const ctx = talCtx, now = performance.now() / 1000;
+  const ctx = talCtx, now = performance.now() / 1000, LK = talLook();
   const dpr = Math.min(3, (window.devicePixelRatio || 1) * (typeof stageK !== 'undefined' ? stageK : 1));
   if (talCv.width !== Math.round(TV.W * dpr) || talCv.height !== Math.round(TV.H * dpr)) { talCv.width = Math.round(TV.W * dpr); talCv.height = Math.round(TV.H * dpr); }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, TV.W, TV.H);
   const S = TV.S * TV.k, R = S * TAL_NODE;
-  // 黑底＋淡淡的電路板格線：用 CSS 背景畫（#talCanvas），這裡只跟著拖動、縮放挪位置，不用每格重畫
-  const gs = S * 0.5, o = talPos({ px: 0, py: 0 });
-  const bgk = `${gs.toFixed(2)}|${o.x.toFixed(1)}|${o.y.toFixed(1)}`;
-  if (talCv.dataset.bg !== bgk) { talCv.dataset.bg = bgk; talCv.style.backgroundSize = `${gs}px ${gs}px`; talCv.style.backgroundPosition = `${o.x}px ${o.y}px`; }
-  // 連線：直角電路線（先橫再直）；兩格都看得到才畫；兩格都點亮是亮青色
-  ctx.lineJoin = 'miter';
-  for (const c of TALENT_BOARD.cells) {
-    if (!isSeen(c.id)) continue;
-    const p = talPos(c);
-    for (const n of c.nb) {
-      if (n < c.id || !isSeen(n)) continue;
-      const q = talPos(TALENT_BOARD.byId.get(n));
-      const hotId = TV.glow && (performance.now() - TV.glow.t) < 450 ? TV.glow.id : null; // 工單19：閃電劈到之前，新格那條線先不亮
-      const both = isLit(c.id) && isLit(n) && c.id !== hotId && n !== hotId;
-      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, p.y); ctx.lineTo(q.x, q.y);
-      if (both) { ctx.strokeStyle = 'rgba(80,240,255,.32)'; ctx.lineWidth = TAL_LOOK.glowW * TV.k; ctx.stroke(); } // 光暈（不用 shadowBlur，手機比較不卡）
-      ctx.strokeStyle = both ? TAL_LOOK.lineOn : TAL_LOOK.line;
-      ctx.lineWidth = (both ? TAL_LOOK.lineOnW : TAL_LOOK.lineW) * TV.k;
-      ctx.stroke();
-      if (both) { ctx.fillStyle = TAL_LOOK.lineOn; ctx.beginPath(); ctx.arc(q.x, p.y, 2.2 * TV.k, 0, Math.PI * 2); ctx.fill(); } // 轉角的焊點
-    }
+  // 底板：A114 玻璃基板＋一層深藍（CSS 背景畫，這裡只跟著拖動、縮放挪位置）
+  const gs = S * LK.bg.tile, o = talPos({ px: 0, py: 0 });
+  const bgk = `${gs.toFixed(2)}|${o.x.toFixed(1)}|${o.y.toFixed(1)}|${LK.bg.tint}|${LK.bg.tintA}`;
+  if (talCv.dataset.bg !== bgk) {
+    talCv.dataset.bg = bgk;
+    const t = LK.bg.tint.replace('#', ''), rgb = [0, 2, 4].map(i => parseInt(t.slice(i, i + 2), 16)).join(',');
+    talCv.style.backgroundImage = `linear-gradient(rgba(${rgb},${LK.bg.tintA}), rgba(${rgb},${LK.bg.tintA})), url(img/${TAL_GLASS_ART}.webp?v=${typeof ART_V !== 'undefined' ? ART_V : ''})`;
+    talCv.style.backgroundSize = `100% 100%, ${gs}px ${gs}px`; talCv.style.backgroundPosition = `0 0, ${o.x}px ${o.y}px`;
+  }
+  // 走線：兩格都揭開才畫在這裡（蓋著的那些淡淡畫在沙上面，見 drawTalFog）
+  const hotId = TV.glow && (performance.now() - TV.glow.t) < 450 ? TV.glow.id : null; // 工單19：閃電劈到之前，新格那條線先不亮
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (const ln of TALENT_BOARD.lines) {
+    if (!isSeen(ln.a) || !isSeen(ln.b)) continue;
+    const both = isLit(ln.a) && isLit(ln.b) && ln.a !== hotId && ln.b !== hotId;
+    talTrace(ctx, ln.pts.map(talPt), both, 1);
   }
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
     const p = talPos(c);
-    if (p.x < -R * 2 || p.y < -R * 2 || p.x > TV.W + R * 2 || p.y > TV.H + R * 2) continue;
+    if (p.x < -R * 3 || p.y < -R * 3 || p.x > TV.W + R * 3 || p.y > TV.H + R * 3) continue;
     const lit = isLit(c.id), reach = canReach(c.id), col = talCellColor(c), lock = ultLocked(c.id);
-    const r = (c.id === 'T000' ? R * 1.3 : R) * 1.02; // 六角形比方塊瘦，半徑放大一點
+    const r = R * talNodeK(c) * 1.02; // 六角形比方塊瘦，半徑放大一點；工單28：大天賦大一號
     const hot = TV.glow && TV.glow.id === c.id && (performance.now() - TV.glow.t) < 450; // 閃電還沒劈到：先畫成還沒亮
-    const on = lit && !hot, ccol = c.id === 'T000' ? TAL_LOOK.lineOn : col;
+    const on = lit && !hot, ccol = c.id === 'T000' ? LK.line.on : col;
+    if (c.big && !on) { ctx.globalAlpha = 0.45; const gr = r * 2.2; ctx.drawImage(talGlow(col), p.x - gr, p.y - gr, gr * 2, gr * 2); ctx.globalAlpha = 1; } // 大天賦：還沒點也淡淡發光
+    if (c.added) { // 工單28：工具新加、還沒有效果程式的格子：灰色虛框＋「待做」
+      ctx.save(); ctx.setLineDash([4 * TV.k, 3 * TV.k]); ctx.strokeStyle = '#9aa1ad'; ctx.lineWidth = 1.6 * TV.k; ctx.fillStyle = 'rgba(30,34,42,.85)';
+      talHexPath(ctx, p.x, p.y, r); ctx.fill(); ctx.stroke(); ctx.restore();
+      if (TV.k >= 0.6) { ctx.font = `900 ${Math.round(8 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#c9ced6'; ctx.fillText('待做', p.x, p.y); }
+      if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; talHexPath(ctx, p.x, p.y, r + 5); ctx.stroke(); }
+      continue;
+    }
     if (on) {
       const gr = r * 2.3; ctx.drawImage(talGlow(ccol), p.x - gr, p.y - gr, gr * 2, gr * 2); // ① B：亮了用流派顏色發光
       if (!talFrame(ctx, p.x, p.y, r, 'on', ccol)) talHexChip(ctx, p.x, p.y, r, '#1a1424', ccol, 2.4 * TV.k, ccol, ccol);
@@ -622,14 +622,15 @@ function drawTalents() {
       if (!talFrame(ctx, p.x, p.y, r, 'reach', col)) talHexChip(ctx, p.x, p.y, r, '#14161c', col, 1.6 * TV.k, '#556070', '#3a4450');
       ctx.globalAlpha = 1;
     } else if (!talFrame(ctx, p.x, p.y, r, 'off', lock ? '#b8902a' : null)) talHexChip(ctx, p.x, p.y, r, '#14161c', lock ? '#b8902a' : '#2e3440', 1.2 * TV.k, '#2a2e36', null);
+    if (c.big) { ctx.save(); ctx.globalAlpha = on ? 1 : 0.85; ctx.strokeStyle = on ? '#fff6d0' : col; ctx.lineWidth = 2.2 * TV.k; talHexPath(ctx, p.x, p.y, r * 1.06); ctx.stroke(); ctx.restore(); } // 大天賦：框更亮
     // 流派小色點（沒亮的時候去色，看這顆知道是哪一派）
     if (c.id !== 'T000' && !on) { ctx.fillStyle = col; ctx.globalAlpha = reach ? 0.8 : 0.45; ctx.beginPath(); ctx.arc(p.x - r * 0.62, p.y - r * 0.62, 2.2 * TV.k, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
-    if (c.sector === 'combo') { ctx.strokeStyle = TALENT_COLOR[c.combo[1]]; ctx.globalAlpha = on ? 1 : 0.5; ctx.lineWidth = 1.4 * TV.k; talHexPath(ctx, p.x, p.y, r + 5 * TV.k); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (c.sector === 'combo' && c.combo) talHalfHex(ctx, p.x, p.y, r + 5 * TV.k, TALENT_COLOR[c.combo[0]], TALENT_COLOR[c.combo[1]], 2 * TV.k, on ? 1 : 0.6); // 工單28：組合格雙色框
     const im = talIcon(c.icon);
     if (im) {
       ctx.globalAlpha = on ? 1 : reach ? 0.6 : 0.25;
       const cut = artImg(TAL_FRAME.art) && talIconCut(c.icon, im, !on); // 工單26：有舊框的圖示裁掉舊框、放大填滿新框內圈
-      if (cut) { const R = r * TAL_FRAME.innerK * TAL_ICON_FILL; ctx.drawImage(cut, p.x - R, p.y - R, R * 2, R * 2); }
+      if (cut) { const R2 = r * TAL_FRAME.innerK * TAL_ICON_FILL; ctx.drawImage(cut, p.x - R2, p.y - R2, R2 * 2, R2 * 2); }
       else {
         const src = on ? im : talGray(c.icon, im), is = r * 1.28;
         const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is);
@@ -662,21 +663,43 @@ function drawTalents() {
       ctx.fillStyle = '#9fe8ff'; ctx.fillText(txt, p.x, ty);
     }
     if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; talHexPath(ctx, p.x, p.y, r + 5); ctx.stroke(); }
-    ctx.restore();
   }
   talPowerFx(ctx);
   drawTalFog(ctx, now, dpr);
 }
-// 沙塵迷霧：整張蓋上沙色雜訊，已揭開的格子周圍挖洞；終極天賦在霧裡透出發光的輪廓
-// 霧只在「揭開的格子變了／縮放變了」時重畫一次（畫在盤面座標、低解析度），拖動時只是挪位置，手機比較不卡
+// 細沙（A115）：還沒揭開的地方整片蓋住；已揭開的格子周圍挖洞。沒有圖就用沙色雜訊
 const talFog = { cv: null, key: '', ox: 0, oy: 0, fk: 0.5 };
+let talNoise = null, talSandPat = { key: '', pat: null };
+function talSandPattern(g, size) {
+  const im = typeof artImg === 'function' ? artImg('A115') : null;
+  if (!im) return talNoisePattern(g);
+  const n = Math.max(16, Math.round(size)), key = n + '|' + talLook().sand.dark;
+  if (talSandPat.key === key && talSandPat.pat) return talSandPat.pat;
+  const cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const x = cv.getContext('2d'); x.drawImage(im, 0, 0, n, n);
+  x.fillStyle = `rgba(38,22,8,${talLook().sand.dark})`; x.fillRect(0, 0, n, n); // 壓暗一點，透出來的光才看得清楚
+  talSandPat = { key, pat: g.createPattern(cv, 'repeat') };
+  return talSandPat.pat;
+}
+function talNoisePattern(ctx) {
+  if (talNoise) return talNoise;
+  const n = document.createElement('canvas'); n.width = n.height = 96;
+  const g = n.getContext('2d'), im = g.createImageData(96, 96);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const v = Math.random();
+    im.data[i] = 170 + v * 40 - 20; im.data[i + 1] = 140 + v * 34 - 17; im.data[i + 2] = 90 + v * 26 - 13; im.data[i + 3] = 215 + v * 40;
+  }
+  g.putImageData(im, 0, 0);
+  talNoise = ctx.createPattern(n, 'repeat');
+  return talNoise;
+}
 function talFogBuild() {
-  const S = TV.S * TV.k, t = talState();
+  const S = TV.S * TV.k, t = talState(), LK = talLook();
   const sk = talSandK(performance.now() / 1000);
-  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}|${sk == null ? '' : Math.floor(Math.min(1, sk) * 40)}`;
+  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}|${sk == null ? '' : Math.floor(Math.min(1, sk) * 40)}|${LK.sand.a}|${LK.sand.dark}|${LK.sand.tileK}|${typeof artImg === 'function' && artImg('A115') ? 1 : 0}`;
   if (talFog.key === key && talFog.cv) return;
   talFog.key = key;
-  const lim = TV.S * 15.5 * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
+  const lim = TV.S * (TALENT_BOARD.maxR + 1.5) * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
   const fk = Math.min(0.5, 1000 / Math.max(hw, hh) / 2);
   if (!talFog.cv) talFog.cv = document.createElement('canvas');
   const cv = talFog.cv; cv.width = Math.ceil(hw * 2 * fk); cv.height = Math.ceil(hh * 2 * fk);
@@ -684,16 +707,17 @@ function talFogBuild() {
   const g = cv.getContext('2d');
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'source-over';
-  g.fillStyle = talNoisePattern(g); g.fillRect(0, 0, cv.width, cv.height);
+  g.clearRect(0, 0, cv.width, cv.height);
+  g.globalAlpha = LK.sand.a; g.fillStyle = talSandPattern(g, S * LK.sand.tileK * fk); g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1;
   g.globalCompositeOperation = 'destination-out';
-  const hole = S * 2.2 * fk; // 工單18：格子拉開了，揭霧的洞跟著大一點
+  const hole = S * 1.9 * fk; // 工單28：格子排得比較密，洞小一點（不要把旁邊蓋著的也挖開）
   const src = talSand && TALENT_BOARD.byId.get(talSand.from);
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
-    const x = (hw + c.px * S) * fk, y = (hh + c.py * S) * fk;
+    const x = (hw + c.px * S) * fk, y = (hh + c.py * S) * fk, hk = talNodeK(c);
     if (sk != null && sk < 1 && talSand.cells.includes(c.id)) { // 沙浪：從點亮的格子那邊往外推，洞一點一點撐開（邊緣不規則）
       const d = src ? Math.hypot(c.px - src.px, c.py - src.py) : 1, k = Math.max(0, Math.min(1, (sk - 0.1 * d) / 0.8));
-      const e = 1 - Math.pow(1 - k, 3), R = hole * e;
+      const e = 1 - Math.pow(1 - k, 3), R = hole * hk * e;
       if (R > 1) {
         g.fillStyle = '#000'; g.beginPath();
         for (let i = 0; i <= 36; i++) { const a = i / 36 * Math.PI * 2, rr = R * (0.8 + 0.2 * talSandHash(i + c.px * 13 + c.py * 7)); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.86); }
@@ -701,9 +725,9 @@ function talFogBuild() {
       }
       continue;
     }
-    const gr = g.createRadialGradient(x, y, hole * 0.45, x, y, hole);
+    const gr = g.createRadialGradient(x, y, hole * hk * 0.5, x, y, hole * hk);
     gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, hole, 0, Math.PI * 2); g.fill();
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, hole * hk, 0, Math.PI * 2); g.fill();
   }
   g.globalCompositeOperation = 'source-over';
 }
@@ -714,11 +738,11 @@ function drawTalFog(ctx0, now, dpr) {
     talFogLayer = document.createElement('canvas'); talFogLayer.id = 'talFog';
     talCv.insertAdjacentElement('afterend', talFogLayer);
   }
-  const W = TV.W, H = TV.H, S = TV.S * TV.k;
+  const W = TV.W, H = TV.H, S = TV.S * TV.k, LK = talLook(), CV = LK.cover;
   talFogBuild();
-  dpr = 1; // 霧本來就是模糊的沙塵，用 1 倍解析度就好（手機比較不卡）
+  dpr = Math.min(2, Math.max(1, dpr)); // 工單28：上面有「？」和六角形，解析度跟盤面一樣清楚（最多 2 倍）
   const sandOn = !!talSand;
-  const view = `${talFog.key}|${TV.x.toFixed(1)}|${TV.y.toFixed(1)}|${dpr}`;
+  const view = `${talFog.key}|${TV.x.toFixed(1)}|${TV.y.toFixed(1)}|${dpr}|${TV.sel}|${JSON.stringify(CV)}`;
   if (view === talFogView && !sandOn) return;
   talFogView = view;
   const L = talFogLayer;
@@ -730,40 +754,68 @@ function drawTalFog(ctx0, now, dpr) {
   // 只取畫面看得到的那一塊來畫
   const sx = (f.ox - cx) * f.fk, sy = (f.oy - cy) * f.fk;
   ctx.drawImage(f.cv, sx, sy, W * f.fk, H * f.fk, 0, 0, W, H);
-  // 終極天賦：還沒揭開時，在霧裡透出一圈發光的輪廓（幾層半透明的圈，不用 shadowBlur）
-  const R = S * TAL_NODE * 0.9, pulse = 1;
-  ctx.save();
-  ctx.strokeStyle = '#ffd76a';
-  for (const id of ULT_TALENTS) {
-    if (isSeen(id)) continue;
-    const c = TALENT_BOARD.byId.get(id);
-    if (!c) continue;
-    const p = talPos(c);
-    if (p.x < -R * 3 || p.y < -R * 3 || p.x > W + R * 3 || p.y > H + R * 3) continue;
-    ctx.globalAlpha = 0.12 + 0.12 * pulse; ctx.lineWidth = 10 * TV.k; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.45, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha = 0.5 + 0.4 * pulse; ctx.lineWidth = 2.2 * TV.k; ctx.beginPath(); ctx.arc(p.x, p.y, R * 1.35, 0, Math.PI * 2); ctx.stroke();
+  // 工單28「線看得到、內容先蓋著」：蓋著的路線淡淡畫在沙上面
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([5 * TV.k, 4 * TV.k]);
+  ctx.strokeStyle = LK.line.off; ctx.globalAlpha = CV.lineA; ctx.lineWidth = Math.max(1, 1.6 * TV.k);
+  for (const ln of TALENT_BOARD.lines) {
+    if (isSeen(ln.a) && isSeen(ln.b)) continue;
+    const pts = ln.pts.map(talPt);
+    if (pts.every(p => p[0] < -20 || p[0] > W + 20) || pts.every(p => p[1] < -20 || p[1] > H + 20)) continue;
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
   }
   ctx.restore();
+  // 沙下透光（挑款 B）：格子整個埋著，從沙底下透出流派顏色的光、隱約看到六角形和「？」；大天賦（和終極天賦）框大一號、發金光
+  const R = S * TAL_NODE;
+  for (const c of TALENT_BOARD.cells) {
+    if (isSeen(c.id)) continue;
+    const p = talPos(c), col = talCellColor(c), r = R * talNodeK(c) * 1.02, gold = c.big || isUlt(c.id);
+    if (p.x < -R * 4 || p.y < -R * 4 || p.x > W + R * 4 || p.y > H + R * 4) continue;
+    ctx.save();
+    // 先一層流派色的光（蓋在沙上，顏色看得清楚），中間再一點點加亮（像從沙底下透上來）
+    const gr = r * CV.glowR;
+    if (gold) { ctx.globalAlpha = CV.goldA * 0.35; const g2 = gr * 1.1; ctx.drawImage(talGlow(CV.gold), p.x - g2, p.y - g2, g2 * 2, g2 * 2); }
+    ctx.globalAlpha = Math.min(1, 0.8 * CV.glow); ctx.drawImage(talGlow(col), p.x - gr, p.y - gr, gr * 2, gr * 2);
+    if (CV.glow > 1) { ctx.globalAlpha = Math.min(1, 0.7 * (CV.glow - 1)); ctx.drawImage(talGlow(col), p.x - gr * 0.65, p.y - gr * 0.65, gr * 1.3, gr * 1.3); }
+    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.min(1, 0.22 * CV.glow); ctx.drawImage(talGlow(col), p.x - gr * 0.5, p.y - gr * 0.5, gr, gr);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = CV.hexA; ctx.strokeStyle = col; ctx.lineWidth = Math.max(1, 1.5 * TV.k); talHexPath(ctx, p.x, p.y, r); ctx.stroke();
+    if (gold) { ctx.globalAlpha = CV.goldA; ctx.strokeStyle = CV.gold; ctx.lineWidth = Math.max(1.2, 2.2 * TV.k); talHexPath(ctx, p.x, p.y, r * 1.12); ctx.stroke(); }
+    if (c.sector === 'combo' && c.combo) talHalfHex(ctx, p.x, p.y, r + 4 * TV.k, TALENT_COLOR[c.combo[0]], TALENT_COLOR[c.combo[1]], 1.6 * TV.k, CV.hexA);
+    if (TV.k >= 0.5) {
+      ctx.globalAlpha = CV.qA; ctx.font = `900 ${Math.round(r * 1.05)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(1.5, 2.5 * TV.k); ctx.strokeStyle = 'rgba(30,16,4,.8)'; ctx.strokeText('?', p.x, p.y + r * 0.05);
+      ctx.fillStyle = '#fff3dc'; ctx.fillText('?', p.x, p.y + r * 0.05);
+    }
+    if (TV.sel === c.id) { ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; talHexPath(ctx, p.x, p.y, r + 5); ctx.stroke(); }
+    ctx.restore();
+  }
   if (talSand) drawTalSand(ctx, now, S);
 }
-// 噴出去的沙粒（畫在霧那張 canvas 上，螢幕座標）
+// 點亮的沙浪（A118 沙浪邊緣往外推開）＋噴出去的細沙粒（A116）。畫在霧那張 canvas 上，螢幕座標
+const TAL_GRAIN = [[0, 0], [150, 0], [300, 0], [450, 0], [0, 150], [150, 150], [300, 150], [450, 150]]; // A116 一張圖 8 顆沙粒（600×300，每顆 150×150）
 function drawTalSand(ctx, now, S) {
-  const ts = talSand, k = (now - ts.t0) / TAL_SAND_T, src = TALENT_BOARD.byId.get(ts.from);
+  const ts = talSand, k = (now - ts.t0) / TAL_SAND_T, src = TALENT_BOARD.byId.get(ts.from), SD = talLook().sand;
   const dt = Math.min(0.05, now - (ts.last || now)); ts.last = now;
-  if (k < 0.9 && ts.parts.length < 320) for (const id of ts.cells) {
+  const wave = typeof artImg === 'function' ? artImg('A118') : null, grain = typeof artImg === 'function' ? artImg('A116') : null;
+  for (const id of ts.cells) {
     const c = TALENT_BOARD.byId.get(id); if (!c) continue;
     const p = talPos(c), d = src ? Math.hypot(c.px - src.px, c.py - src.py) : 1, kk = Math.max(0, Math.min(1, (k - 0.1 * d) / 0.8));
-    if (kk <= 0 || kk >= 1) continue;
-    const R = S * 2.2 * (1 - Math.pow(1 - kk, 3));
-    for (let i = 0; i < 4; i++) {
+    if (kk <= 0) continue;
+    const R = S * 1.9 * talNodeK(c) * (1 - Math.pow(1 - kk, 3));
+    if (wave && kk < 1 && SD.waveA > 0) { // 沙浪：一圈沙往外推，推到底慢慢淡掉
+      const w = R * 2.5; ctx.save(); ctx.globalAlpha = SD.waveA * (kk < 0.75 ? 1 : 1 - (kk - 0.75) / 0.25); ctx.drawImage(wave, p.x - w / 2, p.y - w / 2 * 0.86, w, w * 0.86); ctx.restore();
+    }
+    if (k < 0.9 && kk < 1 && ts.parts.length < 320) for (let i = 0; i < SD.grains; i++) {
       const a = Math.random() * Math.PI * 2, sp = (60 + Math.random() * 90) * TV.k;
-      ts.parts.push({ x: p.x + Math.cos(a) * R, y: p.y + Math.sin(a) * R * 0.86, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 - 50 * TV.k, life: 0.6 + Math.random() * 0.5, age: 0, r: (1 + Math.random() * 1.6) * Math.max(0.8, TV.k), col: ['#c9a36a', '#b38a52', '#dcbc86'][Math.floor(Math.random() * 3)] });
+      ts.parts.push({ x: p.x + Math.cos(a) * R, y: p.y + Math.sin(a) * R * 0.86, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7 - 50 * TV.k, life: 0.6 + Math.random() * 0.5, age: 0, r: (1.4 + Math.random() * 2) * Math.max(0.8, TV.k), g: Math.floor(Math.random() * 8), rot: Math.random() * 6.3, col: ['#c9a36a', '#b38a52', '#dcbc86'][Math.floor(Math.random() * 3)] });
     }
   }
   for (const q of ts.parts) {
     q.age += dt; if (q.age > q.life) continue;
     q.vy += 260 * TV.k * dt; q.x += q.vx * dt; q.y += q.vy * dt;
-    ctx.globalAlpha = Math.max(0, 1 - q.age / q.life); ctx.fillStyle = q.col; ctx.fillRect(q.x, q.y, q.r * 1.6, q.r * 1.6);
+    ctx.globalAlpha = Math.max(0, 1 - q.age / q.life);
+    if (grain) { const [gx, gy] = TAL_GRAIN[q.g], s = q.r * 2.4; ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot + q.age * 4); ctx.drawImage(grain, gx, gy, 150, 150, -s / 2, -s / 2, s, s); ctx.restore(); }
+    else { ctx.fillStyle = q.col; ctx.fillRect(q.x, q.y, q.r * 1.6, q.r * 1.6); }
   }
   ctx.globalAlpha = 1;
   ts.parts = ts.parts.filter(q => q.age <= q.life);
@@ -776,11 +828,21 @@ function renderTalCard() {
   const lit = isLit(id), reach = canReach(id);
   box.classList.remove('hidden');
   box.style.setProperty('--tc', talCellColor(c));
+  if (!isSeen(id)) { // 工單28：蓋著的格子：只看得到是哪一類
+    talEl('talCardIcon').innerHTML = '<span class="tal-q">?</span>';
+    talEl('talCardName').textContent = c.big || isUlt(id) ? '？？？（大天賦）' : '？？？';
+    talEl('talCardTag').textContent = `${talRouteName(c)}｜第 ${c.ring} 圈`;
+    talEl('talCardSay').textContent = '還埋在沙裡。點亮旁邊的格子，這格就會露出來。';
+    const btn = talEl('btnTalLight'); btn.innerHTML = '還沒揭開'; btn.disabled = true; btn.classList.remove('poor');
+    talEl('talShapes').classList.add('hidden');
+    return;
+  }
   talEl('talCardIcon').innerHTML = iconHTML(c.icon, '★');
   talEl('talCardName').textContent = c.def.name;
-  talEl('talCardTag').textContent = `${c.branch}｜第 ${c.ring} 圈`;
+  talEl('talCardTag').textContent = `${talRouteName(c)}${(c.branch.split('/')[1] || '').replace(/^(主幹|基礎|解鎖)$/, '') ? '・' + c.branch.split('/')[1] : ''}${c.big ? '・大天賦' : ''}｜第 ${c.ring} 圈`;
   let say = c.def.say;
-  if (c.todo.length) say += '（效果還沒做）';
+  if (c.added) say += '（新效果待做）';
+  else if (c.todo.length) say += '（效果還沒做）';
   if (isUlt(id)) say += ultLocked(id) ? '（終極天賦：主線通關後解鎖）' : '（終極天賦）';
   else if (c.sector === 'combo') say += '（背包裡要同時有這兩種屬性的武器才生效）';
   talEl('talCardSay').textContent = say;
@@ -788,6 +850,7 @@ function renderTalCard() {
   let label, ok = false;
   if (lit) label = id === 'T000' ? '起點' : talNextRun(id) ? '已點亮・下一局生效' : '已點亮';
   else if (ultLocked(id)) label = '🔒 通關後解鎖';
+  else if (c.added) label = '新效果待做';
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';
   else { ok = META.shards >= c.cost; label = `點亮　${iconHTML('ic_shard', '💎')} ${c.cost}`; }
@@ -806,7 +869,20 @@ function renderTalents() {
   const r = talCv.getBoundingClientRect(), sc = r.width / TV.W || 1;
   TV.H = Math.max(300, Math.round(r.height / sc)) || 560;
   renderTalCard();
+  renderTalLegend();
   drawTalents();
+}
+// 工單28：角落小圖例（顏色＝哪一類）；同一個顏色的路線併成一條
+function renderTalLegend() {
+  let box = talEl('talLegend');
+  if (!box) { box = document.createElement('div'); box.id = 'talLegend'; box.className = 'tal-legend'; talEl('talentScreen').appendChild(box); }
+  box.classList.toggle('hidden', !talLook().legend);
+  if (box.dataset.done) return;
+  const by = new Map();
+  for (const r of TALENT_BOARD.routes) { if (r.id === 'core') continue; if (r.id === 'combo') { by.set('combo', '<i class="lg-combo"></i>組合'); continue; } const k = r.color.toLowerCase(); by.set(k, (by.get(k) ? by.get(k) + '／' : `<i style="background:${r.color}"></i>`) + r.name); }
+  // 淡灰紫那一條太長：寫成「內圈／按鍵」
+  box.innerHTML = [...by.values()].map(h => `<span>${h.replace(/<\/i>基礎／經濟／背包／商店／編譯／按鍵/, '</i>內圈／按鍵')}</span>`).join('');
+  box.dataset.done = '1';
 }
 let talAnim = 0;
 function talLoop() {

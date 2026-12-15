@@ -805,6 +805,8 @@ function tickDrops(dt) {
   for (const p of G.drops) {
     const before = p.t; p.t += dt;
     const sand = ['#c9a36a', '#b38a52', '#dcbc86'];
+    if (before < D.bulge && p.t >= D.bulge) { p.gr = []; for (let i = 0; i < 7; i++) { const an = -Math.PI * (0.15 + Math.random() * 0.7); p.gr.push({ x: p.x, y: p.gy, vx: Math.cos(an) * rand(40, 110), vy: Math.sin(an) * rand(90, 180), g: Math.floor(Math.random() * 8), r: Math.random() * 6.3, s: rand(4, 7), life: rand(0.5, 0.8), age: 0 }); } } // 工單28：A116 細沙粒（縮很小）
+    if (p.gr) for (const q of p.gr) { q.age += dt; q.vy += 420 * dt; q.x += q.vx * dt; q.y = Math.min(p.gy + 2, q.y + q.vy * dt); }
     if (before < D.bulge && p.t >= D.bulge) for (let i = 0; i < 16; i++) { const an = -Math.PI * (0.1 + Math.random() * 0.8); G.particles.push({ x: p.x, y: p.gy, vx: Math.cos(an) * rand(30, 120), vy: Math.sin(an) * rand(80, 190), life: rand(0.5, 0.9), color: pick(sand), floor: p.gy + 2 }); }
     if (before < D.bulge + D.up && p.t >= D.bulge + D.up) for (let i = 0; i < 8; i++) G.particles.push({ x: p.x + p.dir * D.dx, y: p.gy - 2, vx: (i < 4 ? -1 : 1) * rand(30, 80), vy: rand(-30, -10), life: 0.6, color: '#d8b880', floor: p.gy + 2 });
   }
@@ -813,15 +815,22 @@ function tickDrops(dt) {
 function drawDrops(c) {
   if (!G.drops || !G.drops.length) return;
   const D = DROP_FX, ic = artImg('ic_shard');
+  const grain = artImg('A116');
   for (const p of G.drops) {
     const s = p.t, h = (p.big ? 1.4 : 1) * 22;
+    if (grain && p.gr) for (const q of p.gr) { if (q.age > q.life) continue; c.save(); c.globalAlpha = 1 - q.age / q.life; c.translate(q.x, q.y); c.rotate(q.r + q.age * 6); c.drawImage(grain, (q.g % 4) * 150, Math.floor(q.g / 4) * 150, 150, 150, -q.s / 2, -q.s / 2, q.s, q.s); c.restore(); }
     c.save();
     if (s < D.bulge) { const k = s / D.bulge; c.fillStyle = '#b38a52'; c.beginPath(); c.ellipse(p.x, p.gy, 14 * k + 3, 7 * k, 0, Math.PI, 0); c.fill(); c.restore(); continue; }
     let x = p.x + p.dir * D.dx, y = p.gy, sx = 1, rot = 0, a = 1;
     if (s < D.bulge + D.up) { const k = (s - D.bulge) / D.up; y = p.gy - Math.sin(k * Math.PI) * D.h; sx = Math.cos(k * Math.PI * 4); x = p.x + p.dir * D.dx * k; }
     else {
       const k = s - D.bulge - D.up; rot = k < 0.45 ? Math.sin(k * 26) * 0.18 * (1 - k / 0.45) : 0;
-      if (k < 0.35) { const q = k / 0.35; c.globalAlpha = 1 - q; c.strokeStyle = '#d8b880'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, p.gy + 1, 8 + q * 26, 2.5 + q * 5, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; }
+      if (k < 0.45) { // 落地揚起一圈沙塵：工單28 換成 A117 沙塵團（沒圖照舊畫一圈）
+        const q = k / 0.45, dust = artImg('A117');
+        if (dust) { const w = (p.big ? 1.4 : 1) * (26 + q * 40), hh = w * 300 / 370; c.globalAlpha = 0.9 * (1 - q * q); c.drawImage(dust, 220, 0, 370, 300, x - w / 2, p.gy + 4 - hh * 0.8, w, hh); }
+        else if (k < 0.35) { const q2 = k / 0.35; c.globalAlpha = 1 - q2; c.strokeStyle = '#d8b880'; c.lineWidth = 2; c.beginPath(); c.ellipse(x, p.gy + 1, 8 + q2 * 26, 2.5 + q2 * 5, 0, 0, Math.PI * 2); c.stroke(); }
+        c.globalAlpha = 1;
+      }
       if (k > D.hold) { const q = (k - D.hold) / D.fade; a = 1 - q; y -= q * 14; }
     }
     c.globalAlpha = a;

@@ -84,6 +84,7 @@ const TAL_NEW_ICON_LIST = ['atk', 'rate', 'life', 'gold', 'shard', 'pick', 'shop
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   artLoad('A114-cell', 'A114-cell.webp'); artLoad('A132-cell', 'A132.webp'); // 工單24 武器格電路板、遺物格壁畫（工單27：壁畫換成正式的 A132，原本暫代的 A122 裁圖搬到 archive/img）
+  artLoad('A114', 'A114.webp'); artLoad('A115', 'A115.webp'); artLoad('A116', 'A116.webp'); artLoad('A117', 'A117.webp'); artLoad('A118', 'A118.webp'); // 工單28 天賦盤：玻璃基板底圖、細沙、沙粒、沙塵團、沙浪邊緣
   artLoad('A131', 'A131.webp'); // 工單25 天賦盤格框：晶片針腳框 B 款（轉 90 度變尖頭朝上，跟盤上的六角格一樣）
   for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',

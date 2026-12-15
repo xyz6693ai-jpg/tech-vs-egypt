@@ -325,7 +325,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .card.blocked { opacity: .55; }
 .card .card-why { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); background: rgba(120,10,30,.9); color: #fff; font-size: 12px; font-weight: 800; text-align: center; padding: 3px 0; z-index: 2; pointer-events: none; }
 .lose-note { font-size: 15px; color: #cfc6e6; margin: -8px 0 18px; }
-.tal-count { margin-left: 10px; font-size: 15px; color: #cfc6e6; font-weight: 800; }
+.tal-count { margin-left: 10px; font-size: 15px; color: #cfc6e6; font-weight: 800; white-space: nowrap; } /* 工單28：晶片 5 位數時「點亮 11 / 上限 80」和晶片數字會折成兩行，改成不換行 */
 .tal-count.full { color: #ff8a9a; }
 .overlay.boss-talk { z-index: 48; background: rgba(5,3,10,.78); align-items: flex-end; padding-bottom: 60px; }
 .bt-box { position: relative; width: 360px; display: flex; flex-direction: column; align-items: center; }
@@ -640,3 +640,11 @@ body.cheat-open .toast { z-index: 99; } /* 工單23：作弊面板開著時提�
 .overlay.cut.has-pic .cut-art { display: none; }
 .overlay.cut.has-pic.scene-boot { animation: none; }
 .overlay.cut.has-pic.scene-boot .cut-pic img { animation: cutPan 9s ease-out forwards, shake .12s linear 6; }
+
+/* 工單28：天賦盤角落小圖例、蓋著的格子卡片上的「？」 */
+.tal-legend { position: absolute; left: 8px; top: 110px; z-index: 6; max-width: 250px; display: flex; flex-wrap: wrap; gap: 3px 8px; padding: 5px 8px; border-radius: 10px; background: rgba(6,14,26,.72); border: 1px solid rgba(120,200,220,.25); font-size: 11px; font-weight: 700; color: #d9e6f2; pointer-events: none; line-height: 1.3; }
+.tal-legend span { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
+.tal-legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; }
+.tal-legend i.lg-combo { background: linear-gradient(90deg, #ff7a2e 50%, #7fd8ff 50%); }
+.tal-q { display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; font-size: 30px; font-weight: 900; color: #fff3dc; background: radial-gradient(circle, var(--tc, #ffd34d) 0%, rgba(0,0,0,0) 72%); }
+.overlay.talent .head-shards { white-space: nowrap; } /* 工單28：晶片 5 位數不折行 */
