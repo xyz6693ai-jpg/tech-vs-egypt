@@ -13,7 +13,7 @@ const ART = {
 // 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、特斯拉 A96、蜂群 A97、衛星 A98（檔名就是素材編號）
 const ITEM_ART = {
   drone: 'A05a-01', dog: 'A94-01', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
-  swarm: 'A97', frost: 'it_frost', sonic: 'A08-01', drill: 'A09-01', sat: 'A98', // 工單27：聲波塔 A08、電漿鑽頭 A09 鑽探機台（1～5 階，見 TIER_ART）
+  swarm: 'A97-01', frost: 'it_frost', sonic: 'A08-01', drill: 'A09-01', sat: 'A98', // 工單27：聲波塔 A08、電漿鑽頭 A09 鑽探機台（1～5 階，見 TIER_ART）
   sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
   mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
   ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
@@ -22,17 +22,17 @@ const ITEM_ART = {
 const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true }, sat: { s: 0.96, dx: 0, dy: -0.18 } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
 // 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
 // 工單27：鑽頭不再用 A99（直立鑽頭）；射出去的鑽頭從 A09 新圖切出來（A09-0N-top），格子上剩底座（A09-0N-base）
-const FIELD_ART = { swarm: 'A97m' };
+// 工單35：蜂群每一階都拆成母機 A97m-0N＋單隻小蜂 A97s-0N；鑽頭每一階切成鑽頭 A09top-0N＋底座 A09base-0N（舊 A97m／A97s／A99 留著不刪）
+const FIELD_ART = {};
+const tierN = t => `0${Math.max(1, Math.min(5, t || 1))}`;
+const beeArt = t => `A97s-${tierN(t)}`;
+const drillArt = (t, part) => `A09${part}-${tierN(t)}`; // part：'top' 鑽頭、'base' 底座
 // 圖上的位置（0～1，佔圖寬／圖高的幾成）：衛星砲口、A98-1 橫掃時的砲口
 const ART_PT = { satMuzzle: [0.5, 0.97], sweepMuzzle: [0.668, 0.834] }; // 工單27：drillTop（A99 鑽頭框）不用了，改看 drillPt
 // 工單27：A09 鑽探機台的鑽頭（從新圖切下來）：base＝鑽頭根部（射出去後從這裡長回來）、mid＝鑽頭中間、tip＝鑽尖；ang＝鑽頭原本的斜角
-// 1 階先用 2 階縮小 82%（貼齊底部置中），位置跟著換算
-function drillPt(tier) {
-  const P = { base: [0.574, 0.303], mid: [0.776, 0.172], tip: [0.977, 0.04] };
-  if ((tier || 1) > 1) return P;
-  const k = 0.82, f = q => [0.5 + (q[0] - 0.5) * k, 1 - (1 - q[1]) * k];
-  return { base: f(P.base), mid: f(P.mid), tip: f(P.tip) };
-}
+// 工單35：1 階有正式圖了（A09-01，12/15），鑽頭位置跟 2～5 階一樣，不用再縮小換算
+const DRILL_PT = { base: [0.574, 0.303], mid: [0.776, 0.172], tip: [0.977, 0.04] };
+function drillPt() { return DRILL_PT; }
 const DRILL_ANG = Math.atan2(0.303 - 0.04, 0.977 - 0.574); // 鑽頭往右上斜的角度
 function drillRegrow(it) {
   if (it._drillShot == null || typeof G === 'undefined' || G.phase !== 'fight') return 1;
@@ -43,7 +43,7 @@ function drillRegrow(it) {
 }
 // 工單16：1～5 階新版升階圖（balance.js 的 TIER_ART，五張都齊的道具才有）：檔名「原編號-0階數」
 function itemArtName(id, tier) { if (id === 'drone' && (tier || 1) <= 1) return 'A05a-01h'; const t = TIER_ART[id]; return t ? `${t}-0${Math.max(1, Math.min(5, tier || 1))}` : ITEM_ART[id]; } // 工單19：最低階無人機改成橫的（機頭朝右）
-function fieldArtName(id, tier) { return FIELD_ART[id] || itemArtName(id, tier); }
+function fieldArtName(id, tier) { return id === 'swarm' ? `A97m-${tierN(tier)}` : FIELD_ART[id] || itemArtName(id, tier); }
 const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
 // 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
 const MONSTER_FIT = {
@@ -51,16 +51,43 @@ const MONSTER_FIT = {
   jackal: { h: 3.0, foot: 1.0 },
   mummy: { h: 2.75, foot: 1.0 },
 };
-// 工單14：每章的王、同章新怪（新怪還沒有圖，借用現有小怪的圖）
+// 工單35：美術單05 新怪 A135～A143 的大小（h、foot 跟上面一樣；fly＝飛在半空，身體離地 size 的幾倍，影子留在地上）
+const NEW_ART_FIT = {
+  A135: { h: 2.0, foot: 0.8 }, A136: { h: 3.1, foot: 1.0 }, A137: { h: 3.0, foot: 1.0 }, A138: { h: 2.8, foot: 1.0 },
+  A139: { h: 2.0, foot: 0.8, fly: 1.3 }, A140: { h: 2.4, foot: 1.0 }, A141: { h: 2.9, foot: 1.0 }, A142: { h: 2.7, foot: 1.0 }, A143: { h: 3.1, foot: 1.0 },
+};
+// 工單14：每章的王、同章新怪（工單35：有自己的圖就用自己的，沒有的第 2、8 章還是借現有小怪的圖）
 for (let c = 1; c <= 12; c++) {
   MONSTER_ART[`boss${c}`] = CHAPTERS[c].art;
   MONSTER_FIT[`boss${c}`] = { h: CHAPTERS[c].art === 'b_bigscarab' ? FXLIB.boss.P.hScarab : FXLIB.boss.P.h, foot: 1.1 }; // 工單26：王約小怪 2.5 倍（原本 3.1，數字在 fxlib/game/boss.js）
   const nm = MONSTERS[`new${c}`];
-  if (nm) { MONSTER_ART[`new${c}`] = MONSTER_ART[nm.like]; MONSTER_FIT[`new${c}`] = MONSTER_FIT[nm.like]; }
+  const own = NEW_ART_FIT[CHAPTERS[c].newArt];
+  if (nm) { MONSTER_ART[`new${c}`] = own ? CHAPTERS[c].newArt : MONSTER_ART[nm.like]; MONSTER_FIT[`new${c}`] = own || MONSTER_FIT[nm.like]; }
 }
 
 // 工單17：新小怪 N01～N12 的圖（臉朝左）；小蟲借甲蟲的圖
 for (const [k, n] of Object.entries(NEW_MON)) { MONSTER_ART[k] = n.art || k; MONSTER_FIT[k] = n.fit; }
+/* 工單35：下方控制台皮膚（美術單06）。一款一筆：底圖＋4 個顏色＋圖上三塊區域的位置（佔底圖寬高的比例 x1, y1, x2, y2）
+   格子和按鈕都是程式畫在底圖上面（不用圖上的）；以後 A149～A151 照這個格式加一筆、把 CONSOLE_SKIN 換成那一款就好（換皮膚的介面還沒做） */
+const CONSOLE_SKINS = {
+  hacker: {
+    name: '駭客', img: 'A148', file: 'A148.webp',
+    cellEdge: '#F8BE33', cellBg: '#102238', btn: '#E3E2E9', glow: '#4AF0FF', // 格子邊、格子底、按鈕、亮光
+    grid: [0.059, 0.114, 0.753, 0.695],   // 格子區（金框裡面，格子不能壓到框）
+    side: [0.774, 0.127, 0.947, 0.646],   // 右側按鈕（旋轉、出售、AI合成、整理、開戰）
+    bottom: [0.036, 0.72, 0.954, 0.88],   // 下方按鈕（商店卡片）
+  },
+};
+const CONSOLE_SKIN = 'hacker'; // 預設款
+function consoleSkin() { return CONSOLE_SKINS[CONSOLE_SKIN] || null; }
+// 把皮膚的底圖、顏色交給畫面（CSS 變數 --sk-*；格子顏色 drawPackGrid 直接讀 consoleSkin()）
+function applyConsoleSkin(el) {
+  const sk = consoleSkin(), st = document.getElementById('stage');
+  if (!sk || !st) return;
+  st.classList.add('skin-on');
+  for (const k of ['cellEdge', 'cellBg', 'btn', 'glow']) st.style.setProperty(`--sk-${k}`, sk[k]);
+  if (el) el.style.backgroundImage = `url(img/${sk.file}?v=${ART_V})`;
+}
 function artLoad(name, file) {
   const im = new Image();
   ART.total++;
@@ -77,10 +104,10 @@ function artImg(name) {
 // 工單27：天賦新圖示（美術單03 A125～A129 切成 ti_*.png；哪一格用哪個見 talent.js TAL_NEW_ICON）
 const TAL_NEW_ICON_LIST = ['atk', 'rate', 'life', 'gold', 'shard', 'pick', 'shop', 'crit', 'pack', 'pack2', 'wcap', 'lock', 'luck', 'sell', 'maxtier', 'compile', 'fire1', 'fire2', 'fire3', 'ice1', 'ice2', 'ice3', 'boss', 'combo', 'poison1', 'poison2', 'poison3', 'bolt1', 'bolt2', 'bolt3', 'ctrlc', 'ctrlz', 'curse1', 'curse2', 'curse3', 'bksp'];
 (function loadAll() {
-  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A97s', 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
+  for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
   for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
   for (const n of TAL_NEW_ICON_LIST) artLoad('ti_' + n, `ti_${n}.png`); // 工單27 天賦新圖示
-  for (let t = 1; t <= 5; t++) for (const k of ['-base', '-top']) artLoad(`A09-0${t}${k}`, `A09-0${t}${k}.png`); // 工單27 鑽頭切成底座＋鑽頭
+  for (let t = 1; t <= 5; t++) for (const n of [drillArt(t, 'base'), drillArt(t, 'top'), fieldArtName('swarm', t), beeArt(t)]) artLoad(n, `${n}.png`); // 工單35 鑽頭切成底座＋鑽頭、蜂群拆成母機＋小蜂（每一階）
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   artLoad('A114-cell', 'A114-cell.webp'); artLoad('A132-cell', 'A132.webp'); // 工單24 武器格電路板、遺物格壁畫（工單27：壁畫換成正式的 A132，原本暫代的 A122 裁圖搬到 archive/img）
@@ -174,7 +201,7 @@ function drawItemArt(ctx, item, x, y, u, outlineOn) {
   ctx.rotate((rot * Math.PI) / 2);
   // 工單27：電漿鑽頭（A09 鑽探機台）射出去之後，格子上的鑽頭不見、從底座長回來（圖從新圖切成底座＋鑽頭兩張）
   const dk = item.id === 'drill' ? drillRegrow(item) : 1;
-  const nm = itemArtName(item.id, item.tier), bIm = dk < 1 ? artImg(nm + '-base') : null, tIm = bIm ? artImg(nm + '-top') : null;
+  const bIm = dk < 1 ? artImg(drillArt(item.tier, 'base')) : null, tIm = bIm ? artImg(drillArt(item.tier, 'top')) : null;
   const one = (img, a) => {
     const ol = outlineOn && typeof CELL_LOOK !== 'undefined' ? outlinedArt(img, dw, dh, ctx) : null;
     if (ol) ctx.drawImage(ol.cv, -dw / 2 + fit.dx * u - ol.pad, -dh / 2 + fit.dy * u - ol.pad, dw + ol.pad * 2, dh + ol.pad * 2);
@@ -238,8 +265,10 @@ function monsterBox(m, x = m.x, y = m.y) {
   const im = artImg(MONSTER_ART[m.type]);
   const def = MONSTERS[m.type], s = def.size, f = MONSTER_FIT[m.type];
   const dh = s * f.h, dw = im ? (im.naturalWidth / im.naturalHeight) * dh : s * 2;
-  const bottom = y + s * f.foot;
-  return { x, top: bottom - dh, bottom, dw, dh, w: dw * 0.8 };
+  const ground = y + s * f.foot;
+  const lift = f.fly ? s * f.fly * (1 + 0.12 * Math.sin((typeof G !== 'undefined' && G ? G.time : 0) * 3 + (m.seed || 0))) : 0; // 工單35：飛的怪（A139）上下飄
+  const bottom = ground - lift;
+  return { x, top: bottom - dh, bottom, ground, dw, dh, w: dw * 0.8 };
 }
 const STATUS_ORDER = ['curse', 'poison', 'fire', 'ice', 'bolt'];
 function monsterStatuses(m) {
@@ -268,7 +297,7 @@ function drawMonsterArt(ctx, m, x, y, t) {
   if (!NZ) for (const k of st) fxStatusBack(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, lvOf(k));
   // 腳下影子
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';
-  ctx.beginPath(); ctx.ellipse(b.x + pose.dx, b.bottom - 1, b.dw * 0.38 * (1 + pose.dy / b.dh), Math.max(2.5, def.size * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  ctx.beginPath(); ctx.ellipse(b.x + pose.dx, b.ground - 1, b.dw * 0.38 * (1 + pose.dy / b.dh) * (b.ground > b.bottom ? 0.7 : 1), Math.max(2.5, def.size * 0.22), 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); // 工單35：飛的怪影子留在地上、小一點
   ctx.save();
   ctx.translate(b.x + pose.dx, b.bottom + pose.dy);
   ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy);

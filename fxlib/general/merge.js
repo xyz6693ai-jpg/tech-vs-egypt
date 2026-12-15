@@ -19,7 +19,7 @@
     core: 'rgba(53,224,232,.5)',          // 吸的時候中間越來越亮的顏色
     layers: [['255,215,106', 1.6, 1.4, 0.55], ['53,224,232', 1.1, 1, 0.7], ['255,255,255', 0.7, 0.4, 0.9]], // 砰的三層光：顏色、大小、變大、濃度
     rays: 10, rayCol: '#fff6c0', rayLen: 90, // 光芒條
-    hexCol: '#96d35f', hexGlow: '#35e0e8', hexReach: 95, hexWidth: 3, hex2At: 4, // 六角形衝擊波（4 階起兩圈）
+    hexCol: '#4af0ff', hexGlow: '#35e0e8', hexReach: 95, hexWidth: 3, hex2At: 4, // 六角形衝擊波（4 階起兩圈；工單35：綠 #96d35f 改駭客青 #4af0ff，免得跟毒的綠搞混）
     sparks: 12, sparkCol: '#fff6c0', sparkReach: 120, // 小碎光
   };
   function hash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }

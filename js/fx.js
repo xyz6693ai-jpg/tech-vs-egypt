@@ -251,9 +251,9 @@ function fxHackerIdle(ctx, left, top, dw, dh, t) {
 // 工單19 待機：牆上火把（款 B 快速抖動＋青光底座，加上往上飄的火星）；火焰之後會換美術素材
 // 位置是戰場比例（x：0～1，y：地平線以上的比例）
 // 工單27：舊的「科技火把」fxTorches 拿掉，改用 fxlib/game/torch.js（美術單04 火焰）
-// 蜂群母機旁邊的小蜂（A97s）：最多 3 隻，飛出去的不畫；飛回來的那隻從小變大、淡入
+// 蜂群母機旁邊的小蜂（工單35：每一階換那一階的 A97s-0N）：最多 3 隻，飛出去的不畫；飛回來的那隻從小變大、淡入
 function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
-  const bee = artImg('A97s');
+  const bee = artImg(beeArt(p.it.tier));
   if (!bee) return;
   const out = typeof swarmOut === 'function' ? swarmOut(p.it) : 0;
   const n = Math.max(0, 3 - out);
@@ -276,8 +276,8 @@ function fxDrawHomeBees(ctx, p, t, cx, cy, w, h) {
 // 電漿鑽頭（工單13 補做；工單27 換成 A09 鑽探機台）：底座站著，上面的鑽頭（A09-0N-top）打出去之後，再從鑽頭根部放大淡入長回來
 // 現在鑽頭是背包格子裡的塔（工單26），格子上的長回來在 art.js drawItemArt；這裡留給站在戰場上的情況
 function fxDrawDrillWeapon(ctx, im, p, t, w, h, kick) {
-  const x = p.x - (kick || 0) * 2, top = p.y - h, nm = itemArtName('drill', p.it.tier);
-  const bs = artImg(nm + '-base'), tp = artImg(nm + '-top');
+  const x = p.x - (kick || 0) * 2, top = p.y - h;
+  const bs = artImg(drillArt(p.it.tier, 'base')), tp = artImg(drillArt(p.it.tier, 'top')); // 工單35：A09base-0N、A09top-0N
   ctx.fillStyle = 'rgba(0,0,0,.35)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 0.4, 2.5, 0, 0, Math.PI * 2); ctx.fill();
   if (!bs || !tp) { ctx.drawImage(im, x - w / 2, top, w, h); return; }
@@ -294,7 +294,7 @@ function fxDrawDrillWeapon(ctx, im, p, t, w, h, kick) {
 // 射出去的鑽頭（A09-0N-top，從新圖切下來）：一開始照圖上斜斜朝右上，轉成鑽尖朝右，邊轉邊往前衝，後面拖一條光；越鑽越紅
 // age：飛了幾秒；L：鑽頭多長；tier：幾階（換那一階的鑽頭）
 function fxDrawDrillTop(ctx, x, y, t, heat, age, tier) {
-  const tp = artImg(itemArtName('drill', tier || 1) + '-top');
+  const tp = artImg(drillArt(tier, 'top'));
   if (!tp) return fxDrawDrill(ctx, x, y, t, heat);
   const P = drillPt(tier), L = 26;
   const len = Math.hypot(P.tip[0] - P.base[0], P.tip[1] - P.base[1]); // 鑽頭佔圖寬幾成

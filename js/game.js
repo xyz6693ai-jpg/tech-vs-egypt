@@ -1683,7 +1683,7 @@ function satMuzzle(w) {
   muzzle(w); // 開火閃一下
   if (!p0) return { x: PLAYER_X + 40, y: FLY_Y };
   const p = satSpot(w, p0) || p0;
-  const b = wBox(p, p.art || fieldArtName(w.id));
+  const b = wBox(p, p.art || fieldArtName(w.id, w.tier));
   const y = p.y + Math.sin(G.time * 2.4 + w.uid) * 3;
   return { x: p.x, y: y - b.h / 2 + b.h * ART_PT.satMuzzle[1] };
 }
@@ -2516,8 +2516,8 @@ function drawField() {
   }
   // 無人機子彈
   for (const s of G.shots) {
-    if (s.kind === 'mini') { // 蜂群的小蜂（A97s，工單13）；圖沒載到就畫小三角
-      const bee = artImg('A97s');
+    if (s.kind === 'mini') { // 蜂群的小蜂（工單13；工單35 換成那一階的 A97s-0N）；圖沒載到就畫小三角
+      const bee = artImg(beeArt(s.src && s.src.tier));
       if (bee) {
         const bh = FXLIB.swarm.P.h, bw = bh * bee.naturalWidth / bee.naturalHeight;
         const left = s.target && s.target.x < s.x;
@@ -2757,8 +2757,11 @@ function drawLock(c, cx, cy, r, alpha) {
   c.restore();
 }
 
+let packFitKey = '';
 function drawPack() {
   const c = pctx;
+  const plk = `${reserveN()}|${CELL}`; // 工單35：背包大小變了（暫放區出現、格子變大小），重新放進控制台格子區
+  if (plk !== packFitKey) { packFitKey = plk; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); }
   c.clearRect(0, 0, PACK_W, PACK_H);
   const { cols, rows } = packSize();
   const { gx, gy } = gridOrigin();
@@ -2793,17 +2796,21 @@ function drawPackLinks(c) {
 }
 const packBg = { key: '', cv: null };
 function drawPackGrid(c, cols, rows, gx, gy) {
+  const sk = typeof consoleSkin === 'function' ? consoleSkin() : null; // 工單35：控制台皮膚的格子顏色（外框由底圖負責，這裡不畫）
   // 外框
-  roundRect(c, gx - 8, gy - 8, cols * CELL + 16, rows * CELL + 16, 14);
-  c.fillStyle = '#0d0b14'; c.fill();
-  c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
+  if (!sk) {
+    roundRect(c, gx - 8, gy - 8, cols * CELL + 16, rows * CELL + 16, 14);
+    c.fillStyle = '#0d0b14'; c.fill();
+    c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
+  }
   // 格子：開了的是空格；鎖著的畫鎖頭，能解鎖的（貼著已開格子）標價錢
   const price = unlockCost();
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const px = gx + x * CELL, py = gy + y * CELL;
     if (isOpen(x, y)) {
       roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
-      c.fillStyle = '#1d1828'; c.fill();
+      c.fillStyle = sk ? sk.cellBg : '#1d1828'; c.fill();
+      if (sk) { c.strokeStyle = sk.cellEdge; c.globalAlpha = 0.75; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1; }
       continue;
     }
     const can = G.phase === 'shop' && canUnlock(x, y);
@@ -3480,7 +3487,7 @@ function renderUI() {
     if (G.shopSel === i) card.classList.add('sel');
     const d = ITEMS[o.id];
     const cwMax = (parseFloat(card.style.width) || 110) - 12;
-    const unit = Math.min(30, cwMax / d.w, 52 / d.h);
+    const unit = Math.min(30, cwMax / d.w, Math.min(52, (parseFloat(card.style.height) || 84) - 30) / d.h); // 工單35：卡片變矮時圖跟著縮
     // 卡片上直接寫名字（短名），不用點也看得出是什麼
     const nm = document.createElement('span');
     nm.className = 'card-name';
