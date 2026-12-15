@@ -598,6 +598,19 @@ function bossPreviewCheck() {
   BK('bpWeak').innerHTML = `弱點 <b style="color:${ELEMS[C.weak].color}">${ELEMS[C.weak].name}</b>${res.length ? `　抗性 ${res.map(k => `<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>`).join('、')}` : ''}`;
   BK('bpSkill').innerHTML = `<b>${S.skill}</b>：${S.say}`;
   BK('bossPreview').classList.remove('hidden');
+  bpDiscRun(c);
+}
+function bpDiscRun(ch) { // 工單28：預告框裡王身後的圓盤（框開著才畫）
+  const cv = BK('bpDisc'); if (!cv || !window.FXLIB || !FXLIB.bossdisc) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1), W = 190, H = 150; cv.width = W * dpr; cv.height = H * dpr;
+  const x = cv.getContext('2d'), t0 = performance.now();
+  const loop = now => {
+    if (BK('bossPreview').classList.contains('hidden')) return;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, W, H);
+    FXLIB.bossdisc.draw(x, W / 2, H / 2, 64 * FXLIB.bossdisc.P.size, (now - t0) / 1000, ch, FXLIB.bossdisc.P);
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
 }
 function initBossUi() {
   const bp = BK('bossPreview');

@@ -589,6 +589,9 @@ body.fight-b .dmg-btn { font-size: 17px; border-radius: 12px; }
 .bp-skill { font-size: 13px; line-height: 1.5; color: #e8e0f0; text-align: left; background: rgba(255,255,255,.06); border-radius: 10px; padding: 8px 10px; margin-bottom: 12px; }
 .bp-skill b { color: #ffb347; }
 .bp-box .go { width: 100%; }
+.bp-art { position: relative; width: 190px; height: 150px; margin: 2px auto 0; }
+.bp-art canvas { position: absolute; inset: 0; width: 190px; height: 150px; }
+.bp-art img { position: relative; margin: 10px auto 0 !important; }
 
 /* 工單22：同頻欄（戰場左上；收起＝一色一顆小圖示「格數/下一階」，點開＝面板） */
 .sync-bar { z-index: 4; overflow: visible; pointer-events: auto; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }

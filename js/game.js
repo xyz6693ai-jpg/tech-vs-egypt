@@ -2319,6 +2319,12 @@ function drawField() {
     const iw = bg.naturalWidth, ih = bg.naturalHeight, W = FIELD_W * BG_ZOOM, Hd = W * ih / iw, x0 = (FIELD_W - W) / 2;
     FXLIB.torch.draw(c, G.time, bgForWave(G.wave), (rx, ry) => [x0 + rx * W, GROUND_Y - Hd * 0.645 + ry * Hd], Hd);
   }
+  if (G.intro && FXLIB.bossdisc) { // 工單28：王出場時，背景變成「象形文字牆被駭」＋王身後的圓盤（只在過場）
+    const BD = FXLIB.bossdisc, e = G.intro.e, T = FXLIB.boss.intro.total(), m = G.intro.m, ch = MONSTERS[m.type].ch, b = monsterBox(m);
+    const env = Math.min(1, e / 0.25, Math.max(0, (T - e) / 0.35));
+    if (BD.P.wall.on) { c.save(); c.setTransform(camBase); c.globalAlpha = env * 0.9; BD.drawWall(c, 0, 0, FIELD_W, FIELD_H, e, Math.min(1, e / (T * 0.55)), BD.P); c.restore(); }
+    c.save(); c.globalAlpha = env; BD.draw(c, m.x, b.bottom - b.dh * 0.52, b.dh * 0.62 * BD.P.size, e, ch, BD.P); c.restore();
+  }
   // 防線（工單27：改成防火牆光牆，怪停在這條線）
   FXLIB.hero.drawWall(c, FXLIB.hero.P.fwX, GROUND_Y + 2, FIELD_H - 4, G.time);
 

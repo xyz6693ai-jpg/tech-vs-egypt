@@ -80,25 +80,27 @@
 </div>
 <div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
 
-<script src="fxlib/general/hit.js?v=20261212f"></script>
-<script src="fxlib/general/death.js?v=20261212f"></script>
-<script src="fxlib/general/tierup.js?v=20261212f"></script>
-<script src="fxlib/general/merge.js?v=20261212f"></script>
-<script src="fxlib/weapon/drone.js?v=20261212f"></script>
-<script src="fxlib/weapon/sat.js?v=20261212f"></script>
-<script src="fxlib/weapon/mortar.js?v=20261212f"></script>
-<script src="fxlib/game/walk.js?v=20261212f"></script>
-<script src="fxlib/game/boss.js?v=20261212f"></script>
-<script src="fxlib/game/feel.js?v=20261212f"></script>
-<script src="fxlib/game/cooldown.js?v=20261212f"></script>
-<script src="fxlib/game/weapons.js?v=20261212f"></script>
-<script src="fxlib/game/scene.js?v=20261212f"></script>
-<script src="fxlib/game/look.js?v=20261212f"></script>
-<script src="fxlib/game/hero.js?v=20261212f"></script>
-<script src="fxlib/game/torch.js?v=20261212f"></script>
-<script src="fxlib/element/noise.js?v=20261212f"></script>
-<script src="fxlib/config.js?v=20261212f"></script>
-<script src="fxlib/apply.js?v=20261212f"></script>
+<script src="fxlib/general/hit.js?v=20261212g"></script>
+<script src="fxlib/general/death.js?v=20261212g"></script>
+<script src="fxlib/general/tierup.js?v=20261212g"></script>
+<script src="fxlib/general/merge.js?v=20261212g"></script>
+<script src="fxlib/weapon/drone.js?v=20261212g"></script>
+<script src="fxlib/weapon/sat.js?v=20261212g"></script>
+<script src="fxlib/weapon/mortar.js?v=20261212g"></script>
+<script src="fxlib/game/walk.js?v=20261212g"></script>
+<script src="fxlib/game/boss.js?v=20261212g"></script>
+<script src="fxlib/game/feel.js?v=20261212g"></script>
+<script src="fxlib/game/cooldown.js?v=20261212g"></script>
+<script src="fxlib/game/weapons.js?v=20261212g"></script>
+<script src="fxlib/game/scene.js?v=20261212g"></script>
+<script src="fxlib/game/look.js?v=20261212g"></script>
+<script src="fxlib/game/hero.js?v=20261212g"></script>
+<script src="fxlib/game/torch.js?v=20261212g"></script>
+<script src="fxlib/element/noise.js?v=20261212g"></script>
+<script src="fxlib/game/bossdisc.js?v=20261212g"></script>
+<script src="fxlib/game/talent.js?v=20261212g"></script>
+<script src="fxlib/config.js?v=20261212g"></script>
+<script src="fxlib/apply.js?v=20261212g"></script>
 <script>
 'use strict';
 /* =========================================================================
@@ -338,6 +340,35 @@ const DEMOS = [
       S.bm = S.bm.filter(b => b.a < 1);
     },
   },
+  { // 工單28：王身後圓盤＋象形文字牆被駭（只在王出場和下一波王預告框）
+    id: 'bossdisc', name: '王圓盤', note: '', file: 'fxlib/game/bossdisc.js', lib: FXLIB.bossdisc, ctl: [], adv: [],
+    run(c, W, H, t, p, S) {
+      const cyc = 4.5, k = t % cyc, ch = p.preview || 1;
+      if (p.wall.on) { c.globalAlpha = 0.9; FXLIB.bossdisc.drawWall(c, 0, 0, W, H, k, Math.min(1, k / 2), p); c.globalAlpha = 1; }
+      FXLIB.bossdisc.draw(c, W / 2, H / 2, Math.min(W, H) * 0.36 * p.size, k, ch, p);
+      if (!IMG['boss' + ch]) { try { const w = gw(), C = w && w.eval('CHAPTERS'); if (C && C[ch]) { const im = new Image(); im.src = `img/${C[ch].art}.png`; IMG['boss' + ch] = im; } } catch (e) { /* 遊戲還沒載好 */ } }
+      const im = IMG['boss' + ch]; if (ok(im)) { const h = H * 0.62, w = h * im.naturalWidth / im.naturalHeight; c.drawImage(im, W / 2 - w / 2, H * 0.8 - h, w, h); }
+      c.font = '800 12px sans-serif'; c.fillStyle = '#fff'; c.textAlign = 'left'; c.fillText(`第 ${ch} 章・${(p.bosses[ch] || {}).name || ''}・風格 ${FXLIB.bossdisc.styleOf(ch, p)}`, 8, 16);
+    },
+  },
+  { // 工單28：天賦盤被沙蓋住的格子（沙下透光）
+    id: 'talcover', name: '天賦盤沙下透光', note: '', file: 'fxlib/game/talent.js', lib: FXLIB.talent, ctl: [], adv: [],
+    run(c, W, H, t, p) {
+      const B = p.bg, L = p.line, V = p.cover;
+      c.fillStyle = B.tint; c.fillRect(0, 0, W, H);
+      c.fillStyle = `rgba(80,60,30,${p.sand.a * (1 - p.sand.dark * 0.6)})`; c.fillRect(0, 0, W, H);
+      const cols = [['#ff7a2e', 0], ['#7fd8ff', 0], ['#7dff5a', 1], ['#ffe94d', 0], ['#c06bff', 0], ['#ff8a9a', 0]], n = cols.length;
+      cols.forEach(([col, big], i) => {
+        const x = W * (i + 0.5) / n, y = H * 0.5 + (i % 2 ? 18 : -18), r = (big ? 17 : 13);
+        const g = c.createRadialGradient(x, y, 0, x, y, r * V.glowR); const a = Math.min(1, 0.45 * V.glow);
+        g.addColorStop(0, col + Math.round(a * 255).toString(16).padStart(2, '0')); g.addColorStop(1, col + '00'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r * V.glowR, 0, 7); c.fill();
+        c.beginPath(); for (let k = 0; k < 6; k++) { const an = Math.PI / 6 + k * Math.PI / 3; c.lineTo(x + Math.cos(an) * r, y + Math.sin(an) * r); } c.closePath();
+        c.globalAlpha = V.hexA; c.strokeStyle = big ? V.gold : col; c.lineWidth = big ? 2.5 : 1.5; c.stroke(); c.globalAlpha = V.qA;
+        c.fillStyle = '#fff'; c.font = `900 ${r}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('?', x, y + 1); c.globalAlpha = 1;
+      });
+      c.fillStyle = '#ddd'; c.font = '11px sans-serif'; c.textAlign = 'left'; c.fillText('中間毒綠那格＝大天賦（金框）', 8, H - 8);
+    },
+  },
 ];
 const DEMO = {}; for (const D of DEMOS) DEMO[D.id] = D;
 const sel = (k, lab, opts) => [k, lab, 'sel', opts];
@@ -371,6 +402,9 @@ const CARDS = {
       ctl: [['glow.a', '蓄力光多亮', 0, 1, 0.05], ['warn.r', '紅圈多大', 10, 80, 1], ['warn.blink', '紅圈閃多快', 0, 60, 1]], only: ['glow', 'warn'] },
     { mod: 'boss', id: 'bosssize', name: '王的大小', note: '約小怪 2.5 倍（巨型聖甲蟲本來就扁，另外一個數字）', file: 'fxlib/game/boss.js',
       ctl: [['h', '王多高', 2, 5, 0.05], ['hScarab', '巨型聖甲蟲', 1.5, 4, 0.05]], only: ['h', 'hScarab'], reload: true },
+    { mod: 'bossdisc', name: '王圓盤（王身後）＋象形文字牆被駭', note: '只在王出場過場和「下一波王預告」框出現。每隻王自己的符號、顏色跟王的屬性；外圈象形文字像程式碼繞圈。牆：王出現時浮雕一塊一塊變成往下流的程式碼', file: 'fxlib/game/bossdisc.js', demo: 'bossdisc',
+      ctl: [sel('preview', '看哪一隻王', [[1, '1 木乃伊王'], [2, '2 阿努比斯'], [3, '3 巨型聖甲蟲'], [4, '4 賽特'], [5, '5 甦醒的法老'], [6, '6 歐西里斯'], [7, '7 太陽神拉'], [8, '8 荷魯斯'], [9, '9 索貝克'], [10, '10 托特'], [11, '11 阿波菲斯'], [12, '12 遠古機械神']]), sel('style', '風格（預設）', [['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), ['size', '大小', 0.5, 1.8, 0.05], ['spin', '轉速', 0, 4, 0.05], ['glow', '發光', 0, 2.5, 0.05], ['wall.bright', '牆亮度', 0.2, 1.5, 0.05], ['wall.speed', '被駭速度', 0.3, 3, 0.05], ['wall.codeCol', '程式碼顏色', 'color']],
+      adv: [['glyphN', '外圈象形文字幾個', 6, 48, 1], ['scan', '掃描線', 'bool'], ['code', '程式碼字繞圈', 'bool'], ['inT', '進場動畫幾秒', 0, 2, 0.05], ['alpha', '多濃', 0.2, 1, 0.02], ['wall.on', '王出場時有牆', 'bool'], ['lineW', '線粗細', 0.5, 2.5, 0.05], ['gold', 'A 金色', 'color'], ['goldDark', 'A 金色暗邊', 'color'], ['red', 'E 紅色', 'color'], ['wall.cell', '牆上每塊多大', 14, 48, 1], ['wall.relief', '牆浮雕顏色', 'color'], ['wall.base', '牆底色', 'color'], sel('per.1', '第1章 木乃伊王 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.2', '第2章 阿努比斯 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.3', '第3章 巨型聖甲蟲 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.4', '第4章 賽特 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.5', '第5章 甦醒的法老 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.6', '第6章 歐西里斯 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.7', '第7章 太陽神拉 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.8', '第8章 荷魯斯 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.9', '第9章 索貝克 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.10', '第10章 托特 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.11', '第11章 阿波菲斯 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), sel('per.12', '第12章 遠古機械神 的風格', [['', '跟預設'], ['A', 'A 金色浮雕'], ['B', 'B 駭客全息'], ['C', 'C 一半被駭'], ['D', 'D 星圖羅盤'], ['E', 'E 紅色警報']]), ['bosses.1.col', '第1章 顏色', 'color'], ['bosses.2.col', '第2章 顏色', 'color'], ['bosses.3.col', '第3章 顏色', 'color'], ['bosses.4.col', '第4章 顏色', 'color'], ['bosses.5.col', '第5章 顏色', 'color'], ['bosses.6.col', '第6章 顏色', 'color'], ['bosses.7.col', '第7章 顏色', 'color'], ['bosses.8.col', '第8章 顏色', 'color'], ['bosses.9.col', '第9章 顏色', 'color'], ['bosses.10.col', '第10章 顏色', 'color'], ['bosses.11.col', '第11章 顏色', 'color'], ['bosses.12.col', '第12章 顏色', 'color']], act: 'intro' },
   ],
   武器: [
     { mod: 'wcol', name: '子彈顏色', note: '每把武器一個預設色；有主屬性（亮的色邊）就變屬性色，形狀一樣、白芯不變', file: 'fxlib/game/weapons.js',
@@ -405,6 +439,9 @@ const CARDS = {
     { mod: 'hero', id: 'herohp', name: '小怪頭上血條', note: '平常不顯示，被打才出現，幾秒沒被打就淡出', file: 'fxlib/game/hero.js', ctl: [['hpShow', '顯示幾秒', 0.5, 6, 0.1], ['hpH', '粗細（原本的幾倍）', 0.3, 1.5, 0.05], ['bossHead', '王頭上也畫', 'bool']], only: ['hpShow', 'hpFade', 'hpH', 'bossHead'] },
     { mod: 'base', name: '基地被打＋血條', note: '被打抖一下閃紅；血條綠色，剩 30% 變紅閃', file: 'fxlib/game/look.js', ctl: [['shake', '被打抖多大', 0, 10, 0.5], ['w', '血條多寬', 20, 100, 1], ['col', '血條顏色', 'color']], act: 'basehit' },
     { mod: 'hacker', name: '駭客待機', note: '螢幕跑字、紅燈閃、鍵盤小火花', file: 'fxlib/game/look.js', ctl: [['lineSp', '字跑多快', 0, 30, 0.5], ['lamp', '紅燈一輪幾秒', 0.3, 3, 0.05], ['spark', '火花（越小越多）', 0, 1, 0.02]] },
+    { mod: 'talent', name: '天賦盤（沙下透光、線路）', note: '被沙蓋住的格子只露「？」和路線色框，大天賦金框；控制台這格是示意，實際看天賦頁', file: 'fxlib/game/talent.js', demo: 'talcover',
+      ctl: [['cover.glow', '沙下透光多亮', 0, 3, 0.05], ['cover.glowR', '透光多大', 1, 4, 0.05], ['cover.goldA', '大天賦金框多亮', 0, 1, 0.05], ['line.glow', '線路發光', 0, 30, 1]],
+      adv: [['cover.hexA', '格框多清楚', 0, 1, 0.05], ['cover.qA', '問號多清楚', 0, 1, 0.05], ['cover.lineA', '還沒揭開的線多淡', 0, 1, 0.05], ['sand.a', '沙多濃', 0, 1, 0.05], ['sand.dark', '沙調暗', 0, 1, 0.02], ['bg.tintA', '底色多濃', 0, 1, 0.02], ['bg.tint', '底色', 'color'], ['line.on', '亮的線顏色', 'color'], ['line.off', '暗的線顏色', 'color'], ['bg.tile', '底圖一塊多大', 2, 14, 0.5], ['line.edge', '線的黑邊', 'color'], ['line.hi', '線的亮芯', 'color'], ['line.w', '線粗細', 0.5, 6, 0.1], ['line.wOn', '亮的線粗細', 0.5, 8, 0.1], ['line.glowA', '線光多亮', 0, 1, 0.05], ['line.pad', '焊點大小', 0, 6, 0.1], ['line.hiA', '亮芯多亮', 0, 1, 0.05], ['cover.gold', '大天賦金色', 'color'], ['sand.tileK', '沙紋大小', 2, 12, 0.5], ['sand.waveA', '點亮沙浪多濃', 0, 1.5, 0.05], ['sand.grains', '沙粒幾顆', 0, 12, 1], ['legend', '顯示路線顏色說明', 'bool']] },
     { mod: 'scene', name: '主角大小', note: '戰鬥時主角放大', file: 'fxlib/game/scene.js', ctl: [['hero.h', '主角多高', 50, 130, 1], ['hero.fightK', '戰鬥時放大', 1, 1.8, 0.02]], skip: ['bgDim', 'bgDesat'] },
   ],
 };
