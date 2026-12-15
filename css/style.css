@@ -250,7 +250,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .overlay.talent { z-index: 60; background: radial-gradient(circle at 50% 45%, #2b2040 0%, #0b0912 80%); display: block; padding: 0; }
 .overlay.talent .sub-head { position: absolute; left: 0; top: 10px; margin: 0; height: 50px; }
 .overlay.talent .head-shards img.ic { height: 24px; vertical-align: -4px; }
-#talCanvas { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; touch-action: none; background-color: #060a10; background-image: linear-gradient(rgba(53,224,232,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(53,224,232,.06) 1px, transparent 1px); }
+#talCanvas { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; touch-action: none; background-color: #060a10; background-image: linear-gradient(rgba(53,224,232,.11) 1px, transparent 1px), linear-gradient(90deg, rgba(53,224,232,.11) 1px, transparent 1px); } /* 工單29：格線 .06 → .11 稍微調亮 */
 .tal-reset { position: absolute; left: 10px; bottom: 12px; height: 52px; padding: 0 14px; font-size: 18px; border-radius: 14px; background: linear-gradient(#4a3a6a, #2e2446); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
 .tal-reset small { font-size: 12px; opacity: .8; font-weight: 700; }
 .tal-card { position: absolute; left: 12px; right: 12px; bottom: 74px; background: rgba(14,11,22,.97); border: 2px solid var(--tc, #ffd34d); border-radius: 16px; padding: 12px 14px; box-shadow: 0 0 18px rgba(0,0,0,.6); }

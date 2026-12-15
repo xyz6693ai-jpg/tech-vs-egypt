@@ -426,7 +426,8 @@ function talKeepVisible() {
 function talCellColor(c) { return c.sector === 'combo' ? TALENT_COLOR[c.combo[0]] : TALENT_COLOR[c.sector]; }
 // 工單16（挑款 A）：黑底、晶片節點、直角青色電路線；還沒探索的地方用沙塵迷霧蓋住
 // 終極天賦在迷霧裡透出一圈發光的輪廓（看不到內容）；揭開後標「通關後解鎖」
-const TAL_LOOK = { line: '#24606a', lineOn: '#35e0e8', node: '#111821', nodeOn: '#14323a', edge: '#2c3850', fog: [170, 140, 90] };
+const TAL_LOOK = { line: '#3f9aa6', lineOn: '#35e0e8', lineW: 2.0, lineOnW: 3.2, glowW: 10, // 工單29：沒點亮的線調亮成看得清楚的暗青、線加粗；點亮的線更亮、光暈更寬
+   node: '#111821', nodeOn: '#14323a', edge: '#2c3850', fog: [170, 140, 90] };
 let talNoise = null;
 function talNoisePattern(ctx) {
   if (talNoise) return talNoise;
@@ -598,11 +599,11 @@ function drawTalents() {
       const hotId = TV.glow && (performance.now() - TV.glow.t) < 450 ? TV.glow.id : null; // 工單19：閃電劈到之前，新格那條線先不亮
       const both = isLit(c.id) && isLit(n) && c.id !== hotId && n !== hotId;
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, p.y); ctx.lineTo(q.x, q.y);
-      if (both) { ctx.strokeStyle = 'rgba(53,224,232,.22)'; ctx.lineWidth = 7 * TV.k; ctx.stroke(); } // 光暈（不用 shadowBlur，手機比較不卡）
+      if (both) { ctx.strokeStyle = 'rgba(80,240,255,.32)'; ctx.lineWidth = TAL_LOOK.glowW * TV.k; ctx.stroke(); } // 光暈（不用 shadowBlur，手機比較不卡）
       ctx.strokeStyle = both ? TAL_LOOK.lineOn : TAL_LOOK.line;
-      ctx.lineWidth = (both ? 2.6 : 1.4) * TV.k;
+      ctx.lineWidth = (both ? TAL_LOOK.lineOnW : TAL_LOOK.lineW) * TV.k;
       ctx.stroke();
-      if (both) { ctx.fillStyle = TAL_LOOK.lineOn; ctx.beginPath(); ctx.arc(q.x, p.y, 1.8 * TV.k, 0, Math.PI * 2); ctx.fill(); } // 轉角的焊點
+      if (both) { ctx.fillStyle = TAL_LOOK.lineOn; ctx.beginPath(); ctx.arc(q.x, p.y, 2.2 * TV.k, 0, Math.PI * 2); ctx.fill(); } // 轉角的焊點
     }
   }
   for (const c of TALENT_BOARD.cells) {
