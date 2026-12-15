@@ -747,6 +747,7 @@ function startWave() {
   G.selected = null;
   G.healWin = 0; G.healUsed = 0;
   G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = [];
+  G.launchT0 = G.time; // 工單34：召喚物從背包格子飛出去
   G.elemItems = countElemItems(); // 每件這個屬性的裝備 +5% 觸發機率
   G.comboHas = packElems(); // 組合天賦看這一波背包裡有哪幾種屬性的武器
   G.allies = []; G.fireWaveT = 0; G.fireWaves = []; G.burnSecs = 0;
@@ -1453,7 +1454,7 @@ function fire(w) {
       // 工單14 追加：3 隻小蜂飛到後排，各打不同的怪（從最後面的往前挑）
       for (let i = 0; i < d.count; i++) {
         const tg = targets[Math.max(0, targets.length - 1 - (i % targets.length))];
-        G.shots.push({ x: mz.x - 4, y: fromY - 6 + i * 6, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6), oy: (i - (d.count - 1) / 2) * 26 });
+        G.shots.push({ x: mz.x - 4, y: fromY - 6 + i * 6, target: tg, dmg, crit, src: w, st: s, spd: 380, kind: 'mini', wob: rand(0, 6), oy: (i - (d.count - 1) / 2) * 26, col });
       }
       break;
     }
@@ -1574,13 +1575,13 @@ function updateDogs(dt) {
     }
     const dx = tx - dg.x, dy = tfy - dg.fy, dist = Math.hypot(dx, dy);
     const step = d.run * dt;
-    if (dist > step) { dg.x += (dx / dist) * step; dg.fy += (dy / dist) * step; dg.run += dt; dg.dir = dx >= 0 ? 1 : -1; }
+    if (dist > step) { dg.x += (dx / dist) * step; dg.fy += (dy / dist) * step; dg.run += dt; dg.dir = dx >= 0 ? 1 : -1; dogDust(dg, sp, dt); }
     else { dg.x = tx; dg.fy = tfy; dg.dir = 1; }
     if (dg.bites.length && dg.target && dist <= step + 4) {
       const b = dg.bites.shift();
       const m = dg.target;
       dg.biteT = 0.22;
-      G.beams.push({ kind: 'bite', x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.25, max: 0.25 });
+      G.beams.push({ kind: 'bite', x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.25, max: 0.25, col: wColor(w) }); // 工單34：咬的爪痕跟屬性色
       if (!G.berserk) m.stunT = Math.max(m.stunT || 0, d.stun * (MONSTERS[m.type].boss ? 0.5 : 1)); // 被咬到停一下（首領停一半）
       hit(m, b.dmg, b.crit, w, b.s);
     }
@@ -1591,7 +1592,29 @@ function dogDrawSpot(p) {
   const dg = G.dogs && G.dogs.get(p.it.uid);
   if (!dg) return null;
   if (Math.hypot(dg.x - p.x, dg.fy - p.y) < 1 && !dg.biteT) return null;
-  return Object.assign({}, p, { x: dg.x, y: dg.fy - (dg.run > 0 && Math.hypot(dg.x - p.x, dg.fy - p.y) > 2 ? Math.abs(Math.sin(G.time * 22)) * 4 : 0), flip: dg.dir < 0, bite: dg.biteT });
+  return Object.assign({}, p, { x: dg.x, y: dg.fy, run: dg.run > 0 && Math.hypot(dg.x - p.x, dg.fy - p.y) > 2 && !dg.biteT, flip: dg.dir < 0, bite: dg.biteT });
+}
+// 工單34：機械狗跑的時候腳下揚起一點沙（省電畫質：少一點）
+function dogDust(dg, sp, dt) {
+  const S = FXLIB.summon; if (!S) return;
+  const D = S.P.dog, L = S.P.lite, lite = !!SETTINGS.saver;
+  dg.dustT = (dg.dustT || 0) + dt;
+  if (dg.dustT < (lite ? L.dustEvery : D.dustEvery)) return;
+  dg.dustT = 0;
+  if (G.particles.length > (lite ? L.maxParticles : 300)) return;
+  const n = lite ? L.dustN : D.dustN, w = sp ? sp.size * 0.8 : 26;
+  for (let i = 0; i < n; i++) G.particles.push({ x: dg.x - dg.dir * w * rand(0.15, 0.45), y: dg.fy - rand(0, 3), vx: -dg.dir * rand(15, 45), vy: rand(-28, -8), life: rand(0.3, 0.5), color: D.dustCol, floor: dg.fy + 2, dust: rand(D.dustSize[0], D.dustSize[1]) });
+}
+// 工單34：召喚物（會飛出去、跑出去的）＝無人機、機械狗、蜂群、衛星
+const SUMMONS = new Set(['drone', 'dog', 'swarm', 'sat']);
+// 這件在背包格子正中間的位置（換成戰場座標；背包在戰場下面）
+function summonCellPt(it, pr, fr) {
+  if (!pr.width || !fr.width) return null;
+  const { gx, gy } = gridOrigin(), cs = cellsOf(it);
+  const xs = cs.map(q => q[0]), ys = cs.map(q => q[1]);
+  const lx = gx + (Math.min(...xs) + Math.max(...xs) + 1) / 2 * CELL, lyy = gy + (Math.min(...ys) + Math.max(...ys) + 1) / 2 * CELL;
+  const kx = FIELD_W / fr.width;
+  return { x: (pr.left + lx * pr.width / PACK_W - fr.left) * kx, y: (pr.top + lyy * pr.height / PACK_H - fr.top) * kx, lx, ly: lyy };
 }
 /* ---------------- 工單25（pick6 選定）：無人機飛到最前面那隻怪頭上打；1 台繞小圈（B）、2 台以上散開圍一圈（C） ---------------- */
 // 特效、飛法的數字都在 fxlib/weapon/drone.js（fxlib.html 可以調）
@@ -1898,7 +1921,7 @@ function update(dt) {
     if (d <= step || s.target.hp <= 0) {
       s.done = true;
       if (s.target.hp > 0) hit(s.target, s.dmg, s.crit, s.src, s.st);
-      if (s.src && s.src.id === 'drone' && G.particles.length < 220) FXLIB.drone.spark(G.particles, s.x, s.y); // 工單25
+      if (s.src && s.src.id === 'drone' && !SETTINGS.saver && G.particles.length < 220) FXLIB.drone.spark(G.particles, s.x, s.y); // 工單25
     } else { s.x += (dx / d) * step; s.y += (dy / d) * step + (s.kind === 'mini' ? Math.sin(G.time * 14 + s.wob) * 40 * dt : 0); }
   }
   G.shots = G.shots.filter(s => !s.done);
@@ -1926,6 +1949,7 @@ function update(dt) {
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
   }
   G.particles = G.particles.filter(p => p.life > 0);
+  if (SETTINGS.saver && FXLIB.summon && G.particles.length > FXLIB.summon.P.lite.maxParticles) G.particles.splice(0, G.particles.length - FXLIB.summon.P.lite.maxParticles); // 工單34 省電畫質：粒子減量
   tickDrops(dt);
   for (const t of G.texts) { t.t -= dt; t.y -= (t.crit ? 18 : 34) * dt; if (t.pop > 0) t.pop -= dt; if (t.shake > 0) t.shake -= dt; }
   G.texts = G.texts.filter(t => t.t > 0);
@@ -2319,7 +2343,7 @@ function drawField() {
   sand.addColorStop(0, '#7a5530'); sand.addColorStop(1, '#4a321c');
   c.fillStyle = sand; c.fillRect(0, GROUND_Y, FIELD_W, FIELD_H - GROUND_Y);
   }
-  if (bg && FXLIB.torch && FXLIB.torch.draw) { // 工單27：火把換成美術單04 會動的火焰，疊在背景畫的火上（舊的「科技火把」拿掉）
+  if (bg && FXLIB.torch && FXLIB.torch.draw && !SETTINGS.saver) { // 工單34 省電畫質：背景火把不動（背景圖本來就畫了火） // 工單27：火把換成美術單04 會動的火焰，疊在背景畫的火上（舊的「科技火把」拿掉）
     const iw = bg.naturalWidth, ih = bg.naturalHeight, W = FIELD_W * BG_ZOOM, Hd = W * ih / iw, x0 = (FIELD_W - W) / 2;
     FXLIB.torch.draw(c, G.time, bgForWave(G.wave), (rx, ry) => [x0 + rx * W, GROUND_Y - Hd * 0.645 + ry * Hd], Hd);
   }
@@ -2354,11 +2378,29 @@ function drawField() {
   for (const [uid] of spots) if (!G.wfx.has(uid)) G.wfx.set(uid, { born: G.wfxReady ? G.time : -9, kick: 0 });
   G.wfxReady = true;
   const ents = [];
-  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length); // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
+  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length * (SETTINGS.saver ? 2 : 1)); // 工單34 省電畫質：纏著的特效減半 // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
+  // 工單34：召喚物先算好位置（開戰時從背包格子飛出去），訊號線畫在最底下
+  const SUM = FXLIB.summon, lite = !!SETTINGS.saver, sumPos = new Map();
+  G.linkPts = [];
+  if (SUM) {
+    const fr = fieldCanvas.getBoundingClientRect(), pr = packCanvas.getBoundingClientRect(), live = G.phase === 'fight' && fieldK > 0.5, age = G.time - (G.launchT0 == null ? -99 : G.launchT0);
+    for (const p0 of spots.values()) {
+      if (!SUMMONS.has(p0.it.id) || !artImg(fieldArtName(p0.it.id))) continue;
+      let p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0;
+      const cp = live ? summonCellPt(p0.it, pr, fr) : null;
+      if (cp && age < SUM.P.launch.t) p = Object.assign({}, p, SUM.launch(cp, p, age / SUM.P.launch.t), { flying: true });
+      const me = fxMainElem(wstats(p0.it).elem), el = me === 'none' ? null : me, cy = p.fly ? p.y : p.y - p.size * 0.5;
+      sumPos.set(p0.it.uid, { p, el, cy });
+      if (cp && !p.flying) G.linkPts.push({ cp, x: p.x, y: cy, col: el ? ELEMS[el].color : null });
+    }
+    for (const L of G.linkPts) SUM.drawLink(c, L.cp.x, L.cp.y, L.x, L.y, L.col, G.time, lite);
+  }
   for (const p0 of spots.values()) {
     if (isTower(p0.it)) continue; // 工單26：不會動的塔不放戰場，改成背包格子上的冷卻（子彈從格子射出去）
     if (!artImg(fieldArtName(p0.it.id))) continue;
-    const p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
+    const sp = sumPos.get(p0.it.uid);
+    const p = sp ? sp.p : (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
+    if (sp && sp.el) SUM.drawAura(c, p.x, sp.cy, p.size, sp.el, ELEMS[sp.el].color, G.time, p.it.uid, lite); // 工單34：帶屬性的召喚物身上一圈屬性色光＋粒子
     if (p.it.id === 'sat') FXLIB.sat.drawHalo(c, p.x, p.y, G.time); // 工單25：衛星後面淡淡的光暈（表示在天上）
     if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p); }
     else ents.push({ y: p.y, w: p });
@@ -2480,6 +2522,7 @@ function drawField() {
         const bh = FXLIB.swarm.P.h, bw = bh * bee.naturalWidth / bee.naturalHeight;
         const left = s.target && s.target.x < s.x;
         c.save(); c.translate(s.x, s.y); if (left) c.scale(-1, 1);
+        if (s.col && s.col !== FXLIB.wcol.P.col.swarm) { c.fillStyle = s.col; c.globalAlpha = 0.45; c.beginPath(); c.arc(0, 0, bh * 0.75, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; } // 工單34：帶屬性的小蜂身上一圈屬性色
         c.drawImage(bee, -bw / 2, -bh / 2, bw, bh); c.restore();
       } else { c.fillStyle = '#7fc8ff'; c.beginPath(); c.moveTo(s.x + 6, s.y); c.lineTo(s.x - 4, s.y - 4); c.lineTo(s.x - 4, s.y + 4); c.closePath(); c.fill(); }
     } else if (s.kind === 'ice') {
@@ -2732,6 +2775,21 @@ function drawPack() {
   }
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(packBg.cv, 0, 0); c.restore();
   drawPackRest(c, cols, rows, gx, gy);
+  drawPackLinks(c);
+}
+// 工單34：召喚物的訊號線在背包這邊接上（同一條線，從格子往上連到戰場上的召喚物）＋格子淡淡亮一圈
+function drawPackLinks(c) {
+  const S = FXLIB.summon;
+  if (!S || !G.linkPts || !G.linkPts.length || G.phase !== 'fight') return;
+  const fr = fieldCanvas.getBoundingClientRect(), pr = packCanvas.getBoundingClientRect();
+  if (!fr.width || !pr.width) return;
+  const kf = fr.width / FIELD_W, kp = PACK_W / pr.width, lite = !!SETTINGS.saver;
+  for (const L of G.linkPts) {
+    const tx = (fr.left + L.x * kf - pr.left) * kp, ty = (fr.top + L.y * kf - pr.top) * kp;
+    S.drawLink(c, L.cp.lx, L.cp.ly, tx, ty, L.col, G.time, lite);
+    c.save(); c.globalAlpha = (lite ? 0.25 : 0.2 + 0.15 * Math.sin(G.time * 4)); c.fillStyle = L.col || S.P.link.col;
+    c.beginPath(); c.arc(L.cp.lx, L.cp.ly, CELL * 0.22, 0, Math.PI * 2); c.fill(); c.restore();
+  }
 }
 const packBg = { key: '', cv: null };
 function drawPackGrid(c, cols, rows, gx, gy) {
@@ -4006,6 +4064,7 @@ function renderSettings() {
   const next = C.styles.find(k => !cdSkinOpen(k));
   $('cdNote').textContent = next ? `看廣告解鎖下一個造型「${C.names[next]}」：已看 ${seen - cdSkinNeed(next) + C.adUnlock}/${C.adUnlock}` : (typeof testMode !== 'undefined' && testMode.on && seen < cdSkinNeed('edge') ? '測試模式：冷卻造型全部打開' : '冷卻造型全部解鎖了');
   for (const b of $('segFast').children) b.classList.toggle('on', (b.dataset.v === '1') === !!SETTINGS.fastTest);
+  for (const b of $('segSaver').children) b.classList.toggle('on', (b.dataset.v === '1') === !!SETTINGS.saver); // 工單34
 }
 $('btnStart').addEventListener('click', startPressed);
 $('btnContinue').addEventListener('click', resume);
@@ -4032,6 +4091,11 @@ $('segCd').addEventListener('click', ev => { // 工單26：冷卻造型
   SETTINGS.cdSkin = k; saveSettings(); renderSettings();
 });
 $('btnRunLog').addEventListener('click', exportRunLog); // 工單23
+$('segSaver').addEventListener('click', ev => { // 工單34：省電畫質
+  if (!ev.target.dataset.v) return;
+  SETTINGS.saver = ev.target.dataset.v === '1'; saveSettings(); renderSettings();
+  toast(SETTINGS.saver ? '省電畫質開了：特效變少，比較舊的手機比較順' : '省電畫質關了');
+});
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
   askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄和這一局的進度都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveMeta(); G.noSave = true; clearSave(); location.reload(); }); // 工單29：這一局的存檔也清掉，重新載入回到首頁（像新玩家）

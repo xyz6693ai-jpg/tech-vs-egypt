@@ -75,6 +75,7 @@ function fxBaseBar(ctx, x, y, life, maxLife, t) {
   ctx.strokeStyle = low ? '#ff6b6b' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
 }
 function fxSparks(list, x, y, n, colors) {
+  if (typeof SETTINGS !== 'undefined' && SETTINGS.saver) n = Math.ceil(n / 2); // 工單34 省電畫質：火花減半
   for (let i = 0; i < n; i++) {
     const a = rand(-Math.PI * 0.95, -Math.PI * 0.05);
     const v = rand(60, 170);
@@ -165,7 +166,17 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
       ctx.restore();
     }
   }
-  if (p.flip || p.bite) { // 機械狗：跑回來時轉頭；咬下去時往前撲
+  if (p.it.id === 'dog' && (p.flip || p.bite || p.run) && FXLIB.summon) { // 工單34：機械狗跑起來身體上下彈、前後搖；咬下去往前撲一下再彈回來（不換圖，程式動）
+    const po = FXLIB.summon.dogPose(p.run, p.bite ? 1 - p.bite / 0.22 : null, t, p.it.uid);
+    ctx.save();
+    ctx.translate(x, y + po.dy);
+    if (p.flip) ctx.scale(-1, 1);
+    ctx.translate(po.dx, 0); ctx.rotate(po.rot); ctx.scale(po.sx, 2 - po.sx);
+    ctx.drawImage(im, -w / 2, top - y, w, h);
+    ctx.restore();
+    return;
+  }
+  if (p.flip || p.bite) { // 機械狗：跑回來時轉頭；咬下去時往前撲（沒載到 summon.js 時的舊畫法）
     ctx.save();
     ctx.translate(x, y);
     if (p.flip) ctx.scale(-1, 1);
