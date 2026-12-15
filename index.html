@@ -16,6 +16,7 @@
     <!-- 每個零件都是一個 .part，排版模式可以單獨拖、縮放 -->
     <div class="part" data-part="field" id="pField"><canvas id="fieldCanvas"></canvas></div>
     <canvas id="fxTop"></canvas>
+    <canvas id="qteCanvas"></canvas><!-- 工單36：王招（整個畫面一張透明畫布，破解時才接手指） -->
     <div class="part console-bg" data-part="console" id="pConsole"></div><!-- 工單35：下方控制台底圖（皮膚） -->
     <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
 
@@ -258,7 +259,7 @@
   </div>
 
   <script>VIMG();</script>
-  <script>VLOAD(['js/balance.js', 'js/cheat.js', 'js/data.js', 'fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/config.js', 'fxlib/apply.js', 'js/draw.js', 'js/art.js', 'js/fx.js', 'talentlib/lab.js', 'talentlib/talents.js', 'js/talent.js', 'js/compile.js', 'js/boss.js', 'js/game.js', 'js/layout.js', 'js/screenlayout.js', 'js/testmode.js']);</script>
+  <script>VLOAD(['js/balance.js', 'js/cheat.js', 'js/data.js', 'fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js', 'js/draw.js', 'js/art.js', 'js/fx.js', 'talentlib/lab.js', 'talentlib/talents.js', 'js/talent.js', 'js/compile.js', 'js/boss.js', 'js/bossqte.js', 'js/game.js', 'js/layout.js', 'js/screenlayout.js', 'js/testmode.js']);</script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

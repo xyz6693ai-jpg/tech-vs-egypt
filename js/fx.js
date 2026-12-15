@@ -154,43 +154,40 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   ctx.fillStyle = `rgba(0,0,0,${0.35 * sk})`;
   ctx.beginPath(); ctx.ellipse(x, p.fly ? p.y + h * 0.8 : y, w * 0.35 * sk, 2.5 * sk, 0, 0, Math.PI * 2); ctx.fill();
   const top = p.fly ? y - h / 2 : y - h;
-  // 高階：身上發光（越高階越亮）
+  // 工單36：身體的位置、轉向、動作算一次；光和身體用同一個（之前光畫在原地，狗跑、無人機歪的時候後面多一層殘影）
   const tier = p.it.tier || 1;
-  if (tier >= 2) {
-    const col = tierGlow[tier];
-    const glow = tinted(art, col);
-    if (glow) {
-      ctx.save(); ctx.globalAlpha = (0.08 + 0.07 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid));
-      const g = 1.08 + 0.04 * tier;
-      drawTurned(ctx, glow, x - (w * g) / 2, top - (h * (g - 1)) / 2, w * g, h * g, turn);
+  const po = p.it.id === 'dog' && (p.flip || p.bite || p.run) && FXLIB.summon ? FXLIB.summon.dogPose(p.run, p.bite ? 1 - p.bite / 0.22 : null, t, p.it.uid) : null;
+  const body = (img, k) => { // k＝放大多少（光往外一點）；腳底／中心不動
+    ctx.save();
+    if (po) { ctx.translate(x, y + po.dy); if (p.flip) ctx.scale(-1, 1); ctx.translate(po.dx, 0); ctx.rotate(po.rot); ctx.scale(po.sx, 2 - po.sx); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
+    else if (p.flip || p.bite) { ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); if (p.bite) ctx.rotate(-0.25 * Math.sin((p.bite / 0.22) * Math.PI)); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
+    else if (p.it.id === 'dog') { const br = Math.sin(t * 2.2 + p.it.uid) * 0.03; ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); } // 工單19 待機 A：機械狗小小呼吸
+    else if (p.tilt) { ctx.translate(x, top + h / 2); ctx.rotate(p.tilt); drawTurned(ctx, img, -w * k / 2, -h * k / 2, w * k, h * k, turn); } // 工單25：無人機飛的時候機身歪一點
+    else drawTurned(ctx, img, x - w * k / 2, top - h * (k - 1) / 2, w * k, h * k, turn);
+    ctx.restore();
+  };
+  // 工單36：召喚物的屬性光＝沿著自己的輪廓往外發光（不畫圓、不畫腳下圓環、不帶粒子）
+  if (p.auraCol && FXLIB.summon) {
+    const A = FXLIB.summon.P.glow, sil = tinted(art, p.auraCol);
+    if (sil) {
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = A.a * (1 - A.pulse + A.pulse * (0.5 + 0.5 * Math.sin(t * A.hz + p.it.uid)));
+      ctx.shadowColor = p.auraCol; ctx.shadowBlur = A.blur;
+      body(sil, A.k); body(sil, 1 + (A.k - 1) * 0.4);
       ctx.restore();
     }
   }
-  if (p.it.id === 'dog' && (p.flip || p.bite || p.run) && FXLIB.summon) { // 工單34：機械狗跑起來身體上下彈、前後搖；咬下去往前撲一下再彈回來（不換圖，程式動）
-    const po = FXLIB.summon.dogPose(p.run, p.bite ? 1 - p.bite / 0.22 : null, t, p.it.uid);
-    ctx.save();
-    ctx.translate(x, y + po.dy);
-    if (p.flip) ctx.scale(-1, 1);
-    ctx.translate(po.dx, 0); ctx.rotate(po.rot); ctx.scale(po.sx, 2 - po.sx);
-    ctx.drawImage(im, -w / 2, top - y, w, h);
-    ctx.restore();
-    return;
+  // 高階：身上發光（越高階越亮）
+  if (tier >= 2) {
+    const glow = tinted(art, tierGlow[tier]);
+    if (glow) {
+      ctx.save(); ctx.globalAlpha = (0.08 + 0.07 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid));
+      body(glow, 1.08 + 0.04 * tier);
+      ctx.restore();
+    }
   }
-  if (p.flip || p.bite) { // 機械狗：跑回來時轉頭；咬下去時往前撲（沒載到 summon.js 時的舊畫法）
-    ctx.save();
-    ctx.translate(x, y);
-    if (p.flip) ctx.scale(-1, 1);
-    if (p.bite) ctx.rotate(-0.25 * Math.sin((p.bite / 0.22) * Math.PI));
-    ctx.drawImage(im, -w / 2, top - y, w, h);
-    ctx.restore();
-    return;
-  }
-  if (p.it.id === 'dog') { // 工單19 待機 A：機械狗小小呼吸（腳底不動，身體一縮一放）
-    const br = Math.sin(t * 2.2 + p.it.uid) * 0.03;
-    ctx.save(); ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(im, -w / 2, top - y, w, h); ctx.restore();
-  } else if (p.tilt) { // 工單25：無人機飛的時候機身歪一點
-    ctx.save(); ctx.translate(x, top + h / 2); ctx.rotate(p.tilt); drawTurned(ctx, im, -w / 2, -h / 2, w, h, turn); ctx.restore();
-  } else drawTurned(ctx, im, x - w / 2, top, w, h, turn);
+  body(im, 1);
+  if (po || p.flip || p.bite) return; // 機械狗跑、咬：只畫身體（跟以前一樣）
   if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧
   if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮
     const tt = tinted(art, tierGlow[tier]);

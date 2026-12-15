@@ -932,6 +932,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     if (def.skill === 'dive' && src && ITEMS[src.id].range === 'melee') dmg *= 1 - MON_SKILL.dive.meleeDown;
   }
   if (G.fogT > 0 && src && ITEMS[src.id].kind === 'atk') dmg *= 1 - MON_SKILL.fog.dmgDown;
+  dmg *= qteDmgMul(src); // 工單36：王招破解成功全武器加成、甲蟲盯上的武器減半
   dmg = Math.max(1, Math.round(dmg));
   // 工單18（挑款 3C）：這一下是什麼屬性（弱點、抗性的字；工單20 王技能、輸出統計也看它）
   let el = null;
@@ -2399,8 +2400,8 @@ function drawField() {
     if (isTower(p0.it)) continue; // 工單26：不會動的塔不放戰場，改成背包格子上的冷卻（子彈從格子射出去）
     if (!artImg(fieldArtName(p0.it.id))) continue;
     const sp = sumPos.get(p0.it.uid);
-    const p = sp ? sp.p : (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
-    if (sp && sp.el) SUM.drawAura(c, p.x, sp.cy, p.size, sp.el, ELEMS[sp.el].color, G.time, p.it.uid, lite); // 工單34：帶屬性的召喚物身上一圈屬性色光＋粒子
+    let p = sp ? sp.p : (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
+    if (sp && sp.el) p = Object.assign({}, p, { auraCol: ELEMS[sp.el].color }); // 工單36：屬性光改成沿輪廓發光（fxDrawWeapon 畫，跟身體同一個動作），不畫圓、不帶粒子
     if (p.it.id === 'sat') FXLIB.sat.drawHalo(c, p.x, p.y, G.time); // 工單25：衛星後面淡淡的光暈（表示在天上）
     if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p); }
     else ents.push({ y: p.y, w: p });
@@ -2522,7 +2523,7 @@ function drawField() {
         const bh = FXLIB.swarm.P.h, bw = bh * bee.naturalWidth / bee.naturalHeight;
         const left = s.target && s.target.x < s.x;
         c.save(); c.translate(s.x, s.y); if (left) c.scale(-1, 1);
-        if (s.col && s.col !== FXLIB.wcol.P.col.swarm) { c.fillStyle = s.col; c.globalAlpha = 0.45; c.beginPath(); c.arc(0, 0, bh * 0.75, 0, Math.PI * 2); c.fill(); c.globalAlpha = 1; } // 工單34：帶屬性的小蜂身上一圈屬性色
+        if (s.col && s.col !== FXLIB.wcol.P.col.swarm) { const sil = tinted(beeArt(s.src && s.src.tier), s.col), A = FXLIB.summon.P.glow; if (sil) { c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = A.a * 0.85; c.shadowColor = s.col; c.shadowBlur = A.blur * 0.6; c.drawImage(sil, -bw * A.k / 2, -bh * A.k / 2, bw * A.k, bh * A.k); c.restore(); } } // 工單36：帶屬性的小蜂沿輪廓發光（不再畫圓）
         c.drawImage(bee, -bw / 2, -bh / 2, bw, bh); c.restore();
       } else { c.fillStyle = '#7fc8ff'; c.beginPath(); c.moveTo(s.x + 6, s.y); c.lineTo(s.x - 4, s.y - 4); c.lineTo(s.x - 4, s.y + 4); c.closePath(); c.fill(); }
     } else if (s.kind === 'ice') {
@@ -4368,11 +4369,12 @@ let dmgUiT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
   lastT = now;
+  const qk = G.paused ? 1 : bossQteTick(dt); // 工單36：王招（教學時戰場暫停、放招時慢動作）
   if (G.intro) { G.intro.e += dt; if (G.intro.e >= FXLIB.boss.intro.total() || !G.monsters.includes(G.intro.m)) G.intro = null; } // 工單26：王出場特寫停格（時間停住）
   else if (G.hitStop > 0) G.hitStop -= dt; // 工單26：打擊停頓（整個戰場停一下）
-  else if (!G.paused) {
+  else if (!G.paused && qk > 0) {
     const steps = SPEED * (G.phase === 'fight' ? speedMul : 1);
-    for (let i = 0; i < steps && G.phase !== 'lost'; i++) update(dt);
+    for (let i = 0; i < steps && G.phase !== 'lost'; i++) update(dt * qk);
     if (G.phase === 'lost') update(0); // 讓沙粒等停住
   }
   animField(dt);
@@ -4383,6 +4385,7 @@ function loop(now) {
   drawField();
   drawPack();
   drawFxTop();
+  bossQteDraw(); // 工單36：王招
   renderHotkeys(); bossPreviewCheck(); // 工單20：三個按鍵、王關預告
   if ((dmgUiT += dt) > 0.5) { dmgUiT = 0; renderDmgPanel(); }
   const life = $('sLife');

@@ -9,7 +9,7 @@ const CHEAT = (() => {
   let testOn = false;
   if (!window.CHEAT_READONLY) try { const q = new URLSearchParams(location.search).get('test'); testOn = q === '1' || (q !== '0' && localStorage.getItem('phk-test') === '1'); } catch (e) { /* 無 */ }
   // balance.js 裡可以改的表（單一常數 ARMOR_CAP、CHAPTER_N 這種 const 數字改不了，values.html 照樣列出來）
-  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, BOSS_SKILL, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
+  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, BOSS_SKILL, BOSS_QTE, BOSS_QTE_RULE, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
   const get = path => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), TABLES);
   function put(path, v) {
     const ks = path.split('.'), last = ks.pop();
@@ -62,7 +62,7 @@ const CHEAT_LABEL = {
   'SHOP_TIER07.t3.from': '3 階從第幾波', 'SHOP_TIER07.t3.at': '3 階起始機率', 'SHOP_TIER07.t3.step': '3 階每波 +', 'SHOP_TIER07.t3.cap': '3 階上限',
   'SHOP_TIER07.t4.from': '4 階從第幾波', 'SHOP_TIER07.t4.cap': '4 階上限', 'SHOP_TIER07.t4.noLuck': '4 階沒點 LUCK 時 ×', 'SHOP_TIER07.t5.from': '5 階從第幾波', 'SHOP_TIER07.t5.cap': '5 階上限',
   'SELL_REFUND.base': '賣出回收：開局', 'SELL_REFUND.max': '賣出回收：最多', 'HELL.startGold': '冥界開局算力',
-  'HOTKEYS.c.cd': 'Ctrl+C 冷卻秒', 'HOTKEYS.z.cd': 'Ctrl+Z 冷卻秒', 'HOTKEYS.z.back': 'Ctrl+Z 倒回幾秒', 'HOTKEYS.b.cd': 'Backspace 冷卻秒', 'HOTKEYS.b.back': 'Backspace 拉回幾秒的路',
+  'HOTKEYS.c.cd': 'Ctrl+C 冷卻秒', 'HOTKEYS.c.min': 'Ctrl+C 冷卻最少幾秒', 'HOTKEYS.z.cd': 'Ctrl+Z 冷卻秒', 'HOTKEYS.z.back': 'Ctrl+Z 倒回幾秒', 'HOTKEYS.b.cd': 'Backspace 冷卻秒', 'HOTKEYS.b.back': 'Backspace 拉回幾秒的路',
   'COMPILE.chance': '色邊：武器帶色邊機率', 'COMPILE.boostMul': '色邊：編譯加速 ×', 'COMPILE.mainMul': '主屬性倍率', 'COMPILE.flatDmg.0': '非色邊屬性遺物傷害 1 階 +', 'COMPILE.flatDmg.1': '非色邊 2 階 +', 'COMPILE.flatDmg.2': '非色邊 3 階 +', 'COMPILE.flatDmg.3': '非色邊 4 階 +', 'COMPILE.flatDmg.4': '非色邊 5 階 +',
   'SYNC.tiers.0': '同頻 1 階格數', 'SYNC.tiers.1': '同頻 2 階格數', 'SYNC.tiers.2': '同頻 3 階格數', 'SYNC.main.0': '同頻 1 階主線 +', 'SYNC.main.1': '同頻 2 階主線 +', 'SYNC.main.2': '同頻 3 階主線 +', 'SYNC.hell.0': '同頻 1 階冥界 +', 'SYNC.hell.1': '同頻 2 階冥界 +', 'SYNC.hell.2': '同頻 3 階冥界 +',
   'BORN.mul': '天生屬性強度（×同階屬性遺物）', 'FROST_SLOW.pct': '冷凍砲減速 %', 'FROST_SLOW.time': '冷凍砲減速秒數',
@@ -73,6 +73,7 @@ const CHEAT_GROUPS = [
   { name: '常用數字', open: true, paths: ['FORMULA.startGold', 'FORMULA.startLife', 'FORMULA.hpStart', 'FORMULA.monBase.boss.hp', 'FORMULA.atkPerWave', 'FORMULA.earlyAtkMul', 'SHOP_LOCK.start', 'SHOP_LOCK.max', 'PACK_STEPS.0.0', 'PACK_STEPS.0.1', 'FORMULA.weaponCap', 'FORMULA.maxTier'] },
   { name: '商店階級機率（平衡單07）', pre: ['SHOP_TIER07', 'TIER_PRICE', 'SELL_REFUND', 'BEETLE_GOLD'] },
   { name: '王技能（平衡單09）', pre: ['BOSS_SKILL'] },
+  { name: '王招（工單36）', pre: ['BOSS_QTE', 'BOSS_QTE_RULE'] },
   { name: '三個按鍵、編譯／同頻', pre: ['HOTKEYS', 'HOTKEY_UPG', 'COMPILE', 'SYNC', 'FROST_SLOW', 'BORN'] },
   { name: '冥界、奇點', pre: ['HELL', 'SINGULARITY'] },
   { name: '舊的商店機率表（已不用）', pre: ['SHOP_TIER', 'FORMULA.tierFrom'] },

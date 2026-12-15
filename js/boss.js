@@ -13,7 +13,7 @@ function bossCfg(m) { return BOSS_SKILL[m.ch] || null; }
 // 這一段用哪一招：{ kind, every, charge, ctrlC, name }
 function bossMove(m) {
   const S = bossCfg(m);
-  if (!S) return null;
+  if (!S || bossHasQte(m)) return null; // 工單36：有王招的章不放舊招式
   switch (S.kind) {
     case 'summon': return m.summoned || m.hp > m.maxHp * S.atHp ? null : { kind: 'summon', every: 0, charge: S.charge, name: S.skill };
     case 'pharaoh': return m.p2 ? { kind: 'pbeam', every: S.p2.every, charge: S.p2.charge, name: '核心光束' } : null;
@@ -508,7 +508,7 @@ function drawWeaponOff(c, p) {
   c.globalAlpha = 1; c.strokeStyle = '#c8d0dc'; c.lineWidth = 2.5;
   c.beginPath(); c.moveTo(p.x - s * 0.4, p.y - s * 0.75); c.lineTo(p.x + s * 0.4, p.y + s * 0.05); c.moveTo(p.x + s * 0.4, p.y - s * 0.75); c.lineTo(p.x - s * 0.4, p.y + s * 0.05); c.stroke();
   c.font = `900 11px ${FONT_NUM}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000';
-  const tx = `${w.offT.toFixed(1)}`; c.strokeText(tx, p.x, p.y - s * 0.35 + 4); c.fillStyle = '#fff'; c.fillText(tx, p.x, p.y - s * 0.35 + 4);
+  const tx = w.offT > 99 ? (w.offLabel || '') : `${w.offT.toFixed(1)}`; // 工單36：王招封印、沙埋不顯示秒數（解開才復火） c.strokeText(tx, p.x, p.y - s * 0.35 + 4); c.fillStyle = '#fff'; c.fillText(tx, p.x, p.y - s * 0.35 + 4);
   c.restore();
 }
 // 鎖鏈：格子對角兩條，一節一節的環
@@ -550,7 +550,7 @@ function drawPackBossFx(c, gx, gy, cell) {
       c.beginPath(); c.moveTo(r.x + 6, r.y + 6); c.lineTo(r.x + r.w - 6, r.y + r.h - 6); c.moveTo(r.x + r.w - 6, r.y + 6); c.lineTo(r.x + 6, r.y + r.h - 6); c.stroke(); c.setLineDash([]);
     }
     c.font = '900 11px -apple-system, sans-serif'; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000';
-    const tx = `${it.offLabel || '停機'} ${it.offT.toFixed(1)}`; c.strokeText(tx, r.x + r.w / 2, r.y + r.h / 2 + 4); c.fillStyle = '#fff'; c.fillText(tx, r.x + r.w / 2, r.y + r.h / 2 + 4);
+    const tx = it.offT > 99 ? `${it.offLabel || '停機'}` : `${it.offLabel || '停機'} ${it.offT.toFixed(1)}`; c.strokeText(tx, r.x + r.w / 2, r.y + r.h / 2 + 4); c.fillStyle = '#fff'; c.fillText(tx, r.x + r.w / 2, r.y + r.h / 2 + 4);
     c.restore();
   }
   for (const m of G.monsters) {
@@ -596,7 +596,8 @@ function bossPreviewCheck() {
   BK('bpTease').textContent = `「${S.tease}」`;
   const res = Object.keys(C.resist || {});
   BK('bpWeak').innerHTML = `弱點 <b style="color:${ELEMS[C.weak].color}">${ELEMS[C.weak].name}</b>${res.length ? `　抗性 ${res.map(k => `<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>`).join('、')}` : ''}`;
-  BK('bpSkill').innerHTML = `<b>${S.skill}</b>：${S.say}`;
+  const QS = BOSS_QTE[c]; // 工單36：有王招的章：寫王招
+  BK('bpSkill').innerHTML = QS ? `<b>王招「${QS.name}」</b>：${QS.rule}。破解：${QS.say}（${QS.limit} 秒）；放招前掃描框縮到底按 Ctrl+C 可以打斷` : `<b>${S.skill}</b>：${S.say}`;
   BK('bossPreview').classList.remove('hidden');
   bpDiscRun(c);
 }
@@ -624,14 +625,16 @@ function hotkeyOn(k) {
   if (!H.unlock) return true;
   return chaptersCleared() >= H.unlock || (G && G.wave > CHAPTER_N * CHAPTER_WAVES);
 }
-function hotkeyCd(k) { const H = HOTKEYS[k]; return Math.max(HOTKEY_UPG.cdMin, H.cd - tal(H.key) - (HOTKEY_UPG[H.key] || 0)); }
+function hotkeyCd(k) { const H = HOTKEYS[k]; return Math.max(H.min || HOTKEY_UPG.cdMin, H.cd - tal(H.key) - (HOTKEY_UPG[H.key] || 0)); }
 function useHotkey(k) {
   if (!G || G.phase !== 'fight' || G.paused) return;
   if (!hotkeyOn(k)) { toast(`${HOTKEYS[k].name} 打倒第 ${HOTKEYS[k].unlock} 章的王後解鎖`); return; }
   if (!G.hk) G.hk = { c: 0, z: 0, b: 0 };
   if (G.hk[k] > 0) return;
   let ok = false;
-  if (k === 'c') {
+  const qc = k === 'c' ? bossQteCtrlC() : null; // 工單36：王招掃描中按 Ctrl+C
+  if (qc !== null) ok = qc;
+  else if (k === 'c') {
     const bs = G.monsters.filter(m => m.hp > 0 && m.charge);
     for (const m of bs) if (bossInterrupt(m)) ok = true;
     if (!ok) { toast(bs.length ? '這招不能用 Ctrl+C 打斷' : '現在沒有王在蓄力'); return; }
@@ -696,7 +699,7 @@ function renderHotkeys() {
     const on = hotkeyOn(k), cd = (G.hk && G.hk[k]) || 0;
     el.classList.toggle('locked', !on);
     el.classList.toggle('cool', on && cd > 0);
-    const can = k === 'c' && on && cd <= 0 && G.monsters.some(m => m.hp > 0 && m.charge && m.charge.ctrlC);
+    const can = k === 'c' && on && cd <= 0 && (G.monsters.some(m => m.hp > 0 && m.charge && m.charge.ctrlC) || (G.qte && G.qte.phase === 'scan'));
     el.classList.toggle('hot', can);
     const sub = el.querySelector('small');
     const txt = !on ? `第${HOTKEYS[k].unlock}章` : cd > 0 ? `${Math.ceil(cd)}s` : '';

@@ -27,6 +27,7 @@
     console: { x: 0, y: 254, w: 390, h: 478 }, // 工單35：下方控制台底圖（皮膚，看 art.js CONSOLE_SKINS），鋪滿下半部
   };
   // 工單35：有控制台皮膚時，按鈕、商店照底圖上的位置排：右側一直排（旋轉、出售、AI合成、整理、開戰），商店卡片在下方那塊，刷新／鎖定在最下面
+  const SHOP_ROW = { dy: -10, h: 34, cardCut: 10 }; // 工單36：鎖定刷新那排（離商店區底多少、多高）、商店卡片少多高
   const SK = typeof consoleSkin === 'function' ? consoleSkin() : null;
   const CON = BASE.console;
   const area = f => ({ x: CON.x + f[0] * CON.w, y: CON.y + f[1] * CON.h, w: (f[2] - f[0]) * CON.w, h: (f[3] - f[1]) * CON.h });
@@ -36,15 +37,15 @@
     ['rotate', 'sell', 'merge', 'tidy'].forEach((k, i) => { BASE[k] = { x: bx, y: S.y + pad + i * (bh + gap), w: bw, h: bh }; });
     const gy = S.y + pad + 4 * (bh + gap);
     BASE.go = { x: bx, y: gy, w: bw, h: S.y + S.h - pad - gy };
-    const B = area(SK.bottom), by = B.y + B.h + 6;
-    BASE.lockleft = { x: B.x, y: by, w: 80, h: 38 };
-    BASE.reroll = { x: B.x + 86, y: by, w: B.w - 86, h: 38 };
+    const B = area(SK.bottom), by = B.y + B.h + SHOP_ROW.dy; // 工單36：鎖定／刷新那排往上移，不壓到主機圖下面那條青色框線（商店卡片矮一點讓位）
+    BASE.lockleft = { x: B.x, y: by, w: 80, h: SHOP_ROW.h };
+    BASE.reroll = { x: B.x + 86, y: by, w: B.w - 86, h: SHOP_ROW.h };
     BASE.odds = { x: B.x + B.w - 26, y: B.y - 8, w: 24, h: 24 };
   }
   // 商店卡片：預設照商店有幾格平均排一列
   function cardBase(i) {
     const n = (window.PHK && PHK.G && PHK.G.slots) || 3;
-    if (SK) { const B = area(SK.bottom), pad = 4, gap = 6, w = (B.w - pad * 2 - gap * (n - 1)) / n; return { x: B.x + pad + i * (w + gap), y: B.y + pad, w, h: B.h - pad * 2 }; }
+    if (SK) { const B = area(SK.bottom), pad = 4, gap = 6, w = (B.w - pad * 2 - gap * (n - 1)) / n; return { x: B.x + pad + i * (w + gap), y: B.y + pad, w, h: B.h - pad * 2 - SHOP_ROW.cardCut }; }
     const gap = 8, w = (362 - gap * (n - 1)) / n;
     return { x: 14 + i * (w + gap), y: 592, w, h: 84 };
   }

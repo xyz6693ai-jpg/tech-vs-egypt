@@ -699,3 +699,7 @@ img[data-v]:not([src]) { visibility: hidden; }
 #stage.skin-on .card { background: var(--sk-cellBg); }
 #stage.skin-on #btnReroll .price { color: #8a5a00; }
 #stage.skin-on #btnReroll.locked-feat { opacity: .7; }
+
+/* 工單36：王招畫布（整個畫面；破解時才接手指） */
+#qteCanvas { position: absolute; left: 0; top: 0; z-index: 31; pointer-events: none; touch-action: none; }
+#qteCanvas.on { pointer-events: auto; }
