@@ -408,7 +408,8 @@ function drawBossOne(c, m) {
     }
   }
   // 開場白、喊話（對話泡泡）
-  if (m.sayT > 0 && m.sayTxt && !(m.sayDelay > 0)) {
+  // 工單41：王招教學框出現時先不畫泡泡（教學時遊戲暫停，泡泡時間不會走），教學框收掉後泡泡再出來，不會被蓋住下半
+  if (m.sayT > 0 && m.sayTxt && !(m.sayDelay > 0) && !(G.qte && G.qte.phase === 'teach')) {
     c.globalAlpha = Math.min(1, m.sayT * 2);
     c.font = `800 12px -apple-system, sans-serif`;
     const lines = wrapTxt(c, m.sayTxt, 170), lh = 15, w = Math.max(...lines.map(l => c.measureText(l).width)) + 16, h = lines.length * lh + 10;

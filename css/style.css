@@ -179,6 +179,9 @@ body.layout-on .layout-toggle { opacity: 1; background: #ffd34d; color: #000; }
 .card .card-name { padding: 0 4px; border-radius: 6px; background: rgba(6,12,24,.85); text-shadow: 0 1px 2px #000, 0 0 3px #000; }
 .card .price { padding: 0 4px; border-radius: 6px; background: rgba(6,12,24,.62); text-shadow: 0 1px 2px #000; }
 .card.empty { opacity: .25; }
+/* 工單41：買走的那格放一張變暗的「已售出」卡 */
+.card.sold { opacity: 1; background: linear-gradient(180deg, rgba(20,26,38,.92), rgba(10,13,20,.95)); border-color: rgba(150,150,160,.35); box-shadow: none; pointer-events: none; }
+.card-sold { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg); padding: 3px 10px; border: 2px solid rgba(190,190,200,.55); border-radius: 6px; color: rgba(205,205,215,.75); font-weight: 900; font-size: 15px; letter-spacing: 2px; white-space: nowrap; }
 .card.poor .price { color: #ff6b6b; }
 #btnReroll { padding: 0; }
 .price { color: #ffd34d; font-weight: 800; }

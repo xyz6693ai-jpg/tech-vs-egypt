@@ -28,7 +28,8 @@ function qGeo() {
   for (const k2 of G.open) { const cx = k2 % PACK_COLS, cy = Math.floor(k2 / PACK_COLS); if (cy >= rows) continue; x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy); }
   if (x1 < 0) { x0 = 0; y0 = 0; x1 = cols - 1; y1 = rows - 1; }
   const X = ox + gx * pk, Y = oy + gy * pk;
-  return { x: X, y: Y, cs, cols, rows, w: cols * cs, h: rows * cs, o: { x: X + x0 * cs, y: Y + y0 * cs, w: (x1 - x0 + 1) * cs, h: (y1 - y0 + 1) * cs } };
+  const top = typeof resH === 'function' ? oy + (gy - resH() - RES_TAG - 5) * pk : Y; // 工單41：背包上面多了暫存區，提示條放在暫存區上面（不蓋到 Ctrl+C 鍵）
+  return { x: X, y: Y, top, cs, cols, rows, w: cols * cs, h: rows * cs, o: { x: X + x0 * cs, y: Y + y0 * cs, w: (x1 - x0 + 1) * cs, h: (y1 - y0 + 1) * cs } };
 }
 function qItemRect(it, g = qGeo()) { return { x: g.x + it.x * g.cs, y: g.y + it.y * g.cs, w: it.w * g.cs, h: it.h * g.cs, cx: g.x + (it.x + it.w / 2) * g.cs, cy: g.y + (it.y + it.h / 2) * g.cs }; }
 function qCellPt(x, y, g = qGeo()) { return { x: g.x + (x + 0.5) * g.cs, y: g.y + (y + 0.5) * g.cs }; }
@@ -988,7 +989,7 @@ function bossQteDraw() {
     if (Q.phase !== 'scan') {
       K.draw(c, Q.q, g, Q.e + t);
       if (Q.phase === 'alert') { F.alert(c, STAGE_W, STAGE_H, Q.e); if (G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.bang(c, b.x, b.top - 30, Q.e); } }
-      const teach = Q.phase === 'teach', by = Math.max(4, g.y - 62);
+      const teach = Q.phase === 'teach', by = Math.max(4, g.top - 58);
       const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
             bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
       F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? Q.S.limit : Q.left, Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
@@ -1006,7 +1007,7 @@ function bossQteDraw() {
   if (E) {
     if (E.kind === 'won') F.success(c, g.o.x + g.o.w / 2, g.o.y + g.o.h / 2, E.e);
     if (E.kind === 'cut' && G.monsters.includes(E.m)) { const b = qBossPt(E.m); F.error(c, b.x, b.top - 34, E.e); }
-    if (E.kind === 'lost' && E.e < 1.6) { c.save(); c.globalAlpha = Math.min(1, (1.6 - E.e) * 3); F.bar(c, 8, Math.max(4, g.y - 62), STAGE_W - 16, '✕', '破解失敗', `{敗:${E.msg}}`, 0, 1, '#ffb295', t, '#ffd0c4'); c.restore(); } // 工單40：失敗那句紅色、數字黃色
+    if (E.kind === 'lost' && E.e < 1.6) { c.save(); c.globalAlpha = Math.min(1, (1.6 - E.e) * 3); F.bar(c, 8, Math.max(4, g.top - 58), STAGE_W - 16, '✕', '破解失敗', `{敗:${E.msg}}`, 0, 1, '#ffb295', t, '#ffd0c4'); c.restore(); } // 工單40：失敗那句紅色、數字黃色
   }
   if (G.qteBonus > 0) {
     const x = g.x + 6, y = g.y + 4, s = `全武器 +${Math.round(QR().bonus * 100)}%　${G.qteBonus.toFixed(1)}s`;

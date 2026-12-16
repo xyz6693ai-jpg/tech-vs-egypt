@@ -117,7 +117,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     ['商店格數（開局／最多）', `${ECON.shopSlots}／${shopSlotMax}`, 'ECON.shopSlots＋天賦 shopSlot'],
     ['背包最大格數', `${packMax[0]}×${packMax[1]}＝${packMax[0] * packMax[1]}`, 'js/balance.js → PACK_STEPS 最後一階'],
     ['背包擴充階段', PACK_STEPS.length, 'PACK_STEPS'],
-    ['暫放區（開局／點 I09 後；只數格數，工單23）', `${RESERVE.base}／${RESERVE.max} 格`, 'RESERVE'],
+    ['暫存區（2 排 × 7 格、照形狀擺；開幾直排＝天賦 reservePack 格數 ÷ 2，I09 開左邊 2×2，工單41）', `${RESERVE.rows}×${RESERVE.cols} 格`, 'RESERVE'],
     ['武器上限（開局／最多）', `${FORMULA.weaponCap}／${Math.min(FORMULA.weaponCapMax, FORMULA.weaponCap + kc['武器上限格'].length)}`, 'FORMULA.weaponCap＋WCAP 格數（上限 weaponCapMax）'],
     ['商店鎖定次數（開局／最多）', `${SHOP_LOCK.start}／${SHOP_LOCK.max}`, 'SHOP_LOCK'],
     ['三選一獎勵種類', Object.keys(REWARDS).length, 'js/data.js → REWARDS'],

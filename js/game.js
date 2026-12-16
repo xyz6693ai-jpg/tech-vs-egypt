@@ -8,7 +8,7 @@ if (document.fonts && document.fonts.load) { document.fonts.load(`900 20px ${FON
 const STAGE_W = 390, STAGE_H = 732;
 const FIELD_W = 390;
 const FIELD_H0 = 210, FIELD_HMAX = 210 + FIELD_GROW; // 商店時戰場 210 高；戰鬥中放大到 404 高
-const PACK_W = 390, PACK_H = 336, PACK_GRID_H = 280; // 工單39：畫布高一點，上面放一排暫放區（格子大小還是照 280 算）
+const PACK_W = 390, PACK_H = 380, PACK_GRID_H = 280; // 工單39：畫布高一點，上面放一排暫放區（格子大小還是照 280 算）
 let CELL = 44; // 背包一格多大：看背包有幾列自動算（7×6 → 44、7×7 → 37）
 const PLAYER_X = 40;
 const BG_DIM = 0.4; // 背景調暗多少（0.4＝暗 40%）
@@ -117,14 +117,45 @@ function startOpenCells() {
   for (let y = 0; y < R.h; y++) for (let x = 0; x < R.w; x++) open.push(cellKey(R.x + x, R.y + y));
   return open;
 }
-// 工單23：暫放區（後備背包）開局 0 格、看不到；點天賦「備用背包」I09 才打開 RESERVE.max 格
-// 不看形狀、只數格數：一件佔幾格就用掉幾格（G.reserve 只放道具，沒有空位）
-function reserveN() { return tal('reservePack') > 0 ? RESERVE.max : RESERVE.base; }
-function resUsed() { return (G.reserve || []).reduce((s, i) => s + i.cells.length, 0); }
-function resFits(it) { return resUsed() + it.cells.length <= reserveN(); }
-function resSlots() { const out = []; let s = 0; for (const it of G.reserve || []) { out.push({ it, s, k: it.cells.length }); s += it.cells.length; } return out; }
-function resItemAt(i) { const r = resSlots().find(o => i >= o.s && i < o.s + o.k); return r ? r.it : null; }
-function resFullMsg(it) { return reserveN() ? `暫放區只剩 ${reserveN() - resUsed()} 格，這件要 ${it.cells.length} 格` : '背包放不下'; }
+// 工單41：暫存區（後備背包）改成 2 排 × 7 格、照形狀擺：道具佔它真正的形狀，自己擺位置、可以轉（跟主背包一樣）
+// 放這裡不上戰場、沒有相鄰加成。G.reserve 裡的道具 x, y 是暫存區自己的座標（0～6, 0～1）
+// 開幾直排：天賦 reservePack 格數 ÷ 2（I09＝4 格＝左邊 2 直排；之後的天賦每 +2 格往右開一直排）；作弊面板可以直接指定 0～7 直排
+const RES_COLS = RESERVE.cols, RES_ROWS = RESERVE.rows;
+function resCols() { if (typeof CHEAT !== 'undefined' && CHEAT.resCols != null) return Math.max(0, Math.min(RES_COLS, CHEAT.resCols)); return Math.max(0, Math.min(RES_COLS, Math.floor(tal('reservePack') / RES_ROWS))); }
+function reserveN() { return resCols() * RES_ROWS; }
+function resOpenCell(x, y) { return x >= 0 && y >= 0 && x < resCols() && y < RES_ROWS; }
+function resItemAt(cx, cy) { return (G.reserve || []).find(it => it.cells.some(([dx, dy]) => it.x + dx === cx && it.y + dy === cy)) || null; }
+function resCanPlace(x, y, cells, ignoreUid) {
+  const used = new Set();
+  for (const it of G.reserve || []) if (it.uid !== ignoreUid) for (const [a, b] of cellsOf(it)) used.add(b * RES_COLS + a);
+  return cells.every(([dx, dy]) => resOpenCell(x + dx, y + dy) && !used.has((y + dy) * RES_COLS + x + dx));
+}
+// 暫存區裡找放得下的位置（四個方向都試）：有 near 就找離 near 最近的，沒有就從左邊開始塞
+function resSpot(it, near) {
+  let best = null; const seen = new Set();
+  for (let r = 0; r < 4; r++) {
+    const rot = (it.rot + r) % 4, nc = rotCells(ITEMS[it.id].cells, rot), k = cellsKey(nc);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    for (let y = 0; y < RES_ROWS; y++) for (let x = 0; x < RES_COLS; x++) {
+      if (!resCanPlace(x, y, nc, it.uid)) continue;
+      const d = (near ? Math.abs(x - near.x) + Math.abs(y - near.y) : x * RES_ROWS + y) + r * 0.1;
+      if (!best || d < best.d) best = { x, y, rot, d };
+    }
+  }
+  return best;
+}
+function resFits(it) { return !!resSpot(it); }
+// 放進暫存區（自己找位置、可以轉）；放不下回傳 false、什麼都沒動
+function resPut(it, near) {
+  const sp = resSpot(it, near);
+  if (!sp) return false;
+  takeOut(it);
+  if (sp.rot !== it.rot) setRot(it, sp.rot);
+  it.x = sp.x; it.y = sp.y; G.reserve.push(it);
+  return true;
+}
+function resFullMsg(it) { return reserveN() ? '暫存區放不下這件' : '背包放不下'; }
 // 回溯（看廣告）：主線每局 1 次、無盡每局 3 次
 function rewindMax() { return G.wave > CHAPTER_N * CHAPTER_WAVES ? ADS.rewindEndless : ADS.rewindMain; }
 function cellKey(x, y) { return y * PACK_COLS + x; }
@@ -213,7 +244,7 @@ function saveData() {
     talLit: G.talLit, talShard: G.talShard || 0, rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
     bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot, edge: i.edge || undefined })),
-    reserve: G.reserve.map(i => ({ id: i.id, tier: i.tier, rot: i.rot, edge: i.edge || undefined })), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled,
+    reserve: G.reserve.map(i => ({ id: i.id, tier: i.tier, rot: i.rot, x: i.x, y: i.y, edge: i.edge || undefined })), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled,
   };
 }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無 */ } }
@@ -260,16 +291,18 @@ function applySave(d) {
     if (!G.items.length) { const R0 = packRect(packStep()); G.items.push(makeItem('drone', 1, R0.x, R0.y + 1)); }
     // 工單15：背包格子改成看天賦（舊存檔用金幣開的格子收掉、錢退回；放不下的道具先放後備背包，再放不下換成算力）
     G.open = startOpenCells();
-    // 工單23：暫放區只數格數；放不下的先塞回背包，再放不下換成算力
+    // 工單41：暫存區照形狀擺。存的位置放得下就放回去；舊存檔（沒有位置）照放得下的位置搬過去；
+    // 暫存區放不下的先塞回背包，再放不下退回商店價錢
     G.reserve = [];
     for (const o of Array.isArray(d.reserve) ? d.reserve : []) {
       if (!o || !ITEMS[o.id]) continue;
-      const it = makeItem(o.id, Math.min(TIER_MAX, Math.max(1, o.tier | 0)), 0, 0, o.rot | 0);
+      const it = makeItem(o.id, Math.min(TIER_MAX, Math.max(1, o.tier | 0)), o.x | 0, o.y | 0, o.rot | 0);
       const e = cleanEdge(o.id, o.edge); if (e) it.edge = e;
-      if (resFits(it)) { G.reserve.push(it); continue; }
+      if (o.x != null && o.y != null && resCanPlace(it.x, it.y, it.cells, it.uid)) { G.reserve.push(it); continue; }
+      if (resPut(it)) continue;
       const sp = findSpot(it.id);
       if (sp && !(ITEMS[it.id].kind === 'atk' && weaponCount() >= weaponCap())) { it.x = sp.x; it.y = sp.y; setRot(it, sp.rot); G.items.push(it); }
-      else G.gold += sellPrice(it.id, it.tier);
+      else G.gold += shopPrice({ id: it.id, tier: it.tier });
     }
     if (d.v < 6 && G.cellsBought > 0) { for (let k = 0; k < G.cellsBought; k++) G.gold += cellPrice(k); G.cellsBought = 0; }
     G.rewinds = num(d.rewinds, 0); G.adSpeed = !!d.adSpeed; G.freeReroll = num(d.freeReroll, 0); G.doubled = !!d.doubled;
@@ -320,7 +353,7 @@ function fitRows() {
     G.items = G.items.filter(i => i !== it);
     const sp = findSpot(it.id);
     if (sp) { it.x = sp.x; it.y = sp.y; setRot(it, sp.rot); G.items.push(it); }
-    else if (G.reserve && resFits(it)) G.reserve.push(it); // 放不下：先放暫放區
+    else if (G.reserve && resPut(it)) { /* 放不下：先放暫存區（工單41：照形狀找位置） */ }
     else G.gold += sellPrice(it.id, it.tier);
   }
 }
@@ -568,13 +601,13 @@ function buy(i) {
     // 背包滿了（或武器到上限）：如果有同名同階的，直接買下來合成
     const twin = twinOf(o.id, o.tier);
     const probe = makeItem(o.id, o.tier, 0, 0);
-    if (!twin && resFits(probe)) { // 工單15：背包放不下就放暫放區（工單23：只數格數）
+    if (!twin && resFits(probe)) { // 工單15：背包放不下就放暫存區（工單41：照形狀找位置）
       G.gold -= cost;
       it = probe;
       if (o.edge) it.edge = Object.assign({}, o.edge);
-      G.reserve.push(it);
+      resPut(it);
       G.shop[i] = null; if (G.locks) G.locks[i] = false; if (G.lockPaid) G.lockPaid[i] = false; G.shopSel = -1;
-      toast('背包滿了，先放進暫放區');
+      toast('背包滿了，先放進暫存區');
       hideTip(); renderUI();
       return true;
     }
@@ -637,7 +670,14 @@ function sell() {
 function rotate() { rotateItem(selectedItem()); }
 function rotateItem(it) {
   if (!it || G.phase !== 'shop') return false;
-  if (!G.items.includes(it)) { setRot(it, (it.rot + 1) % 4); return true; } // 後備背包裡的：直接轉
+  if (!G.items.includes(it)) { // 工單41：暫存區裡的也照形狀轉：原地或旁邊放得下才轉
+    const nr = (it.rot + 1) % 4, nc = rotCells(ITEMS[it.id].cells, nr);
+    if (cellsKey(nc) === cellsKey(it.cells)) { toast('這個轉了一樣'); return false; }
+    for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1], [1, 0], [0, 1], [1, -1], [-1, 1]]) {
+      if (resCanPlace(it.x + dx, it.y + dy, nc, it.uid)) { setRot(it, nr); it.x += dx; it.y += dy; it.flash = 0.4; renderUI(); return true; }
+    }
+    toast('暫存區空間不夠轉'); return false;
+  }
   const nr = (it.rot + 1) % 4;
   const nc = rotCells(ITEMS[it.id].cells, nr);
   if (cellsKey(nc) === cellsKey(it.cells)) { toast('這個轉了一樣'); return false; }
@@ -2722,48 +2762,73 @@ function showNextWave() {
 /* ---------------- 畫背包 ---------------- */
 let drag = null; // { it, offX, offY, px, py, moved, sx, sy }
 
-// 工單15：後備背包（最多 6 格，放著不上戰場）
-// 工單39：從背包右邊那一直欄搬到背包上面，變一橫排（左邊寫「暫放」，右邊 6 格）；背包不用再讓出右邊，整個變大
-const RES_GAP = 10, RES_LABEL = 40, RES_MAX_S = 40; // 暫放排和背包隔多遠、左邊字多寬、一格最大多大
-function resRowH() { return reserveN() > 0 ? resOrigin0().rs + RES_GAP : 0; }
-function resOrigin0() { const w = PACK_COLS * CELL, step = (w - RES_LABEL) / RESERVE.max; return { step, rs: Math.min(RES_MAX_S, Math.floor(step - 4)) }; }
+// 工單15：後備背包（放著不上戰場）
+// 工單41：改成 2 排 × 7 格、照形狀擺，放在主背包正上方（格子跟主背包一樣大）；沒開的直排照樣畫出來、上鎖
+// 樣子跟主背包分得出來：虛線格、底色暗一點、左上角小標籤「暫存」＋小箱子；放在這裡的道具變灰變暗
+const RES_GAP = 6, RES_TAG = 12; // 暫存區和主背包隔多遠、標籤往上凸出多少
+function resH() { return RES_ROWS * CELL + RES_GAP; }
 function gridOrigin() {
-  const { cols, rows } = packSize(), top = resRowH(); // 工單23：沒有暫放區就不留位置
+  const { cols, rows } = packSize(), top = resH() + RES_TAG + 2;
   return { gx: Math.round((PACK_W - cols * CELL) / 2), gy: Math.round((PACK_H - rows * CELL + top) / 2) };
 }
-// rx, ry：第 0 格左上角；step：一格佔多寬；rs：格子多大
-function resOrigin() { const { gx, gy } = gridOrigin(), { step, rs } = resOrigin0(); return { rx: gx + RES_LABEL + (step - rs) / 2, ry: gy - RES_GAP - rs, rs, step, lx: gx }; }
-// 手指在第幾格後備背包（不在就 -1）
-function resSlotAt(p) {
-  if (!reserveN()) return -1;
-  const { rx, ry, rs, step } = resOrigin();
-  if (p.y < ry - 8 || p.y > ry + rs + 6) return -1;
-  const i = Math.floor((p.x - rx + (step - rs) / 2) / step);
-  return i >= 0 && i < RESERVE.max ? i : -1;
+// rx, ry：暫存區第 (0,0) 格左上角
+function resOrigin() { const { gx, gy } = gridOrigin(); return { rx: gx, ry: gy - resH() }; }
+// 手指在暫存區哪一格（不在暫存區就 null）
+function resCellAt(p) {
+  const { rx, ry } = resOrigin();
+  const x = Math.floor((p.x - rx) / CELL), y = Math.floor((p.y - ry) / CELL);
+  return x >= 0 && y >= 0 && x < RES_COLS && y < RES_ROWS ? { x, y } : null;
+}
+// 拖到暫存區時，道具左上角落在哪一格
+function resDropCell(px, py, offX, offY) { const { rx, ry } = resOrigin(); return { x: Math.round((px - offX - rx) / CELL), y: Math.round((py - offY - ry) / CELL) }; }
+// 手指底下的道具（主背包或暫存區）
+function itemAtPt(p) {
+  const rc = resCellAt(p);
+  if (rc) return resItemAt(rc.x, rc.y);
+  const { gx, gy } = gridOrigin();
+  return itemAt(Math.floor((p.x - gx) / CELL), Math.floor((p.y - gy) / CELL));
+}
+function drawResBox(c, x, y, s) { // 小箱子圖示（程式畫）
+  c.save(); c.lineWidth = 1.3; c.strokeStyle = '#e8d6a0'; c.fillStyle = 'rgba(232,214,160,.25)';
+  c.beginPath(); c.rect(x, y + s * 0.32, s, s * 0.68); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(x - 1, y + s * 0.32); c.lineTo(x + s * 0.18, y); c.lineTo(x + s * 0.82, y); c.lineTo(x + s + 1, y + s * 0.32); c.stroke();
+  c.beginPath(); c.moveTo(x + s * 0.35, y + s * 0.55); c.lineTo(x + s * 0.65, y + s * 0.55); c.stroke();
+  c.restore();
+}
+function drawResTag(c) { // 左上角小標籤「暫存」＋小箱子（畫在道具上面，不被蓋住）
+  const { rx, ry } = resOrigin();
+  c.save(); c.font = '900 15px sans-serif'; c.textBaseline = 'middle';
+  const tw = 26 + c.measureText('暫存').width + 9, th = 21, tx = rx + 4, ty = ry - RES_TAG - 5;
+  roundRect(c, tx, ty, tw, th, 7); c.fillStyle = '#16233a'; c.fill(); c.strokeStyle = 'rgba(232,214,160,.85)'; c.lineWidth = 1.4; c.stroke();
+  drawResBox(c, tx + 7, ty + 4, 13);
+  c.fillStyle = '#f1e2b4'; c.fillText('暫存', tx + 26, ty + th / 2 + 0.5); c.restore();
 }
 function drawReserve(c, bgOnly) {
-  const { rx, ry, rs, step, lx } = resOrigin(), n = reserveN();
-  if (!n) return; // 工單23：沒點 I09 整個不出現
-  if (!bgOnly) { // 底圖在快取裡：這裡只畫道具（一件佔幾格就畫在連續幾格裡）
-    for (const { it, s, k } of resSlots()) {
-      const bx = rx + s * step + 2, by = ry + 2, bw = (k - 1) * step + rs - 4, bh = rs - 4;
-      roundRect(c, bx, by, bw, bh, 7); c.fillStyle = 'rgba(60,50,85,.55)'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.6)'; c.lineWidth = 1.2; c.stroke();
+  const { rx, ry } = resOrigin(), n = resCols(), W = RES_COLS * CELL, H = RES_ROWS * CELL;
+  if (!bgOnly) { // 底圖在快取裡：這裡只畫道具（變灰變暗＝放這裡不能用）
+    for (const it of G.reserve || []) {
       if (drag && drag.moved && drag.it === it) continue;
-      const u = Math.min(bw / it.w, bh / it.h) * 0.94;
-      drawItem(c, it, bx + (bw - it.w * u) / 2, by + (bh - it.h * u) / 2, u, { selected: G.selected === it.uid, alpha: 0.9 });
+      drawItem(c, it, rx + it.x * CELL, ry + it.y * CELL, CELL, { selected: G.selected === it.uid, flash: FXLIB.tierup.alpha(it.flash), dim: true });
     }
+    drawResTag(c);
     return;
   }
-  roundRect(c, lx - 2, ry - 4, PACK_COLS * CELL + 4, rs + 8, 9);
-  c.fillStyle = 'rgba(8,14,26,.85)'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.45)'; c.lineWidth = 1.5; c.stroke();
-  for (let i = 0; i < RESERVE.max; i++) {
-    const px = rx + i * step;
-    roundRect(c, px + 1, ry + 1, rs - 2, rs - 2, 7);
-    if (i >= n) { c.fillStyle = '#100d16'; c.fill(); drawLock(c, px + rs / 2, ry + rs / 2, rs * 0.22, 0.3); continue; }
-    c.fillStyle = '#17131f'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.35)'; c.lineWidth = 1.2; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
+  roundRect(c, rx - 3, ry - 3, W + 6, H + 6, 9);
+  c.fillStyle = 'rgba(4,8,16,.72)'; c.fill();
+  c.save(); c.setLineDash([5, 4]); c.strokeStyle = 'rgba(232,214,160,.55)'; c.lineWidth = 1.4; c.stroke(); c.restore();
+  for (let y = 0; y < RES_ROWS; y++) for (let x = 0; x < RES_COLS; x++) {
+    const px = rx + x * CELL, py = ry + y * CELL, open = x < n;
+    roundRect(c, px + 2, py + 2, CELL - 4, CELL - 4, 6);
+    c.fillStyle = open ? '#0a1626' : '#070a12'; c.fill();
+    c.save(); c.setLineDash([4, 3]); c.lineWidth = 1.2; c.strokeStyle = open ? 'rgba(232,214,160,.6)' : 'rgba(232,214,160,.2)'; c.stroke(); c.restore();
+    if (!open) drawLock(c, px + CELL / 2, py + CELL / 2, CELL * 0.17, 0.32);
   }
-  c.save(); c.font = '900 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(232,214,160,.95)';
-  c.fillText('暫', lx + RES_LABEL / 2, ry + rs / 2 - 8); c.fillText('放', lx + RES_LABEL / 2, ry + rs / 2 + 8); c.restore();
+  if (!n) { // 整塊還鎖著：正中間一行小字
+    c.save(); c.font = `800 ${Math.round(CELL * 0.36)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const t = '點天賦「備用背包」開啟', tw = c.measureText(t).width + 16;
+    roundRect(c, rx + W / 2 - tw / 2, ry + H / 2 - CELL * 0.26, tw, CELL * 0.52, 8); c.fillStyle = 'rgba(4,8,16,.85)'; c.fill();
+    c.fillStyle = 'rgba(232,214,160,.85)'; c.fillText(t, rx + W / 2, ry + H / 2 + 1); c.restore();
+  }
 }
 // 把道具從背包或後備背包拿出來
 function takeOut(it) { G.items = G.items.filter(i => i !== it); if (G.reserve) G.reserve = G.reserve.filter(o => o !== it); }
@@ -2782,14 +2847,14 @@ function drawLock(c, cx, cy, r, alpha) {
 let packFitKey = '';
 function drawPack() {
   const c = pctx;
-  const plk = `${reserveN()}|${CELL}`; // 工單35：背包大小變了（暫放區出現、格子變大小），重新放進控制台格子區
+  const plk = `${CELL}`; // 工單35：背包大小變了（暫放區出現、格子變大小），重新放進控制台格子區
   if (plk !== packFitKey) { packFitKey = plk; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); }
   c.clearRect(0, 0, PACK_W, PACK_H);
   const { cols, rows } = packSize();
   const { gx, gy } = gridOrigin();
   // 工單15 卡頓：格子底圖（外框、空格、鎖格）不常變，畫一次存起來，之後每幀直接貼
   const k = Math.abs(c.getTransform().a) || 1;
-  const bgKey = [cols, rows, CELL, k, G.open.join(','), G.phase === 'shop', G.lockSel ? G.lockSel.x + ':' + G.lockSel.y : '', !!artImg('cell_locked'), reserveN()].join('|');
+  const bgKey = [cols, rows, CELL, k, G.open.join(','), G.phase === 'shop', G.lockSel ? G.lockSel.x + ':' + G.lockSel.y : '', !!artImg('cell_locked'), resCols()].join('|');
   if (packBg.key !== bgKey) {
     const cv = packBg.cv || document.createElement('canvas');
     cv.width = Math.round(PACK_W * k); cv.height = Math.round(PACK_H * k);
@@ -2995,9 +3060,12 @@ function swapBlocker(it, tgt, fromRes) {
   if (fromRes) {
     const isAtk = o => ITEMS[o.id].kind === 'atk';
     if (isAtk(it) && !isAtk(B) && weaponCount() - (G.items.includes(it) ? 1 : 0) >= weaponCap()) { G.items = keep; return false; }
-    const res = G.reserve.filter(o => o !== it);
-    if (res.reduce((n, o) => n + o.cells.length, 0) + B.cells.length > reserveN()) { G.items = keep; return false; }
-    G.reserve = res; G.reserve.push(B);
+    const keepRes = G.reserve.slice(), oldR = { x: it.x, y: it.y };
+    G.reserve = G.reserve.filter(o => o !== it);
+    const sp = resSpot(B, oldR); // 工單41：被擋的那件照形狀放進暫存區（盡量放在拖出來那件的舊位置）
+    if (!sp) { G.reserve = keepRes; G.items = keep; return false; }
+    if (sp.rot !== B.rot) setRot(B, sp.rot);
+    B.x = sp.x; B.y = sp.y; G.reserve.push(B);
     it.x = tgt.x; it.y = tgt.y; G.items.push(it);
     return true;
   }
@@ -3115,9 +3183,7 @@ packCanvas.addEventListener('pointerdown', ev => {
   if (packPtrs.size === 2) {
     if (G.phase !== 'shop') return;
     const [a, b] = [...packPtrs.values()];
-    const { gx, gy } = gridOrigin();
-    const it = (drag && drag.it) || itemAt(Math.floor(((a.x + b.x) / 2 - gx) / CELL), Math.floor(((a.y + b.y) / 2 - gy) / CELL)) ||
-      itemAt(Math.floor((a.x - gx) / CELL), Math.floor((a.y - gy) / CELL)) || selectedItem();
+    const it = (drag && drag.it) || itemAtPt({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) || itemAtPt(a) || selectedItem();
     drag = null;
     twist = it ? { it, a0: ptrAngle() } : null;
     if (it) { G.selected = it.uid; hideTip(); }
@@ -3126,12 +3192,18 @@ packCanvas.addEventListener('pointerdown', ev => {
   if (packPtrs.size > 2) return;
   const p = packLocal(ev);
   const { gx, gy } = gridOrigin();
-  const ri = resSlotAt(p);
-  if (ri >= 0) { // 後備背包
-    const rit = resItemAt(ri);
-    if (!rit) return;
+  const rc = resCellAt(p);
+  if (rc) { // 暫存區（工單41：照形狀擺）
+    const rit = resItemAt(rc.x, rc.y);
     G.lockSel = null;
-    drag = { it: rit, fromRes: ri, offX: CELL / 2, offY: CELL / 2, px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
+    if (!rit) {
+      G.selected = null; hideTip();
+      if (G.phase === 'shop' && !resOpenCell(rc.x, rc.y)) toast(resCols() ? '這一排暫存區還沒開（點天賦開）' : '暫存區要點天賦「備用背包」才會開');
+      renderUI();
+      return;
+    }
+    const { rx, ry } = resOrigin();
+    drag = { it: rit, fromRes: true, offX: p.x - (rx + rit.x * CELL), offY: p.y - (ry + rit.y * CELL), px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
     return;
   }
   const cx = Math.floor((p.x - gx) / CELL), cy = Math.floor((p.y - gy) / CELL);
@@ -3168,14 +3240,17 @@ function endPackDrag() {
   const d = drag;
   if (d.moved) {
     const tgt = dropTarget();
-    const ri = resSlotAt({ x: d.px, y: d.py });
+    const rc = resCellAt({ x: d.px, y: d.py });
     drag = null;
-    if (ri >= 0) { // 放進後備背包（空的那格；手指那格有東西就找別的空格）
-      const twin = resItemAt(ri);
+    if (rc) { // 工單41：放進暫存區（照形狀擺在手指的位置；擺不下就找最近、可以轉的空位）
+      const twin = resItemAt(rc.x, rc.y), t = resDropCell(d.px, d.py, d.offX, d.offY);
       if (twin && twin !== d.it && twin.id === d.it.id && twin.tier === d.it.tier) tryMerge(d.it, twin);
-      else if (d.fromRes != null) { /* 本來就在暫放區：不動 */ }
-      else if (!resFits(d.it)) toast(resFullMsg(d.it));
-      else { takeOut(d.it); G.reserve.push(d.it); G.selected = null; }
+      else if (resCanPlace(t.x, t.y, d.it.cells, d.it.uid)) { takeOut(d.it); d.it.x = t.x; d.it.y = t.y; G.reserve.push(d.it); G.selected = d.it.uid; }
+      else {
+        const r0 = d.it.rot;
+        if (resPut(d.it, t)) { G.selected = d.it.uid; d.it.flash = 0.4; if (d.it.rot !== r0) toast('自動轉向放進去了'); }
+        else toast(resFullMsg(d.it));
+      }
     } else if (tgt.merge) tryMerge(d.it, tgt.merge);
     else if (d.fromRes != null) { // 從後備背包拿回背包
       if (swapBlocker(d.it, tgt, true)) { G.selected = d.it.uid; d.it.flash = 0.6; toast('對調了'); } // 工單29：被擋住的那件換進後備背包
@@ -3496,7 +3571,11 @@ function renderUI() {
     card.className = 'part card shop-part';
     if (i >= G.slots) { card.classList.add('hidden'); continue; }
     const o = G.shop[i];
-    if (!o) { card.classList.add('empty'); continue; }
+    if (!o) { // 工單41：買走的那格不空一塊：放一張變暗的「已售出」卡
+      card.classList.add('empty', 'sold');
+      const st = document.createElement('span'); st.className = 'card-sold'; st.textContent = '已售出'; card.appendChild(st);
+      continue;
+    }
     card.classList.add(ITEMS[o.id].kind === 'atk' ? 'k-atk' : 'k-buf');
     // 背包滿了但有同名同階的：標「合」
     if (!findSpot(o.id) && twinOf(o.id, o.tier)) card.classList.add('can-merge');
@@ -3575,9 +3654,11 @@ function buyPlace(i, it, tgt, toRes) {
     toast(`買來直接合成！${d.name} ${tierTxt(tw.tier)}`);
   } else {
     if (o.edge) it.edge = Object.assign({}, o.edge);
-    if (toRes) {
-      if (!resFits(it)) return resFullMsg(it);
-      G.gold -= cost; G.reserve.push(it); G.selected = null;
+    if (toRes) { // 工單41：照形狀擺在手指的位置（擺不下就找最近、可以轉的空位）
+      const sp = tgt && resCanPlace(tgt.x, tgt.y, it.cells, it.uid) ? { x: tgt.x, y: tgt.y, rot: it.rot } : resSpot(it, tgt);
+      if (!sp) return resFullMsg(it);
+      if (sp.rot !== it.rot) { setRot(it, sp.rot); toast('自動轉向放進去了'); }
+      G.gold -= cost; it.x = sp.x; it.y = sp.y; G.reserve.push(it); G.selected = it.uid; it.flash = 1;
     } else {
       if (d.kind === 'atk' && weaponCount() >= weaponCap()) return `武器已滿 ${weaponCount()}/${weaponCap()} 把`;
       let p = canPlace(tgt.x, tgt.y, it.cells, it.uid) ? { x: tgt.x, y: tgt.y, rot: it.rot } : fitRotated(it, tgt, drag);
@@ -3623,8 +3704,8 @@ function shopDragEnd(ev, cancel) {
   const inPack = !cancel && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
   let why = '放到背包格子上才會買';
   if (inPack) {
-    const ri = resSlotAt(p);
-    if (ri >= 0) { const tw = resItemAt(ri); why = buyPlace(sd.i, drag.it, tw && tw.id === drag.it.id && tw.tier === drag.it.tier ? { merge: tw } : null, !(tw && tw.id === drag.it.id && tw.tier === drag.it.tier)); }
+    const rc = resCellAt(p);
+    if (rc) { const tw = resItemAt(rc.x, rc.y), m = tw && tw.id === drag.it.id && tw.tier === drag.it.tier; why = buyPlace(sd.i, drag.it, m ? { merge: tw } : resDropCell(p.x, p.y, drag.offX, drag.offY), !m); }
     else why = buyPlace(sd.i, drag.it, dropTarget(), false);
   }
   drag = null;
@@ -4434,6 +4515,6 @@ function simWave(maxSec = 400) {
   return G.phase;
 }
 // 工單25：背包畫出來的範圍（戰鬥時縮小靠左用）
-function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(), top = resRowH(); return { l: gx - 3, r: gx + cols * CELL + 3, t: gy - top - 5, b: gy + rows * CELL + 3 }; } // 工單39：暫放在上面
+function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(); return { l: gx - 3, r: gx + cols * CELL + 3, t: gy - resH() - RES_TAG - 5, b: gy + rows * CELL + 3 }; } // 工單41：暫存區 2×7 在上面（含標籤）
 window.PHK = { get G() { return G; }, packBox, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };
 elemAutoColor(document.body); // 工單39：畫面上所有寫到屬性的字自動上屬性色（方法在 data.js）

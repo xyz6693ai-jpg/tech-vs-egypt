@@ -491,6 +491,12 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   }
   drawSymbol(ctx, item.id, sx, sy, ss);
   }
+  if (opts.dim) { // 工單41：放在暫存區＝不能用：整件變灰、暗一點（拖回主背包就恢復原色）
+    ctx.save(); ctx.globalAlpha = 1; shapePath(ctx, cells, x, y, u, 1, 10); ctx.clip();
+    ctx.globalCompositeOperation = 'saturation'; ctx.fillStyle = '#808080'; ctx.fillRect(x, y, w * u, h * u);
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = 'rgba(6,9,16,.38)'; ctx.fillRect(x, y, w * u, h * u);
+    ctx.restore();
+  }
   // 工單18（挑款 2A 改）：每件都放「★階數」，很小，放在左上角那一格的左上角
   // 工單24：改成金色字 #ffd257＋細黑邊＋淡黑影，拿掉深色小底
   if (!opts.noTier) {

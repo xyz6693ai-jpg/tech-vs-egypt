@@ -37,6 +37,8 @@ const CHEAT = (() => {
     get testOn() { return testOn; }, ALL, DEF, get, applied,
     get packStep() { return testOn && typeof ov.packStep === 'number' ? ov.packStep : null; },
     set packStep(v) { ov.packStep = v; save(); },
+    get resCols() { return testOn && typeof ov.resCols === 'number' ? ov.resCols : null; }, // 工單41：暫存區開幾直排（0～7）
+    set resCols(v) { ov.resCols = v; save(); },
     nums() { return ov.nums || (ov.nums = {}); },
     setNum(p, v) { const n = this.nums(); if (v === DEF[p] || v == null) delete n[p]; else n[p] = v; save(); },
     reset() { const c = ov.cap; ov = {}; if (c) ov.cap = c; save(); },
@@ -200,6 +202,7 @@ function cheatOpen() {
     <div class="ch-act"><span>每局紀錄</span><button type="button" data-a="runlog">匯出最近 10 局（複製）</button></div>
     <div class="ch-act"><span>無盡冥界</span><button type="button" data-a="hell">解鎖</button><button type="button" data-a="hellOff">關回去</button></div>
     <div class="ch-act ch-pack"><span>背包大小</span>${PACK_STEPS.map((s, i) => `<button type="button" data-a="pack" data-v="${i}" class="${CHEAT.packStep === i ? 'on' : ''}">${s[0]}×${s[1]}</button>`).join('')}<button type="button" data-a="pack" data-v="" class="${CHEAT.packStep == null ? 'on' : ''}">照天賦</button></div>
+    <div class="ch-act ch-pack"><span>暫存區直排</span>${[0, 1, 2, 3, 4, 5, 6, 7].map(i => `<button type="button" data-a="res" data-v="${i}" class="${CHEAT.resCols === i ? 'on' : ''}">${i}</button>`).join('')}<button type="button" data-a="res" data-v="" class="${CHEAT.resCols == null ? 'on' : ''}">照天賦</button></div>
   </details>
   <details class="ch-grp" open><summary>工單32：天賦、跳章、流派、跳過</summary>
     <div class="ch-act"><span>天賦全開</span><button type="button" data-a="talOpen" class="${CHEAT.cap === 'max' ? 'on' : ''}">上限 ${TALENT_RULES.litMax} 格＋晶片</button><button type="button" data-a="talInf" class="${CHEAT.cap === 'inf' ? 'on' : ''}">無上限</button><button type="button" data-a="talBack" ${cheatHasBak() ? '' : 'disabled'}>還原</button></div>
@@ -274,6 +277,12 @@ function cheatOpen() {
       CHEAT.packStep = ev.target.dataset.v === '' ? null : Number(ev.target.dataset.v);
       ov.querySelectorAll('[data-a=pack]').forEach(b => b.classList.toggle('on', b === ev.target));
       say('背包大小下一局生效（按「套用」也會重開）');
+    }
+    if (a === 'res') { // 工單41：暫存區開幾直排，馬上生效
+      CHEAT.resCols = ev.target.dataset.v === '' ? null : Number(ev.target.dataset.v);
+      ov.querySelectorAll('[data-a=res]').forEach(b => b.classList.toggle('on', b === ev.target));
+      if (typeof renderUI === 'function') renderUI();
+      say(CHEAT.resCols == null ? '暫存區照天賦開' : `暫存區開 ${CHEAT.resCols} 直排（${CHEAT.resCols * 2} 格）`);
     }
     if (a === 'runlog' && typeof exportRunLog === 'function') exportRunLog();
     if (a === 'fast') { // 工單23：測試加速開關（跟設定後台同一個）
