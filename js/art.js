@@ -67,6 +67,7 @@ for (let c = 1; c <= 12; c++) {
 
 // 工單17：新小怪 N01～N12 的圖（臉朝左）；小蟲借甲蟲的圖
 for (const [k, n] of Object.entries(NEW_MON)) { MONSTER_ART[k] = n.art || k; MONSTER_FIT[k] = n.fit; }
+for (const [k, n] of Object.entries(MON_RANGED)) if (n && n.art) { MONSTER_ART[k] = n.art; MONSTER_FIT[k] = NEW_ART_FIT[n.art]; } // 工單46：遠程怪借美術單05 的圖
 /* 工單35：下方控制台皮膚（美術單06）。一款一筆：底圖＋4 個顏色＋圖上三塊區域的位置（佔底圖寬高的比例 x1, y1, x2, y2）
    格子和按鈕都是程式畫在底圖上面（不用圖上的）；以後 A149～A151 照這個格式加一筆、把 CONSOLE_SKIN 換成那一款就好（換皮膚的介面還沒做） */
 const CONSOLE_SKINS = {

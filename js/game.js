@@ -79,6 +79,16 @@ try {
   }
 } catch (e) { /* 沒存過 */ }
 function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(META)); } catch (e) { /* 無 */ } }
+// 工單46：玩家暱稱。預設「駭客＋4 位數字」（第一次玩不跳視窗），設定裡可以改；戰鬥血條旁的「主角」換成暱稱
+function nickName() {
+  if (!META.nick) { META.nick = NICK.prefix + String(Math.floor(Math.random() * 10000)).padStart(4, '0'); saveMeta(); }
+  return META.nick;
+}
+function setNick(v) {
+  v = String(v || '').replace(/[\s<>&"']/g, '').slice(0, NICK.max);
+  if (!v) return false;
+  META.nick = v; saveMeta(); return true;
+}
 let SETTINGS = { rows: PACK_ROWS_DEFAULT };
 try { SETTINGS = Object.assign(SETTINGS, JSON.parse(localStorage.getItem(SET_KEY)) || {}); } catch (e) { /* 無 */ }
 delete SETTINGS.pressure; // 工單08：壓力調整拿掉了
@@ -194,6 +204,7 @@ function newGame(startWave = 1) {
     rerolls: 0,
     monsters: [],
     shots: [],
+    mshots: [], rfx: [], // 工單46：遠程怪的子彈、砲口閃光／打中
     shells: [],
     beams: [],
     particles: [],
@@ -872,6 +883,63 @@ function spawn(type, at = null) {
   if (d.boss) bossInit(G.monsters[G.monsters.length - 1]); // 工單20：王的技能
 }
 
+/* ---------------- 工單46：遠程怪（數字在 balance.js 的 MON_RANGED，子彈特效 fxlib/game/ranged.js） ---------------- */
+// 走到防火牆右邊 stand 像素就停（不排隊、不被防火牆擋），每 every 秒射一發；打到主角才扣血（照 hurtBase，減傷、緊急護盾都算）
+function rangedStep(m, dt) {
+  const R = MON_RANGED[m.type];
+  if (m.standX == null) m.standX = FXLIB.hero.P.fwX + R.stand + (m.sj - 0.5) * R.jit;
+  m.attacking = false; m.waiting = false; m.qRank = null;
+  if (m.x > m.standX) {
+    const slow = Math.min(m.slowT > 0 ? Math.max(0.1, 1 - TALENT_RULE.iceSlow - tal('slowUp')) : 1, m.fslowT > 0 ? 1 - FROST_SLOW.pct : 1);
+    const cslow = m.curseT > 0 && !G.berserk ? 1 - tal('curseSlow') : 1;
+    m.x = Math.max(m.standX, m.x - m.spd * slow * cslow * (G.berserk ? BAL.berserk.spd : 1) * dt);
+    m.shootIn = R.first; // 剛站好：砲口先亮 first 秒再射第一發
+    return false;
+  }
+  m.shootIn = (m.shootIn == null ? R.first : m.shootIn) - dt;
+  if (m.shootIn > 0) return false;
+  m.shootIn = R.every * (G.berserk ? BAL.berserk.hit : 1);
+  const mz = rangedMuzzle(m), B = BAL.berserk;
+  const atk = m.atk * (G.berserk ? B.atk + B.atkUp * Math.floor((G.waveT - BAL.berserkAt) / B.every) : 1);
+  if (!G.mshots) G.mshots = [];
+  G.mshots.push({ m, x: mz.x, y: mz.y, atk, col: R.shotCol });
+  m.lungeT = 0.4; // 射的時候往前頓一下（跟近戰撲上去同一個動作）
+  if (!G.rfx) G.rfx = [];
+  if (G.rfx.length < 40) G.rfx.push({ kind: 'muzzle', x: mz.x, y: mz.y, col: R.shotCol, t: 0.18, max: 0.18 });
+  return false;
+}
+function rangedMuzzle(m) { const b = monsterBox(m); return { x: m.x - b.dw * 0.38, y: b.top + b.dh * 0.45 }; }
+function rangedHitPt() { return { x: PLAYER_X + 8, y: PLAYER_Y - 34 }; }
+function stepMonShots(dt) {
+  const T = rangedHitPt(), v = MON_RANGED.shotSpd;
+  for (const sh of G.mshots) {
+    const dx = T.x - sh.x, dy = T.y - sh.y, d = Math.hypot(dx, dy), step = v * dt;
+    sh.vx = dx; sh.vy = dy;
+    if (d > step) { sh.x += dx / d * step; sh.y += dy / d * step; continue; }
+    sh.done = true;
+    if (!G.rfx) G.rfx = [];
+    if (G.rfx.length < 40) G.rfx.push({ kind: 'hit', x: T.x, y: T.y, col: sh.col, t: 0.3, max: 0.3 });
+    if (G.phase === 'fight' && hurtBase(sh.m, sh.atk)) { G.mshots = []; return true; }
+  }
+  G.mshots = G.mshots.filter(s => !s.done);
+  return false;
+}
+function drawRanged(c) {
+  const FX = FXLIB.ranged;
+  for (const m of G.monsters) { // 快射之前砲口蓄力發光
+    if (m.hp <= 0 || !MONSTERS[m.type].ranged || m.x > m.standX + 0.5 || m.shootIn == null || m.shootIn > FX.P.aimT || (m.frozenT > 0) || (m.stunT > 0)) continue;
+    const mz = rangedMuzzle(m);
+    FX.aim(c, mz.x, mz.y, 1 - m.shootIn / FX.P.aimT, MON_RANGED[m.type].shotCol);
+  }
+  if (G.mshots) for (const sh of G.mshots) FX.shot(c, sh.x, sh.y, sh.vx || -1, sh.vy || 0, G.time, sh.col);
+  if (G.rfx) for (const f of G.rfx) FX[f.kind](c, f.x, f.y, 1 - f.t / f.max, f.col);
+}
+// 空中武器（無人機）先打遠程怪：畫面裡有遠程怪就挑最前面那隻
+function airTarget(list) {
+  let f = null;
+  for (const m of list) if (m.hp > 0 && MONSTERS[m.type].ranged && m.x <= FIELD_W - 6 && (!f || m.x < f.x)) f = m;
+  return f;
+}
 function aliveTargets(rangeX = FIELD_W) { // 工單33：沒有攻擊距離，畫面裡的怪都打得到
   return G.monsters.filter(m => m.hp > 0 && m.x < rangeX).sort((a, b) => a.x - b.x);
 }
@@ -1558,7 +1626,7 @@ function fire(w) {
     const bf = ITEMS[b.id].buff;
     if ((bf === 'crit' && crit && !ob) || (bf === 'obelisk' && ob) || bf === 'dmg' || bf === 'rate' || bf === 'area' || bf === 'rateDown') flashRelic(b);
   }
-  const t = targets[0];
+  const t = (w.id === 'drone' && airTarget(targets)) || targets[0]; // 工單46：無人機先打遠程怪
   const mz = muzzle(w), fromY = mz.y;
   w.flash = 0.6;
   const col = wColor(w); // 工單26：子彈顏色（有主屬性就換屬性色，形狀不變）
@@ -1748,7 +1816,7 @@ function frontMonster() {
 function updateDrones(dt) {
   if (!G.droneFx) G.droneFx = new Map();
   const ds = [...weaponSpots().values()].filter(p => p.it.id === 'drone');
-  const f = G.phase === 'fight' ? frontMonster() : null;
+  const f = G.phase === 'fight' ? airTarget(G.monsters) || frontMonster() : null; // 工單46：有遠程怪就飛去牠頭上
   const top = f ? monsterBox(f).top : 0; // 停在那隻怪的頭頂上面
   ds.forEach((p, i) => {
     let st = G.droneFx.get(p.it.uid);
@@ -1996,6 +2064,7 @@ function update(dt) {
       if (m.stunT > 0) { m.stunT -= dt; continue; } // 被機械狗咬到：停一下
       if (def.skill || m.drT > 0) monSkill(m, def, dt);
       if (m.x < G.closestX) G.closestX = m.x;
+      if (def.ranged) { if (rangedStep(m, dt)) return; continue; } // 工單46：遠程怪站在後面射，不排隊、不被防火牆擋
       const blk = G.allies && G.allies.length ? G.allies.find(a => a.hp > 0 && m.x > a.x - 4 && m.x - a.x < 26 && Math.abs(ly(m) - a.ly) < 30) : null;
       if (blk && m.x > m.stopX) { // 被小木乃伊擋住：停下來打木乃伊
         m.hitT -= dt;
@@ -2055,6 +2124,7 @@ function update(dt) {
     } else { s.x += (dx / d) * step; s.y += (dy / d) * step + (s.kind === 'mini' ? Math.sin(G.time * 14 + s.wob) * 40 * dt : 0); }
   }
   G.shots = G.shots.filter(s => !s.done);
+  if (G.mshots && G.mshots.length && stepMonShots(dt)) return; // 工單46：遠程怪的子彈
   for (const sh of G.shells) {
     sh.f += dt / 0.55;
     if (sh.f >= 1) {
@@ -2075,6 +2145,7 @@ function update(dt) {
   G.shells = G.shells.filter(s => !s.done);
   G.flashSky = Math.max(0, (G.flashSky || 0) - dt);
   for (const b of G.beams) b.t -= dt;
+  if (G.rfx && G.rfx.length) { for (const f of G.rfx) f.t -= dt; G.rfx = G.rfx.filter(f => f.t > 0); }
   G.beams = G.beams.filter(b => b.t > 0);
   for (const p of G.particles) {
     p.life -= dt;
@@ -2144,6 +2215,7 @@ function winWave() {
   saveMeta();
   G.rerolls = 0; G.freeReroll = 0;
   G.shots = [];
+  G.mshots = []; G.rfx = [];
   G.shells = [];
   G.drills = []; G.sweeps = [];
   G.toxic = []; G.fires = [];
@@ -2661,6 +2733,7 @@ function drawField() {
     }
     c.restore();
   }
+  drawRanged(c); // 工單46：遠程怪的子彈
   // 無人機子彈
   for (const s of G.shots) {
     if (s.kind === 'mini') { // 蜂群的小蜂（工單13；工單35 換成那一階的 A97s-0N）；圖沒載到就畫小三角
@@ -2740,7 +2813,7 @@ function drawField() {
   }
   if (G.phase === 'fight') { // 工單27：主角血條固定在上方（王大血條下面）；血少四邊發紅
     FXLIB.hero.drawEdge(c, FIELD_W, FIELD_H, G.life, G.maxLife, G.time);
-    FXLIB.hero.drawBar(c, FIELD_W, G.life, G.maxLife, G.time);
+    FXLIB.hero.drawBar(c, FIELD_W, G.life, G.maxLife, G.time, Object.assign({}, FXLIB.hero.P, { label: nickName() })); // 工單46：血條旁寫暱稱
   }
   // 狂暴提示：畫面四周紅色脈動＋左上角小字
   if (G.berserk && G.phase === 'fight') {
@@ -4004,7 +4077,7 @@ window.alert = msg => toast(String(msg)); // 萬一還有地方呼叫，也不�
 window.confirm = () => false;
 window.prompt = () => null;
 $('btnEndless').addEventListener('click', beginEndless);
-// 基地造型：預設 A103 駭客；A104 埃及祭司只有以前七日登入領過的人有（工單19 拿掉）
+// 基地造型：預設 A103 駭客；工單46：七日登入第 3 天 A106 睡衣宅宅、第 7 天 A104 埃及祭司
 function ownedSkins() { return Object.keys(SKINS).filter(k => SKINS[k].open || (META.skins || []).includes(k)); }
 function renderSkinBtn() {
   const k = SKINS[META.skin] && ownedSkins().includes(META.skin) ? META.skin : 'A103';
@@ -4090,28 +4163,41 @@ function checkLogin() {
   openLogin();
   return true;
 }
+// 工單46：那天送的造型（已經有了就回 null，照舊送晶片）
+function loginSkinOf(d) { const k = LOGIN_SKIN[d]; return k && SKINS[k] && !(META.skins || []).includes(k) ? k : null; }
+function loginSkinHTML(k) { return `<img class="ld-skin" src="img/${SKINS[k].img}.png?v=${ART_V}" alt="">${SKINS[k].name}`; }
 function loginRewardHTML(i) {
-  return i === LOGIN_CHIPS.length ? `<span class="ld-ticket">🎟</span>${LOGIN_DAY7.short}` : iconHTML('ic_shard', '💎') + LOGIN_CHIPS[i];
+  const d = i + 1, sk = loginSkinOf(d);
+  if (d === LOGIN_DAYS) return `${sk ? loginSkinHTML(sk) + '<i>＋</i>' : ''}<span class="ld-ticket">🎟</span>${LOGIN_DAY7.short}`;
+  return sk ? loginSkinHTML(sk) : iconHTML('ic_shard', '💎') + LOGIN_CHIPS[i];
+}
+function loginRewardText(d) {
+  const sk = loginSkinOf(d);
+  if (d === LOGIN_DAYS) return `${sk ? `${SKINS[sk].name}造型＋` : ''}${LOGIN_DAY7.name}`;
+  return sk ? `${SKINS[sk].name}造型` : `${LOGIN_CHIPS[d - 1]} 晶片`;
 }
 function openLogin() {
   if (!META.login) META.login = { day: '', n: 0, got: true };
   const n = META.login.n || 0, can = loginCanClaim();
   $('loginDays').innerHTML = Array.from({ length: LOGIN_DAYS }, (_, i) => {
     const d = i + 1, got = d < n || (d === n && !can), now = d === n && can;
-    return `<div class="ld${got ? ' got' : now ? ' now' : ''}${i === LOGIN_CHIPS.length ? ' big' : ''}"><small>第${d}天</small><b>${loginRewardHTML(i)}</b></div>`;
+    return `<div class="ld${got ? ' got' : now ? ' now' : ''}${i === LOGIN_CHIPS.length ? ' big' : ''}${loginSkinOf(d) ? ' has-skin' : ''}"><small>第${d}天</small><b>${loginRewardHTML(i)}</b></div>`;
   }).join('');
   const next = (n % LOGIN_DAYS) + 1;
   $('loginSub').textContent = can
-    ? (n === LOGIN_DAYS ? `今天是第 ${n} 天：${LOGIN_DAY7.name}（${LOGIN_DAY7.note}）` : `今天是第 ${n} 天：${LOGIN_CHIPS[n - 1]} 晶片（斷掉不歸零）`)
-    : `今天的已經領了。明天是第 ${next} 天（${next === LOGIN_DAYS ? LOGIN_DAY7.name : `${LOGIN_CHIPS[next - 1]} 晶片`}）`;
-  $('loginNote').textContent = `第 7 天大獎：${LOGIN_DAY7.name}（${LOGIN_DAY7.note}）・你有 ${META.tickets || 0} 張`;
+    ? `今天是第 ${n} 天：${loginRewardText(n)}${n === LOGIN_DAYS ? `（洗盤券${LOGIN_DAY7.note}）` : '（斷掉不歸零）'}`
+    : `今天的已經領了。明天是第 ${next} 天（${loginRewardText(next)}）`;
+  $('loginNote').textContent = `第 7 天大獎：${loginRewardText(LOGIN_DAYS)}（洗盤券${LOGIN_DAY7.note}）・洗盤券你有 ${META.tickets || 0} 張`;
   $('btnLoginOk').textContent = can ? '領取' : '關閉';
   $('loginScreen').classList.remove('hidden');
 }
 function claimLogin() {
   if (!loginCanClaim()) return;
   const n = META.login.n;
-  if (n === LOGIN_DAYS) { META.tickets = (META.tickets || 0) + LOGIN_DAY7.ticket; toast(`拿到 ${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`); }
+  const sk = loginSkinOf(n); // 工單46：送造型（已經有的不重發）
+  if (sk) { META.skins = (META.skins || []).concat(sk); META.skinNew = true; }
+  if (n === LOGIN_DAYS) { META.tickets = (META.tickets || 0) + LOGIN_DAY7.ticket; toast(`拿到 ${sk ? `${SKINS[sk].name}造型＋` : ''}${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`); }
+  else if (sk) toast(`拿到新造型：${SKINS[sk].name}（主畫面「造型」按鈕換）`);
   else { META.shards += LOGIN_CHIPS[n - 1]; toast(`拿到 ${LOGIN_CHIPS[n - 1]} 資料晶片`); }
   META.login.got = true;
   saveMeta();
@@ -4290,7 +4376,10 @@ function renderSettings() {
 $('btnStart').addEventListener('click', startPressed);
 $('btnContinue').addEventListener('click', resume);
 $('btnUpg').addEventListener('click', () => showScreen('talentScreen'));
-$('btnSettings').addEventListener('click', () => showScreen('setScreen'));
+$('btnSettings').addEventListener('click', () => { $('nickInput').value = nickName(); showScreen('setScreen'); });
+// 工單46：改暱稱（打完按 Enter 或點別的地方就存；空白不收）
+$('nickInput').addEventListener('change', ev => { if (setNick(ev.target.value)) toast(`暱稱改成「${META.nick}」`); ev.target.value = nickName(); });
+$('nickInput').addEventListener('keydown', ev => { if (ev.key === 'Enter') ev.target.blur(); ev.stopPropagation(); });
 $('btnSetClose').addEventListener('click', () => showScreen('homeScreen'));
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => showScreen('homeScreen')));
 $('btnHome').addEventListener('click', () => { if (G.phase === 'fight') { toast('打完這一波再回去'); return; } showScreen('homeScreen'); });

@@ -344,6 +344,11 @@ const NEW_SKILL = { N05: 'armor', N11: 'hatch', N07: 'sand', N06: 'dash', N10: '
 for (const [k, n] of Object.entries(NEW_MON)) {
   MONSTERS[k] = { name: n.name, short: n.name.slice(-2), hp: n.hp, spd: n.spd, atk: n.atk, hit: n.hit, gold: n.gold, shard: n.shard, size: n.size, color: '#3a3330', armor: n.armor, weak: n.weak, resist: n.resist, nmon: true, summon: !!n.summon, skill: NEW_SKILL[k] || null, say: n.skill || '', evade: k === 'N08' ? MON_SKILL.evade : 0 };
 }
+// 工單46：遠程怪 R1、R2（數字在 balance.js 的 MON_RANGED）
+for (const [k, n] of Object.entries(MON_RANGED)) {
+  if (!n || typeof n !== 'object') continue;
+  MONSTERS[k] = { name: n.name, short: n.name.slice(-2), hp: n.hp, spd: n.spd, atk: n.atk, hit: n.every, gold: n.gold, shard: n.shard, size: n.size, color: '#3a3330', armor: n.armor, weak: n.weak, resist: n.resist, nmon: true, ranged: true, skill: null, say: n.skill || '', evade: 0 };
+}
 const MONSTER_IDS = Object.keys(MONSTERS);
 
 // 緊急護盾：同一波裡最多扣「生命上限的一半」，之後的攻擊被護盾擋下（不會一波就死光）
@@ -459,6 +464,7 @@ function waveMix(w) {
   const c = bossChapter(w);
   if (c === 1) return w <= 1 ? MON_MIX_CH1.w1 : w === 2 ? MON_MIX_CH1.w2 : MON_MIX_CH1.rest;
   const list = MON_MIX[c].filter(([, , from]) => w > CHAPTER_N * CHAPTER_WAVES || w >= from); // 無盡：全部都出
+  for (const [k, r] of Object.entries(MON_RANGED)) if (r && r.from && c >= r.from) list.push([k, r.w, 0]); // 工單46：遠程怪偶爾混進來
   const sum = list.reduce((a, e) => a + e[1], 0), out = {};
   for (const [k, v] of list) out[k] = v / sum;
   return out;

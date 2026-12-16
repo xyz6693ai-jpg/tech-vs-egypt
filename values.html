@@ -212,6 +212,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
       const st = upg('ctrlcStun');
       return rows.concat([['Ctrl+C 打斷後王當機', '', '', '打斷成功王不走也不打', st.map(x => `${x.t.id}「${x.t.name}」第 ${x.t.ring} 圈 +${x.v} 秒`).join('；') || '（沒有）', `${st.reduce((a, x) => a + x.v, 0)} 秒`], ['冷卻最短', `Ctrl+C ${HOTKEYS.c.min}（工單36）；其他 ${HOTKEY_UPG.cdMin}`, '', '', '', '']]);
     })(), { num: [1, 5], wrap: [4] }),
+    sec('遠程怪（工單46）', 'js/balance.js → MON_RANGED；js/game.js → rangedStep()；子彈特效 fxlib/game/ranged.js', ['名稱', '圖', '血', '攻擊', '幾秒射一發', '走速', '停在防火牆右邊幾像素', '站好後幾秒射第一發', '第幾章起出', '出怪權重', '護甲', '弱點', '抗性'], Object.entries(MON_RANGED).filter(([, r]) => r && typeof r === 'object').map(([k, r]) => [r.name, r.art, r.hp, r.atk, r.every, r.spd, `${r.stand}（±${r.jit / 2}）`, r.first, r.from, r.w, r.armor ? pct(r.armor) : '—', EN[r.weak], resTxt(r.resist)]).concat([['子彈飛多快（兩種共用）', `${MON_RANGED.shotSpd} 像素／秒`, '', '', '', '', '', '', '', '', '', '', '']]), { num: [2, 3, 4, 5, 7, 8, 9] }),
     sec('小怪技能', 'js/balance.js → MON_SKILL', ['技能', '數字'], Object.entries(MON_SKILL).map(([k, v]) => [k, typeof v === 'object' ? JSON.stringify(v) : v])),
     sec('成長', 'js/balance.js → FORMULA.hpGrowth', ['章', '每波血量 ×'], Object.entries(FORMULA.hpGrowth).map(([k, v]) => [k === 'endless' ? '無盡' : k, v]), { num: [1] }),
   ]);
@@ -223,7 +224,8 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     sec('每波', 'FORMULA.waveBonus、killGoldDecay、checkpointGold()', ['波', '過關獎金', '殺怪算力倍數', '從這波開打的開局算力'], ws.map(w => [w, r2(FORMULA.waveBonus(w)), r2(FORMULA.killGoldDecay(w)), checkpointGold(w)]), { num: [0, 1, 2, 3] }),
     sec('刷新價錢（同一波第 n 次，平衡單07：3＋2r(r＋1)）', 'js/balance.js → REROLL07', ['第幾次', '價錢'], [0, 1, 2, 3, 4, 5].map(n => [n + 1, REROLL07(n)]), { num: [0, 1] }),
     sec('背包擴充', 'js/balance.js → PACK_STEPS', ['階段', '寬×高', '格數'], PACK_STEPS.map((p, i) => [i, `${p[0]}×${p[1]}`, p[0] * p[1]]), { num: [0, 2] }),
-    sec('七日登入', 'js/balance.js → LOGIN_CHIPS、LOGIN_DAY7', ['第幾天', '獎勵'], [...LOGIN_CHIPS.map((v, i) => [i + 1, `${v} 晶片`]), [LOGIN_CHIPS.length + 1, `${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`]], { num: [0] }),
+    sec('七日登入（工單46：第 3 天、第 7 天送造型）', 'js/balance.js → LOGIN_CHIPS、LOGIN_DAY7、LOGIN_SKIN、SKINS', ['第幾天', '獎勵', '造型已經有了的話'], [...LOGIN_CHIPS.map((v, i) => LOGIN_SKIN[i + 1] ? [i + 1, `${SKINS[LOGIN_SKIN[i + 1]].name}造型（${LOGIN_SKIN[i + 1]}）`, `改送 ${v} 晶片`] : [i + 1, `${v} 晶片`, '—']), [LOGIN_CHIPS.length + 1, `${LOGIN_SKIN[LOGIN_CHIPS.length + 1] ? `${SKINS[LOGIN_SKIN[LOGIN_CHIPS.length + 1]].name}造型（${LOGIN_SKIN[LOGIN_CHIPS.length + 1]}）＋` : ''}${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`, `只送${LOGIN_DAY7.name}（不重發、不收回）`]], { num: [0] }),
+    sec('暱稱（工單46）', 'js/balance.js → NICK；js/game.js → nickName()、setNick()', ['項目', '值'], [['預設', `${NICK.prefix}＋4 位數字（例：${NICK.prefix}0427），第一次打開自動取，不跳視窗`], ['最多幾個字', NICK.max], ['在哪改', '設定 → 暱稱（按 Enter 或點別的地方就存）'], ['顯示在哪', '戰鬥中血條左邊（原本寫「主角」）']]),
     sec('廣告和付費', 'js/balance.js → ADS、TAL_PAGES、NO_ADS_PRICE', ['項目', '值'], [...Object.entries(ADS), ['天賦第 2 頁永久解鎖要看幾次', TAL_PAGES.adNeed], ['天賦第 3 頁', TAL_PAGES.price], ['去除廣告', NO_ADS_PRICE]]),
     sec('晶片', 'FORMULA.bossShard、shardWave、firstRunFloor', ['項目', '值'], [['王給晶片 第 5／30／60 波', [5, 30, 60].map(w => r2(FORMULA.bossShard(w))).join('／')], ['晶片波數倍率 第 1／30／60 波', [1, 30, 60].map(w => r2(FORMULA.shardWave(w))).join('／')], ['第一局保底', `第 ${FORMULA.firstRunFloor.wave} 波以上倒下給 ${FORMULA.firstRunFloor.chips}`]]),
   ]);

@@ -429,11 +429,16 @@ const TAL_GATE = {
 // 商店鎖定：每格各自鎖、可以鎖好幾格；每鎖一格付一次算力。開局貴，天賦點越多越便宜
 // 價錢 = max(min, round(base × (1 − perTalent × 已點亮天賦格數)))
 const SHOP_LOCK = { start: 1, max: 5 }; // 工單17：改成次數。鎖不用錢；沒點天賦每局 1 次，天賦「鎖定次數 +1」4 格，最多 5 次
-// 駭客外觀：預設 A103；A104 埃及祭司工單19 起不再從七日登入送（之前領到的還留著）；A105、A106 先不開放
+// 工單46：暱稱（預設 prefix＋4 位數字，最多 max 個字）
+const NICK = { prefix: '駭客', max: 8 };
+// 駭客外觀：預設 A103；工單46（決定總表 12/12）：七日登入第 3 天送 A106 睡衣宅宅、第 7 天送 A104 埃及祭司；A105 賽博龐克不送
 const SKINS = {
   A103: { name: '駭客', img: 'A103', open: true },
   A104: { name: '埃及祭司', img: 'A104', from: 'login7' },
+  A106: { name: '睡衣宅宅', img: 'A106', from: 'login3' },
 };
+// 工單46：七日登入哪天送造型（第幾天: 造型）。那天不送晶片；已經有這款的，那天改送原本的晶片（LOGIN_CHIPS 不動）
+const LOGIN_SKIN = { 3: 'A106', 7: 'A104' };
 // 戰場背景（工單16）：第 1～5 章 A29～A33（bg1～bg5），6～7 章 A109、8～9 章 A110、10～11 章 A111、12 章 A112；無盡冥界 A107
 const CHAPTER_BG = [null, 'bg1', 'bg2', 'bg3', 'bg4', 'bg5', 'A109', 'A109', 'A110', 'A110', 'A111', 'A111', 'A112'];
 const ENDLESS_BG = 'A107';
@@ -492,6 +497,14 @@ const MON_MIX = {
   12: [['N01', 7, 0], ['N02', 7, 0], ['N03', 7, 0], ['N04', 7, 0], ['N05', 7, 0], ['N06', 7, 0], ['N07', 7, 0], ['N08', 7, 0], ['N09', 7, 0], ['N10', 7, 0], ['N11', 7, 0], ['N12', 7, 0], ['scarab', 6, 0], ['jackal', 6, 0], ['mummy', 4, 0]],
 };
 MON_MIX[7] = MON_MIX[6]; MON_MIX[9] = MON_MIX[8]; MON_MIX[11] = MON_MIX[10];
+// 工單46：遠程怪（站在後面射主角，不排隊、不被防火牆擋）。數字先溫和，看機器人再調
+// stand＝停在防火牆右邊幾像素（再前後隨機錯開 jit）；every＝幾秒射一發；first＝站好後幾秒射第一發（砲口先亮）；atk 跟其他怪一樣照波數成長
+// from＝第幾章起混進出怪表；w＝權重（同章其他怪加起來約 100，所以 w 5 ≈ 5%）；shot＝子彈飛多快、顏色
+const MON_RANGED = {
+  R1: { name: '日冕砲台', art: 'A139', hp: 16, atk: 0.6, every: 3.2, first: 0.6, spd: 40, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { fire: 0.30 }, size: 16, stand: 170, jit: 30, from: 3, w: 5, shotCol: '#ffb43a', skill: '停在遠處，每 3.2 秒射一發太陽彈' },
+  R2: { name: '機兵射手', art: 'A141', hp: 22, atk: 0.8, every: 3.8, first: 0.6, spd: 34, gold: 1.1, shard: 1, armor: 0.10, weak: 'bolt', resist: { ice: 0.30 }, size: 18, stand: 145, jit: 30, from: 6, w: 4, shotCol: '#7fe8ff', skill: '停在遠處，每 3.8 秒射一發電漿彈；護甲 10%' },
+  shotSpd: 230,
+};
 const MON_MIX_CH1 = { w1: { scarab: 1 }, w2: { scarab: 0.75, mummy: 0.25 }, rest: { scarab: 0.72, mummy: 0.28 } };
 
 /* =====================================================================

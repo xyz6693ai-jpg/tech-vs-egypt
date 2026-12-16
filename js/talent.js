@@ -157,6 +157,7 @@ function talFull() { return talCount() >= talCap(); }
 // 工單16 終極天賦：每條分支最後一顆（balance.js 的 ULT_TALENTS），主線通關（META.mainClear）才點得到
 function isUlt(id) { return ULT_TALENTS.includes(id); }
 // 工單18 紅點：晶片夠、點得到、還沒點過（點一下看過就消失；晶片不夠也不顯示）
+const TAL_SHOW_PRICE = false;
 function talDot(id) {
   const c = TALENT_BOARD.byId.get(id);
   return !!c && canReach(id) && !talFull() && META.shards >= c.cost && !(META.dotSeen || []).includes(id);
@@ -702,8 +703,8 @@ function drawTalents() {
       ctx.fillStyle = '#ff3b4e'; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, 1.3 * TV.k);
       ctx.beginPath(); ctx.arc(p.x + r - dr * 0.2, p.y - r + dr * 0.2, dr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
-    // 點得到的格子：下面寫價錢
-    if (reach && !lit && TV.k >= 0.8) {
+    // 點得到的格子：下面寫價錢（工單46 董事長 12/16：拿掉，晶片夠只亮小紅點；價錢在點開的卡片裡看。TAL_SHOW_PRICE 改 true 可以叫回來）
+    if (TAL_SHOW_PRICE && reach && !lit && TV.k >= 0.8) {
       ctx.font = `900 ${Math.round(9.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       const txt = c.cost >= 1000 ? `${Math.round(c.cost / 100) / 10}k` : `${c.cost}`;
       const ty = p.y + r + 11 * TV.k;

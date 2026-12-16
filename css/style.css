@@ -237,6 +237,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .seg button { height: 32px; padding: 0 12px; font-size: 15px; }
 .seg button.on { background: #ffd34d; color: #000; }
 .seg button.danger { background: #7a1f2e; }
+.nick-in { width: 150px; height: 32px; border-radius: 8px; border: 2px solid #888; background: #1b1626; color: #fff; font: 900 15px -apple-system, 'PingFang TC', sans-serif; padding: 0 8px; text-align: center; user-select: text; -webkit-user-select: text; touch-action: manipulation; } /* 工單46：暱稱（全域不給選字，輸入框要開回來，不然 iPhone 打不了字） */
 .set-note { font-size: 13px; opacity: .6; margin-top: 4px; text-align: center; }
 
 /* 工單08：數值面板 */
@@ -541,6 +542,10 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .login-days .ld.big { grid-column: span 2; background: linear-gradient(#3a2a10, #221c33); border-color: rgba(255,211,77,.5); }
 .login-days .ld.big.now { border-color: #ffd34d; }
 .ld-ticket { font-size: 18px; margin-right: 2px; }
+.login-days .ld b img.ld-skin { height: 30px; vertical-align: -9px; margin-right: 2px; } /* 工單46：送造型那天畫小頭像 */
+.login-days .ld b i { font-style: normal; margin: 0 2px; color: #ffd34d; }
+.login-days .ld.has-skin b { font-size: 12px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.login-days .ld.big.has-skin b { flex-direction: row; justify-content: center; font-size: 12px; white-space: nowrap; gap: 1px; }
 .login-note { font-size: 12px; color: #b9b0cc; }
 #btnLogin { position: absolute; }
 .sub-head > span:first-of-type { white-space: nowrap; } /* 工單19：「天賦」兩個字不要被點亮數字擠成直的 */
