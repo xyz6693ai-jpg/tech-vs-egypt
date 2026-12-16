@@ -412,7 +412,9 @@ const WEAPON_PASSIVE = {
   swarm: { bees: 1, say: '中毒的怪死掉放出 1 隻小蜂' },
   sonic: { push: 46, boss: 0.15, say: '每次發波把前排的怪往後推一點（王推很少）' },            // 推多遠、王只推幾成
 };
+// 工單45（董事長 12/16）：停用。天賦只靠晶片＋相鄰＋點亮上限開，不管打倒第幾章王；下面的分段資料留著不刪（off: true 就不鎖）
 const TAL_GATE = {
+  off: true,
   ring: [0, 0, 1, 3, 4, 6, 8],
   ch: {
     0: 'I01 I02 I03 I04 I05 I06 PACK1',

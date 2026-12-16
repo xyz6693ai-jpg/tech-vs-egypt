@@ -168,7 +168,7 @@ function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && ME
 const TAL_GATE_OF = (() => { const m = new Map(); for (const [ch, ids] of Object.entries(TAL_GATE.ch)) for (const id of ids.split(/\s+/)) m.set(id, Number(ch)); return m; })();
 function talGate(id) { if (id === 'T000') return 0; const g = TAL_GATE_OF.get(id); if (g != null) return g; const c = TALENT_BOARD.byId.get(id); return c ? TAL_GATE.ring[c.ring] || 0 : 0; }
 function talGateCleared() { return Math.max(0, ...((typeof META !== 'undefined' && META && META.bossNew) || []).filter(c => c >= 1 && c <= CHAPTER_N)); }
-function gateLocked(id) { return talGate(id) > talGateCleared() && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
+function gateLocked(id) { return !TAL_GATE.off && talGate(id) > talGateCleared() && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
 function gateText(id) { const g = talGate(id); return `打倒第 ${g} 章「${CHAPTERS[g].name}」才開放`; }
 // 工單43：道具永久解鎖。META.unlocked 記點過的解鎖格給的道具（洗點也不會收回）；舊存檔點過的格子也算
 function itemUnlockIds(c) { return c ? Object.keys(c.def.eff).filter(k => k.startsWith('unlockItem_')).map(k => k.slice(11)) : []; }

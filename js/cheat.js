@@ -78,7 +78,7 @@ const CHEAT_GROUPS = [
   { name: '王招（工單36）', pre: ['BOSS_QTE', 'BOSS_QTE_RULE'] },
   { name: '三個按鍵、編譯／同頻', pre: ['HOTKEYS', 'HOTKEY_UPG', 'COMPILE', 'SYNC', 'FROST_SLOW', 'BORN'] },
   { name: '冥界、奇點', pre: ['HELL', 'SINGULARITY', 'TAL_WASH'] },
-  { name: '天賦分段開放（工單43）', pre: ['TAL_GATE'] },
+  { name: '天賦分段開放（工單43；工單45 停用 off:true）', pre: ['TAL_GATE'] },
   { name: '武器打一群、屬性武器被動（工單44）', pre: ['WEAPON_AREA', 'WEAPON_PASSIVE'] },
   { name: '舊的商店機率表（已不用）', pre: ['SHOP_TIER', 'FORMULA.tierFrom'] },
   { name: '王的血量（首通倍率）', pre: ['FORMULA.bossFirst', 'FORMULA.bossRepeat', 'FORMULA.monBase.boss'] },

@@ -1,6 +1,6 @@
 // 版本號只寫在這一行（工單31）。每一次推上去都改這裡；首頁右下角、設定頁最下面、所有 ?v= 都跟著變。
 // 這個檔自己每次都重新下載（網址後面加時間），所以手機快取不會卡在舊版。
-window.GAME_V = "20261212v";
+window.GAME_V = "20261212w";
 // 照順序載入程式／樣式，網址後面自動加 ?v=版本號
 window.VLOAD = list => { for (const s of list) document.write(`<script src="${s}?v=${window.GAME_V}"><\/script>`); };
 window.VCSS = href => document.write(`<link rel="stylesheet" href="${href}?v=${window.GAME_V}">`);
