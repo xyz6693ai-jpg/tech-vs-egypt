@@ -29,12 +29,12 @@ const ITEMS = {
   },
   laser: {
     kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
-    dmg: tierVals(19), every: 2.2, band: 26,
+    dmg: tierVals(24), every: 2.2, band: 26,
     style: '貫穿', note: '一道光貫穿整排，那一排的怪全部打到',
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(9), every: 1.4, chain: [3, 4, 5, 6, 7], born: 'bolt', // born：天生屬性（工單33）
+    dmg: tierVals(11), every: 1.4, chain: [3, 4, 5, 6, 7], born: 'bolt', // born：天生屬性（工單33）
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
@@ -65,7 +65,7 @@ const ITEMS = {
   },
   sat: {
     kind: 'atk', name: '衛星光炮', short: '衛星', fire: 'sky', shape: ['XXX', '.X.'], price: 11, color: '#2b5fa8', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(40), every: 5.0, sweepEvery: 5, // sweepEvery：每打幾次換一次 A98-1 橫掃（工單13 補做，數字之後交平衡）
+    dmg: tierVals(55), every: 5.0, sweepEvery: 5, // sweepEvery：每打幾次換一次 A98-1 橫掃（工單13 補做，數字之後交平衡）
     style: '全場轟擊', note: '冷卻很長，從天上打一道光，全場的怪一起扣血',
   },
   // 加強類：每升一階都比「兩件低一階」加起來多
