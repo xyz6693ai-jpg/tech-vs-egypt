@@ -397,13 +397,28 @@ const ULT_TALENTS = ['ICE10', 'ICE14', 'POI10', 'POI14', 'CUR10', 'CUR14', 'FIR1
 const ITEM_START = ['drone', 'dog', 'laser', 'sun', 'jar', 'ankh'];
 // 工單43（平衡單12 #5 第四段表、#12 第七段表）：天賦按王分段開放。打倒第幾章的王，這些格子才點得到（看得到、但上鎖）
 // 表上沒寫到的格子照圈數：第 1 圈 0、第 2 圈 1、第 3 圈 3、第 4 圈 4、第 5 圈 6、第 6 圈 8
+// 工單44（平衡單12 第五段）：四把單體武器改打一群；數字先照報告，之後平衡單13 再調
+const WEAPON_AREA = {
+  frost: { r: 110, half: 28, back: 16 },   // 冷凍砲：冰彈打到最前面那隻，從那裡往後（往右）開扇形冰錐：半徑、左右各幾度、尖端往回退幾像素；扇形內全部吃傷＋減速
+  drone: { r: 28, mul: 0.5 },              // 無人機：命中點濺射半徑、旁邊的吃幾成
+  dog: { r: 38, mul: 0.6, stun: 0.3 },     // 機械狗：撲咬順劈半徑、旁邊的吃幾成、暈幾秒（王一半）
+  swarm: { r: 26, mul: 0.7, poison: 0.15 },// 蜂群：每隻小蜂命中爆小毒圈：半徑、旁邊的吃幾成；圈裡每隻疊一層毒（每秒 這發傷害×poison）
+};
+// 工單44：五把天生屬性武器的被動（董事長 12/16：天賦盤上沒有的效果；屬性效果歸天賦，被動管「這把怎麼打」）
+const WEAPON_PASSIVE = {
+  mortar: { fireT: 2, rK: 0.7, burn: 0.2, say: '落地處留一灘火 2 秒，怪走過去會燒' },          // 地上火：幾秒、多大（×爆炸半徑）、燒傷每秒（×這發傷害）
+  frost: { crit: 0.1, time: 3, say: '被它打到的怪，其他武器打牠暴擊率 +10%（3 秒）' },
+  tesla: { firstMax: 7, say: '每波第一次射程內怪夠多時，那一擊一定跳滿 7 隻' },                         // 第一擊跳幾隻（＝5 階的跳數）
+  swarm: { bees: 1, say: '中毒的怪死掉放出 1 隻小蜂' },
+  sonic: { push: 46, boss: 0.15, say: '每次發波把前排的怪往後推一點（王推很少）' },            // 推多遠、王只推幾成
+};
 const TAL_GATE = {
   ring: [0, 0, 1, 3, 4, 6, 8],
   ch: {
     0: 'I01 I02 I03 I04 I05 I06 PACK1',
     1: 'I07 I08 I09 I10 I11 I12 W01a W01b W02a W02b WCAP1',
-    2: 'CMP1 I13 I14 I15 W03a W03b SELL1',
-    3: 'ICE01 ICE02 ICE03 POI01 POI02 POI03 CUR01 CUR02 CUR03 FIR01 FIR02 FIR03 BLT01 BLT02 BLT03 CTL01 CTL02 CTL03 CTL04 CTL05 CTL11 CTL12 CTL13 CTL14 CTL15 W04a W04b WCAP2 LOCK1 LUCK1',
+    2: 'CMP1 I13 I14 I15 W03a W03b SELL1 ICE01 POI01 CUR01 FIR01 BLT01', // 工單44：五屬 01（解鎖屬性武器）從第 3 章挪到第 2 章
+    3: 'ICE02 ICE03 POI02 POI03 CUR02 CUR03 FIR02 FIR03 BLT02 BLT03 CTL01 CTL02 CTL03 CTL04 CTL05 CTL11 CTL12 CTL13 CTL14 CTL15 W04a W04b WCAP2 LOCK1 LUCK1',
     4: 'I16 ICE04 ICE05 ICE06 POI04 POI05 POI06 CUR04 CUR05 CUR06 FIR04 FIR05 FIR06 BLT04 BLT05 BLT06 CTL06 CTL07 CTL08 CTL09 CTL10 W05a W05b W06a W06b PACK3 WCAP3 SELL2',
     6: 'ICE07 ICE08 ICE11 ICE12 POI07 POI08 POI11 POI12 CUR07 CUR08 CUR11 CUR12 FIR07 FIR08 FIR11 FIR12 BLT07 BLT08 BLT11 BLT12 W07a W07b W07c W08a W08b W08c W09a W09b W09c PACK4 WCAP4 LUCK3 SELL3',
     8: 'ICE09 ICE10 ICE13 ICE14 POI09 POI10 POI13 POI14 CUR09 CUR10 CUR13 CUR14 FIR09 FIR10 FIR13 FIR14 BLT09 BLT10 BLT13 BLT14 C01 C02 C03 C04 C05 W10a W10b W10c W11a W11b W11c W12a W12b W12c LOCK4 LUCK4 SELL4',

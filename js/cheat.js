@@ -9,7 +9,7 @@ const CHEAT = (() => {
   let testOn = false;
   if (!window.CHEAT_READONLY) try { const q = new URLSearchParams(location.search).get('test'); testOn = q === '1' || (q !== '0' && localStorage.getItem('phk-test') === '1'); } catch (e) { /* 無 */ }
   // balance.js 裡可以改的表（單一常數 ARMOR_CAP、CHAPTER_N 這種 const 數字改不了，values.html 照樣列出來）
-  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, TAL_WASH, TAL_GATE, BOSS_SKILL, BOSS_QTE, BOSS_QTE_RULE, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
+  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, TAL_WASH, TAL_GATE, WEAPON_AREA, WEAPON_PASSIVE, BOSS_SKILL, BOSS_QTE, BOSS_QTE_RULE, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
   const get = path => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), TABLES);
   function put(path, v) {
     const ks = path.split('.'), last = ks.pop();
@@ -79,6 +79,7 @@ const CHEAT_GROUPS = [
   { name: '三個按鍵、編譯／同頻', pre: ['HOTKEYS', 'HOTKEY_UPG', 'COMPILE', 'SYNC', 'FROST_SLOW', 'BORN'] },
   { name: '冥界、奇點', pre: ['HELL', 'SINGULARITY', 'TAL_WASH'] },
   { name: '天賦分段開放（工單43）', pre: ['TAL_GATE'] },
+  { name: '武器打一群、屬性武器被動（工單44）', pre: ['WEAPON_AREA', 'WEAPON_PASSIVE'] },
   { name: '舊的商店機率表（已不用）', pre: ['SHOP_TIER', 'FORMULA.tierFrom'] },
   { name: '王的血量（首通倍率）', pre: ['FORMULA.bossFirst', 'FORMULA.bossRepeat', 'FORMULA.monBase.boss'] },
   { name: '怪物強度（血量、攻擊、速度）', pre: ['FORMULA.hpStart', 'FORMULA.hpGrowth', 'FORMULA.monBase', 'FORMULA.atk', 'FORMULA.early', 'FORMULA.spd', 'FORMULA.berserk', 'FORMULA.count', 'FORMULA.span', 'FORMULA.bossCount', 'ARMOR'] },

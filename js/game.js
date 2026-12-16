@@ -811,7 +811,7 @@ function startWave() {
   G.closestX = FIELD_W;
   G.selected = null;
   G.healWin = 0; G.healUsed = 0;
-  G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = [];
+  G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = []; G.fires = [];
   G.launchT0 = G.time; // 工單34：召喚物從背包格子飛出去
   G.elemItems = countElemItems(); // 每件這個屬性的裝備 +5% 觸發機率
   G.comboHas = packElems(); // 組合天賦看這一波背包裡有哪幾種屬性的武器
@@ -921,7 +921,7 @@ function weaponSpots() {
 // 蜂群：這台現在有幾隻小蜂飛在外面（母機旁邊就少畫幾隻）
 function swarmOut(it) {
   let n = 0;
-  for (const s of G.shots) if (s.kind === 'mini' && s.src === it) n++;
+  for (const s of G.shots) if (s.kind === 'mini' && s.src === it && !s.bee) n++;
   return Math.min(3, n);
 }
 // 子彈從武器身上射出去
@@ -1233,6 +1233,9 @@ function updateFireTalents(dt) {
 function hit(m, dmg, crit, w, s, noJump = false) {
   if (m.hp <= 0) return;
   if (MONSTERS[m.type].evade && Math.random() < MONSTERS[m.type].evade) { fxMiss(m); return; } // 工單17 N08 冥界黑貓：20% 閃避
+  // 工單44 冷凍砲被動：被它打到的怪記 3 秒；其他武器打這隻暴擊率 +10%（本來沒暴擊的再擲一次，合起來剛好多 10%）
+  if (w && w.id === 'frost') m.frostMarkTo = G.time + WEAPON_PASSIVE.frost.time;
+  else if (!crit && w && s && m.frostMarkTo > G.time && ITEMS[w.id].kind === 'atk' && Math.random() < WEAPON_PASSIVE.frost.crit / Math.max(0.05, 1 - s.crit)) { crit = true; dmg *= s.critMult; }
   if (crit) hitStop('crit'); // 工單26：暴擊時戰場停一下（打擊停頓，只是畫面）
   const R = ELEM_RULE, TR = TALENT_RULE;
   const slowed = m.slowT > 0 || m.frozenT > 0;
@@ -1428,6 +1431,7 @@ function drawFxTop() {
 function kill(m, src) {
   const def = MONSTERS[m.type];
   talentOnDeath(m);
+  swarmBee(m); // 工單44 蜂群被動：中毒的怪死掉放出小蜂
   noteDead(m); // 工單20：歐西里斯要救的
   if (m.noDrop) { G.kills++; fxSparks(G.particles, m.x, m.y - 8, 8, ['#e8c77d', '#d4a95a']); return; } // 王叫出來、救起來的：不掉東西
   lockCodeDrop(m); // 工單20：冥界第 10 層起打倒王掉鎖定碼
@@ -1494,6 +1498,50 @@ function kill(m, src) {
   }
 }
 
+// 工單44：打一群（數字在 balance.js 的 WEAPON_AREA）。t＝先被打到的那隻（已經打過了），o＝{ dmg, crit, src, st }
+function areaHit(kind, t, o) {
+  const A = WEAPON_AREA[kind], lite = !!SETTINGS.saver, K = laneK();
+  if (!A) return;
+  const fx = G.beams.length < (lite ? 50 : 120);
+  if (kind === 'frost') { // 扇形冰錐：從被打那隻稍微往回一點當尖端，往右開
+    const ax = t.x - A.back, ay = ly(t), half = A.half * Math.PI / 180;
+    for (const m of [...G.monsters]) {
+      if (m === t || m.hp <= 0) continue;
+      const dx = m.x - ax, dy = ly(m) - ay, d = Math.hypot(dx, dy);
+      if (d <= A.r && Math.abs(Math.atan2(dy, dx)) <= half) hit(m, o.dmg, o.crit, o.src, o.st, true);
+    }
+    if (fx) G.beams.push({ kind: 'cone', x1: ax, y1: t.y, x2: ax, y2: t.y, r: A.r, half, t: 0.32, max: 0.32, col: o.col });
+  } else if (kind === 'drone') { // 命中點小濺射
+    within(t.x, ly(t), A.r, m => { if (m !== t) hit(m, o.dmg * A.mul, o.crit, o.src, o.st, true); });
+    if (fx) G.beams.push({ kind: 'splash', x1: t.x, y1: t.y, x2: t.x, y2: t.y, r: A.r, t: 0.25, max: 0.25, col: o.col });
+  } else if (kind === 'dog') { // 撲咬順劈＋暈
+    const stun = A.stun;
+    within(t.x, ly(t), A.r, m => {
+      if (m === t) return;
+      if (!G.berserk) m.stunT = Math.max(m.stunT || 0, stun * (MONSTERS[m.type].boss ? 0.5 : 1));
+      hit(m, o.dmg * A.mul, o.crit, o.src, o.st, true);
+    });
+    if (fx) G.beams.push({ kind: 'cleave', x1: t.x, y1: t.y - 6, x2: t.x, y2: t.y, r: A.r, t: 0.28, max: 0.28, col: wColor(o.src) });
+  } else if (kind === 'swarm') { // 每隻小蜂命中爆小毒圈：旁邊的吃 70%，圈裡每隻疊一層毒
+    const pd = o.dmg * A.poison;
+    within(t.x, ly(t), A.r, m => {
+      if (m !== t) hit(m, o.dmg * A.mul, o.crit, o.src, o.st, true);
+      if (m.hp > 0) addPoison(m, pd, o.src);
+    });
+    if (fx) G.beams.push({ kind: 'cloud', x1: t.x, y1: t.y - 4, x2: t.x, y2: t.y, r: A.r, t: 0.45, max: 0.45 });
+  }
+}
+// 工單44 蜂群被動：中毒的怪死掉，從屍體放出 1 隻小蜂去打旁邊最近的怪（傷害＝背包裡蜂群一發；一隻蜂群都沒有就不放）
+function swarmBee(m) {
+  if (!(m.poison && m.poison.length) || G.phase !== 'fight') return;
+  const sw = (m.poisonSrc && m.poisonSrc.id === 'swarm' && G.items.includes(m.poisonSrc)) ? m.poisonSrc : G.items.find(it => it.id === 'swarm');
+  if (!sw) return;
+  if (G.shots.filter(s => s.kind === 'mini').length > 40) return; // 太多了先不放（手機）
+  const tg = nearestList(m, 9999, WEAPON_PASSIVE.swarm.bees);
+  const st = wstats(sw);
+  for (const t of tg) G.shots.push({ x: m.x, y: m.y - 14, target: t, dmg: st.dmg, crit: Math.random() < st.crit, src: sw, st, spd: 380, kind: 'mini', wob: rand(0, 6), oy: 0, col: wColor(sw), bee: true });
+}
+
 // 武器開火：打法看 ITEMS 裡的 fire（shot 子彈、bite 咬、pierce 貫穿、chain 連鎖、shell 砲彈、swarm 蜂群、ring 震波、drill 鑽、sky 全場）
 function fire(w) {
   const s = wstats(w);
@@ -1545,7 +1593,10 @@ function fire(w) {
       let last = { x: mz.x, y: fromY };
       const hitList = [t];
       let cur = t;
-      while (hitList.length < s.chain) {
+      const first = d.born === 'bolt' && w._chainWave !== G.wave && targets.length > s.chain; // 工單44 特斯拉被動：每波開戰第一擊一定跳滿最大隻數（射程內的怪不比平常跳的多時先不算，留給跳得滿的那一擊）
+      if (first) w._chainWave = G.wave;
+      const nMax = first ? Math.max(s.chain, WEAPON_PASSIVE.tesla.firstMax) : s.chain;
+      while (hitList.length < nMax) {
         let best = null, bd = 1e9;
         for (const m of targets) {
           if (hitList.includes(m)) continue;
@@ -1555,8 +1606,9 @@ function fire(w) {
         if (!best) break;
         hitList.push(best); cur = best;
       }
+      if (first && hitList.length > 1 && G.texts.length < 40) G.texts.push({ x: t.x - 10, y: monsterBox(t).top - 26, txt: `滿跳 ×${hitList.length}`, color: '#c9b8ff', size: 15, t: 0.8, max: 0.8, pop: 0.12 });
       for (const m of hitList) {
-        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y - 8, t: 0.24, max: 0.24, col });
+        G.beams.push({ kind: 'arc', x1: last.x, y1: last.y, x2: m.x, y2: m.y - 8, t: first ? 0.4 : 0.24, max: first ? 0.4 : 0.24, col, w: first ? 2 : 1 });
         m.zapT = 0.5;
         last = m;
         hit(m, dmg, crit, w, s);
@@ -1573,9 +1625,10 @@ function fire(w) {
         if (m.hp <= 0 || m.x - PLAYER_X > r) continue;
         hit(m, dmg, crit, w, s);
         if (G.berserk) continue; // 狂暴的怪不會被震退
-        const push = d.push * s.area * (MONSTERS[m.type].boss ? 0.15 : 1);
+        const SP = WEAPON_PASSIVE.sonic, push = SP.push * s.area * (MONSTERS[m.type].boss ? SP.boss : 1); // 工單44：數字在 WEAPON_PASSIVE.sonic
         m.x = Math.min(FIELD_W + 10, m.x + push);
         m.attacking = false;
+        if (push > 3 && G.beams.length < 120) G.beams.push({ kind: 'push', x1: m.x, y1: m.y, x2: m.x, y2: m.y, len: push, t: 0.35, max: 0.35, col }); // 工單44：推回去的拖痕
       }
       break;
     }
@@ -1652,6 +1705,7 @@ function updateDogs(dt) {
       G.beams.push({ kind: 'bite', x1: m.x, y1: m.y, x2: m.x, y2: m.y, t: 0.25, max: 0.25, col: wColor(w) }); // 工單34：咬的爪痕跟屬性色
       if (!G.berserk) m.stunT = Math.max(m.stunT || 0, d.stun * (MONSTERS[m.type].boss ? 0.5 : 1)); // 被咬到停一下（首領停一半）
       hit(m, b.dmg, b.crit, w, b.s);
+      areaHit('dog', m, { dmg: b.dmg, crit: b.crit, src: w, st: b.s }); // 工單44：撲咬順劈
     }
   }
 }
@@ -1874,6 +1928,11 @@ function update(dt) {
     updateFireTalents(dt);
     updateSweeps();
     updateDrones(dt); // 工單25
+    // 工單44 迫擊砲地上火：圈裡的怪一直燒（燒的時間照火屬性規則）
+    if (G.fires && G.fires.length) {
+      for (const f of G.fires) { f.t -= dt; within(f.x, f.ly, f.r, o => setBurn(o, f.dps, f.src)); }
+      G.fires = G.fires.filter(f => f.t > 0);
+    }
     // 天賦「毒沼」：走過毒液的怪疊一層毒
     if (G.toxic && G.toxic.length) {
       for (const p of G.toxic) {
@@ -1989,7 +2048,9 @@ function update(dt) {
     const step = s.spd * dt;
     if (d <= step || s.target.hp <= 0) {
       s.done = true;
-      if (s.target.hp > 0) hit(s.target, s.dmg, s.crit, s.src, s.st);
+      const tg = s.target, wasAlive = tg.hp > 0;
+      if (wasAlive) hit(tg, s.dmg, s.crit, s.src, s.st);
+      if (wasAlive && s.src && ITEMS[s.src.id].splash) areaHit(ITEMS[s.src.id].splash, tg, s); // 工單44：打一群（扇形、濺射、毒圈）
       if (s.src && s.src.id === 'drone' && !SETTINGS.saver && G.particles.length < 220) FXLIB.drone.spark(G.particles, s.x, s.y); // 工單25
     } else { s.x += (dx / d) * step; s.y += (dy / d) * step + (s.kind === 'mini' ? Math.sin(G.time * 14 + s.wob) * 40 * dt : 0); }
   }
@@ -2003,6 +2064,12 @@ function update(dt) {
       G.beams.push({ kind: 'mboom', x1: sh.x1, y1: sh.y1, x2: sh.x1, y2: sh.y1, r, ry: laneK(), t: FXLIB.mortar.P.boomT, max: FXLIB.mortar.P.boomT });
       FXLIB.mortar.debris(G.particles, sh.x1, sh.y1 - 4, FXLIB.mortar.P, G.particles.length > 220 ? 4 : FXLIB.mortar.P.debrisN);
       for (const m of [...G.monsters]) if (m.hp > 0 && Math.hypot(m.x - sh.x1, ly(m) - sh.ly1) <= r) hit(m, sh.dmg, sh.crit, sh.src, sh.st);
+      if (sh.src && ITEMS[sh.src.id].born === 'fire') { // 工單44 迫擊砲被動：落地處留一灘火，怪走過去會燒
+        const MP = WEAPON_PASSIVE.mortar;
+        if (!G.fires) G.fires = [];
+        if (G.fires.length >= 10) G.fires.shift();
+        G.fires.push({ x: sh.x1, y: sh.y1, ly: sh.ly1, r: r * MP.rK, t: MP.fireT, max: MP.fireT, dps: sh.dmg * MP.burn, src: sh.src });
+      }
     }
   }
   G.shells = G.shells.filter(s => !s.done);
@@ -2079,7 +2146,7 @@ function winWave() {
   G.shots = [];
   G.shells = [];
   G.drills = []; G.sweeps = [];
-  G.toxic = [];
+  G.toxic = []; G.fires = [];
   if (G.dogs) for (const dg of G.dogs.values()) { dg.bites.length = 0; dg.target = null; } // 狗跑回家
   G.berserk = false;
   G.shrinkHold = 0.9; // 戰場等一下再縮回去（讓最後的沙和數字跑完）
@@ -2426,6 +2493,7 @@ function drawField() {
   FXLIB.hero.drawWall(c, FXLIB.hero.P.fwX, GROUND_Y + 2, FIELD_H - 4, G.time);
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
+  for (const f of G.fires || []) FXLIB.area.fire(c, f.x, f.y, f.r, laneK(), f.t / f.max, G.time, !!SETTINGS.saver); // 工單44 迫擊砲地上火
   const drawHero = () => { // 工單27：主角（畫在最上層，怪蓋不到）
     drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
     if (G.phase !== 'fight' && (artImg(baseArtName()) || artImg('base'))) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time); // 買東西時頭上小血條照舊；打仗時改看上方血條
@@ -2550,6 +2618,16 @@ function drawField() {
       c.fillStyle = `rgba(255,170,60,${0.45 * a})`;
       c.beginPath(); c.ellipse(b.x1, b.y1, rr, rr * (b.ry || b.r) / b.r, 0, 0, Math.PI * 2); c.fill();
       c.strokeStyle = '#ffe08a'; c.lineWidth = 3; c.stroke();
+    } else if (b.kind === 'cone') { // 工單44 冷凍砲扇形冰錐
+      c.globalAlpha = 1; FXLIB.area.cone(c, b.x1, b.y1, b.r, b.half, laneK(), 1 - a, b.col);
+    } else if (b.kind === 'splash') { // 工單44 無人機濺射圈
+      c.globalAlpha = 1; FXLIB.area.splash(c, b.x1, b.y1, b.r, laneK(), 1 - a, b.col);
+    } else if (b.kind === 'cleave') { // 工單44 機械狗順劈弧
+      c.globalAlpha = 1; FXLIB.area.cleave(c, b.x1, b.y1, b.r, laneK(), 1 - a, b.col);
+    } else if (b.kind === 'cloud') { // 工單44 蜂群小毒圈
+      c.globalAlpha = 1; FXLIB.area.cloud(c, b.x1, b.y1, b.r, laneK(), 1 - a);
+    } else if (b.kind === 'push') { // 工單44 聲波推怪拖痕
+      c.globalAlpha = 1; FXLIB.area.push(c, b.x1, b.y1, b.len, 1 - a, b.col);
     } else if (b.kind === 'ring') { // 聲波
       const rr = b.r * (1.05 - a * 0.6);
       const SP = FXLIB.sonic.P, rc = b.col || FXLIB.wcol.P.col.sonic; c.strokeStyle = rc; c.lineWidth = SP.w + SP.wGrow * a; c.shadowColor = rc === FXLIB.wcol.P.col.sonic ? SP.glow : rc; c.shadowBlur = SP.blur;
@@ -2579,7 +2657,7 @@ function drawField() {
     } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）：白芯＋黃光，看得清楚
       fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color, FX.busyN > ELEM_FX_LV.busy ? Math.min(2, FX.ELEM_LV.bolt) : FX.ELEM_LV.bolt, 1 - b.t / b.max);
     } else { // 特斯拉電弧（紫；有主屬性換屬性色）
-      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, b.col || '#b9a6ff');
+      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, b.col || '#b9a6ff', b.w === 2 ? 2 : 0); // 工單44：特斯拉每波第一擊滿跳，電弧粗一號
     }
     c.restore();
   }
@@ -3319,17 +3397,18 @@ function weaponSay(id, s) {
   const d = ITEMS[id];
   const n = `<b>${fmtNum(s.dmg)}</b>`;
   const say = {
-    shot: d.shotKind === 'ice' ? `冰彈打 ${n}，打到的怪變慢` : `一發打 ${n}，打最前面的怪`,
-    bite: `跑出去撲咬，一口打 ${n}，被咬到的怪停一下`,
+    shot: d.shotKind === 'ice' ? `冰彈打 ${n}，往後炸開扇形冰錐，扇形裡全部吃傷、變慢` : `一發打 ${n}，打最前面的怪，旁邊的吃一半`,
+    bite: `跑出去撲咬，一口打 ${n}，順劈旁邊的怪（吃 6 成），都停一下`,
     pierce: `光束打 ${n}，那一排全部打到`,
     chain: `電弧打 ${n}，跳 ${s.chain} 隻`,
     shell: `砲彈打 ${n}，炸一圈`,
-    swarm: `${d.count} 架各打 ${n}`,
+    swarm: `${d.count} 架各打 ${n}，打到爆一小圈毒`,
     ring: `震波打 ${n}，把前排推回去`,
     drill: `電漿鑽穿過整排，每隻打 ${n}（同一隻一直被鑽最多 ${d.rampMax} 倍）`,
     sky: `全場每隻打 ${n}`,
   }[d.fire];
-  return `${say}，一秒 ${perSec(s.every)} 下`;
+  const pv = WEAPON_PASSIVE[id] && d.born ? `<br>被動：${WEAPON_PASSIVE[id].say}` : ''; // 工單44
+  return `${say}，一秒 ${perSec(s.every)} 下${pv}`;
 }
 // 屬性白話（用屬性顏色）
 // 工單22：武器說明卡的色邊那一行

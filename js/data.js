@@ -18,14 +18,14 @@ function tierVals(base, mult = TIER_MULT) {
 // from: 第幾波開始會在商店出現（新道具第 6 波後慢慢變多）
 const ITEMS = {
   drone: {
-    kind: 'atk', name: '無人機', short: '無人機', fire: 'shot', shape: ['X'], price: 4, color: '#2f9bff', range: 'ranged', area: 'single',
-    dmg: tierVals(6), every: 0.6, shotSpd: 620, // every：每幾秒打一次
-    style: '單體連射', note: '很快地一發一發打最前面的怪',
+    kind: 'atk', name: '無人機', short: '無人機', fire: 'shot', shape: ['X'], price: 4, color: '#2f9bff', range: 'ranged', area: 'area',
+    dmg: tierVals(5), every: 0.6, shotSpd: 620, splash: 'drone', // every：每幾秒打一次；splash：打到的地方小濺射（工單44，數字在 WEAPON_AREA）
+    style: '連射濺射', note: '很快地一發一發打最前面的怪，打到的地方旁邊的怪也吃一半',
   },
   dog: {
-    kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'single',
+    kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'area',
     dmg: tierVals(14), every: 1.1, run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒（工單33：不再是火系）
-    style: '撲咬', note: '從基地前跑出去撲咬最前面的怪，被咬到的怪停一下',
+    style: '撲咬順劈', note: '從基地前跑出去撲咬最前面的怪，順手劈到旁邊的怪，被咬到的都停一下',
   },
   laser: {
     kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
@@ -44,18 +44,18 @@ const ITEMS = {
   },
   // ---- 工單05 新武器 ----
   swarm: {
-    kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(9), every: 1.0, count: 3, born: 'poison',
-    style: '分頭追打', note: '一次放出 3 架小無人機，各打不同的怪',
+    kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'area', from: 6,
+    dmg: tierVals(7), every: 1.0, count: 3, born: 'poison', splash: 'swarm',
+    style: '分頭毒爆', note: '一次放出 3 架小蜂，各打不同的怪，打到就爆一小圈毒',
   },
   frost: {
-    kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(9), every: 0.8, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性
-    style: '減速', note: '打到的怪變慢 2 秒，傷害低；天生冰屬性',
+    kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'area', from: 6,
+    dmg: tierVals(6), every: 0.85, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', splash: 'frost', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性；工單44：打到後往後開扇形冰錐
+    style: '扇形減速', note: '冰彈打到最前面的怪，往後炸開一片扇形冰錐，扇形裡的怪全部吃傷、變慢 2 秒；天生冰屬性',
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
-    dmg: tierVals(14), every: 2.6, push: 46, reach: 70, born: 'curse',
+    dmg: tierVals(14), every: 2.6, reach: 70, born: 'curse', // 工單44：推多遠改在 balance.js 的 WEAPON_PASSIVE.sonic
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
