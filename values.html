@@ -70,6 +70,10 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
 
   /* ---------- 共用：從遊戲資料算 ---------- */
   const TAL = TALENT_ROWS.trim().split('\n').map(l => { const a = l.split('|'); return { id: a[0], ring: +a[1], branch: a[2], name: a[3], say: a[4], price: +a[5], link: a[6], key: a[7] || '' }; });
+  // 工單43：道具是哪一格天賦解鎖的、天賦格要打倒第幾章王才開放
+  const GATE_OF = {}; for (const [ch, ids] of Object.entries(TAL_GATE.ch)) for (const id of ids.split(' ')) GATE_OF[id] = +ch;
+  const gateOf = t => GATE_OF[t.id] != null ? GATE_OF[t.id] : (TAL_GATE.ring[t.ring] || 0);
+  const unlockBy = id => ITEM_START.includes(id) ? '開局就有' : TAL.filter(t => t.key.split(';').some(kv => kv.split(':')[0] === 'unlockItem_' + id)).map(t => `${t.id}（${t.price} 晶片${gateOf(t) ? `，打倒第 ${gateOf(t)} 章王才開放` : ''}）`).join('／') || '沒有格子開';
   const talKind = id => id === 'T000' ? '中心格' : /^WCAP/.test(id) ? '武器上限格' : /^PACK/.test(id) ? '背包格' : /^LOCK/.test(id) ? '鎖定格' : '天賦表格';
   const KINDS = ['天賦表格', '武器上限格', '背包格', '鎖定格', '中心格'];
   const KIND_SRC = { 天賦表格: '其他（不是下面四種的）', 武器上限格: ' WCAP 開頭', 背包格: ' PACK 開頭', 鎖定格: ' LOCK 開頭', 中心格: ' T000' };
@@ -134,6 +138,8 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   const bigNums = [['天賦盤格數', TAL.length], ['道具', IDS.length], ['怪物（含王）', normal.length + summons.length + bosses.length], ['王', bosses.length]];
   page('總數', [
     sec('總數（每一項旁邊是資料來源）', '每次打開都重新算', ['項目', '現在', '資料來源'], totals, { num: [1], srcCol: 2 }),
+    sec('天賦分段開放（工單43／平衡單12）', 'js/balance.js → TAL_GATE；js/talent.js → gateLocked()', ['打倒第幾章王', '開放幾格', '哪幾格'], [...new Set(TAL.map(gateOf))].sort((x, y) => x - y).map(g => { const l = TAL.filter(t => gateOf(t) === g); return [g ? `第 ${g} 章` : '一開始', l.length, l.map(t => t.id).join('、')]; }), { num: [1] }),
+    sec('道具解鎖（工單43）', 'js/balance.js → ITEM_START、TALENT_ROWS 的 unlockItem_', ['道具', '種類', '怎麼開'], IDS.map(id => [ITEMS[id].name, ITEMS[id].kind === 'atk' ? '武器' : '遺物', unlockBy(id)])),
     sec('天賦盤格數拆開', 'js/balance.js → TALENT_ROWS', ['種類', '格數', '哪幾格'], [...KINDS.map(k => [k, kc[k].length, kc[k].length > 12 ? `${kc[k][0].id}…${kc[k][kc[k].length - 1].id}` : kc[k].map(t => t.id).join('、')]), ['合計', TAL.length, '']], { num: [1], sumLast: true }),
     sec('道具按階級', 'js/data.js → ITEMS、TIER_MAX；balance.js → SHOP_TIER07', ['階', '道具件數', '商店從第幾波賣'], tiers.map(t => [`${t} 階`, IDS.length, shopFrom(t) >= 9999 ? '不賣（只能合成）' : `第 ${shopFrom(t)} 波${t === 5 ? '（要點天賦 LUCK）' : ''}`]), { num: [1] }),
     sec('道具按屬性', 'js/data.js → ITEMS', ['屬性', '武器', '遺物', '合計'], Object.keys(elemCount).map(e => [EN[e] || e, ATK_IDS.filter(i => itemElem(ITEMS[i]) === e).length, BUF_IDS.filter(i => itemElem(ITEMS[i]) === e).length, elemCount[e]]), { num: [1, 2, 3] }),
@@ -161,11 +167,11 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
 
   /* ---------- 4 武器道具 ---------- */
   page('武器道具', [
-    sec('武器', 'js/data.js → ITEMS（dmg、every、shape）、itemPrice()', ['名稱', '屬性', '佔幾格', '每幾秒', ...tierCols.map(c => `傷害${c}`), ...tierCols.map(c => `價錢${c}`), '第幾波起'], ATK_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.every, ...tiers.map(t => r2(d.dmg[t - 1])), ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }),
-    sec('遺物（加強類）', 'js/data.js → ITEMS、itemPrice()', ['名稱', '屬性', '佔幾格', '加什麼', ...tierCols.map(c => `價錢${c}`), '第幾波起'], BUF_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.buff, ...tiers.map(t => itemPrice(id, t)), d.from || 1]; }), { num: [2, 4, 5, 6, 7, 8, 9] }),
-    sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA、TIER_PRICE、SELL_REFUND', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['階級價錢倍數 1～5 階（平衡單07）', TIER_PRICE.join('／')], ['賣出回收（開局／最多，天賦 SELL 每格 +5%）', `${pct(SELL_REFUND.base)}／${pct(SELL_REFUND.max)}`], ['價錢倍數', FORMULA.priceMul], ['攻擊距離（工單33 拿掉）', '沒有：所有武器整個戰場都打得到'], ['天生屬性強度（BORN.mul，×同屬性同階遺物）', BORN.mul]], { num: [1] }),
+    sec('武器', 'js/data.js → ITEMS（dmg、every、shape）、itemPrice()', ['名稱', '屬性', '佔幾格', '每幾秒', ...tierCols.map(c => `傷害${c}`), ...tierCols.map(c => `價錢${c}`), '哪格天賦解鎖（工單43）'], ATK_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.every, ...tiers.map(t => r2(d.dmg[t - 1])), ...tiers.map(t => itemPrice(id, t)), unlockBy(id)]; }), { num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] }),
+    sec('遺物（加強類）', 'js/data.js → ITEMS、itemPrice()', ['名稱', '屬性', '佔幾格', '加什麼', ...tierCols.map(c => `價錢${c}`), '哪格天賦解鎖（工單43）'], BUF_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.buff, ...tiers.map(t => itemPrice(id, t)), unlockBy(id)]; }), { num: [2, 4, 5, 6, 7, 8] }),
+    sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA、TIER_PRICE、SELL_REFUND', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['階級價錢倍數 1～5 階（平衡單07）', TIER_PRICE.join('／')], ['賣出回收（工單43：SELL 格改成備用背包，賣價固定）', pct(SELL_REFUND.base)], ['商店機率（工單43）', '已解鎖的道具同機率；還沒解鎖的權重 0、機率面板不列'], ['價錢倍數', FORMULA.priceMul], ['攻擊距離（工單33 拿掉）', '沒有：所有武器整個戰場都打得到'], ['天生屬性強度（BORN.mul，×同屬性同階遺物）', BORN.mul]], { num: [1] }),
     sec('編譯系統、色邊（工單22；工單23 照平衡單11 定案）', 'js/balance.js → COMPILE、FROST_SLOW；天賦 CMP1、ICE03／POI03／CUR03／FIR03／BLT03', ['項目', '值'], [
-      ['解鎖', `天賦「${COMPILE.names.talent}」（CMP1，第 2 圈，40 晶片）；沒點：武器沒有${COMPILE.names.edge}。屬性遺物照舊第 6 波起進商店（工單23）`],
+      ['解鎖', `天賦「${COMPILE.names.talent}」（CMP1，第 2 圈，40 晶片）；沒點：武器沒有${COMPILE.names.edge}。屬性遺物要點天賦解鎖才進商店（工單43）`],
       [`武器帶${COMPILE.names.edge}機率`, `${pct(COMPILE.chance)}（商店刷出武器時抽；一把最多一段，在隨機一個朝外的邊）`],
       ['五色權重', ELEM_KEYS.map(e => `${COMPILE.names.color[e]} ${COMPILE.colorW[e]}`).join('、') + '（被 CTL 封鎖的屬性不出）'],
       ...ELEM_KEYS.map(e => [`「${COMPILE.names.boost[e]}」`, `${COMPILE.names.color[e]}色權重 ×${COMPILE.boostMul}（只點一色：那色佔 ${pct(COMPILE.boostMul / (COMPILE.boostMul + 4))}）`]),

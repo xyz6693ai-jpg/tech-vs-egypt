@@ -164,10 +164,24 @@ function talDot(id) {
 function talAnyDot() { return TALENT_BOARD.cells.some(c => talDot(c.id)); }
 function talDotSeen(id) { if (!META.dotSeen) META.dotSeen = []; if (!META.dotSeen.includes(id)) { META.dotSeen.push(id); saveMeta(); } }
 function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear) && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
+// 工單43：天賦按王分段開放（balance.js TAL_GATE）：要打倒第幾章的王才點得到；0＝開局就開
+const TAL_GATE_OF = (() => { const m = new Map(); for (const [ch, ids] of Object.entries(TAL_GATE.ch)) for (const id of ids.split(/\s+/)) m.set(id, Number(ch)); return m; })();
+function talGate(id) { if (id === 'T000') return 0; const g = TAL_GATE_OF.get(id); if (g != null) return g; const c = TALENT_BOARD.byId.get(id); return c ? TAL_GATE.ring[c.ring] || 0 : 0; }
+function talGateCleared() { return Math.max(0, ...((typeof META !== 'undefined' && META && META.bossNew) || []).filter(c => c >= 1 && c <= CHAPTER_N)); }
+function gateLocked(id) { return talGate(id) > talGateCleared() && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
+function gateText(id) { const g = talGate(id); return `打倒第 ${g} 章「${CHAPTERS[g].name}」才開放`; }
+// 工單43：道具永久解鎖。META.unlocked 記點過的解鎖格給的道具（洗點也不會收回）；舊存檔點過的格子也算
+function itemUnlockIds(c) { return c ? Object.keys(c.def.eff).filter(k => k.startsWith('unlockItem_')).map(k => k.slice(11)) : []; }
+function metaUnlocked() {
+  if (typeof META === 'undefined' || !META) return [];
+  if (!Array.isArray(META.unlocked)) META.unlocked = [];
+  for (const id of talState().lit) for (const it of itemUnlockIds(TALENT_BOARD.byId.get(id))) if (!META.unlocked.includes(it)) META.unlocked.push(it);
+  return META.unlocked;
+}
 // 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
 function canReach(id) {
   const c = TALENT_BOARD.byId.get(id);
-  if (!c || c.added || isLit(id) || !isSeen(id) || ultLocked(id)) return false; // 工單28：新加還沒做效果的格子點不了
+  if (!c || c.added || isLit(id) || !isSeen(id) || ultLocked(id) || gateLocked(id)) return false; // 工單43：還沒打倒那章的王 // 工單28：新加還沒做效果的格子點不了
   return c.nb.some(isLit);
 }
 function lightTalent(id) {
@@ -175,7 +189,11 @@ function lightTalent(id) {
   if (!canReach(id) || talFull() || META.shards < c.cost) return false;
   META.shards -= c.cost;
   const t = talState();
+  const had = metaUnlocked().slice();
   t.lit.push(id);
+  const got = itemUnlockIds(c).filter(it => !had.includes(it)); // 工單43：第一次解鎖的道具跳小卡
+  metaUnlocked();
+  if (got.length && typeof showUnlockCard === 'function') showUnlockCard(got);
   const fresh = [];
   for (const n of c.nb) if (!t.seen.includes(n)) { t.seen.push(n); fresh.push(n); } // 揭開旁邊的格子
   if (fresh.length) talSand = { from: id, cells: fresh, t0: performance.now() / 1000, parts: [] }; // 工單20（挑款④B）：沙浪推開
@@ -190,6 +208,7 @@ function talSandHash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; re
 function talentSpent() { return talState().lit.reduce((a, id) => a + TALENT_BOARD.byId.get(id).cost, 0); }
 // 免費洗點：全部退回晶片，迷霧保留已揭開的
 function resetTalents() {
+  metaUnlocked(); // 工單43：先把點過的解鎖記下來（洗點不收回道具）
   const t = talState();
   const back = talentSpent();
   META.shards += back;
@@ -402,6 +421,7 @@ function talTap(cx, cy) {
   TV.sel = best && bd < TV.S * TV.k * TAL_NODE * 1.35 ? best.id : null;
   if (TV.sel && isSeen(TV.sel)) talDotSeen(TV.sel);
   if (TV.sel && talNextRun(TV.sel)) toast('這格是這局中點的：下一局生效'); // 工單23
+  else if (TV.sel && isSeen(TV.sel) && !talState().lit.includes(TV.sel) && gateLocked(TV.sel)) toast(gateText(TV.sel)); // 工單43：上鎖的分段格點了直接說
   renderTalCard();
   talKeepVisible();
   drawTalents();
@@ -629,7 +649,7 @@ function drawTalents() {
     if (!isSeen(c.id)) continue;
     const p = talPos(c);
     if (p.x < -R * 3 || p.y < -R * 3 || p.x > TV.W + R * 3 || p.y > TV.H + R * 3) continue;
-    const lit = isLit(c.id), reach = canReach(c.id), col = talCellColor(c), lock = ultLocked(c.id);
+    const lit = isLit(c.id), reach = canReach(c.id), col = talCellColor(c), lock = ultLocked(c.id) || gateLocked(c.id);
     const r = R * talNodeK(c) * 1.02; // 六角形比方塊瘦，半徑放大一點；工單28：大天賦大一號
     const hot = TV.glow && TV.glow.id === c.id && (performance.now() - TV.glow.t) < 450; // 閃電還沒劈到：先畫成還沒亮
     const on = lit && !hot, ccol = c.id === 'T000' ? LK.line.on : col;
@@ -671,10 +691,11 @@ function drawTalents() {
       ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffe680'; ctx.fillText('下一局生效', p.x, ty + th / 2 + 0.5); ctx.restore();
     }
-    if (lock && TV.k >= 0.7) { // 終極天賦：揭開了但還沒通關
+    if (lock && !on && TV.k >= 0.7) { // 終極天賦：揭開了但還沒通關；工單43：還沒打倒那章的王
+      const lt = ultLocked(c.id) ? '通關後解鎖' : `🔒打倒第${talGate(c.id)}章王`;
       ctx.font = `900 ${Math.round(8.5 * TV.k)}px -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
-      ctx.fillStyle = '#f2c14e'; ctx.fillText('通關後解鎖', p.x, p.y + r + 4 * TV.k);
+      ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(lt, p.x, p.y + r + 4 * TV.k);
+      ctx.fillStyle = '#f2c14e'; ctx.fillText(lt, p.x, p.y + r + 4 * TV.k);
     }
     if (talDot(c.id)) { // 工單18：紅點（右上角）
       const dr = Math.max(3.5, 4.5 * TV.k);
@@ -871,12 +892,14 @@ function renderTalCard() {
   if (c.added) say += '（新效果待做）';
   else if (c.todo.length) say += '（效果還沒做）';
   if (isUlt(id)) say += ultLocked(id) ? '（終極天賦：主線通關後解鎖）' : '（終極天賦）';
+  if (!lit && gateLocked(id)) say += `（${gateText(id)}）`; // 工單43
   else if (c.sector === 'combo') say += '（背包裡要同時有這兩種屬性的武器才生效）';
   talEl('talCardSay').textContent = say;
   const btn = talEl('btnTalLight');
   let label, ok = false;
   if (lit) label = id === 'T000' ? '起點' : talNextRun(id) ? '已點亮・下一局生效' : '已點亮';
   else if (ultLocked(id)) label = '🔒 通關後解鎖';
+  else if (gateLocked(id)) label = `🔒 打倒第 ${talGate(id)} 章王才開放`; // 工單43
   else if (c.added) label = '新效果待做';
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';

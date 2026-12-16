@@ -223,6 +223,7 @@ function newGame(startWave = 1) {
     G.bonus.dmg += HELL.startBonus.dmg; G.bonus.rate += HELL.startBonus.rate;
     G.gains.atk = HELL.startBonus.dmg; G.gains.rate = HELL.startBonus.rate;
   }
+  G.unlocked = metaUnlocked().slice(); // 工單43：這一局解鎖了哪些道具（開局拍快照，局中點的下一局才生效）
   const R0 = packRect(packStep());
   G.items.push(makeItem('drone', 1, R0.x, R0.y + 1));
   rollShop();
@@ -245,7 +246,7 @@ function saveData() {
   return {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
     open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
-    talLit: G.talLit, talShard: G.talShard || 0, rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
+    talLit: G.talLit, unlocked: G.unlocked, talShard: G.talShard || 0, rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
     bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot, edge: i.edge || undefined })),
     reserve: G.reserve.map(i => ({ id: i.id, tier: i.tier, rot: i.rot, x: i.x, y: i.y, edge: i.edge || undefined })), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled,
@@ -272,6 +273,7 @@ function applySave(d) {
     newGame();
     G.talShard = num(d.talShard, 0);
     if (Array.isArray(d.talLit)) G.talLit = d.talLit.filter(id => TALENT_BOARD.byId.has(id)); // 工單23：這一局開局時的天賦快照
+    if (Array.isArray(d.unlocked)) G.unlocked = d.unlocked.filter(id => ITEMS[id]); // 工單43：舊存檔沒有這欄就用現在的解鎖
     const wave = Math.max(1, Math.floor(num(d.wave, 1)));
     const maxLife = Math.max(1, num(d.maxLife, G.maxLife));
     Object.assign(G, {
@@ -3885,6 +3887,28 @@ function beginEndless() {
   if (hasRun()) { askBox({ title: '開新的一局？', text: '現在這一局會放棄，不能再繼續。', ok: '開新的一局', danger: true }, () => beginRun(CHAPTER_N * CHAPTER_WAVES + 1)); return; }
   beginRun(CHAPTER_N * CHAPTER_WAVES + 1);
 }
+// 工單43：第一次解鎖新武器／遺物跳小卡（程式畫：用 drawItem 畫 1 階的樣子）；一次解鎖好幾件就一張一張跳
+let unlockQ = [];
+function showUnlockCard(ids) {
+  unlockQ.push(...ids);
+  if ($('unlockScreen').classList.contains('hidden')) nextUnlockCard();
+}
+function nextUnlockCard() {
+  const id = unlockQ.shift();
+  if (!id) { $('unlockScreen').classList.add('hidden'); return; }
+  const d = ITEMS[id], atk = d.kind === 'atk';
+  $('unlockKind').textContent = atk ? '新武器解鎖！' : '新遺物解鎖！';
+  $('unlockName').textContent = d.name;
+  $('unlockText').textContent = `下一局開始，商店${atk ? '' : '和三選一'}就會出現「${d.name}」`;
+  const cv = $('unlockArt'), sz = 96, dpr = Math.min(3, (window.devicePixelRatio || 1) * stageK);
+  cv.width = sz * dpr; cv.height = sz * dpr;
+  const cx = cv.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, sz, sz);
+  const dw = Math.max(...d.cells.map(c => c[0])) + 1, dh = Math.max(...d.cells.map(c => c[1])) + 1;
+  const u = 40, k = Math.min(sz / (dw * u), sz / (dh * u), 1.4), ww = dw * u * k, hh = dh * u * k;
+  drawItem(cx, { id, tier: 1, rot: 0 }, (sz - ww) / 2, (sz - hh) / 2, u * k, { noTier: true });
+  $('unlockScreen').classList.remove('hidden');
+}
+$('unlockOk').addEventListener('click', nextUnlockCard);
 // 工單18：遊戲自己的確認視窗（全遊戲不用瀏覽器的 alert／confirm／prompt）
 function askBox(o, onOk, onNo) {
   $('askTitle').textContent = o.title || '確定嗎？';
@@ -4231,7 +4255,7 @@ function showOdds() {
   h += '</div><div class="odds-hint">點一階看看（點過的那一階會亮）</div><div class="odds-items" id="oddsItems"></div>';
   $('oddsBody').innerHTML = h;
   const grid = $('oddsItems');
-  for (const id of [...ATK_IDS, ...BUF_IDS]) {
+  for (const id of [...ATK_IDS, ...BUF_IDS].filter(itemOpen)) { // 工單43：還沒解鎖的不列
     const d = ITEMS[id];
     const p = itemOdds(id, G.wave, shopWeight);
     const cell = document.createElement('div');
@@ -4243,7 +4267,7 @@ function showOdds() {
     const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
     const k = Math.min(sz / (d.w * u), sz / (d.h * u), 1);
     const ww = d.w * u * k, hh = d.h * u * k;
-    drawItem(cx, { id, tier: 1 }, (sz - ww) / 2, (sz - hh) / 2, u * k, { noTier: true });
+    drawItem(cx, { id, tier: 1, rot: 0 }, (sz - ww) / 2, (sz - hh) / 2, u * k, { noTier: true });
     cell.appendChild(cv);
     const t = document.createElement('div');
     t.textContent = `${Math.round(p * 1000) / 10}%`;

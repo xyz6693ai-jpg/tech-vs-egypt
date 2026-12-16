@@ -469,14 +469,14 @@ const SHOP_ODDS = {
   atkShare: 0.5, // 一格是攻擊類的機率，其餘是加強類；同類裡照下面的權重分
 };
 function tierBase(t, w) { const T = SHOP_TIER; return w < T.from[t] ? 0 : Math.min(T.cap[t], T.step[t] * (w - T.from[t] + 1)); }
-// 每件道具在第 w 波的權重：原本的道具 1；稀有道具（from 6）第 6 波開始出現，權重 0.15、0.3…第 11 波起 1，之後越後面越常出（最多 1.6）
-function itemWeight(id, w) {
-  const f = ITEMS[id].from || 1;
-  if (w < f) return 0;
-  if (f <= 1) return 1;
-  const k = w - f + 1;
-  return k < 7 ? 0.15 * k : Math.min(1.6, 1 + 0.03 * (k - 7));
+// 工單43（平衡單12 #9 #10）：道具要在天賦盤解鎖才會出現（開局 6 件 ITEM_START）；已解鎖的一律同樣權重 1，拿掉「第 6 波起慢慢變多」那套
+// 偏重只靠天賦（專精池、武器訂單、封鎖池：game.js ctlWeight）
+function itemOpen(id) {
+  if (ITEM_START.includes(id)) return true;
+  const u = typeof G !== 'undefined' && G && G.unlocked ? G.unlocked : typeof metaUnlocked === 'function' ? metaUnlocked() : [];
+  return u.includes(id);
 }
+function itemWeight(id, w) { return itemOpen(id) ? 1 : 0; }
 // 第 w 波商店，每一格出現某件道具的機率
 // wf：權重怎麼算（天賦「挑形狀」會改）
 function itemOdds(id, w, wf = itemWeight) {

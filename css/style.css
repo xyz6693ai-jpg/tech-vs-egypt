@@ -711,3 +711,12 @@ img[data-v]:not([src]) { visibility: hidden; }
 /* 工單36：王招畫布（整個畫面；破解時才接手指） */
 #qteCanvas { position: absolute; left: 0; top: 0; z-index: 31; pointer-events: none; touch-action: none; }
 #qteCanvas.on { pointer-events: auto; }
+
+/* 工單43：新武器／遺物解鎖小卡 */
+.unlock { z-index: 60; }
+.unlock-box { border-color: #7dff9a; box-shadow: 0 0 24px rgba(125,255,154,.35), 0 10px 30px rgba(0,0,0,.7); text-align: center; animation: unlockPop .35s cubic-bezier(.2,1.6,.4,1); }
+.unlock-kind { font-size: 21px; font-weight: 900; color: #7dff9a; letter-spacing: 1px; }
+.unlock-art { width: 96px; height: 96px; margin: 10px auto 4px; display: block; filter: drop-shadow(0 0 10px rgba(255,220,120,.55)); }
+.unlock-name { font-size: 19px; font-weight: 900; color: #fff3c4; }
+.unlock-text { font-size: 14px; color: #d5edf5; margin: 6px 0 12px; line-height: 1.5; }
+@keyframes unlockPop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
