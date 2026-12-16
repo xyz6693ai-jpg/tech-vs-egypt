@@ -70,6 +70,7 @@ function qteDmgMul(src) {
 }
 function qTierTick(dt) {
   let dirty = false;
+  for (const w of G.items) if (w.qteMissT > 0) w.qteMissT = G.phase === 'fight' ? w.qteMissT - dt : 0; // 工單37：荷魯斯「奪目」亂瞄準
   for (const w of G.items) if (w.qteTier) {
     w.qteTier.t -= dt;
     if (w.qteTier.t <= 0 || G.phase !== 'fight') { w.tier = Math.max(w.tier, w.qteTier.back); w.qteTier = null; dirty = true; }
@@ -83,8 +84,8 @@ function qteResetAll() {
   let dirty = false;
   for (const w of G.items) {
     if (w.qteTier) { w.tier = Math.max(w.tier, w.qteTier.back); w.qteTier = null; dirty = true; }
-    w.qteMul = 1;
-    for (const L of ['封印', '沙埋']) qOn(w, L);
+    w.qteMul = 1; w.qteMissT = 0;
+    for (const L of ['封印', '沙埋', '死亡', '過熱']) qOn(w, L);
   }
   if (dirty) qStatsDirty();
 }
@@ -277,6 +278,201 @@ const QTE_KIT = {
       }
     },
   },
+  // 5. 甦醒的法老｜王權徵收：金鎖鏈從法老手上伸出來纏住你最強的兩把武器往回拖（武器一點一點滑出格子）；連點往回扯
+  5: {
+    cast(q) {
+      const S = BOSS_QTE[5], top = qAtk().slice().sort((a, b) => wDps(b) - wDps(a));
+      q.ws = top.slice(0, S.n); q.d = 0; q.taps = 0; q.snap = 0;
+    },
+    end(q) { for (const w of q.ws) w.qteMul = 1; },
+    tick(q, dt) {
+      if (!G.qte || G.qte.phase !== 'active') return;
+      const S = BOSS_QTE[5];
+      q.d = Math.min(1, q.d + dt * G.qte.rate / S.limit); // 沒人扯：剛好時間到拖到底
+      for (const w of q.ws) w.qteMul = 1 - S.weak * q.d; // 拖越遠越弱
+      if (q.snap > 0) q.snap -= dt;
+      if (q.d >= 1) qteFail();
+    },
+    press(q, p) {
+      const S = BOSS_QTE[5]; q.taps++; q.d = Math.max(0, q.d - S.back); q.snap = 0.12; qGood(p);
+      if (q.taps >= S.taps) qteWin();
+    },
+    fail(q) {
+      const S = BOSS_QTE[5], ws = q.ws.filter(w => G.items.includes(w));
+      for (const w of ws) weaponOff(w, S.pen, '沒收');
+      return ws.length ? `${ws.map(w => ITEMS[w.id].name).join('、')}被沒收 ${S.pen} 秒` : '王權徵收落空';
+    },
+    bar(g) { const o = g.o, w = Math.min(o.w * 0.86, 240); return { x: o.x + o.w / 2 - w / 2, y: o.y + o.h / 2 - 9, w, h: 18 }; },
+    demo(q, u, g) { const b = this.bar(g), k = (u * 4) % 1; return { x: b.x + b.w * 0.5, y: b.y + b.h / 2 + (k < 0.5 ? 0 : 6) }; },
+    draw(c, q, g, t) {
+      const S = BOSS_QTE[5], m = G.qte && G.qte.m, B = m && G.monsters.includes(m) ? qBossPt(m) : { x: STAGE_W - 40, y: g.y - 80, r: 30 };
+      const hand = { x: B.x - B.r * 0.55, y: B.y + B.r * 0.1 };
+      c.save(); c.fillStyle = 'rgba(40,24,4,.45)'; c.fillRect(g.o.x, g.o.y, g.o.w, g.o.h); c.restore();
+      for (const w of q.ws) {
+        if (!G.items.includes(w)) continue;
+        const r = qItemRect(w, g), vx = hand.x - r.cx, vy = hand.y - r.cy, L = Math.hypot(vx, vy) || 1, slide = Math.min(L * 0.5, g.cs * 2.2) * q.d;
+        const px = r.cx + vx / L * slide, py = r.cy + vy / L * slide;
+        // 格子越來越空：蓋一層暗色，武器圖往法老那邊滑
+        c.save(); c.fillStyle = `rgba(8,14,24,${0.25 + 0.6 * q.d})`; c.fillRect(r.x, r.y, r.w, r.h); c.strokeStyle = QGOLD; c.lineWidth = 2; c.setLineDash([5, 4]); c.strokeRect(r.x, r.y, r.w, r.h); c.setLineDash([]); c.restore();
+        qDrawImg(c, qArt(w), px, py, r.w * 0.9, r.h * 0.9, Math.sin(t * 9 + w.uid) * 0.05 * (0.4 + q.d), 1 - q.d * 0.35);
+        qChain(c, hand.x, hand.y, px, py, t, q.snap > 0);
+        c.save(); c.strokeStyle = QGOLD; c.lineWidth = 3; c.beginPath(); c.ellipse(px, py, r.w * 0.42, r.h * 0.18, 0.3, 0, Math.PI * 2); c.stroke(); c.restore(); // 纏住的那一圈
+      }
+      // 拔河力量條：左邊是你、右邊是法老
+      const b = this.bar(g), F = FXLIB.bossqte;
+      c.save(); F.rr(c, b.x - 3, b.y - 3, b.w + 6, b.h + 6, 8); c.fillStyle = 'rgba(7,20,32,.92)'; c.fill(); c.strokeStyle = QGOLD; c.lineWidth = 2; c.stroke();
+      const gr = c.createLinearGradient(b.x, 0, b.x + b.w, 0); gr.addColorStop(0, QMINT); gr.addColorStop(0.5, '#e8e09a'); gr.addColorStop(1, '#ff8a3c');
+      c.fillStyle = gr; c.globalAlpha = 0.85; c.fillRect(b.x, b.y, b.w, b.h); c.globalAlpha = 1;
+      const mx = b.x + b.w * q.d; c.fillStyle = '#fff'; c.fillRect(mx - 3, b.y - 5, 6, b.h + 10); c.strokeStyle = '#3a2208'; c.lineWidth = 1.5; c.strokeRect(mx - 3, b.y - 5, 6, b.h + 10);
+      F.txt(c, '你', b.x - 14, b.y + b.h / 2, 12, QMINT, 'center', 3); F.txt(c, '王', b.x + b.w + 14, b.y + b.h / 2, 12, '#ffb070', 'center', 3);
+      F.txt(c, `連點扯回　${q.taps}/${S.taps}`, b.x + b.w / 2, b.y + b.h + 16, 13, QIVORY, 'center', 3);
+      c.restore();
+    },
+  },
+  // 6. 歐西里斯｜死亡與重生：你最強的那把武器死掉；順著安卡塗金，塗滿九成就復活
+  6: {
+    cast(q) { q.w = topWeapon() || qAtk()[0]; q.paint = new Set(); if (q.w) qOff(q.w, '死亡'); },
+    end(q) { if (q.w) qOn(q.w, '死亡'); },
+    pts(g) { // 安卡：上面一個圈、中間一條直的、一條橫的（每 6 點一個檢查點）
+      const o = g.o, cx = o.x + o.w / 2, R = Math.min(o.w, o.h) * 0.16, cy = o.y + o.h * 0.1 + R, out = [];
+      const n = Math.round(2 * Math.PI * R / 6); for (let i = 0; i < n; i++) { const a = Math.PI / 2 + i * 2 * Math.PI / n; out.push({ x: cx + Math.cos(a) * R * 0.82, y: cy + Math.sin(a) * R }); }
+      const y0 = cy + R, y1 = o.y + o.h * 0.94; for (let y = y0; y <= y1; y += 6) out.push({ x: cx, y });
+      const by = y0 + (y1 - y0) * 0.18, hw = Math.min(o.w * 0.36, R * 2.4); for (let x = cx - hw; x <= cx + hw; x += 6) if (Math.abs(x - cx) > 5) out.push({ x, y: by });
+      return out;
+    },
+    press(q, p, g) { this.move(q, p, g); },
+    move(q, p, g) {
+      const P = this.pts(g); let hit = false;
+      P.forEach((a, i) => { if (!q.paint.has(i) && qdist(a, p) < 21) { q.paint.add(i); hit = true; } });
+      if (hit && q.paint.size / P.length >= BOSS_QTE[6].need) { qGood(p); qteWin(); }
+    },
+    fail(q) {
+      const S = BOSS_QTE[6], w = q.w; if (!w || !G.items.includes(w)) return '復活失敗';
+      qOn(w, '死亡'); weaponOff(w, S.pen, '死亡');
+      return `復活失敗，${ITEMS[w.id].name}死 ${S.pen} 秒`;
+    },
+    demo(q, u, g) { const P = this.pts(g), i = Math.min(P.length - 1, Math.floor(u * P.length)); return P[i]; },
+    draw(c, q, g, t) {
+      const P = this.pts(g), o = g.o;
+      c.save(); c.fillStyle = 'rgba(4,22,18,.62)'; c.fillRect(o.x, o.y, o.w, o.h);
+      if (q.w && G.items.includes(q.w)) { const r = qItemRect(q.w, g); c.fillStyle = 'rgba(40,46,52,.65)'; c.fillRect(r.x, r.y, r.w, r.h); c.strokeStyle = '#53ffb6'; c.lineWidth = 2; c.strokeRect(r.x, r.y, r.w, r.h); FXLIB.bossqte.txt(c, '亡', r.cx, r.cy, 18, '#cfe', 'center', 3); }
+      // 安卡的粗線（暗金，等著塗）
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      const path = () => { c.beginPath(); P.forEach((a, i) => { const b = P[i - 1]; if (!i || qdist(a, b) > 10) c.moveTo(a.x, a.y); else c.lineTo(a.x, a.y); }); };
+      path(); c.strokeStyle = 'rgba(20,40,30,.9)'; c.lineWidth = 30; c.stroke();
+      path(); c.strokeStyle = 'rgba(83,255,182,.35)'; c.lineWidth = 24; c.stroke();
+      path(); c.strokeStyle = `rgba(83,255,182,${0.5 + 0.3 * Math.sin(t * 6)})`; c.lineWidth = 2; c.setLineDash([4, 6]); c.stroke(); c.setLineDash([]);
+      // 塗上去的金
+      c.fillStyle = QGOLD; c.shadowColor = '#ffd76a'; c.shadowBlur = 8;
+      for (const i of q.paint) { const a = P[i]; c.beginPath(); c.arc(a.x, a.y, 11, 0, Math.PI * 2); c.fill(); }
+      c.shadowBlur = 0;
+      const k = q.paint.size / P.length;
+      FXLIB.bossqte.txt(c, `${Math.floor(k * 100)}%／${Math.round(BOSS_QTE[6].need * 100)}%`, o.x + o.w - 34, o.y + 16, 13, k >= BOSS_QTE[6].need ? QMINT : QIVORY, 'center', 3);
+      c.restore();
+    },
+  },
+  // 7. 太陽神拉｜過熱：三顆太陽烤著三把武器（停火）；三個不一樣的月亮各自拖去遮形狀一樣的太陽（配錯不算，碰到就算）
+  7: {
+    cast(q, g) {
+      const S = BOSS_QTE[7], ws = qshuffle(qAtk()).slice(0, S.n), ks = qshuffle([0, 1, 2]);
+      q.suns = ws.map((w, i) => { const [x, y] = qpick(cellsOf(w)); return { w, x, y, k: ks[i], done: false }; });
+      q.moons = qshuffle(q.suns.map(f => f.k)).map(k => ({ k, used: false }));
+      for (const f of q.suns) qOff(f.w, '過熱');
+    },
+    end(q) { for (const f of q.suns) qOn(f.w, '過熱'); },
+    homes(q, g) {
+      const o = g.o, below = o.y + o.h + g.cs * 0.5, y = below <= g.y + g.h - g.cs * 0.3 ? below : g.y + g.h - 30;
+      return q.moons.map((m, i) => ({ x: g.x + g.w * (0.22 + 0.28 * i), y }));
+    },
+    press(q, p, g) { const H = this.homes(q, g); q.moons.forEach((m, i) => { if (!q.drag && !m.used && qdist(p, H[i]) < 30) q.drag = { i, p }; }); },
+    move(q, p, g) {
+      const d = q.drag; if (!d) return; d.p = p;
+      const m = q.moons[d.i];
+      for (const f of q.suns) {
+        if (f.done) continue;
+        const c0 = qCellPt(f.x, f.y, g); if (qdist(p, c0) > g.cs * 0.5 + 14) continue;
+        if (f.k !== m.k) { if (!d.warned) { d.warned = 1; qTip('形狀不對！找一樣的太陽'); } continue; }
+        f.done = true; m.used = true; q.drag = null; qGood(c0);
+        if (!q.suns.some(s => !s.done && s.w === f.w)) qOn(f.w, '過熱');
+        if (q.suns.every(s => s.done)) qteWin();
+        return;
+      }
+    },
+    release(q) { q.drag = null; },
+    fail(q) {
+      const S = BOSS_QTE[7], hit = new Set();
+      for (const f of q.suns) if (!f.done) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const w = qOwner(f.x + dx, f.y + dy); if (w && ITEMS[w.id].kind === 'atk') hit.add(w); }
+      for (const f of q.suns) qOn(f.w, '過熱');
+      for (const w of hit) weaponOff(w, S.pen, '過熱');
+      return hit.size ? `過熱蔓延，${hit.size} 把武器停火 ${S.pen} 秒` : '太陽下山了';
+    },
+    demo(q, u, g) { const H = this.homes(q, g), f = q.suns.find(f => !f.done) || q.suns[0], i = q.moons.findIndex(m => !m.used && m.k === f.k), a = H[Math.max(0, i)], b = qCellPt(f.x, f.y, g); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; },
+    draw(c, q, g, t) {
+      const MC = ['#eef4ff', '#7fe3ff', '#d6a8ff'];
+      c.save(); c.fillStyle = 'rgba(60,18,4,.35)'; c.fillRect(g.o.x, g.o.y, g.o.w, g.o.h);
+      for (const f of q.suns) {
+        const p = qCellPt(f.x, f.y, g), r = g.cs * 0.42;
+        if (f.done) { qMoon(c, f.k, p.x, p.y, r * 0.95, MC[f.k], false); continue; }
+        const R = qItemRect(f.w, g); c.fillStyle = 'rgba(255,110,30,.22)'; c.fillRect(R.x, R.y, R.w, R.h);
+        c.save(); c.translate(p.x, p.y); c.rotate(t * 0.8); c.strokeStyle = '#ffb347'; c.lineWidth = 3;
+        for (let i = 0; i < 10; i++) { c.rotate(Math.PI / 5); c.beginPath(); c.moveTo(r * 1.05, 0); c.lineTo(r * (1.35 + 0.12 * Math.sin(t * 9 + i)), 0); c.stroke(); }
+        c.restore();
+        const gr = c.createRadialGradient(p.x, p.y, 2, p.x, p.y, r); gr.addColorStop(0, '#fff6b0'); gr.addColorStop(0.6, '#ffb030'); gr.addColorStop(1, '#ff6a1a');
+        c.fillStyle = gr; c.beginPath(); c.arc(p.x, p.y, r, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = MC[f.k]; c.lineWidth = 3; c.beginPath(); c.arc(p.x, p.y, r + 2, 0, Math.PI * 2); c.stroke();
+        qMoon(c, f.k, p.x, p.y, r * 0.62, 'rgba(60,20,0,.7)', true); // 太陽中間：要的月亮影子
+      }
+      const H = this.homes(q, g);
+      q.moons.forEach((m, i) => {
+        if (m.used) return;
+        const P = q.drag && q.drag.i === i ? q.drag.p : H[i];
+        c.fillStyle = 'rgba(7,20,32,.9)'; c.beginPath(); c.arc(H[i].x, H[i].y, 27, 0, Math.PI * 2); c.fill(); c.strokeStyle = MC[m.k]; c.lineWidth = 2; c.stroke();
+        qMoon(c, m.k, P.x, P.y, 19, MC[m.k], false);
+      });
+      c.restore();
+    },
+  },
+  // 8. 荷魯斯｜奪目：6 根羽毛飄在 6 格上，3 真 3 假（差在羽毛的頭：真的圓頭有眼睛、假的頭分岔）；只點真的，點錯扣時間；不標紅光
+  8: {
+    cast(q, g) {
+      const S = BOSS_QTE[8], atk = qshuffle(qAtk()), real = atk.slice(0, S.real), used = new Set(real);
+      const others = qshuffle(G.items.filter(w => !used.has(w))).slice(0, S.n - real.length);
+      const spots = real.map(w => ({ w, real: true })).concat(others.map(w => ({ w, real: false })));
+      const free = qshuffle([...G.open].filter(k => !qOwner(k % PACK_COLS, Math.floor(k / PACK_COLS))));
+      while (spots.length < S.n && free.length) { const k = free.pop(); spots.push({ cell: [k % PACK_COLS, Math.floor(k / PACK_COLS)], real: false }); }
+      q.fs = qshuffle(spots).map(f => Object.assign(f, { ph: qrand(0, 6.28), done: false, x: 0, y: 0 }));
+      q.t = 0; this.tick(q, 0, g);
+    },
+    end() {},
+    tick(q, dt, g) {
+      q.t += dt;
+      for (const f of q.fs) {
+        const b = f.w && G.items.includes(f.w) ? qItemRect(f.w, g) : f.cell ? qCellPt(f.cell[0], f.cell[1], g) : null; if (!b) continue;
+        const bx = b.cx != null ? b.cx : b.x, by = b.cy != null ? b.cy : b.y, drop = Math.max(0, 1 - q.t / 0.45);
+        f.x = bx + Math.cos(q.t * 1.3 + f.ph) * g.cs * 0.22; f.y = by - drop * 60 + Math.sin(q.t * 2.1 + f.ph) * 5; f.rot = 0.35 * Math.sin(q.t * 1.7 + f.ph);
+      }
+    },
+    press(q, p) {
+      const S = BOSS_QTE[8], f = q.fs.filter(f => !f.done).sort((a, b) => qdist(a, p) - qdist(b, p))[0];
+      if (!f || qdist(f, p) > 28) return;
+      f.done = true;
+      if (f.real) { qGood(p); if (q.fs.every(f => !f.real || f.done)) qteWin(); return; }
+      f.wrong = 0.5; G.qte.left = Math.max(0, G.qte.left - S.wrongCost); qTip(`假的！扣 ${S.wrongCost} 秒`); qSound('fail');
+    },
+    fail(q) {
+      const S = BOSS_QTE[8], ws = q.fs.filter(f => f.real && !f.done && f.w && G.items.includes(f.w)).map(f => f.w);
+      for (const w of ws) w.qteMissT = S.pen;
+      return ws.length ? `奪目：${ws.length} 把武器亂瞄準 ${S.pen} 秒（一半打空）` : '鷹羽散了';
+    },
+    demo(q) { const f = q.fs.find(f => f.real && !f.done) || q.fs[0]; return { x: f.x, y: f.y }; },
+    draw(c, q, g, t) {
+      c.save(); c.fillStyle = 'rgba(6,20,40,.4)'; c.fillRect(g.o.x, g.o.y, g.o.w, g.o.h); c.restore();
+      for (const f of q.fs) {
+        if (f.done) { if (f.wrong > 0) { f.wrong -= 1 / 60; c.save(); c.globalAlpha = Math.max(0, f.wrong * 2); FXLIB.bossqte.txt(c, '✕', f.x, f.y, 26, QRED, 'center', 3); c.restore(); } continue; }
+        qFeather(c, f.x, f.y, g.cs * 0.95, f.real, f.rot || 0);
+      }
+    },
+  },
 };
 // 羽毛、心臟、聖甲蟲（阿努比斯的天秤；之後換美術圖）
 function qIcon(c, k, x, y, s, ghost) {
@@ -304,6 +500,53 @@ function qRoll(w) {
   const o = qshuffle(G.items.filter(i => i !== w)).find(i => swapOk(w, i));
   if (o) { doSwap(w, o); return '對調'; }
   weaponOff(w, 3, '滾動'); return '停火';
+}
+
+// 背包 (x, y) 那一格是哪一件
+function qOwner(x, y) { return G.items.find(w => cellsOf(w).some(([a, b]) => a === x && b === y)) || null; }
+function wDps(w) { const sc = ((G.dmgWave && G.dmgWave[w.uid]) || 0) + ((G.dmgLast && G.dmgLast[w.uid]) || 0) * 0.5; return sc > 0 ? 1e9 + sc : weaponDps(w, wstats(w)); } // 跟 topWeapon 一樣：先看輸出統計，沒有就看每秒傷害
+// 金鎖鏈（法老；程式特效）：一節一節的金環，從 a 拉到 b
+function qChain(c, ax, ay, bx, by, t, snap) {
+  const L = Math.hypot(bx - ax, by - ay), an = Math.atan2(by - ay, bx - ax), n = Math.max(3, Math.floor(L / 11));
+  c.save(); c.translate(ax, ay); c.rotate(an);
+  for (let i = 0; i <= n; i++) {
+    const x = L * i / n, sag = Math.sin(i / n * Math.PI) * 6 * (snap ? 0.3 : 1), y = sag + (snap ? Math.sin(i * 2.1 + t * 40) * 2 : 0);
+    c.save(); c.translate(x, y); if (i % 2) c.scale(1, 0.45);
+    c.strokeStyle = '#5a3208'; c.lineWidth = 4.5; c.beginPath(); c.ellipse(0, 0, 6.5, 4.2, 0, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = i % 3 ? '#ffd257' : '#fff0b0'; c.lineWidth = 2.5; c.stroke();
+    c.restore();
+  }
+  c.restore();
+}
+// 月亮（拉）：0 彎月、1 半月、2 滿月（有坑）；shadow＝畫成影子（太陽中間的形狀提示）
+function qMoon(c, k, x, y, r, col, shadow) {
+  c.save(); c.translate(x, y); c.fillStyle = col;
+  if (!shadow) { c.shadowColor = col; c.shadowBlur = 8; }
+  c.beginPath();
+  if (k === 0) { c.arc(0, 0, r, Math.PI * 0.3, Math.PI * 1.7); c.arc(r * 0.45, 0, r * 0.82, Math.PI * 1.62, Math.PI * 0.38, true); c.closePath(); }
+  else if (k === 1) { c.arc(0, 0, r, Math.PI * 0.5, Math.PI * 1.5); c.closePath(); }
+  else c.arc(0, 0, r, 0, Math.PI * 2);
+  c.fill(); c.shadowBlur = 0;
+  if (k === 2 && !shadow) { c.fillStyle = 'rgba(90,60,140,.45)'; for (const [a, b, s2] of [[-0.3, -0.25, 0.22], [0.35, 0.1, 0.16], [-0.1, 0.4, 0.13]]) { c.beginPath(); c.arc(a * r, b * r, s2 * r, 0, Math.PI * 2); c.fill(); } }
+  if (!shadow) { c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 1.5; c.stroke(); }
+  c.restore();
+}
+// 鷹羽（荷魯斯）：真的＝圓頭＋頭上一顆眼睛；假的＝頭分岔（V 形缺口）；身體一樣
+function qFeather(c, x, y, s, real, rot) {
+  c.save(); c.translate(x, y); c.rotate(rot - 0.25);
+  const h = s * 0.5, w = s * 0.17;
+  c.beginPath();
+  c.moveTo(0, h);
+  c.quadraticCurveTo(-w * 1.4, h * 0.1, -w, -h * 0.62);
+  if (real) c.quadraticCurveTo(-w * 0.9, -h * 1.02, 0, -h * 1.02), c.quadraticCurveTo(w * 0.9, -h * 1.02, w, -h * 0.62);
+  else c.lineTo(-w * 0.75, -h * 1.0), c.lineTo(0, -h * 0.72), c.lineTo(w * 0.75, -h * 1.0), c.lineTo(w, -h * 0.62);
+  c.quadraticCurveTo(w * 1.4, h * 0.1, 0, h);
+  const gr = c.createLinearGradient(0, -h, 0, h); gr.addColorStop(0, '#fff3cf'); gr.addColorStop(0.55, '#d9a24c'); gr.addColorStop(1, '#7a4a1c');
+  c.fillStyle = gr; c.fill(); c.strokeStyle = '#4a2a0c'; c.lineWidth = 1.6; c.stroke();
+  c.strokeStyle = 'rgba(80,44,12,.55)'; c.lineWidth = 1; for (let i = 1; i < 6; i++) { const yy = -h * 0.55 + i * h * 0.24; c.beginPath(); c.moveTo(0, yy - 3); c.lineTo(-w * 1.1, yy + 3); c.moveTo(0, yy - 3); c.lineTo(w * 1.1, yy + 3); c.stroke(); }
+  c.strokeStyle = '#5a3410'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(0, h * 1.12); c.lineTo(0, -h * 0.7); c.stroke(); // 羽軸
+  if (real) { c.fillStyle = '#1b2f5c'; c.beginPath(); c.ellipse(0, -h * 0.74, w * 0.46, w * 0.3, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(w * 0.12, -h * 0.77, w * 0.1, 0, Math.PI * 2); c.fill(); }
+  c.restore();
 }
 
 /* ---------------- 流程 ---------------- */
@@ -387,7 +630,7 @@ function bossQteTick(dt) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
     if (m.qteQ > 0 && m.qteT > 1.5) { m.qteQ--; m.qteT = 0; }
     m.qteT -= dt * speedMul;
-    if (m.qteT <= 0) qteStart(m);
+    if (m.qteT <= 0 && !(G.banner && G.banner.boss) && !G.intro) qteStart(m); // 工單37：等「首領來了！」大字走完才出招，教學框和大字不疊
   } else if (m && G.qte) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
   }
@@ -441,8 +684,13 @@ function bossQteDraw() {
   const c = qteCx, Q = G.qte, E = G.qteEnd, F = QFX();
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, STAGE_W, STAGE_H);
   qteCv.classList.toggle('on', qteOn());
-  if (!Q && !E && !(G.qteBonus > 0)) return;
+  const gone = G.items.filter(w => w.offLabel === '沒收' && w.offT > 0);
+  if (!Q && !E && !(G.qteBonus > 0) && !gone.length) return;
   const g = qGeo(), t = G.time;
+  for (const w of gone) { // 工單37：法老沒收的武器：格子變空（蓋一層格子底色＋金鎖、秒數）
+    const r = qItemRect(w, g); c.save(); c.fillStyle = '#0b1726'; c.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); c.strokeStyle = 'rgba(255,207,98,.7)'; c.lineWidth = 1.5; c.setLineDash([4, 4]); c.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); c.setLineDash([]);
+    F.txt(c, `沒收 ${w.offT.toFixed(1)}`, r.cx, r.cy, 11, QGOLD, 'center', 3); c.restore();
+  }
   if (Q) {
     const R = QR(), K = QTE_KIT[Q.ch];
     if (Q.phase === 'scan' && G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.scan(c, b.x, b.y, b.r, Q.e / R.scan, Q.e); }
@@ -481,5 +729,9 @@ function qteSolvePlan() {
   if (Q.ch === 2) { const G2 = K.geo(q, g), i = q.opts.findIndex(o => o.k === q.want); return [{ path: line(G2.opts[i], G2.empty, 10) }]; }
   if (Q.ch === 3) return [{ live: true }];
   if (Q.ch === 4) return q.sand.map(f => { const p = qCellPt(f.x, f.y, g), d = g.cs * 0.45, pts = []; for (let i = 0; i < 9; i++) pts.push({ x: p.x + (i % 2 ? d : -d), y: p.y + (i % 3) - 1 }); return { path: pts.flatMap((a, i) => i ? line(pts[i - 1], a, 2).slice(1) : [a]) }; });
+  if (Q.ch === 5) return Array.from({ length: BOSS_QTE[5].taps }, () => ({ tap: K.bar(g) && { x: K.bar(g).x + K.bar(g).w / 2, y: K.bar(g).y } }));
+  if (Q.ch === 6) { const P = K.pts(g), out = [], seg = [P[0]]; for (let i = 1; i < P.length; i++) { if (qdist(P[i], P[i - 1]) > 10) { out.push({ path: seg.slice(), sparse: 1 }); seg.length = 0; } seg.push(P[i]); } out.push({ path: seg, sparse: 1 }); return out; }
+  if (Q.ch === 7) { const H = K.homes(q, g); return q.suns.map(f => { const i = q.moons.findIndex(m => m.k === f.k); return { path: line(H[i], qCellPt(f.x, f.y, g), 10) }; }); }
+  if (Q.ch === 8) return [{ live8: true }];
   return [];
 }

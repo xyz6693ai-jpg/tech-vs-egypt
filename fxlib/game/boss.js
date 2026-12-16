@@ -9,7 +9,7 @@
   const FXLIB = root.FXLIB = root.FXLIB || {};
   const P = {
     h: 3.6,            // 王畫多高（身體大小的幾倍；原本 3.1，小怪約 2.75 → 王約小怪 2.5 倍）
-    hScarab: 2.2,      // 巨型聖甲蟲（本來就扁）
+    hScarab: 2.2,      // 凱布利（本來就扁）
     intro: {
       on: true,        // 每個王出場都播（點一下跳過）
       wait: 0.35,      // 停住後多久開始推近
@@ -31,7 +31,7 @@
   };
   // 每個王一行小字（施工線先擬，給董事長看）
   const SUB = {
-    1: '墓穴長廊的不死之王', 2: '審判大殿・秤亡者的心', 3: '蟲巢之母・滾動的鐵甲', 4: '沙暴之神・廢墟的主人',
+    1: '墓穴長廊的不死之王', 2: '審判大殿・秤亡者的心', 3: '旭日聖甲', 4: '沙暴之神・廢墟的主人',
     5: '石棺裡醒來的古王', 6: '冥界之主・讓倒下的再站起', 7: '聚能主爐裡的烈日', 8: '天空之眼・什麼都看得見',
     9: '尼羅河的鱷神', 10: '智慧之神・握有刪除權限', 11: '混沌巨蛇・把一切打亂', 12: '主系統核心・最後的王',
   };
@@ -65,7 +65,8 @@
     },
   };
   // 畫面上方的大血條（寫王的名字）；k＝滑進來 0～1
-  function drawBar(ctx, W, y, name, pct, ghost, k = 1, p = P) {
+  // nameX：有給就把名字寫在血條裡、從 nameX 開始（工單37：左上「同頻」小圓章會蓋到上面的名字）
+  function drawBar(ctx, W, y, name, pct, ghost, k = 1, p = P, nameX = null) {
     const B = p.bar, x = B.side, w = W - B.side * 2;
     ctx.save(); ctx.globalAlpha *= Math.max(0, Math.min(1, k));
     ctx.fillStyle = B.back; ctx.fillRect(x - 2, y - 2, w + 4, B.h + 4);
@@ -73,7 +74,9 @@
     ctx.fillStyle = B.col; ctx.fillRect(x, y, w * Math.max(0, pct), B.h);
     ctx.strokeStyle = B.edge; ctx.lineWidth = 1.5; ctx.strokeRect(x - 2, y - 2, w + 4, B.h + 4);
     ctx.font = `900 ${B.nameSize}px 'PHK Title', -apple-system, "PingFang TC", sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
-    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(name, x, y - 3); ctx.fillStyle = B.nameCol; ctx.fillText(name, x, y - 3);
+    let nx = x, ny = y - 3;
+    if (nameX != null) { nx = Math.max(x + 4, nameX); ny = y + B.h / 2 + 1; ctx.textBaseline = 'middle'; }
+    ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(name, nx, ny); ctx.fillStyle = B.nameCol; ctx.fillText(name, nx, ny);
     ctx.restore();
   }
   const glowCache = new Map();

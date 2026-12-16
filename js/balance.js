@@ -134,8 +134,8 @@ W01a|2|削弱/第1章|破解：木乃伊王 I|第1章「木乃伊王」與同章
 W01b|2|削弱/第1章|破解：木乃伊王 II|第1章「木乃伊王」與同章新怪血量 -12%|40|W01a/W03a|bossHpCut_1:0.12
 W02a|2|削弱/第2章|破解：阿努比斯 I|第2章「阿努比斯」與同章新怪的詛咒抗性 -35%|40|I06/W02b|chResistCut_2:0.35
 W02b|2|削弱/第2章|破解：阿努比斯 II|第2章「阿努比斯」與同章新怪的詛咒抗性 -35%|40|W02a/W04a|chResistCut_2:0.35
-W03a|3|削弱/第3章|破解：巨型聖甲蟲 I|第3章「巨型聖甲蟲」與同章新怪的毒抗性 -35%|160|W01b/W03b|chResistCut_3:0.35
-W03b|3|削弱/第3章|破解：巨型聖甲蟲 II|第3章「巨型聖甲蟲」與同章新怪的毒抗性 -35%|160|W03a/W05a|chResistCut_3:0.35
+W03a|3|削弱/第3章|破解：凱布利 I|第3章「凱布利」與同章新怪的毒抗性 -35%|160|W01b/W03b|chResistCut_3:0.35
+W03b|3|削弱/第3章|破解：凱布利 II|第3章「凱布利」與同章新怪的毒抗性 -35%|160|W03a/W05a|chResistCut_3:0.35
 W04a|3|削弱/第4章|破解：賽特 I|第4章「賽特」與同章新怪的雷抗性 -35%|160|W02b/W04b|chResistCut_4:0.35
 W04b|3|按鍵/Ctrl+C|中斷加速 I|Ctrl+C 冷卻 -3 秒（15 → 12 秒）|160|W04a/W06a|ctrlcCd:3
 W05a|4|削弱/第5章|破解：甦醒的法老 I|第5章「甦醒的法老」與同章新怪的火/冰抗性 -35%|640|W03b/W05b|chResistCut_5:0.35
@@ -327,7 +327,7 @@ const CHAPTERS = [
   null,
   { name: '木乃伊王', scene: '墓穴長廊', weak: 'fire', resist: {}, bossAtk: 3, newMon: null, cut: 2, art: 'b_mummyking' },
   { name: '阿努比斯', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'm_jackal' },
-  { name: '巨型聖甲蟲', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'A135' },
+  { name: '凱布利', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'A135' },
   { name: '賽特', scene: '沙暴廢墟', weak: 'ice', resist: { bolt: 0.85 }, bossAtk: 3, newMon: { name: '沙暴胡狼', hp: 24, spd: 58, atk: 2 }, cut: 2, art: 'b_set', newArt: 'A136' },
   { name: '甦醒的法老', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
   // 平衡單05：第 6 章起照劇情文件的王順序（歐西里斯、太陽神拉、荷魯斯、索貝克、托特、阿波菲斯、遠古機械神）
@@ -529,6 +529,15 @@ const BOSS_QTE = {
        rule: '甲蟲跑的時候，牠盯上的武器傷害減半' },
   4: { name: '沙暴掩埋', op: '擦', limit: 4.5, pen: 5, piles: [3, 4], say: '在每堆沙上來回擦乾淨', fail: '沒擦完的沙硬化，那幾把武器再停火 5 秒',
        rule: '被沙埋住的武器停火，擦乾淨就復火' },
+  // 工單37：第 5～8 隻（限時接著往下縮：5 章 4 秒 → 8 章 3 秒；歐西里斯固定 3 秒）
+  5: { name: '王權徵收', op: '點', limit: 4, n: 2, taps: 10, back: 0.1, weak: 0.7, pen: 8, say: '連點背包，把兩條金鎖鏈往回扯（點滿就扯斷）', fail: '拖到底的武器被沒收 8 秒（格子變空）',
+       rule: '金鎖鏈纏住你最強的兩把武器往法老那邊拖；拖越遠越弱（拖到底只剩三成），拖到底或時間到就沒收' },
+  6: { name: '死亡與重生', op: '塗', limit: 3, need: 0.9, pen: 8, say: '順著安卡塗金，塗滿九成就復活', fail: '復活失敗，那把武器死 8 秒',
+       rule: '你最強的那把武器死掉（停火），塗滿安卡 90% 就復活' },
+  7: { name: '過熱', op: '拖', limit: 3.5, n: 3, pen: 6, say: '三個月亮各自拖去遮形狀一樣的太陽', fail: '沒遮住的太陽過熱蔓延到旁邊，那幾把停火 6 秒',
+       rule: '三顆太陽烤著三把武器（停火）；月亮配錯不算，碰到對的太陽就算遮住' },
+  8: { name: '奪目', op: '點', limit: 3, n: 6, real: 3, wrongCost: 0.8, miss: 0.5, pen: 6, say: '只點真的鷹羽（看羽毛的頭），點錯扣時間', fail: '沒點掉的真羽插住武器，那幾把亂瞄準 6 秒（一半打空）',
+       rule: '6 根羽毛飄在 6 格上，3 真 3 假，差在羽毛頭；點錯扣 0.8 秒；不標紅光' },
 };
 // 第 12 章第三段「全盤格式化」中斷後幾秒再蓄力（format.every）：決定總表沒寫，施工線暫定 20 秒
 

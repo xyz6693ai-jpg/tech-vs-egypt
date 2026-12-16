@@ -26,7 +26,7 @@
     bosses: {          // 每隻王：符號（施工線定）、顏色（跟著王的屬性／抗性）
       1: { sym: 'ankh', name: '安卡', col: '#c06bff' },       // 木乃伊王：生命之符
       2: { sym: 'scale', name: '天秤', col: '#c06bff' },      // 阿努比斯：秤亡者的心
-      3: { sym: 'scarab', name: '聖甲蟲', col: '#7dff5a' },   // 巨型聖甲蟲
+      3: { sym: 'scarab', name: '凱布利', col: '#7dff5a' },   // 凱布利（工單37 改名）
       4: { sym: 'storm', name: '沙暴漩渦', col: '#ffe94d' },  // 賽特
       5: { sym: 'crook', name: '權杖與連枷', col: '#ff9a3c' }, // 甦醒的法老
       6: { sym: 'djed', name: '傑德柱', col: '#7dff5a' },     // 歐西里斯

@@ -508,7 +508,8 @@ function drawWeaponOff(c, p) {
   c.globalAlpha = 1; c.strokeStyle = '#c8d0dc'; c.lineWidth = 2.5;
   c.beginPath(); c.moveTo(p.x - s * 0.4, p.y - s * 0.75); c.lineTo(p.x + s * 0.4, p.y + s * 0.05); c.moveTo(p.x + s * 0.4, p.y - s * 0.75); c.lineTo(p.x - s * 0.4, p.y + s * 0.05); c.stroke();
   c.font = `900 11px ${FONT_NUM}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000';
-  const tx = w.offT > 99 ? (w.offLabel || '') : `${w.offT.toFixed(1)}`; // 工單36：王招封印、沙埋不顯示秒數（解開才復火） c.strokeText(tx, p.x, p.y - s * 0.35 + 4); c.fillStyle = '#fff'; c.fillText(tx, p.x, p.y - s * 0.35 + 4);
+  const tx = w.offT > 99 ? (w.offLabel || '') : `${w.offT.toFixed(1)}`; // 工單36：王招封印、沙埋不顯示秒數（解開才復火）
+  c.strokeText(tx, p.x, p.y - s * 0.35 + 4); c.fillStyle = '#fff'; c.fillText(tx, p.x, p.y - s * 0.35 + 4);
   c.restore();
 }
 // 鎖鏈：格子對角兩條，一節一節的環

@@ -99,8 +99,8 @@ W01a|2|破解：木乃伊王 I|40|bossHpCut_1:0.12
 W01b|2|破解：木乃伊王 II|40|bossHpCut_1:0.12
 W02a|2|破解：阿努比斯 I|40|chResistCut_2:0.35
 W02b|2|破解：阿努比斯 II|40|chResistCut_2:0.35
-W03a|3|破解：巨型聖甲蟲 I|160|chResistCut_3:0.35
-W03b|3|破解：巨型聖甲蟲 II|160|chResistCut_3:0.35
+W03a|3|破解：凱布利 I|160|chResistCut_3:0.35
+W03b|3|破解：凱布利 II|160|chResistCut_3:0.35
 W04a|3|破解：賽特 I|160|chResistCut_4:0.35
 W04b|3|破解：賽特 II|160|chResistCut_4:0.35
 W05a|4|破解：甦醒的法老 I|640|chResistCut_5:0.35

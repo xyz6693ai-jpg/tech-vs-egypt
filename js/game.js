@@ -36,6 +36,20 @@ const stageEl = $('stage');
 const fieldCanvas = $('fieldCanvas');
 const packCanvas = $('packCanvas');
 const fctx = fieldCanvas.getContext('2d');
+// 工單37：王血條的名字從「同頻」小圓章右邊開始寫，不被蓋住（半秒量一次）
+let bossNameXC = { t: -1, x: null };
+function bossNameX() {
+  const now = performance.now();
+  if (now - bossNameXC.t < 500) return bossNameXC.x;
+  const sb = document.getElementById('syncBar'); let x = null;
+  if (sb && !sb.classList.contains('hidden') && sb.offsetParent !== null) {
+    const fr = fieldCanvas.getBoundingClientRect(); let right = 0;
+    for (const el of sb.children) { const r = el.getBoundingClientRect(); if (r.width > 0) right = Math.max(right, r.right); }
+    if (right > 0 && fr.width > 0) x = (right - fr.left) * FIELD_W / fr.width + 6;
+  }
+  bossNameXC = { t: now, x: x == null ? (FXLIB.boss.P.bar.side + 4) : x };
+  return bossNameXC.x;
+}
 const pctx = packCanvas.getContext('2d');
 
 const params = new URLSearchParams(location.search);
@@ -933,6 +947,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   }
   if (G.fogT > 0 && src && ITEMS[src.id].kind === 'atk') dmg *= 1 - MON_SKILL.fog.dmgDown;
   dmg *= qteDmgMul(src); // 工單36：王招破解成功全武器加成、甲蟲盯上的武器減半
+  if (!dot && src && src.qteMissT > 0 && BOSS_QTE[8] && Math.random() < BOSS_QTE[8].miss) { fxMiss(m); return; } // 工單37：荷魯斯「奪目」：被真羽插住的武器一半打空
   dmg = Math.max(1, Math.round(dmg));
   // 工單18（挑款 3C）：這一下是什麼屬性（弱點、抗性的字；工單20 王技能、輸出統計也看它）
   let el = null;
@@ -2590,7 +2605,7 @@ function drawField() {
     const pct = Math.max(0, bossBar.hp / bossBar.maxHp); bossBar.hpBig = bossBar.hpBig == null ? pct : Math.max(pct, bossBar.hpBig - 0.006);
     bossBar.barK = Math.min(1, (bossBar.barK || 0) + 1 / 60 / FXLIB.boss.P.bar.slideT);
     const ch = MONSTERS[bossBar.type].ch;
-    FXLIB.boss.drawBar(c, FIELD_W, FXLIB.boss.P.bar.y, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[bossBar.type].name, pct, bossBar.hpBig, bossBar.barK);
+    FXLIB.boss.drawBar(c, FIELD_W, FXLIB.boss.P.bar.y, CHAPTERS[ch] ? CHAPTERS[ch].name : MONSTERS[bossBar.type].name, pct, bossBar.hpBig, bossBar.barK, undefined, bossNameX());
   }
   if (G.phase === 'fight') { // 工單27：主角血條固定在上方（王大血條下面）；血少四邊發紅
     FXLIB.hero.drawEdge(c, FIELD_W, FIELD_H, G.life, G.maxLife, G.time);
