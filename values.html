@@ -108,7 +108,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     ['　└ 精英', MONSTER_IDS.filter(k => MONSTERS[k].elite).length, 'MONSTERS 裡 elite：遊戲裡沒有精英怪'],
     ['　└ 王', bosses.length, 'MONSTERS 裡 boss（每章 1 隻，CHAPTERS）'],
     ['王技能（有招式的王）', Object.keys(BOSS_SKILL).length, 'js/balance.js → BOSS_SKILL（工單20，平衡單09）'],
-    ['王招（工單36、37，做進遊戲的王）', Object.keys(BOSS_QTE).length, 'js/balance.js → BOSS_QTE、BOSS_QTE_RULE'],
+    ['王招（工單36～38，做進遊戲的王）', Object.keys(BOSS_QTE).length, 'js/balance.js → BOSS_QTE、BOSS_QTE_RULE'],
     ['三個按鍵', Object.keys(HOTKEYS).length, 'js/balance.js → HOTKEYS（Ctrl+C／Ctrl+Z／Backspace）'],
     ['小怪技能種類', new Set(Object.values(MONSTERS).map(m => m.skill).filter(Boolean)).size, 'js/data.js → NEW_SKILL（數字在 MON_SKILL）'],
     ['資料裡有、但不會出場的怪', unused.length, unused.length ? `MONSTERS 裡 ${unused.join('、')}（舊的同章新怪，出怪表沒排）` : '無'],
@@ -186,7 +186,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     sec('一般怪（第 1 波的底數，之後照波數成長）', 'js/data.js → MONSTERS；balance.js → FORMULA.monBase、NEW_MON', ['名稱', '血', '攻擊', '幾秒打一次', '走速', '算力', '晶片', '護甲', '弱點', '抗性', '技能'], [...normal, ...summons].map(k => { const m = MONSTERS[k]; return [m.name + (m.summon ? '（召喚）' : ''), m.hp, m.atk, m.hit, m.spd, m.gold, m.shard, m.armor ? pct(m.armor) : '—', m.weak ? EN[m.weak] : '看章節', m.nmon ? resTxt(m.resist) : '看章節', m.say || '—']; }), { num: [1, 2, 3, 4, 5, 6], wrap: [10] }),
     sec('王（每章一隻）', 'js/balance.js → CHAPTERS、FORMULA.bossFirst、BOSS_SKILL', ['章', '王', '場景', '弱點', '抗性', '攻擊', '首次血量 ×', '招式'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, C = CHAPTERS[c]; return [c, C.name, C.scene, EN[C.weak], resTxt(C.resist), C.bossAtk, FORMULA.bossFirst[c], BOSS_SKILL[c] ? BOSS_SKILL[c].skill : '普通攻擊']; }), { num: [0, 5, 6] }),
     sec('王技能（工單20，決定總表＋平衡單09）', 'js/balance.js → BOSS_SKILL', ['章', '招式', '每幾秒', '蓄力幾秒', '說明', '預兆', '預告台詞', '開場白', '其他數字'], Object.entries(BOSS_SKILL).map(([c, S]) => [c, S.skill, Array.isArray(S.every) ? S.every.join('→') : S.every || (S.p2 && S.p2.every) || (S.format && `第三段 ${S.format.every}`) || '血一半時', S.charge || (S.p2 && S.p2.charge) || (S.format && S.format.charge) || '—', S.say, S.omen, S.tease, S.open, JSON.stringify(Object.fromEntries(Object.entries(S).filter(([k]) => !['skill', 'kind', 'say', 'omen', 'tease', 'open', 'every', 'charge'].includes(k))))]), { num: [0], wrap: [4, 5, 8] }),
-    sec('王招（工單36、37，王招定案規格；做進遊戲的王不再放上面的舊招式）', 'js/balance.js → BOSS_QTE（每隻一筆）、BOSS_QTE_RULE（共用）', ['章', '王', '招名', '操作', '限時（秒）', '懲罰', '規則', '提示', '其他數字'], Object.entries(BOSS_QTE).map(([c, Q]) => [c, CHAPTERS[c].name, Q.name, Q.op, Q.limit, Q.fail, Q.rule, Q.say, JSON.stringify(Object.fromEntries(Object.entries(Q).filter(([k]) => !['name', 'op', 'limit', 'say', 'fail', 'rule'].includes(k))))]), { num: [0, 4], wrap: [5, 6, 7, 8] }),
+    sec('王招（工單36～38，王招定案規格；做進遊戲的王不再放上面的舊招式）', 'js/balance.js → BOSS_QTE（每隻一筆）、BOSS_QTE_RULE（共用）', ['章', '王', '招名', '操作', '限時（秒）', '懲罰', '規則', '提示', '其他數字'], Object.entries(BOSS_QTE).map(([c, Q]) => [c, CHAPTERS[c].name, Q.name, Q.op, Q.limit, Q.fail, Q.rule, Q.say, JSON.stringify(Object.fromEntries(Object.entries(Q).filter(([k]) => !['name', 'op', 'limit', 'say', 'fail', 'rule'].includes(k))))]), { num: [0, 4], wrap: [5, 6, 7, 8] }),
     sec('王招共用規則（工單36）', 'js/balance.js → BOSS_QTE_RULE', ['項目', '數字', '說明'], [
       ['hpAt', BOSS_QTE_RULE.hpAt.map(v => v * 100 + '%').join('／'), '王血掉到這幾個比例一定放一招'],
       ['gap', BOSS_QTE_RULE.gap.join('～') + ' 秒', '中間隨機再放一招（從上一招結束算）'],

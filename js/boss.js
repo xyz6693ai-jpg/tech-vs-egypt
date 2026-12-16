@@ -64,7 +64,7 @@ function bossTick(m, dt) {
     const ph = m.hp > m.maxHp * 2 / 3 ? 1 : m.hp > m.maxHp / 3 ? 2 : 3;
     if (ph > m.gph) {
       m.gph = ph; m.charge = null; m.skCd = ph === 3 ? 2 : 3;
-      bossSay(m, ph === 2 ? '切換模組：知識庫。' : '最終權限：全盤格式化。', 2.6);
+      bossSay(m, ph === 2 ? '切換模組：知識庫。' : bossHasQte(m) ? '最終權限：時間倒轉。' : '最終權限：全盤格式化。', 2.6); // 工單38：有王招就不放格式化
       G.screenShake = Math.max(G.screenShake, 0.3);
     }
   }

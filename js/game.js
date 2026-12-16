@@ -420,6 +420,7 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   // 這把武器的主屬性（屬性傷害 +%、弱點、抗性都看它）
   // 工單23：主屬性只看亮起來的色邊（沒有就沒有主屬性：沒有特效、不算弱點抗性、不吃屬性天賦）
   s.main = s.prim;
+  if (w.qteElemT > 0 && w.qteElem) s.main = w.qteElem; // 工單38：托特「真名」失敗：主屬性被改寫成王抗的那種（弱點抗性照這個算）
   s.heal += tal('killHeal');
   s.base = d.dmg[tier - 1];
   s.dmg = d.dmg[tier - 1] * (1 + s.dmgUp + bo.dmg + s.talDmg + (s.main ? tal(`${s.main}Dmg`) : 0)) * Math.max(BAL.dmgDownFloor, 1 - s.dmgDown);
@@ -1810,6 +1811,7 @@ function update(dt) {
       if (ITEMS[w.id].kind !== 'atk') continue;
       if (w.offT > 0) continue; // 工單20：被定住、咬住、刪除、格式化
       w.cd -= dt * (G.sandT > 0 && G.sandUids && G.sandUids.has(w.uid) ? 1 - MON_SKILL.sand.rateDown : 1); // 工單17 沙暴：前排武器攻速 -20%
+      if (w.qteSlowT > 0) w.cd += dt * (1 - BOSS_QTE[9].slow); // 工單38：索貝克「水閘」被淹的武器攻速減半
       if (w.cd <= 0) {
         if (fire(w)) w.cd = wstats(w).every;
         else w.cd = 0.1;

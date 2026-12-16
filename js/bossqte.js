@@ -71,6 +71,8 @@ function qteDmgMul(src) {
 function qTierTick(dt) {
   let dirty = false;
   for (const w of G.items) if (w.qteMissT > 0) w.qteMissT = G.phase === 'fight' ? w.qteMissT - dt : 0; // 工單37：荷魯斯「奪目」亂瞄準
+  for (const w of G.items) if (w.qteSlowT > 0) w.qteSlowT = G.phase === 'fight' ? w.qteSlowT - dt : 0; // 工單38：索貝克「水閘」被淹的武器攻速減半
+  for (const w of G.items) if (w.qteElemT > 0) { w.qteElemT = G.phase === 'fight' ? w.qteElemT - dt : 0; if (w.qteElemT <= 0) { w.qteElem = null; dirty = true; } } // 工單38：托特「真名」屬性被改寫
   for (const w of G.items) if (w.qteTier) {
     w.qteTier.t -= dt;
     if (w.qteTier.t <= 0 || G.phase !== 'fight') { w.tier = Math.max(w.tier, w.qteTier.back); w.qteTier = null; dirty = true; }
@@ -84,7 +86,8 @@ function qteResetAll() {
   let dirty = false;
   for (const w of G.items) {
     if (w.qteTier) { w.tier = Math.max(w.tier, w.qteTier.back); w.qteTier = null; dirty = true; }
-    w.qteMul = 1; w.qteMissT = 0;
+    w.qteMul = 1; w.qteMissT = 0; w.qteSlowT = 0;
+    if (w.qteElem) { w.qteElem = null; w.qteElemT = 0; dirty = true; }
     for (const L of ['封印', '沙埋', '死亡', '過熱']) qOn(w, L);
   }
   if (dirty) qStatsDirty();
@@ -473,6 +476,252 @@ const QTE_KIT = {
       }
     },
   },
+  // 9. 索貝克｜水閘：長按拉桿 2 秒關水閘；水從背包最下面一排一排往上淹（拖越久淹越高，最多兩排）；關上時已經淹滿的排，那排的武器攻速減半
+  9: {
+    cast(q) { q.hold = 0; q.on = false; q.e = 0; },
+    end(q) { q.on = false; },
+    lever(g) { const o = g.o; return { x: o.x + o.w / 2, y: o.y + Math.min(o.h * 0.34, g.cs * 1.5) }; },
+    level(q) { const S = BOSS_QTE[9], r1 = S.limit * S.rise[0], r2 = S.limit * S.rise[1]; return q.e <= r1 ? q.e / r1 : Math.min(S.rows, 1 + (q.e - r1) / Math.max(0.01, r2 - r1)); },
+    rowsY(n, g) { const y1 = Math.round((g.o.y + g.o.h - g.y) / g.cs) - 1; return Array.from({ length: n }, (_, i) => y1 - i); },
+    flood(n, g) {
+      if (n <= 0) return 0;
+      const S = BOSS_QTE[9], ys = new Set(this.rowsY(n, g)), ws = qAtk().filter(w => cellsOf(w).some(([, y]) => ys.has(y)));
+      for (const w of ws) w.qteSlowT = S.pen;
+      return ws.length;
+    },
+    tick(q, dt, g) {
+      if (!G.qte || G.qte.phase !== 'active') return;
+      const S = BOSS_QTE[9]; q.e += dt * G.qte.rate;
+      q.hold = q.on ? q.hold + dt : Math.max(0, q.hold - dt * S.drain);
+      if (q.hold >= S.hold) {
+        const n = Math.floor(this.level(q) + 1e-6), k = this.flood(n, g);
+        if (n > 0) bossText(G.qte.m, `水淹 ${n} 排：${k} 把攻速減半 ${S.pen} 秒`, '#7fd8ff', 14);
+        qGood(this.lever(g)); qteWin();
+      }
+    },
+    press(q, p, g) { if (qdist(p, this.lever(g)) < 48) q.on = true; else qTip('按住中間的拉桿'); },
+    release(q) { if (q.on && q.hold < BOSS_QTE[9].hold) qTip('放手了，拉桿退回去'); q.on = false; },
+    fail(q) {
+      const S = BOSS_QTE[9], k = this.flood(S.rows, qGeo());
+      return `水淹 ${S.rows} 排，${k} 把武器攻速減半 ${S.pen} 秒`;
+    },
+    demo(q, u, g) { const L = this.lever(g); return { x: L.x + 22, y: L.y + 20 }; }, // 手指按在拉桿右下，不蓋住拉桿
+    draw(c, q, g, t) {
+      const S = BOSS_QTE[9], o = g.o, lv = this.level(q), bottom = o.y + o.h;
+      c.save(); c.fillStyle = 'rgba(4,22,30,.35)'; c.fillRect(o.x, o.y, o.w, o.h);
+      // 水：從最下面往上，上緣有波浪；淹滿的那排顏色深一點
+      const top = bottom - lv * g.cs;
+      if (lv > 0.01) {
+        c.beginPath(); c.moveTo(o.x, bottom);
+        for (let x = 0; x <= o.w; x += 6) c.lineTo(o.x + x, top + Math.sin(x * 0.09 + t * 5) * 3);
+        c.lineTo(o.x + o.w, bottom); c.closePath();
+        const gr = c.createLinearGradient(0, top, 0, bottom); gr.addColorStop(0, 'rgba(90,200,255,.55)'); gr.addColorStop(1, 'rgba(20,80,160,.75)');
+        c.fillStyle = gr; c.fill();
+        c.strokeStyle = 'rgba(220,250,255,.8)'; c.lineWidth = 2; c.beginPath();
+        for (let x = 0; x <= o.w; x += 6) { const y = top + Math.sin(x * 0.09 + t * 5) * 3; if (!x) c.moveTo(o.x + x, y); else c.lineTo(o.x + x, y); } c.stroke();
+      }
+      // 第 1、2 排的水位線
+      for (let i = 1; i <= S.rows; i++) {
+        const y = bottom - i * g.cs, full = lv >= i;
+        c.strokeStyle = full ? '#ff8a6a' : 'rgba(127,216,255,.7)'; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(o.x, y); c.lineTo(o.x + o.w, y); c.stroke(); c.setLineDash([]);
+        FXLIB.bossqte.txt(c, full ? `淹滿 ${i} 排` : `第 ${i} 排`, o.x + 4, y + g.cs / 2, 10, full ? '#ffb39a' : '#bfeeff', 'left', 3);
+      }
+      // 拉桿（之後換美術圖）：石座＋拉桿，按住慢慢扳下去
+      const L = this.lever(g), k = Math.min(1, q.hold / S.hold), an = -1.0 + 2.0 * k;
+      c.fillStyle = 'rgba(7,20,32,.9)'; c.beginPath(); c.arc(L.x, L.y, 34, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(100,255,224,.25)'; c.lineWidth = 6; c.beginPath(); c.arc(L.x, L.y, 30, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = QMINT; c.beginPath(); c.arc(L.x, L.y, 30, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * k); c.stroke();
+      c.fillStyle = '#8a7350'; FXLIB.bossqte.rr(c, L.x - 16, L.y + 4, 32, 12, 3); c.fill(); c.strokeStyle = '#3a2a14'; c.lineWidth = 2; c.stroke();
+      c.save(); c.translate(L.x, L.y + 8); c.rotate(an); c.strokeStyle = '#d8c08a'; c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -24); c.stroke();
+      c.fillStyle = q.on ? QMINT : '#ff8a3c'; c.beginPath(); c.arc(0, -26, 6, 0, Math.PI * 2); c.fill(); c.restore();
+      FXLIB.bossqte.txt(c, `長按 ${Math.min(S.hold, q.hold).toFixed(1)}／${S.hold.toFixed(1)}`, L.x, L.y + 46, 12, q.on ? QMINT : QIVORY, 'center', 3);
+      c.restore();
+    },
+  },
+  // 10. 托特｜真名：先點和真名一樣的；點完規則改成點不一樣的（畫面閃、框變色、大字，倒數暫停一下）；點錯扣時間
+  10: {
+    cast(q) { q.stage = 1; q.flipT = 0; q.flash = 0; this.deal(q, null); },
+    end() {},
+    deal(q, old) {
+      const S = BOSS_QTE[10], ks = qshuffle([0, 1, 2, 3, 4].filter(k => k !== old)), T = ks[0], others = ks.slice(1);
+      const { rows } = packSize(), cells = qshuffle([...G.open].filter(k => Math.floor(k / PACK_COLS) < rows)).slice(0, S.tiles);
+      const kinds = [];
+      if (q.stage === 1) { for (let i = 0; i < S.same; i++) kinds.push(T); while (kinds.length < cells.length) kinds.push(qpick(others)); }
+      else { for (let i = 0; i < S.diff; i++) kinds.push(others[i % others.length]); while (kinds.length < cells.length) kinds.push(T); }
+      const kk = qshuffle(kinds);
+      q.T = T; q.tiles = cells.map((k, i) => ({ x: k % PACK_COLS, y: Math.floor(k / PACK_COLS), k: kk[i], done: false, wrong: 0 }));
+    },
+    good(q, f) { return q.stage === 1 ? f.k === q.T : f.k !== q.T; },
+    tick(q, dt) {
+      if (q.flash > 0) q.flash -= dt;
+      if (q.flipT > 0) { q.flipT -= dt; if (G.qte && G.qte.phase === 'active') G.qte.left += dt * G.qte.rate; } // 改規則那一下倒數暫停
+      for (const f of q.tiles) if (f.wrong > 0) f.wrong -= dt;
+    },
+    press(q, p, g) {
+      if (q.flipT > 0) return;
+      const S = BOSS_QTE[10], f = q.tiles.find(f => !f.done && qdist(qCellPt(f.x, f.y, g), p) < g.cs * 0.5 + 4); if (!f) return;
+      if (!this.good(q, f)) { f.wrong = 0.5; G.qte.left = Math.max(0, G.qte.left - S.wrongCost); qTip(`點錯了！扣 ${S.wrongCost} 秒`); qSound('fail'); return; }
+      f.done = true; qGood(p);
+      if (q.tiles.some(t => !t.done && this.good(q, t))) return;
+      if (q.stage === 1) { q.stage = 2; q.flipT = S.flip; q.flash = 0.4; G.screenShake = Math.max(G.screenShake, 0.2); qSound('alert'); this.deal(q, q.T); return; }
+      qteWin();
+    },
+    fail(q) {
+      const S = BOSS_QTE[10], m = G.qte && G.qte.m, res = Object.entries((m && m.res) || CHAPTERS[10].resist).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+      const el = res.length ? res[0][0] : Object.keys(CHAPTERS[10].resist)[0], ws = qAtk();
+      for (const w of ws) { w.qteElem = el; w.qteElemT = S.pen; }
+      qStatsDirty();
+      return `真名被改寫：${ws.length} 把武器變成${ELEMS[el].name}屬性 ${S.pen} 秒（托特抗${ELEMS[el].name}）`;
+    },
+    barCol(q) { return q.stage === 2 ? '#ff7ad9' : null; },
+    say(q) { return q.stage === 2 ? '規則改了：點跟真名不一樣的！' : '點跟真名一樣的'; },
+    card(g) { const x0 = g.x + g.w + 6, w = STAGE_W - x0 - 6; return w >= 70 ? { x: x0 + w / 2, y: g.o.y + 48, w: Math.min(w, 110), h: 96 } : { x: g.o.x + g.o.w / 2, y: g.o.y - 26, w: 120, h: 44 }; },
+    demo(q, u, g) { const f = q.tiles.find(f => !f.done && this.good(q, f)) || q.tiles[0]; return qCellPt(f.x, f.y, g); },
+    draw(c, q, g, t) {
+      const o = g.o, F = FXLIB.bossqte, col = q.stage === 2 ? '#ff7ad9' : QMINT;
+      c.save(); c.fillStyle = q.stage === 2 ? 'rgba(40,6,34,.5)' : 'rgba(4,20,34,.45)'; c.fillRect(o.x, o.y, o.w, o.h);
+      for (const f of q.tiles) {
+        const p = qCellPt(f.x, f.y, g), s = g.cs * 0.86;
+        if (f.done) { c.globalAlpha = 0.35; }
+        F.rr(c, p.x - s / 2, p.y - s / 2, s, s, 6); c.fillStyle = '#e6d3a3'; c.fill(); c.strokeStyle = f.wrong > 0 ? QRED : '#6b4a22'; c.lineWidth = f.wrong > 0 ? 3 : 2; c.stroke();
+        qGlyph(c, f.k, p.x, p.y, s * 0.62, '#3a2410');
+        c.globalAlpha = 1;
+        if (f.done) F.txt(c, '✓', p.x, p.y, 20, QMINT, 'center', 3);
+        if (f.wrong > 0) F.txt(c, '✕', p.x, p.y, 24, QRED, 'center', 3);
+      }
+      // 真名牌（框的顏色跟著規則變）
+      const K = this.card(g);
+      F.rr(c, K.x - K.w / 2, K.y - K.h / 2, K.w, K.h, 10); c.fillStyle = 'rgba(7,20,32,.94)'; c.fill(); c.strokeStyle = col; c.lineWidth = 2.5; c.stroke();
+      if (K.h > 60) {
+        F.txt(c, '真名', K.x, K.y - K.h / 2 + 12, 11, col, 'center', 0);
+        c.fillStyle = '#e6d3a3'; c.beginPath(); c.ellipse(K.x, K.y + 2, 26, 22, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#c9a24e'; c.lineWidth = 3; c.stroke();
+        qGlyph(c, q.T, K.x, K.y + 2, 30, '#3a2410');
+        F.txt(c, q.stage === 2 ? '點不同的' : '點相同的', K.x, K.y + K.h / 2 - 12, 13, col, 'center', 3);
+      } else { qGlyph(c, q.T, K.x - 30, K.y, 24, '#e6d3a3'); F.txt(c, q.stage === 2 ? '點不同的' : '點相同的', K.x + 16, K.y, 13, col, 'center', 3); }
+      // 改規則：全畫面閃一下＋大字
+      if (q.flash > 0) { c.fillStyle = `rgba(255,255,255,${q.flash * 1.6})`; c.fillRect(0, 0, STAGE_W, STAGE_H); }
+      if (q.stage === 2 && q.flipT > -0.5) {
+        const a = Math.min(1, (q.flipT + 0.5) * 2);
+        const bw = Math.min(300, STAGE_W - 20), bx = STAGE_W / 2;
+        c.globalAlpha = a; F.rr(c, bx - bw / 2, o.y + o.h / 2 - 26, bw, 52, 10); c.fillStyle = 'rgba(40,4,30,.92)'; c.fill(); c.strokeStyle = '#ff7ad9'; c.lineWidth = 3; c.stroke();
+        F.txt(c, '規則改了：點不同的', bx, o.y + o.h / 2, 22, '#ffd0f2', 'center', 4); c.globalAlpha = 1;
+      }
+      c.restore();
+    },
+  },
+  // 11. 阿波菲斯｜混沌纏繞：混沌巨蛇盤在背包上；從蛇尾一筆劃到蛇頭（放手、偏出蛇身就從頭來）；沒有雜訊
+  11: {
+    cast(q) { q.dir = Math.random() < 0.5 ? 1 : -1; q.ph = qrand(0, 6.28); q.prog = 0; q.drag = false; q.w = topWeapon() || qAtk()[0]; },
+    end(q) { q.drag = false; },
+    pts(q, g) {
+      const o = g.o, n = 60, A = Math.min(o.h * 0.3, g.cs * 1.3), pad = 20, out = [];
+      for (let i = 0; i <= n; i++) { const u = i / n; out.push({ x: o.x + pad + (o.w - pad * 2) * (q.dir > 0 ? u : 1 - u), y: o.y + o.h / 2 + A * Math.sin(u * Math.PI * 3 + q.ph) }); }
+      let L = 0; out[0].s = 0; for (let i = 1; i < out.length; i++) { L += qdist(out[i], out[i - 1]); out[i].s = L; }
+      out.L = L; return out;
+    },
+    near(P, p, s0, s1) { // 只看 s0～s1 這一段蛇身（不能抄近路跳到前面）
+      let best = { d: 1e9, s: 0 };
+      for (let i = 1; i < P.length; i++) {
+        const a = P[i - 1], b = P[i]; if (b.s < s0 || a.s > s1) continue;
+        const vx = b.x - a.x, vy = b.y - a.y, L2 = vx * vx + vy * vy || 1, k = Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / L2));
+        const d = Math.hypot(p.x - a.x - vx * k, p.y - a.y - vy * k); if (d < best.d) best = { d, s: a.s + (b.s - a.s) * k };
+      }
+      return best;
+    },
+    press(q, p, g) { const P = this.pts(q, g); if (qdist(p, P[0]) < 34) { q.drag = true; q.prog = 0; } else qTip('從蛇尾的圓圈開始劃'); },
+    move(q, p, g) {
+      if (!q.drag) return;
+      const P = this.pts(q, g), n = this.near(P, p, q.prog - 40, q.prog + 46);
+      if (n.d > 30) { q.drag = false; q.prog = 0; qTip('偏出蛇身了，從蛇尾重劃'); qSound('fail'); return; }
+      q.prog = Math.max(q.prog, n.s);
+      if (q.prog >= P.L * 0.96) { q.drag = false; qGood(p); qteWin(); }
+    },
+    release(q) { if (q.drag) { q.drag = false; q.prog = 0; qTip('不能放手，從蛇尾重劃'); } },
+    fail(q) {
+      const S = BOSS_QTE[11], w = q.w; if (!w || !G.items.includes(w)) return '混沌退去了';
+      weaponOff(w, S.pen, '吞噬');
+      return `${ITEMS[w.id].name}被巨蛇吞了 ${S.pen} 秒`;
+    },
+    demo(q, u, g) { const P = this.pts(q, g); return P[Math.min(P.length - 1, Math.round(u * (P.length - 1)))]; },
+    draw(c, q, g, t) {
+      const o = g.o, P = this.pts(q, g), F = FXLIB.bossqte;
+      c.save(); c.fillStyle = 'rgba(20,4,30,.5)'; c.fillRect(o.x, o.y, o.w, o.h);
+      if (q.w && G.items.includes(q.w)) { const r = qItemRect(q.w, g); c.strokeStyle = '#c06bff'; c.lineWidth = 2; c.setLineDash([4, 3]); c.strokeRect(r.x, r.y, r.w, r.h); c.setLineDash([]); F.txt(c, '吞', r.x + 9, r.y + 9, 11, '#e2b8ff', 'center', 3); }
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      const path = (s1 = Infinity) => { c.beginPath(); c.moveTo(P[0].x, P[0].y); for (let i = 1; i < P.length; i++) { if (P[i].s > s1) { const a = P[i - 1], k = (s1 - a.s) / (P[i].s - a.s); c.lineTo(a.x + (P[i].x - a.x) * k, a.y + (P[i].y - a.y) * k); break; } c.lineTo(P[i].x, P[i].y); } };
+      // 蛇身（尾巴細、往頭越粗）
+      for (let i = 1; i < P.length; i++) { const u = i / (P.length - 1), w = 10 + 16 * u; c.strokeStyle = '#2a0c3a'; c.lineWidth = w + 6; c.beginPath(); c.moveTo(P[i - 1].x, P[i - 1].y); c.lineTo(P[i].x, P[i].y); c.stroke(); }
+      for (let i = 1; i < P.length; i++) { const u = i / (P.length - 1), w = 10 + 16 * u; c.strokeStyle = i % 4 < 2 ? '#7a2fa0' : '#5c2180'; c.lineWidth = w; c.beginPath(); c.moveTo(P[i - 1].x, P[i - 1].y); c.lineTo(P[i].x, P[i].y); c.stroke(); }
+      path(); c.strokeStyle = `rgba(255,190,90,${0.35 + 0.2 * Math.sin(t * 6)})`; c.lineWidth = 2; c.setLineDash([3, 7]); c.stroke(); c.setLineDash([]); // 背上的紋路＝要劃的路線
+      if (q.prog > 0) { path(q.prog); c.strokeStyle = QGOLD; c.shadowColor = '#ffd76a'; c.shadowBlur = 10; c.lineWidth = 9; c.stroke(); c.shadowBlur = 0; }
+      // 蛇頭
+      const H = P[P.length - 1], H2 = P[P.length - 4], an = Math.atan2(H.y - H2.y, H.x - H2.x);
+      c.save(); c.translate(H.x, H.y); c.rotate(an);
+      c.fillStyle = '#5c2180'; c.strokeStyle = '#2a0c3a'; c.lineWidth = 3; c.beginPath(); c.ellipse(4, 0, 19, 14, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#ff3355'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(8, s * 6, 3.5, 2.2, 0, 0, Math.PI * 2); c.fill(); }
+      c.strokeStyle = '#ff6a8a'; c.lineWidth = 2; const fl = 6 + 4 * Math.sin(t * 14); c.beginPath(); c.moveTo(22, 0); c.lineTo(22 + fl, 0); c.lineTo(26 + fl, -4); c.moveTo(22 + fl, 0); c.lineTo(26 + fl, 4); c.stroke();
+      c.restore();
+      F.txt(c, '頭', H.x, H.y - 24, 11, '#ffb0c4', 'center', 3);
+      // 蛇尾：起點圓圈
+      c.fillStyle = '#122c38'; c.beginPath(); c.arc(P[0].x, P[0].y, 13, 0, Math.PI * 2); c.fill(); c.strokeStyle = QMINT; c.lineWidth = 3; c.beginPath(); c.arc(P[0].x, P[0].y, 9 + Math.sin(t * 8) * 1.5, 0, Math.PI * 2); c.stroke();
+      F.txt(c, '尾', P[0].x, P[0].y - 22, 11, QMINT, 'center', 3);
+      c.restore();
+    },
+  },
+  // 12. 遠古機械神｜時間倒轉：時鐘指針倒著轉，轉進金色區那一瞬間點；連中 3 次（每中一次區域換位置、變小、指針變快）；點錯從第 1 次重來
+  12: {
+    cast(q) { q.n = 0; q.a = -Math.PI / 2; q.miss = 0; q.hitF = 0; this.zone(q); },
+    end() {},
+    zone(q) { const S = BOSS_QTE[12]; q.zw = S.zone[q.n] * Math.PI / 180; q.zc = q.a - qrand(Math.PI * 0.6, Math.PI * 1.4); }, // 新區域放在指針前面 108°～252°（倒著轉）
+    inZone(q) { let d = (q.a - q.zc) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return Math.abs(d) <= q.zw / 2; },
+    tick(q, dt) {
+      if (!G.qte || G.qte.phase === 'alert') return;
+      const S = BOSS_QTE[12]; q.a -= dt * Math.PI * 2 / S.spin[Math.min(q.n, S.spin.length - 1)];
+      if (q.miss > 0) q.miss -= dt; if (q.hitF > 0) q.hitF -= dt;
+    },
+    clock(g) { const o = g.o; return { x: o.x + o.w / 2, y: o.y + o.h / 2 - 6, r: Math.min(78, Math.min(o.w, o.h) * 0.4) }; },
+    press(q, p, g) {
+      const S = BOSS_QTE[12], C = this.clock(g);
+      if (this.inZone(q)) {
+        q.n++; q.hitF = 0.3; qGood({ x: C.x + Math.cos(q.a) * C.r * 0.8, y: C.y + Math.sin(q.a) * C.r * 0.8 });
+        if (q.n >= S.hits) { qteWin(); return; }
+        this.zone(q); return;
+      }
+      q.n = 0; q.miss = 0.45; this.zone(q); qTip('沒點中！從第 1 次重來'); qSound('fail');
+    },
+    fail(q) {
+      const S = BOSS_QTE[12], m = G.qte && G.qte.m; if (!m || !G.monsters.includes(m)) return '時間倒轉落空';
+      const log = m.hpLog || [], tt = G.time - S.back; let hp0 = null;
+      for (const e of log) if (e.t <= tt) hp0 = e.hp;
+      if (hp0 == null && log.length) hp0 = log[0].hp;
+      if (hp0 == null || hp0 <= m.hp) return '時間倒轉：王的血沒變';
+      const add = hp0 - m.hp; m.hp = Math.min(m.maxHp, hp0); m.hpBig = Math.max(m.hpBig || 0, m.hp / m.maxHp);
+      bossText(m, `時間倒轉 +${Math.round(add / m.maxHp * 100)}%`, '#ffcf62', 17);
+      return `時間倒轉：王的血回到 ${S.back} 秒前（+${Math.round(add / m.maxHp * 100)}%）`;
+    },
+    demo(q, u, g) { const C = this.clock(g); return { x: C.x + C.r * 0.62, y: C.y + C.r * 0.62 }; }, // 點哪裡都算；手指放右下，不蓋住指針
+    draw(c, q, g, t) {
+      const S = BOSS_QTE[12], o = g.o, C = this.clock(g), F = FXLIB.bossqte;
+      c.save(); c.fillStyle = 'rgba(30,18,4,.5)'; c.fillRect(o.x, o.y, o.w, o.h);
+      // 錶面（之後換美術圖）
+      const gr = c.createRadialGradient(C.x, C.y, 4, C.x, C.y, C.r); gr.addColorStop(0, '#2a2216'); gr.addColorStop(1, '#14100a');
+      c.fillStyle = gr; c.beginPath(); c.arc(C.x, C.y, C.r, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = q.miss > 0 ? QRED : '#b08a3e'; c.lineWidth = 4; c.stroke();
+      for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r1 = C.r * (i % 3 ? 0.86 : 0.78); c.strokeStyle = '#8a6a30'; c.lineWidth = i % 3 ? 2 : 3; c.beginPath(); c.moveTo(C.x + Math.cos(a) * r1, C.y + Math.sin(a) * r1); c.lineTo(C.x + Math.cos(a) * C.r * 0.94, C.y + Math.sin(a) * C.r * 0.94); c.stroke(); }
+      // 金色區
+      c.fillStyle = `rgba(255,207,98,${this.inZone(q) ? 0.75 : 0.45})`; c.beginPath(); c.moveTo(C.x, C.y); c.arc(C.x, C.y, C.r * 0.92, q.zc - q.zw / 2, q.zc + q.zw / 2); c.closePath(); c.fill();
+      c.strokeStyle = QGOLD; c.lineWidth = 2; c.stroke();
+      // 指針（倒著轉）
+      c.strokeStyle = q.hitF > 0 ? QMINT : '#fff2cf'; c.lineWidth = 4; c.lineCap = 'round'; c.shadowColor = '#fff'; c.shadowBlur = 8;
+      c.beginPath(); c.moveTo(C.x, C.y); c.lineTo(C.x + Math.cos(q.a) * C.r * 0.88, C.y + Math.sin(q.a) * C.r * 0.88); c.stroke(); c.shadowBlur = 0;
+      c.fillStyle = '#b08a3e'; c.beginPath(); c.arc(C.x, C.y, 6, 0, Math.PI * 2); c.fill();
+      F.txt(c, '↺', C.x + C.r * 0.42, C.y - C.r * 0.42, 14, '#d9b45e', 'center', 0);
+      // 連中幾次
+      for (let i = 0; i < S.hits; i++) { const x = C.x + (i - (S.hits - 1) / 2) * 22, y = C.y + C.r + 14; c.fillStyle = i < q.n ? QMINT : 'rgba(7,20,32,.9)'; c.beginPath(); c.arc(x, y, 7, 0, Math.PI * 2); c.fill(); c.strokeStyle = QMINT; c.lineWidth = 2; c.stroke(); }
+      if (q.miss > 0) F.txt(c, '重來', C.x, C.y - C.r * 0.35, 16, QRED, 'center', 3);
+      c.restore();
+    },
+  },
 };
 // 羽毛、心臟、聖甲蟲（阿努比斯的天秤；之後換美術圖）
 function qIcon(c, k, x, y, s, ghost) {
@@ -550,6 +799,17 @@ function qFeather(c, x, y, s, real, rot) {
 }
 
 /* ---------------- 流程 ---------------- */
+// 象形文字（托特的真名；之後換美術圖）：0 安卡、1 眼睛、2 水波、3 傑德柱、4 鳥
+function qGlyph(c, k, x, y, s, col) {
+  c.save(); c.translate(x, y); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = Math.max(2, s * 0.1); c.lineCap = 'round'; c.lineJoin = 'round';
+  const h = s / 2;
+  if (k === 0) { c.beginPath(); c.ellipse(0, -h * 0.5, h * 0.3, h * 0.38, 0, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.moveTo(0, -h * 0.12); c.lineTo(0, h); c.moveTo(-h * 0.55, h * 0.12); c.lineTo(h * 0.55, h * 0.12); c.stroke(); }
+  else if (k === 1) { c.beginPath(); c.moveTo(-h, 0); c.quadraticCurveTo(0, -h * 0.75, h, 0); c.quadraticCurveTo(0, h * 0.55, -h, 0); c.stroke(); c.beginPath(); c.arc(0, -h * 0.05, h * 0.22, 0, Math.PI * 2); c.fill(); c.beginPath(); c.moveTo(-h * 0.2, h * 0.3); c.lineTo(-h * 0.35, h * 0.9); c.moveTo(h * 0.15, h * 0.3); c.quadraticCurveTo(h * 0.5, h * 0.95, h * 0.8, h * 0.6); c.stroke(); }
+  else if (k === 2) { for (const dy of [-0.45, 0, 0.45]) { c.beginPath(); for (let i = 0; i <= 8; i++) { const xx = -h + i * h / 4, yy = dy * h + (i % 2 ? -h * 0.16 : h * 0.16); if (!i) c.moveTo(xx, yy); else c.lineTo(xx, yy); } c.stroke(); } }
+  else if (k === 3) { c.beginPath(); c.moveTo(0, -h); c.lineTo(0, h); c.stroke(); for (const dy of [-0.75, -0.5, -0.25]) { c.beginPath(); c.moveTo(-h * 0.5, dy * h); c.lineTo(h * 0.5, dy * h); c.stroke(); } c.beginPath(); c.moveTo(-h * 0.45, h); c.lineTo(h * 0.45, h); c.stroke(); }
+  else { c.beginPath(); c.ellipse(0, h * 0.05, h * 0.55, h * 0.35, -0.2, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(h * 0.45, -h * 0.45, h * 0.22, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.moveTo(h * 0.65, -h * 0.45); c.lineTo(h * 0.95, -h * 0.35); c.moveTo(-h * 0.5, h * 0.1); c.lineTo(-h, h * 0.3); c.moveTo(-h * 0.05, h * 0.4); c.lineTo(-h * 0.1, h); c.moveTo(h * 0.2, h * 0.38); c.lineTo(h * 0.25, h); c.stroke(); }
+  c.restore();
+}
 function qteTip(t) { if (G.qte) { G.qte.tip = t; G.qte.tipT = 1.1; } }
 const qTip = qteTip;
 function qGood(p) { qSound('tap'); if (G.qte) G.qte.sparks.push({ x: p.x, y: p.y, e: 0 }); }
@@ -634,6 +894,11 @@ function bossQteTick(dt) {
   } else if (m && G.qte) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
   }
+  if (m && BOSS_QTE[m.ch] && BOSS_QTE[m.ch].back) { // 工單38：時間倒轉要知道王 10 秒前的血（每 0.2 秒記一次）
+    const L = m.hpLog || (m.hpLog = []), last = L[L.length - 1];
+    if (!last || G.time - last.t >= 0.2) L.push({ t: G.time, hp: m.hp });
+    while (L.length && L[0].t < G.time - BOSS_QTE[m.ch].back - 2) L.shift();
+  }
   const Q = G.qte; if (!Q) return 1;
   Q.e += dt;
   if (Q.tipT > 0) Q.tipT -= dt;
@@ -684,9 +949,15 @@ function bossQteDraw() {
   const c = qteCx, Q = G.qte, E = G.qteEnd, F = QFX();
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, STAGE_W, STAGE_H);
   qteCv.classList.toggle('on', qteOn());
-  const gone = G.items.filter(w => w.offLabel === '沒收' && w.offT > 0);
-  if (!Q && !E && !(G.qteBonus > 0) && !gone.length) return;
+  const gone = G.items.filter(w => w.offLabel === '沒收' && w.offT > 0), marks = G.phase === 'fight' ? G.items.filter(w => w.qteSlowT > 0 || w.qteElemT > 0) : [];
+  if (!Q && !E && !(G.qteBonus > 0) && !gone.length && !marks.length) return;
   const g = qGeo(), t = G.time;
+  for (const w of marks) { // 工單38：被淹（攻速減半）、屬性被改寫的武器，格子上標出來
+    const r = qItemRect(w, g); c.save();
+    if (w.qteSlowT > 0) { c.fillStyle = 'rgba(40,140,230,.28)'; c.fillRect(r.x, r.y + r.h * 0.45, r.w, r.h * 0.55); F.txt(c, `慢 ${w.qteSlowT.toFixed(1)}`, r.cx, r.y + r.h - 9, 10, '#bfeeff', 'center', 3); }
+    if (w.qteElemT > 0 && w.qteElem) { c.strokeStyle = ELEMS[w.qteElem].color; c.lineWidth = 2; c.setLineDash([3, 3]); c.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); c.setLineDash([]); F.txt(c, `${ELEMS[w.qteElem].name} ${w.qteElemT.toFixed(1)}`, r.cx, r.y + 9, 10, ELEMS[w.qteElem].color, 'center', 3); }
+    c.restore();
+  }
   for (const w of gone) { // 工單37：法老沒收的武器：格子變空（蓋一層格子底色＋金鎖、秒數）
     const r = qItemRect(w, g); c.save(); c.fillStyle = '#0b1726'; c.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); c.strokeStyle = 'rgba(255,207,98,.7)'; c.lineWidth = 1.5; c.setLineDash([4, 4]); c.strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); c.setLineDash([]);
     F.txt(c, `沒收 ${w.offT.toFixed(1)}`, r.cx, r.cy, 11, QGOLD, 'center', 3); c.restore();
@@ -698,8 +969,8 @@ function bossQteDraw() {
       K.draw(c, Q.q, g, Q.e + t);
       if (Q.phase === 'alert') { F.alert(c, STAGE_W, STAGE_H, Q.e); if (G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.bang(c, b.x, b.top - 30, Q.e); } }
       const teach = Q.phase === 'teach', by = Math.max(4, g.y - 62);
-      const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : Q.S.say;
-      F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? Q.S.limit : Q.left, Q.S.limit, QGOLD, t, Q.tipT > 0 ? '#ffb099' : '#d5edf5');
+      const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : Q.S.say, bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
+      F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? Q.S.limit : Q.left, Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
       if (Q.rate > 1) F.txt(c, `倒數 ×${Q.rate.toFixed(1)}`, STAGE_W - 70, by + 60, 12, '#ff9a8a', 'center', 3);
       if (teach) {
         const ty = Math.max(46, by - 96);
@@ -733,5 +1004,9 @@ function qteSolvePlan() {
   if (Q.ch === 6) { const P = K.pts(g), out = [], seg = [P[0]]; for (let i = 1; i < P.length; i++) { if (qdist(P[i], P[i - 1]) > 10) { out.push({ path: seg.slice(), sparse: 1 }); seg.length = 0; } seg.push(P[i]); } out.push({ path: seg, sparse: 1 }); return out; }
   if (Q.ch === 7) { const H = K.homes(q, g); return q.suns.map(f => { const i = q.moons.findIndex(m => m.k === f.k); return { path: line(H[i], qCellPt(f.x, f.y, g), 10) }; }); }
   if (Q.ch === 8) return [{ live8: true }];
+  if (Q.ch === 9) return [{ hold: K.lever(g), ms: BOSS_QTE[9].hold * 1000 + 250 }];
+  if (Q.ch === 10) return [{ live10: true }];
+  if (Q.ch === 11) return [{ path: K.pts(q, g).map(a => ({ x: a.x, y: a.y })), sparse: 1 }];
+  if (Q.ch === 12) return [{ live12: true }];
   return [];
 }
