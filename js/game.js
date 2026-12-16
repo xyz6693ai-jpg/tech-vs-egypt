@@ -204,7 +204,7 @@ function newGame(startWave = 1) {
     rerolls: 0,
     monsters: [],
     shots: [],
-    mshots: [], rfx: [], // 工單46：遠程怪的子彈、砲口閃光／打中
+    mshots: [], rfx: [], leechRun: 0, // 工單47：這局安卡回了多少血 // 工單46：遠程怪的子彈、砲口閃光／打中
     shells: [],
     beams: [],
     particles: [],
@@ -438,7 +438,7 @@ function linksOf(items) {
 // 每一種遺物做什麼看 ITEMS 裡的 buff（dmg 傷害、rate 攻速、crit 暴擊、heal 回血、gold 金幣、area 範圍、rateDown 攻速＋傷害稍低、obelisk 必暴擊、elem 屬性）
 function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   const d = ITEMS[w.id];
-  const s = { dmgUp: 0, rateUp: 0, crit: 0, heal: 0, critMult: CRIT_MULT, gold: 0, areaUp: 0, dmgDown: 0, obMult: 0, elem: {}, relics: [], relicElem: {}, absorbed: {} };
+  const s = { dmgUp: 0, rateUp: 0, crit: 0, heal: 0, leech: 0, critMult: CRIT_MULT, gold: 0, areaUp: 0, dmgDown: 0, obMult: 0, elem: {}, relics: [], relicElem: {}, absorbed: {} };
   for (const [el, p] of Object.entries(d.elem || {})) s.elem[el] = p;
   if (d.born) s.elem[d.born] = (s.elem[d.born] || 0) + bornVal(d.born, tier); // 工單33：天生屬性
   // 工單23：屬性遺物貼在同色色邊上＝主屬性（全額、出特效）；其他貼在旁邊的屬性遺物只加純傷害（沒有特效）
@@ -455,7 +455,7 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
       case 'dmg': s.dmgUp += v; break;
       case 'rate': s.rateUp += v; break;
       case 'crit': s.crit += v; s.critMult = Math.max(s.critMult, bd.critMult[b.tier - 1]); break;
-      case 'heal': s.heal += v; break;
+      case 'heal': s.leech += v; break; // 工單47：安卡改吸血（天賦「殺一隻回血」還是 s.heal）
       case 'gold': s.gold += v; break;
       case 'area': s.areaUp += v; break;
       case 'rateDown': s.rateUp += v; s.dmgDown += bd.dmgDown; break;
@@ -821,7 +821,7 @@ function startWave() {
   G.berserk = false;
   G.closestX = FIELD_W;
   G.selected = null;
-  G.healWin = 0; G.healUsed = 0;
+  G.healWin = 0; G.healUsed = 0; G.leechUsed = 0; G.leechShow = 0; G.leechT = 0; G.healFx = [];
   G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = []; G.fires = [];
   G.launchT0 = G.time; // 工單34：召喚物從背包格子飛出去
   G.elemItems = countElemItems(); // 每件這個屬性的裝備 +5% 觸發機率
@@ -1046,6 +1046,36 @@ function flashRelic(b) {
   G.relicFx.set(b.uid, { at: G.time, t: 0.5 });
 }
 function flashRelics(list) { if (list) for (const b of list) flashRelic(b); }
+// 工單47：安卡吸血：旁邊連著的武器打出的傷害 × 吸血比例 → 主角回血（每秒上限 ANKH_LEECH.capPerSec × 最大血量；跟殺怪回血分開算）
+function ankhLeech(src, dealt) {
+  if (!src || dealt <= 0 || G.phase !== 'fight' || G.life >= G.maxLife || ITEMS[src.id].kind !== 'atk') return;
+  const st = wstats(src);
+  if (!(st.leech > 0)) return;
+  const room = G.maxLife * ANKH_LEECH.capPerSec - (G.leechUsed || 0);
+  const add = Math.min(dealt * st.leech, room, G.maxLife - G.life);
+  if (add <= 0) return;
+  G.leechUsed = (G.leechUsed || 0) + add;
+  G.life += add;
+  G.leechShow = (G.leechShow || 0) + add;
+  G.leechRun = (G.leechRun || 0) + add; // 這局安卡總共回了多少（統計、機器人用）
+  if (!G.leechFlashT) { flashRelics(st.relics.filter(b => ITEMS[b.id].buff === 'heal')); G.leechFlashT = 0.5; }
+}
+// 回血跳字（累積 show 秒一起跳）＋主角身上冒金色小十字（fxlib/general/heal.js）
+function stepLeech(dt) {
+  if (G.leechFlashT > 0) G.leechFlashT = Math.max(0, G.leechFlashT - dt);
+  G.leechT = (G.leechT || 0) + dt;
+  if (G.leechT >= ANKH_LEECH.show) {
+    G.leechT = 0;
+    const v = Math.round((G.leechShow || 0) * 10) / 10;
+    if (v >= 0.1) {
+      G.leechShow = 0;
+      if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + 16, y: PLAYER_Y - 52, txt: `+${v}`, color: FXLIB.heal.P.col, size: 16, t: 0.9 });
+      if (!G.healFx) G.healFx = [];
+      if (!SETTINGS.saver || G.healFx.length < 3) FXLIB.heal.burst(G.healFx, PLAYER_X + 4, PLAYER_Y - 30);
+    }
+  }
+  if (G.healFx && G.healFx.length) { for (const f of G.healFx) f.t += dt; G.healFx = G.healFx.filter(f => f.t < f.life); }
+}
 // 直接扣血（詛咒會放大）；dot＝燒、毒這種持續傷害（不會擊退、不會再觸發屬性）
 function damage(m, dmg, crit, src, dot = false, color = null) {
   if (m.hp <= 0) return;
@@ -1080,6 +1110,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     if (dmg <= 0) { if (!dot) m.flash = 0.08; return; }
   }
   dmgRecord(src, Math.min(dmg, m.hp), el); // 工單20：輸出統計
+  ankhLeech(src, Math.min(dmg, m.hp)); // 工單47：安卡吸血
   m.hitShow = FXLIB.hero.P.hpShow; // 工單27：被打才顯示頭上血條
   m.hp -= dmg;
   if (def.skill === 'shield' && !m.shieldUsed && m.hp > 0 && m.hp < m.maxHp * MON_SKILL.shield.at) { // 第一次掉到半血：開一次護盾
@@ -1963,7 +1994,8 @@ function update(dt) {
     G.waveT += dt;
     // 殺怪回血上限：每秒重算
     G.healWin = (G.healWin || 0) + dt;
-    if (G.healWin >= 1) { G.healWin -= 1; G.healUsed = 0; }
+    if (G.healWin >= 1) { G.healWin -= 1; G.healUsed = 0; G.leechUsed = 0; }
+    stepLeech(dt); // 工單47：安卡吸血跳字、小十字
     // 一波打太久：怪物狂暴（走快、打更痛）
     if (!G.berserk && G.waveT >= BAL.berserkAt) {
       G.berserk = true;
@@ -2734,6 +2766,7 @@ function drawField() {
     c.restore();
   }
   drawRanged(c); // 工單46：遠程怪的子彈
+  if (G.healFx && G.healFx.length) FXLIB.heal.draw(c, G.healFx); // 工單47：安卡回血小十字
   // 無人機子彈
   for (const s of G.shots) {
     if (s.kind === 'mini') { // 蜂群的小蜂（工單13；工單35 換成那一階的 A97s-0N）；圖沒載到就畫小三角
@@ -3451,6 +3484,7 @@ packCanvas.addEventListener('pointercancel', ev => { packPtrs.delete(ev.pointerI
 const tipEl = $('tip');
 tipEl.addEventListener('click', toggleTipDetail);
 function pct(v) { return `${Math.round(v * 100)}%`; }
+function pct1(v) { return `${Math.round(v * 1000) / 10}%`; } // 工單47：小數一位（安卡 1.5%）
 function tierTxt(t) { return ['一', '二', '三', '四', '五'][t - 1] + '階'; }
 
 // 大數字縮寫：5909 → 5.9K、12500 → 12.5K
@@ -3519,7 +3553,7 @@ function relicMain(id, tier) {
     case 'dmg': return `旁邊武器傷害 ${UP(`<b>+${pct(v)}</b>`)}`;
     case 'rate': return `旁邊武器攻速 ${UP(`<b>+${pct(v)}</b>`)}`;
     case 'crit': return `旁邊武器暴擊率 ${UP(`<b>+${pct(v)}</b>`)}，暴擊 ×${d.critMult[tier - 1]}`;
-    case 'heal': return `旁邊武器殺一隻回 ${UP(`<b>${v}</b>`)} 血`;
+    case 'heal': return `旁邊武器打出的傷害 ${UP(`<b>${pct1(v)}</b>`)} 變成回血（每秒最多回最大血量 ${pct1(ANKH_LEECH.capPerSec)}）`; // 工單47
     case 'gold': return `旁邊武器殺一隻多 ${UP(`<b>${Math.round(v * ECON.killGold(G.wave) * 100) / 100}</b>`)} 金`;
     case 'area': return `旁邊武器射程範圍 ${UP(`<b>+${pct(v)}</b>`)}`;
     case 'rateDown': return `旁邊武器攻速 ${UP(`<b>+${pct(v)}</b>`)}，傷害 ${DOWN(`−${pct(d.dmgDown)}`)}`;
@@ -3535,12 +3569,12 @@ function relicMain(id, tier) {
 // 遺物合成後的比較（只比數字那一段）
 function relicNum(id, tier) {
   const d = ITEMS[id], v = relicVal(id, tier);
-  if (d.buff === 'heal') return `${v} 血`;
+  if (d.buff === 'heal') return `吸血 ${pct1(v)}`;
   if (d.buff === 'gold') return `${Math.round(v * ECON.killGold(G.wave) * 100) / 100} 金`;
   if (d.buff === 'obelisk') return `×${v}`;
   return `+${pct(v)}`;
 }
-const RELIC_WORD = { dmg: '傷害', rate: '攻速', crit: '暴擊率', heal: '殺一隻回血', gold: '殺一隻多拿', area: '射程範圍', rateDown: '攻速', obelisk: '必暴擊', elem: '' };
+const RELIC_WORD = { dmg: '傷害', rate: '攻速', crit: '暴擊率', heal: '吸血', gold: '殺一隻多拿', area: '射程範圍', rateDown: '攻速', obelisk: '必暴擊', elem: '' };
 // 道具說明卡：最上面大字（名字＋階＋每秒傷害／主要效果）、一句白話、加成來源、合成之後
 // 道具說明卡（工單09 分兩層）：簡單卡＝名字、第幾階、大字每秒傷害（遺物寫主要效果）、一句白話；
 // 「詳細」按了才展開＝攻速、單發傷害、暴擊、加成從哪裡來、合成到下一階、賣多少錢。記住上次有沒有打開。
@@ -3568,6 +3602,7 @@ function itemTipHTML(id, tier, it, sell, edge) {
     if (s.dmgDown) rl.push(DOWN(`傷害 −${pct(s.dmgDown)}`));
     if (s.relicCrit) rl.push(UP(`暴擊 +${pct(s.relicCrit)}`));
     if (s.obMult) rl.push(UP(`每 5 發必暴擊 ×${s.obMult}`));
+    if (s.leech) rl.push(UP(`吸血 ${pct1(s.leech)}`)); // 工單47 安卡
     if (s.heal) rl.push(UP(`殺一隻回 ${Math.round(s.heal * 100) / 100} 血`));
     if (s.gold) rl.push(UP(`殺一隻多 ${Math.round(s.gold * ECON.killGold(G.wave) * 100) / 100} 金`));
     if (s.areaUp) rl.push(UP(`射程範圍 +${pct(s.areaUp)}`));
@@ -4455,12 +4490,13 @@ $('oddsPanel').addEventListener('click', ev => {
 function statsHTML() {
   const lk = links();
   const ws = G.items.filter(i => ITEMS[i.id].kind === 'atk');
-  let pw = 0, heal = 0, critSum = 0, cmSum = 0, rateSum = 0;
+  let pw = 0, heal = 0, leech = 0, leechN = 0, critSum = 0, cmSum = 0, rateSum = 0;
   const el = { fire: 0, ice: 0, poison: 0, bolt: 0, curse: 0 };
   for (const w of ws) {
     const s = weaponStats(w, lk);
     pw += weaponDps(w, s);
     heal += s.heal;
+    if (s.leech) { leech += s.leech; leechN++; }
     critSum += s.crit; cmSum += s.critMult; rateSum += s.rateUp;
     for (const k of ELEM_KEYS) el[k] += s.elem[k] || 0;
   }
@@ -4472,7 +4508,8 @@ function statsHTML() {
   h += row('攻速（平均）', UP(`<b>+${pct(rateSum / n + G.bonus.rate)}</b>`));
   h += row('暴擊率（平均）', `<b>${pct(critSum / n)}</b>`);
   h += row('暴擊傷害（平均）', `<b>×${(Math.round(cmSum / n * 10) / 10)}</b>`);
-  h += row('殺怪回血', heal ? `殺一隻回 <b class="up">${Math.round(heal * 100) / 100}</b>，每秒最多 ${Math.round(G.maxLife * BAL.healCap * 10) / 10}` : '<span class="dim">沒有（要安卡）</span>');
+  h += row('安卡吸血', leechN ? `${leechN} 把武器連著安卡（合計吸 <b class="up">${pct1(leech)}</b>），每秒最多回 ${Math.round(G.maxLife * ANKH_LEECH.capPerSec * 10) / 10}${G.leechRun ? `，這局回了 ${Math.round(G.leechRun * 10) / 10}` : ''}` : '<span class="dim">沒有（武器旁邊放安卡）</span>'); // 工單47
+  if (heal) h += row('殺怪回血', `殺一隻回 <b class="up">${Math.round(heal * 100) / 100}</b>，每秒最多 ${Math.round(G.maxLife * BAL.healCap * 10) / 10}`);
   const eh = ELEM_KEYS.map(k => `<span class="st-el" style="color:${ELEMS[k].color}">${ELEMS[k].name} <b>${el[k] ? Math.round(el[k] * 100) : 0}</b></span>`).join('');
   h += `<div class="st-row"><span>屬性加成</span><span class="st-els">${eh}</span></div>`;
   // 這局拿到的加成（同類合併）

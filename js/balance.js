@@ -394,6 +394,9 @@ const ADMIN_ANIM = {
 // 終極天賦：每條分支最後一顆，主線通關才點得到（其他格子都不鎖）
 const ULT_TALENTS = ['ICE10', 'ICE14', 'POI10', 'POI14', 'CUR10', 'CUR14', 'FIR10', 'FIR14', 'BLT10', 'BLT14'];
 // 工單43（平衡單12 #9 #11）：武器、遺物改成天賦永久解鎖。開局就有的 6 件；其他要點天賦格（效果 key：unlockItem_道具id）
+// 工單47：安卡改吸血：旁邊連著的武器打出的傷害，pct[階−1] 變成主角回血；每秒最多回最大血量的 capPerSec（數字先溫和，平衡線之後調）
+// show＝回血跳字幾秒跳一次（累積起來一起跳，不會一直洗畫面）
+const ANKH_LEECH = { pct: [0.01, 0.015, 0.02, 0.03, 0.04], capPerSec: 0.015, show: 1 };
 const ITEM_START = ['drone', 'dog', 'laser', 'sun', 'jar', 'ankh'];
 // 工單43（平衡單12 #5 第四段表、#12 第七段表）：天賦按王分段開放。打倒第幾章的王，這些格子才點得到（看得到、但上鎖）
 // 表上沒寫到的格子照圈數：第 1 圈 0、第 2 圈 1、第 3 圈 3、第 4 圈 4、第 5 圈 6、第 6 圈 8
@@ -497,12 +500,12 @@ const MON_MIX = {
   12: [['N01', 7, 0], ['N02', 7, 0], ['N03', 7, 0], ['N04', 7, 0], ['N05', 7, 0], ['N06', 7, 0], ['N07', 7, 0], ['N08', 7, 0], ['N09', 7, 0], ['N10', 7, 0], ['N11', 7, 0], ['N12', 7, 0], ['scarab', 6, 0], ['jackal', 6, 0], ['mummy', 4, 0]],
 };
 MON_MIX[7] = MON_MIX[6]; MON_MIX[9] = MON_MIX[8]; MON_MIX[11] = MON_MIX[10];
-// 工單46：遠程怪（站在後面射主角，不排隊、不被防火牆擋）。數字先溫和，看機器人再調
+// 工單46：遠程怪（站在後面射主角，不排隊、不被防火牆擋）。工單47：血量、攻擊都 ×1.5（R1 16→24、0.6→0.9；R2 22→33、0.8→1.2）
 // stand＝停在防火牆右邊幾像素（再前後隨機錯開 jit）；every＝幾秒射一發；first＝站好後幾秒射第一發（砲口先亮）；atk 跟其他怪一樣照波數成長
 // from＝第幾章起混進出怪表；w＝權重（同章其他怪加起來約 100，所以 w 5 ≈ 5%）；shot＝子彈飛多快、顏色
 const MON_RANGED = {
-  R1: { name: '日冕砲台', art: 'A139', hp: 16, atk: 0.6, every: 3.2, first: 0.6, spd: 40, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { fire: 0.30 }, size: 16, stand: 170, jit: 30, from: 3, w: 5, shotCol: '#ffb43a', skill: '停在遠處，每 3.2 秒射一發太陽彈' },
-  R2: { name: '機兵射手', art: 'A141', hp: 22, atk: 0.8, every: 3.8, first: 0.6, spd: 34, gold: 1.1, shard: 1, armor: 0.10, weak: 'bolt', resist: { ice: 0.30 }, size: 18, stand: 145, jit: 30, from: 6, w: 4, shotCol: '#7fe8ff', skill: '停在遠處，每 3.8 秒射一發電漿彈；護甲 10%' },
+  R1: { name: '日冕砲台', art: 'A139', hp: 24, atk: 0.9, every: 3.2, first: 0.6, spd: 40, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { fire: 0.30 }, size: 16, stand: 170, jit: 30, from: 3, w: 5, shotCol: '#ffb43a', skill: '停在遠處，每 3.2 秒射一發太陽彈' },
+  R2: { name: '機兵射手', art: 'A141', hp: 33, atk: 1.2, every: 3.8, first: 0.6, spd: 34, gold: 1.1, shard: 1, armor: 0.10, weak: 'bolt', resist: { ice: 0.30 }, size: 18, stand: 145, jit: 30, from: 6, w: 4, shotCol: '#7fe8ff', skill: '停在遠處，每 3.8 秒射一發電漿彈；護甲 10%' },
   shotSpd: 230,
 };
 const MON_MIX_CH1 = { w1: { scarab: 1 }, w2: { scarab: 0.75, mummy: 0.25 }, rest: { scarab: 0.72, mummy: 0.28 } };

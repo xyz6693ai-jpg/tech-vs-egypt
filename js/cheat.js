@@ -9,7 +9,7 @@ const CHEAT = (() => {
   let testOn = false;
   if (!window.CHEAT_READONLY) try { const q = new URLSearchParams(location.search).get('test'); testOn = q === '1' || (q !== '0' && localStorage.getItem('phk-test') === '1'); } catch (e) { /* 無 */ }
   // balance.js 裡可以改的表（單一常數 ARMOR_CAP、CHAPTER_N 這種 const 數字改不了，values.html 照樣列出來）
-  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_RANGED, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, TAL_WASH, TAL_GATE, WEAPON_AREA, WEAPON_PASSIVE, BOSS_SKILL, BOSS_QTE, BOSS_QTE_RULE, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
+  const TABLES = { FORMULA, TALENT_RULES, PACK_STEPS, RESERVE, SHOP_TIER, SHOP_LOCK, LOGIN_CHIPS, ADS, TAL_PAGES, CHAPTERS, WAVE_MIX, MON_MIX, MON_MIX_CH1, NEW_MON, MON_RANGED, ANKH_LEECH, MON_SKILL, ADMIN_ANIM, GOLD_CUBE, SHOP_TIER07, TIER_PRICE, SELL_REFUND, BEETLE_GOLD, HELL, SINGULARITY, TAL_WASH, TAL_GATE, WEAPON_AREA, WEAPON_PASSIVE, BOSS_SKILL, BOSS_QTE, BOSS_QTE_RULE, HOTKEYS, HOTKEY_UPG, COMPILE, SYNC, FROST_SLOW, BORN };
   const get = path => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), TABLES);
   function put(path, v) {
     const ks = path.split('.'), last = ks.pop();

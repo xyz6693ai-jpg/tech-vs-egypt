@@ -85,7 +85,7 @@ const ITEMS = {
   },
   ankh: {
     kind: 'buf', name: '安卡', short: '安卡', buff: 'heal', shape: ['X', 'X'], price: 5, color: '#d9a441',
-    val: [0.25, 0.6, 1.3, 2.8, 6], note: '旁邊的武器每打死一隻怪，回血（小數會累積）',
+    val: ANKH_LEECH.pct, note: '旁邊的武器打出的傷害，一部分變成回血（每秒有上限）', // 工單47：改吸血（原本 [0.25, 0.6, 1.3, 2.8, 6]＝殺一隻回幾血）
   },
   // ---- 工單05 新遺物 ----
   beetle: {
