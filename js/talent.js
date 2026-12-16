@@ -197,6 +197,29 @@ function resetTalents() {
   saveMeta();
   return back;
 }
+// 工單42（平衡單12 #6）：洗點價錢。前 3 次免費，第 4 次起 500、1000…最多 5000；主線通關後最多 2500（奇點編譯洗盤價），也能用洗盤券
+function washPrice() {
+  const n = META.washN || 0;
+  if (n < TAL_WASH.free) return 0;
+  const p = Math.min(TAL_WASH.max, TAL_WASH.step * (n - TAL_WASH.free + 1));
+  return META.mainClear ? Math.min(p, SINGULARITY.washCost) : p;
+}
+function washTicket() { return !!META.mainClear && washPrice() > 0 && (META.tickets || 0) > 0; }
+function washLabel() {
+  const p = washPrice(), left = TAL_WASH.free - (META.washN || 0);
+  if (p <= 0) return `免費洗點（剩 ${left} 次）`;
+  return washTicket() ? '洗點　🎟 洗盤券' : `洗點　${iconHTML('ic_shard', '💎')} ${p}`;
+}
+// 洗點（玩家按的）：退回晶片、扣洗點費、算次數；作弊面板的一鍵洗點直接用 resetTalents（不收費、不算次數）
+function washTalents() {
+  const p = washPrice(), tk = washTicket();
+  if (!tk && META.shards + talentSpent() < p) return null; // 晶片不夠
+  const back = resetTalents();
+  if (tk) META.tickets -= 1; else META.shards -= p;
+  META.washN = (META.washN || 0) + 1;
+  saveMeta();
+  return { back, p: tk ? 0 : p, tk };
+}
 // 舊存檔：拿掉舊的 5 個永久升級、舊的 61 格天賦樹，花掉的全部換成資料晶片退回
 const OLD_TAL_COST = [0, 1, 3, 6, 10];
 function oldTalentCost(id) {
@@ -338,10 +361,14 @@ function talSetup() {
   talEl('talPages').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) talPageTap(Number(b.dataset.p)); });
   talEl('btnTalReset').addEventListener('click', () => {
     if (talentSpent() <= 0) { toast('還沒有點亮任何天賦'); return; }
-    askBox({ title: '免費洗點？', text: '點亮的天賦全部退回資料晶片（已揭開的格子還看得到）。', ok: '洗點' }, () => {
-      const back = resetTalents();
+    const p = washPrice(), tk = washTicket();
+    if (!tk && p > 0 && META.shards + talentSpent() < p) { toast('資料晶片不夠'); return; }
+    const cost = p <= 0 ? `這是第 ${(META.washN || 0) + 1} 次，前 ${TAL_WASH.free} 次免費。` : tk ? '這次用掉 1 張洗盤券。' : `這次洗點要 ${p} 晶片。`;
+    askBox({ title: p <= 0 ? '免費洗點？' : '洗點？', text: `點亮的天賦全部退回資料晶片（已揭開的格子還看得到）。${cost}`, ok: '洗點' }, () => {
+      const r = washTalents();
+      if (!r) { toast('資料晶片不夠'); return; }
       TV.sel = null;
-      toast(`${iconHTML('ic_shard', '💎')} 退回 ${back}`);
+      toast(`${iconHTML('ic_shard', '💎')} 退回 ${r.back}${r.p ? `，洗點費 −${r.p}` : r.tk ? '，用掉 1 張洗盤券' : ''}`);
       renderTalents();
     });
   });
@@ -865,7 +892,7 @@ function renderTalents() {
   talEl('talShards').textContent = META.shards;
   talEl('talCount').textContent = `點亮 ${talCount()} / 上限 ${talCap()}`;
   talEl('talCount').classList.toggle('full', talFull());
-  talEl('btnTalReset').innerHTML = '免費洗點';
+  talEl('btnTalReset').innerHTML = washLabel(); // 工單42
   const r = talCv.getBoundingClientRect(), sc = r.width / TV.W || 1;
   TV.H = Math.max(300, Math.round(r.height / sc)) || 560;
   renderTalCard();

@@ -219,6 +219,10 @@ function newGame(startWave = 1) {
     dmgWave: { el: {} }, dmgLast: { el: {} }, dmgRun: { el: {} }, dmgMeta: {}, // 工單20：輸出統計
     hk: { c: 0, z: 0, b: 0 }, hist: [], recentDead: [],                     // 工單20：三個按鍵、歐西里斯
   };
+  if (startWave > CHAPTER_N * CHAPTER_WAVES) { // 工單42（平衡單12 #7）：冥界開局送本局加成，補前 60 波的三選一
+    G.bonus.dmg += HELL.startBonus.dmg; G.bonus.rate += HELL.startBonus.rate;
+    G.gains.atk = HELL.startBonus.dmg; G.gains.rate = HELL.startBonus.rate;
+  }
   const R0 = packRect(packStep());
   G.items.push(makeItem('drone', 1, R0.x, R0.y + 1));
   rollShop();
@@ -561,7 +565,7 @@ function rollOne() {
   const first = Math.random() < SHOP_ODDS.atkShare ? ATK_IDS : BUF_IDS;
   const id = pickWeighted(first, G.wave, shopWeight) || pickWeighted(first === ATK_IDS ? BUF_IDS : ATK_IDS, G.wave, shopWeight); // 工單30：那一類全部是 0 就換另一類
   if (!id) return null; // 兩類都抽不到：這格空著
-  const odds = tierOdds(G.wave, tal('tierLuck')); // 工單15：1～5 階基本機率表，天賦 tierLuck 可調高高階
+  const odds = shopOdds(); // 工單15：1～5 階基本機率表，天賦 tierLuck 可調高高階；工單42：冥界開局那一波用 HELL.startTierOdds
   let r = Math.random(), tier = 1;
   for (let t = 0; t < odds.length; t++) { if (r < odds[t]) { tier = t + 1; break; } r -= odds[t]; }
   const edge = rollEdge(id); // 工單22：點了編譯系統，武器有機率帶色邊
@@ -639,7 +643,10 @@ function buy(i) {
 // 刷新價錢；跳關開局的那一波固定 1 金（讓起始金幣花得出去）
 function rerollPrice() { return Math.max(0, (G.startWave > 1 && G.wave === G.startWave ? 1 : ECON.rerollCost(G.rerolls)) - tal('rerollCut')); } // 天賦「商店刷新 II」便宜 1 算力
 // 工單14：刷新要先點「商店刷新 I」（每波 3 次），「商店刷新 II」再 +3 次
-function rerollMax() { return tal('rerollUnlock') + tal('rerollMax'); }
+function rerollMax() { return tal('rerollUnlock') + tal('rerollMax') + (hellStart() ? HELL.startRerollBonus : 0); } // 工單42：冥界開局那一波多 24 次
+// 工單42（平衡單12 #7）：冥界開局那一波（第 61 波）
+function hellStart() { return !!G && G.startWave > CHAPTER_N * CHAPTER_WAVES && G.wave === G.startWave; }
+function shopOdds() { return hellStart() ? HELL.startTierOdds.slice() : tierOdds(G.wave, tal('tierLuck')); }
 function reroll() {
   if (G.phase !== 'shop') return;
   if (!tal('rerollUnlock')) { toast('要先點天賦「商店刷新 I」'); return; }
@@ -833,6 +840,7 @@ function monHp(type, w) {
   const d = MONSTERS[type], c = bossChapter(w);
   let hp = d.hp * hpScale(w);
   if (d.boss) hp *= (META.bossNew || []).includes(c) ? FORMULA.bossRepeat : FORMULA.bossFirst[c];
+  if (w > CHAPTER_N * CHAPTER_WAVES) hp *= HELL.hpMul; // 工單42：無盡血量係數
   const cut = tal(`bossHpCut_${c}`);
   if (cut && (d.boss || d.ch === c || c === 1)) hp *= Math.max(0.1, 1 - cut); // 第 1 章的「同章新怪」就是甲蟲、胡狼、木乃伊
   return Math.max(1, Math.round(hp));
@@ -4215,7 +4223,7 @@ $('btnWipe').addEventListener('click', () => {
 function showOdds() {
   if (G.paused) return;
   hideTip();
-  const odds = tierOdds(G.wave, tal('tierLuck')); // 工單15：1～5 階基本機率表，天賦 tierLuck 可調高高階
+  const odds = shopOdds(); // 工單15：1～5 階基本機率表，天賦 tierLuck 可調高高階；工單42：冥界開局那一波用 HELL.startTierOdds
   let h = `<div class="odds-title">第${G.wave}波 商店</div><div class="odds-tiers">`;
   odds.forEach((p, i) => {
     h += `<div class="odds-tier${p > 0 ? '' : ' zero'}${G.oddsTier === i + 1 ? ' on' : ''}" data-t="${i + 1}"><span class="tb t${i + 1}">${i + 1}</span>${(p * 100).toFixed(p > 0 && p < 0.1 ? 1 : 0)}%</div>`;

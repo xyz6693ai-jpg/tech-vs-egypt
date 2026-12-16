@@ -29,7 +29,7 @@ const ITEMS = {
   },
   laser: {
     kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
-    dmg: tierVals(30), every: 2.2, band: 26,
+    dmg: tierVals(19), every: 2.2, band: 26,
     style: '貫穿', note: '一道光貫穿整排，那一排的怪全部打到',
   },
   tesla: {
@@ -39,18 +39,18 @@ const ITEMS = {
   },
   mortar: {
     kind: 'atk', name: '迫擊砲', short: '迫擊砲', fire: 'shell', shape: ['XX', 'XX'], price: 8, color: '#18a3b8', range: 'ranged', area: 'area',
-    dmg: tierVals(22), every: 2.4, radius: [46, 50, 54, 58, 62], born: 'fire',
+    dmg: tierVals(28), every: 2.4, radius: [46, 50, 54, 58, 62], born: 'fire',
     style: '範圍爆炸', note: '砲彈落地爆炸，炸到一圈的怪',
   },
   // ---- 工單05 新武器 ----
   swarm: {
     kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(5), every: 1.0, count: 3, born: 'poison',
+    dmg: tierVals(9), every: 1.0, count: 3, born: 'poison',
     style: '分頭追打', note: '一次放出 3 架小無人機，各打不同的怪',
   },
   frost: {
     kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'single', from: 6,
-    dmg: tierVals(4), every: 0.8, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性
+    dmg: tierVals(9), every: 0.8, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性
     style: '減速', note: '打到的怪變慢 2 秒，傷害低；天生冰屬性',
   },
   sonic: {
@@ -59,13 +59,13 @@ const ITEMS = {
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
-    kind: 'atk', name: '電漿鑽頭', short: '鑽頭', fire: 'drill', shape: ['X', 'X', 'X'], price: 9, color: '#4a7bd9', range: 'melee', area: 'single', from: 6,
+    kind: 'atk', name: '電漿鑽頭', short: '鑽頭', fire: 'drill', shape: ['X', 'X', 'X'], price: 9, color: '#4a7bd9', range: 'melee', area: 'area', from: 6,
     dmg: tierVals(3), every: 0.3, ramp: 0.2, rampMax: 3, band: 22, boltSpd: 460, rampReset: 1, // band：鑽多寬；boltSpd：鑽飛多快；rampReset：幾秒沒被鑽到就重算
     style: '穿透', note: '射出一根電漿鑽直直往前衝，一路穿過整排怪、每隻都打到；同一隻一直被鑽，傷害越來越高（最多 3 倍）',
   },
   sat: {
     kind: 'atk', name: '衛星光炮', short: '衛星', fire: 'sky', shape: ['XXX', '.X.'], price: 11, color: '#2b5fa8', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(40), every: 6.5, sweepEvery: 5, // sweepEvery：每打幾次換一次 A98-1 橫掃（工單13 補做，數字之後交平衡）
+    dmg: tierVals(40), every: 5.0, sweepEvery: 5, // sweepEvery：每打幾次換一次 A98-1 橫掃（工單13 補做，數字之後交平衡）
     style: '全場轟擊', note: '冷卻很長，從天上打一道光，全場的怪一起扣血',
   },
   // 加強類：每升一階都比「兩件低一階」加起來多

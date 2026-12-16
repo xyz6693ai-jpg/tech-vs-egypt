@@ -1,7 +1,7 @@
 /* 金字塔駭客 天賦盤資料（工單28）。這份是 talentlab.html「存成遊戲資料」匯出的，整段貼回來就換盤面。
  * 效果數字和價錢不在這裡：照數字規矩留在 js/balance.js 的 TALENT_ROWS（這裡只放路線、大小、位置，和工具上改的字、新加的格子）。
  */
-window.TALENT_DATA = {"game":"金字塔駭客","ringCost":[0,10,40,160,640,2560,10240],
+window.TALENT_DATA = {"game":"金字塔駭客","ringCost":[0,10,40,160,640,5120,20480],
 "routes":[
 {"id":"core","name":"核心","color":"#f3ead7","icon":"ti_atk","dir":null},
 {"id":"base","name":"基礎","color":"#cfc6e6","icon":"ti_atk","dir":null},
