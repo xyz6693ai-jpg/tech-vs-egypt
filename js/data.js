@@ -199,12 +199,47 @@ function elemHas(txt) { ELEM_WORD_RE.lastIndex = 0; return ELEM_WORD_RE.test(Str
 // 畫布：跟 fillText 一樣用（照目前的 textAlign 對齊），屬性字換成屬性色
 function elemFillText(c, txt, x, y, col) {
   if (col) c.fillStyle = col;
-  if (!elemHas(txt)) { c.fillText(txt, x, y); return; }
-  const segs = elemSplit(txt), base = c.fillStyle, al = c.textAlign, w = c.measureText(String(txt)).width;
+  const rich = richHas(txt);
+  if (!rich && !elemHas(txt)) { c.fillText(txt, x, y); return; }
+  const segs = rich ? richSegs(txt) : elemSplit(txt), base = c.fillStyle, al = c.textAlign, w = c.measureText(richPlain(txt)).width;
   let px = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
   c.textAlign = 'left';
   for (const sg of segs) { c.fillStyle = sg.col || base; c.fillText(sg.t, px, y); px += c.measureText(sg.t).width; }
   c.textAlign = al; c.fillStyle = base;
+}
+/* ---- 工單40：重點上色的共用寫法（王招教學框、放招時上方提示條都用；以後新文字直接套）----
+   在字裡用大括號包住要上色的部分：
+     {動:要做的動作}  → 青色      例：{動:連點}把鎖鏈扯回來
+     {敗:失敗會怎樣}  → 紅色      例：最強的兩把{敗:被沒收 8 秒}
+     {數:數字}        → 黃色（一般不用寫：有標記的句子裡「數字＋秒／次／%」自動變黃色）
+   屬性字（火冰毒雷詛咒）一樣自動用屬性色。
+   畫布上用 elemFillText（王招的框都已經走這條）；網頁上用 richHTML(字) 換成 HTML */
+const RICH_COL = { 動: '#4af0ff', 敗: '#ff5a5a', 數: '#ffd34d' };
+const RICH_RE = /\{(動|敗|數):([^{}]*)\}/g;
+const RICH_NUM_RE = /\d+(?:\.\d+)?\s?(?:秒|次|%|％|°)/g;
+function richHas(txt) { RICH_RE.lastIndex = 0; return RICH_RE.test(String(txt)); }
+function richPlain(txt) { return String(txt).replace(RICH_RE, '$2'); }
+// 切成 [{ t, col }]：先看大括號標記，再把數字變黃、屬性字變屬性色
+function richSegs(txt) {
+  const chunks = []; let last = 0; txt = String(txt);
+  RICH_RE.lastIndex = 0;
+  for (let m; (m = RICH_RE.exec(txt));) {
+    if (m.index > last) chunks.push({ t: txt.slice(last, m.index), col: null });
+    chunks.push({ t: m[2], col: RICH_COL[m[1]] }); last = m.index + m[0].length;
+  }
+  if (last < txt.length) chunks.push({ t: txt.slice(last), col: null });
+  const out = [];
+  for (const ch of chunks) {
+    let i = 0; RICH_NUM_RE.lastIndex = 0;
+    const put = t => { for (const e of elemSplit(t)) if (e.t) out.push({ t: e.t, col: e.col || ch.col }); };
+    for (let m; (m = RICH_NUM_RE.exec(ch.t));) { put(ch.t.slice(i, m.index)); out.push({ t: m[0], col: RICH_COL.數 }); i = m.index + m[0].length; }
+    put(ch.t.slice(i));
+  }
+  return out;
+}
+function richHTML(txt) {
+  const esc = t => t.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  return richSegs(txt).map(sg => sg.col ? `<span class="ec" style="color:${sg.col}">${esc(sg.t)}</span>` : esc(sg.t)).join('');
 }
 // 網頁：把 root 裡面的字找出來上色（包一層 <span class="ec">）
 const ELEM_SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'OPTION', 'CANVAS', 'TITLE']);

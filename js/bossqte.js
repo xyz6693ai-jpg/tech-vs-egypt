@@ -94,6 +94,26 @@ function qteResetAll() {
 }
 
 /* ---------------- 每隻王：放招時擺好、破解手勢、懲罰、畫 ---------------- */
+/* 工單40：12 招的教學句（每招兩行：第一行做什麼、第二行失敗會怎樣）。數字從 BOSS_QTE 表帶進來，不寫死。
+   上色寫法：{動:要做的動作} 青色、{敗:失敗會怎樣} 紅色，數字＋秒／次／% 自動黃色、屬性字屬性色（data.js 的 richSegs） */
+const qPct = v => `${Math.round(v * 100)}%`;
+const QTE_TEACH = {
+  1: S => ['沿箭頭{動:劃斷兩條繃帶}', `不劃也會自己鬆開，但這段時間{敗:全部停火}`],
+  2: S => ['把天秤要的東西{動:拖上空盤}，拖錯倒數變快', `失敗：一把武器{敗:掉一階 ${S.pen} 秒}`],
+  3: S => [`{動:點掉 ${S.n} 隻亂跑的聖甲蟲}`, '失敗：武器被{敗:滾到別格}'],
+  4: S => ['在沙上{動:來回擦}', `失敗：沙硬化，{敗:再停火 ${S.pen} 秒}`],
+  5: S => ['{動:連點}把鎖鏈扯回來', `失敗：最強的 ${S.n} 把{敗:被沒收 ${S.pen} 秒}`],
+  6: S => [`把安卡{動:塗滿 ${qPct(S.need)}}`, `失敗：最強的那把{敗:死 ${S.pen} 秒}`],
+  7: S => ['把月亮{動:拖去遮形狀一樣的太陽}', `失敗：過熱蔓延，{敗:停火 ${S.pen} 秒}`],
+  8: S => ['{動:點頭是圓的、有眼睛的}真羽毛，點錯扣時間', `失敗：{敗:亂瞄準 ${S.pen} 秒}`],
+  9: S => [`{動:長按拉桿 ${S.hold} 秒}，放手會掉回去`, `拖越久水淹越高，被淹的{敗:攻速減半 ${S.pen} 秒}`],
+  10: S => ['先{動:點相同的}，規則改了就{動:點不同的}', `失敗：全部武器變成{敗:王抗的屬性 ${S.pen} 秒}`],
+  11: S => ['從蛇尾{動:一筆劃到蛇頭}', `失敗：最強的那把{敗:被吞 ${S.pen} 秒}`],
+  12: S => [`指針進金色區時{動:點}，要{動:連中 ${S.hits} 次}`, `失敗：王的血{敗:倒回 ${S.back} 秒前}`],
+};
+const QTE_TEACH_CUT = '看到掃描框{動:縮到底那一下按 Ctrl+C}就能打斷這招'; // 第一次遇到王招時多教這一句
+function qteTeach(ch) { const f = QTE_TEACH[ch], S = BOSS_QTE[ch]; return f && S ? f(S) : [S ? S.say : '']; }
+
 const QTE_KIT = {
   // 1. 木乃伊王｜裹布封印：X 形繃帶封住背包（全部武器停火），沿箭頭一筆劃到底，兩條都劃斷才復火
   1: {
@@ -574,7 +594,7 @@ const QTE_KIT = {
       return `真名被改寫：${ws.length} 把武器變成${ELEMS[el].name}屬性 ${S.pen} 秒（托特抗${ELEMS[el].name}）`;
     },
     barCol(q) { return q.stage === 2 ? '#ff7ad9' : null; },
-    say(q) { return q.stage === 2 ? '規則改了：點跟真名不一樣的！' : '點跟真名一樣的'; },
+    say(q) { return q.stage === 2 ? '規則改了：{動:點跟真名不一樣的}！' : '{動:點跟真名一樣的}'; }, // 工單40：重點上色
     card(g) { const x0 = g.x + g.w + 6, w = STAGE_W - x0 - 6; return w >= 70 ? { x: x0 + w / 2, y: g.o.y + 48, w: Math.min(w, 110), h: 96 } : { x: g.o.x + g.o.w / 2, y: g.o.y - 26, w: 120, h: 44 }; },
     demo(q, u, g) { const f = q.tiles.find(f => !f.done && this.good(q, f)) || q.tiles[0]; return qCellPt(f.x, f.y, g); },
     draw(c, q, g, t) {
@@ -907,7 +927,7 @@ function bossQteTick(dt) {
   if (Q.phase === 'scan') { if (Q.e >= R.scan + R.grace) { G.qteStat = G.qteStat || { cast: 0, won: 0, lost: 0, cut: 0 }; G.qteStat.cast++; qteCast(); } return 1; }
   if (G.qte && QTE_KIT[Q.ch].tick && Q.phase !== 'alert') QTE_KIT[Q.ch].tick(Q.q, dt, g);
   if (Q.phase === 'alert') {
-    if (Q.e >= R.alert) { if (!(META.qteSeen && META.qteSeen[Q.ch])) { Q.phase = 'teach'; Q.e = 0; } else qteActivate(); }
+    if (Q.e >= R.alert) { if (!(META.qteSeen && META.qteSeen[Q.ch])) { Q.phase = 'teach'; Q.e = 0; Q.firstEver = !META.qteSeen || !Object.keys(META.qteSeen).length; } else qteActivate(); }
     return Q.e < R.slowT ? R.slowK : 1;
   }
   if (Q.phase === 'teach') { if (Q.e >= R.demo + 0.5) qteActivate(); return 0; }
@@ -969,12 +989,14 @@ function bossQteDraw() {
       K.draw(c, Q.q, g, Q.e + t);
       if (Q.phase === 'alert') { F.alert(c, STAGE_W, STAGE_H, Q.e); if (G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.bang(c, b.x, b.top - 30, Q.e); } }
       const teach = Q.phase === 'teach', by = Math.max(4, g.y - 62);
-      const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : Q.S.say, bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
+      const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
+            bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
       F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? Q.S.limit : Q.left, Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
       if (Q.rate > 1) F.txt(c, `倒數 ×${Q.rate.toFixed(1)}`, STAGE_W - 70, by + 60, 12, '#ff9a8a', 'center', 3);
       if (teach) {
-        const ty = Math.max(46, by - 96);
-        F.teach(c, 20, ty, STAGE_W - 40, 80, `${Q.S.name}（${CHAPTERS[Q.ch] ? CHAPTERS[Q.ch].name : ''}）`, Q.S.say, t);
+        const lines = qteTeach(Q.ch).slice(); if (Q.firstEver) lines.push(QTE_TEACH_CUT); // 工單40：兩行（做什麼／失敗會怎樣），第一次遇到王招多一行 Ctrl+C
+        const th = 44 + lines.length * (F.P.teach.lineGap || 27), ty = Math.max(46, by - th - 14);
+        F.teach(c, 16, ty, STAGE_W - 32, th, `${Q.S.name}（${CHAPTERS[Q.ch] ? CHAPTERS[Q.ch].name : ''}）`, lines, t);
         const u = Math.max(0, Math.min(1, (Q.e - 0.2) / (R.demo - 0.4)));
         if (Q.e < R.demo) { const p = K.demo(Q.q, u, g); F.hand(c, p.x, p.y, Q.e > 0.2); } // 示範一次，手指消失才開始倒數
       }
@@ -984,7 +1006,7 @@ function bossQteDraw() {
   if (E) {
     if (E.kind === 'won') F.success(c, g.o.x + g.o.w / 2, g.o.y + g.o.h / 2, E.e);
     if (E.kind === 'cut' && G.monsters.includes(E.m)) { const b = qBossPt(E.m); F.error(c, b.x, b.top - 34, E.e); }
-    if (E.kind === 'lost' && E.e < 1.6) { c.save(); c.globalAlpha = Math.min(1, (1.6 - E.e) * 3); F.bar(c, 8, Math.max(4, g.y - 62), STAGE_W - 16, '✕', '破解失敗', E.msg, 0, 1, '#ffb295', t, '#ffd0c4'); c.restore(); }
+    if (E.kind === 'lost' && E.e < 1.6) { c.save(); c.globalAlpha = Math.min(1, (1.6 - E.e) * 3); F.bar(c, 8, Math.max(4, g.y - 62), STAGE_W - 16, '✕', '破解失敗', `{敗:${E.msg}}`, 0, 1, '#ffb295', t, '#ffd0c4'); c.restore(); } // 工單40：失敗那句紅色、數字黃色
   }
   if (G.qteBonus > 0) {
     const x = g.x + 6, y = g.y + 4, s = `全武器 +${Math.round(QR().bonus * 100)}%　${G.qteBonus.toFixed(1)}s`;

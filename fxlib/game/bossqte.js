@@ -15,7 +15,7 @@
     scan: { col: '#4af0ff', hot: '#ff4d6a', from: 2.4, w: 3, corner: 0.32, label: '駭客・掃描鎖定', key: 'Ctrl+C' }, // 框從 r×from 縮到 r
     error: { t: 0.9, w: 168, h: 74, col: '#ff4d6a', glitch: 5, title: 'ERROR 0x7A3F', text: '王招中斷・存取被拒' },
     alert: { t: 0.55, edge: 46, col: '255,40,40', size: 66 },
-    teach: { col: '#4af0ff', bg: 'rgba(6,20,36,.93)', tag: '教學' },
+    teach: { col: '#4af0ff', bg: 'rgba(6,20,36,.93)', tag: '教學', lineSize: 17, lineGap: 27 }, // 工單40：教學句字大小、行距
     success: { t: 0.85, col: '#ffcf62', ray: '#ffde76', size: 40 },
     hand: { size: 34 },
     bar: { bg: 'rgba(6,18,30,.92)', edge: '#946633', gold: '#ffcf62', red: '#ff514e', mint: '#64ffe0' },
@@ -23,7 +23,7 @@
   const rr = (c, x, y, w, h, r) => { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); };
   const txt = (c, s, x, y, size, col, align = 'center', stroke = 4, weight = 900) => {
     c.font = `${weight} ${size}px -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`; c.textAlign = align; c.textBaseline = 'middle';
-    if (stroke) { c.lineWidth = stroke; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineJoin = 'round'; c.strokeText(s, x, y); }
+    if (stroke) { c.lineWidth = stroke; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineJoin = 'round'; c.strokeText(typeof richPlain === 'function' ? richPlain(s) : s, x, y); } // 工單40：{動:…} 這種標記不畫出來
     if (typeof elemFillText === 'function') elemFillText(c, s, x, y, col); else { c.fillStyle = col; c.fillText(s, x, y); } // 工單39：屬性字上色
   };
   // f：0＝剛開始（框最大）→1＝縮到底（該按 Ctrl+C）；超過 1 一點點＝寬容時間
@@ -95,7 +95,13 @@
     c.shadowColor = col; c.shadowBlur = 10; c.strokeStyle = col; c.lineWidth = 2; c.stroke(); c.shadowBlur = 0;
     rr(c, x + 8, y - 9, 46, 18, 4); c.fillStyle = col; c.fill(); txt(c, T.tag, x + 31, y, 12, '#041722', 'center', 0, 900); // 左上角小標籤
     txt(c, title, x + w / 2, y + 22, 16, col, 'center', 3);
-    txt(c, line, x + w / 2, y + h - 22, 15, '#fff', 'center', 3, 800);
+    // 工單40：line 可以是好幾行（陣列）；字 17 點、行距 27，太長就縮到放得下（最小 13）
+    const L = Array.isArray(line) ? line : [line], T0 = T.lineSize || 17, gap = T.lineGap || 27, y0 = y + 50;
+    L.forEach((s, i) => {
+      let fs = T0; const plain = typeof richPlain === 'function' ? richPlain(s) : s;
+      for (; fs > 13; fs -= 0.5) { c.font = `800 ${fs}px -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`; if (c.measureText(plain).width <= w - 20) break; }
+      txt(c, s, x + w / 2, y0 + i * gap, fs, '#fff', 'center', 3, 800);
+    });
     c.restore();
   }
   // 手指：指尖在 (x,y)，手在下面右邊，不擋住要看的東西
