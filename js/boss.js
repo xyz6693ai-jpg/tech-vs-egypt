@@ -327,7 +327,7 @@ function drawBossFx(c) {
     const need = gm.maxHp * BOSS_SKILL[12].format.breakPct, got = Math.min(1, gm.charge.dealt / need);
     c.font = `800 12px -apple-system, sans-serif`; c.lineWidth = 3;
     const tx = `打掉 ${Math.round(got * 100)}% / 100% 中斷`;
-    c.strokeText(tx, FIELD_W / 2, 136); c.fillStyle = '#ffd0d6'; c.fillText(tx, FIELD_W / 2, 136);
+    c.strokeText(tx, FIELD_W / 2, 136); elemFillText(c, tx, FIELD_W / 2, 136, '#ffd0d6');
     c.restore();
   }
 }
@@ -418,7 +418,7 @@ function drawBossOne(c, m) {
     roundRect(c, bx, by, w, h, 7); c.fill(); c.stroke();
     c.beginPath(); c.moveTo(bx + w, by + 8); c.lineTo(bx + w + 8, by + 13); c.lineTo(bx + w, by + 18); c.closePath(); c.fillStyle = 'rgba(16,10,24,.92)'; c.fill();
     c.fillStyle = '#fff4c8'; c.textAlign = 'left';
-    lines.forEach((l, i) => c.fillText(l, bx + 8, by + 17 + i * lh));
+    lines.forEach((l, i) => elemFillText(c, l, bx + 8, by + 17 + i * lh)); // 工單39：屬性字上色
   }
   c.restore();
 }
@@ -509,7 +509,7 @@ function drawWeaponOff(c, p) {
   c.beginPath(); c.moveTo(p.x - s * 0.4, p.y - s * 0.75); c.lineTo(p.x + s * 0.4, p.y + s * 0.05); c.moveTo(p.x + s * 0.4, p.y - s * 0.75); c.lineTo(p.x - s * 0.4, p.y + s * 0.05); c.stroke();
   c.font = `900 11px ${FONT_NUM}`; c.textAlign = 'center'; c.lineWidth = 3; c.strokeStyle = '#000';
   const tx = w.offT > 99 ? (w.offLabel || '') : `${w.offT.toFixed(1)}`; // 工單36：王招封印、沙埋不顯示秒數（解開才復火）
-  c.strokeText(tx, p.x, p.y - s * 0.35 + 4); c.fillStyle = '#fff'; c.fillText(tx, p.x, p.y - s * 0.35 + 4);
+  c.strokeText(tx, p.x, p.y - s * 0.35 + 4); elemFillText(c, tx, p.x, p.y - s * 0.35 + 4, '#fff');
   c.restore();
 }
 // 鎖鏈：格子對角兩條，一節一節的環

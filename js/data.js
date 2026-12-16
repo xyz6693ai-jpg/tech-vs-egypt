@@ -173,6 +173,71 @@ const ELEMS = {
   curse:  { name: '詛咒', color: '#c06bff' },
 };
 const ELEM_KEYS = Object.keys(ELEMS);
+
+/* ---- 工單39：屬性字上色（決定總表 12/16）----
+   遊戲裡寫到「火、冰、毒、雷、詛咒」的字，一律用那個屬性的顏色（ELEMS 的 color，跟色邊、攻擊特效同一組）。
+   共用方法，新文字不用另外寫：
+   - 網頁上的字：elemAutoColor(根元素) 會一直看著那一塊，有新字出現就自動上色（遊戲一開就看著整個畫面）
+   - 畫布上的字：elemFillText(c, 字, x, y, 原本顏色) 代替 fillText（王招框、戰場上跳的字都改用這個）
+   不是屬性意思的詞不上色：雷射、雷達、防火牆、停火、開火、火力、火把、復火、怒火、砲火、病毒 */
+const ELEM_WORD_RE = /(?<![防停開復怒砲病隊])(詛咒|火|冰|毒|雷)(?![射達力把牆])/g;
+const ELEM_BY_WORD = {};
+for (const k of ELEM_KEYS) ELEM_BY_WORD[ELEMS[k].name] = k;
+function elemWordColor(w) { const k = ELEM_BY_WORD[w]; return k ? ELEMS[k].color : null; }
+// 把一句話切成一段一段：[{ t: 字, col: 屬性色或 null }]
+function elemSplit(txt) {
+  const out = []; let last = 0; txt = String(txt);
+  ELEM_WORD_RE.lastIndex = 0;
+  for (let m; (m = ELEM_WORD_RE.exec(txt));) {
+    if (m.index > last) out.push({ t: txt.slice(last, m.index), col: null });
+    out.push({ t: m[0], col: elemWordColor(m[0]) }); last = m.index + m[0].length;
+  }
+  if (last < txt.length) out.push({ t: txt.slice(last), col: null });
+  return out;
+}
+function elemHas(txt) { ELEM_WORD_RE.lastIndex = 0; return ELEM_WORD_RE.test(String(txt)); }
+// 畫布：跟 fillText 一樣用（照目前的 textAlign 對齊），屬性字換成屬性色
+function elemFillText(c, txt, x, y, col) {
+  if (col) c.fillStyle = col;
+  if (!elemHas(txt)) { c.fillText(txt, x, y); return; }
+  const segs = elemSplit(txt), base = c.fillStyle, al = c.textAlign, w = c.measureText(String(txt)).width;
+  let px = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
+  c.textAlign = 'left';
+  for (const sg of segs) { c.fillStyle = sg.col || base; c.fillText(sg.t, px, y); px += c.measureText(sg.t).width; }
+  c.textAlign = al; c.fillStyle = base;
+}
+// 網頁：把 root 裡面的字找出來上色（包一層 <span class="ec">）
+const ELEM_SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'INPUT', 'OPTION', 'CANVAS', 'TITLE']);
+function elemColorNode(root) {
+  if (!root) return;
+  if (root.nodeType === 3) { elemWrapText(root); return; }
+  if (root.nodeType !== 1 || ELEM_SKIP.has(root.tagName) || (root.classList && (root.classList.contains('ec') || root.classList.contains('no-ec')))) return;
+  const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), list = [];
+  for (let n; (n = tw.nextNode());) if (elemHas(n.nodeValue)) list.push(n);
+  for (const n of list) elemWrapText(n);
+}
+function elemWrapText(n) {
+  const p = n.parentNode;
+  if (!p || !elemHas(n.nodeValue)) return;
+  for (let e = p; e && e.nodeType === 1; e = e.parentNode) { if (ELEM_SKIP.has(e.tagName) || (e.classList && (e.classList.contains('ec') || e.classList.contains('no-ec')))) return; }
+  const f = document.createDocumentFragment();
+  for (const sg of elemSplit(n.nodeValue)) {
+    if (!sg.col) { f.appendChild(document.createTextNode(sg.t)); continue; }
+    const sp = document.createElement('span'); sp.className = 'ec'; sp.style.color = sg.col; sp.textContent = sg.t; f.appendChild(sp);
+  }
+  p.replaceChild(f, n);
+}
+// 一直看著 root：有新字（說明框、提示、王的抗性……）出現就自動上色
+function elemAutoColor(root) {
+  if (!root || typeof MutationObserver === 'undefined') return;
+  elemColorNode(root);
+  new MutationObserver(ms => {
+    for (const m of ms) {
+      if (m.type === 'characterData') elemWrapText(m.target);
+      else for (const n of m.addedNodes) elemColorNode(n);
+    }
+  }).observe(root, { childList: true, subtree: true, characterData: true });
+}
 // 工單15：基本效果（開局就有）的數字在 balance.js 的 FORMULA.elemBase
 const ELEM_RULE = {
   burnTime: FORMULA.elemBase.burnTime, slowTime: FORMULA.elemBase.slowTime, freezeTime: 0.7,
@@ -208,8 +273,9 @@ const BAL = {
   lane: [134, 196],     // 怪物走的那條路（上緣、下緣），首領走在 bossLane
   bossLane: 160,
 };
-// 戰鬥中戰場放大：商店時戰場 210 高，戰鬥中 404 高（收起商店和按鈕空出來的地方）
-const FIELD_GROW = 194;
+// 戰鬥中戰場放大多少（工單25 是 194：商店 210 高、戰鬥 404 高）
+// 工單39：改 0。打仗和商店的控制台一樣高、一樣排法，切換時整塊不跳（戰場一直 210 高）
+const FIELD_GROW = 0;
 
 // 價錢（工單14 公式總表）：買價 = 基礎價 × 1.25 × 2^(階−1)（四捨五入）；賣價 = max(1, floor(買價 ÷ 2))
 // 工單20（平衡單07）：階級價格倍率 TIER_PRICE [1/2/4/7.5/12]；賣價退三成，天賦 SELL 每格 +5%，最高五成

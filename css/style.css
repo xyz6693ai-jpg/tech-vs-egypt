@@ -174,7 +174,10 @@ body.layout-on .layout-toggle { opacity: 1; background: #ffd34d; color: #000; }
 .card canvas { pointer-events: none; }
 .card .price { position: absolute; right: 6px; bottom: 3px; font-size: 15px; }
 .card-name { position: absolute; left: 6px; top: 3px; font-size: 13px; font-weight: 900; color: #f3ead7; white-space: nowrap; max-width: calc(100% - 10px); overflow: hidden; text-shadow: 0 1px 2px #000; }
-.card canvas { margin-top: 6px; }
+.card canvas { margin-top: 0; position: relative; z-index: 1; } /* 工單39：圖放大撐滿卡片；名字、價錢、鎖頭疊在圖上面，墊深色底不被蓋 */
+.card .card-name, .card .price, .card .card-lock, .card .card-elem { z-index: 3; }
+.card .card-name { padding: 0 4px; border-radius: 6px; background: rgba(6,12,24,.85); text-shadow: 0 1px 2px #000, 0 0 3px #000; }
+.card .price { padding: 0 4px; border-radius: 6px; background: rgba(6,12,24,.62); text-shadow: 0 1px 2px #000; }
 .card.empty { opacity: .25; }
 .card.poor .price { color: #ff6b6b; }
 #btnReroll { padding: 0; }
@@ -572,12 +575,14 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 .keycap.locked small { position: static; color: #ffe0e4; font-size: 10px; margin-top: 2px; }
 .keycap.locked span { display: none; }
 /* 工單25 戰鬥時版面 B：四顆大按鍵直排在右邊（字跟著變大） */
-body.fight-b .hotkeys { flex-direction: column; gap: 8px; }
-body.fight-b .keycap { flex: 1; border-radius: 12px; }
-body.fight-b .keycap b { font-size: 16px; }
-body.fight-b .keycap span { font-size: 12px; margin-top: 3px; }
-body.fight-b .keycap small { font-size: 11px; right: 6px; top: 4px; }
-body.fight-b .dmg-btn { font-size: 17px; border-radius: 12px; }
+/* 工單39：四顆鍵放進控制台右側按鈕區（窄，約 59 寬），字縮小不出框 */
+body.fight-b .hotkeys { flex-direction: column; gap: 7px; }
+body.fight-b .keycap { flex: 1; border-radius: 10px; padding: 2px 1px 3px; }
+body.fight-b .keycap b { font-size: 13px; letter-spacing: 0; }
+body.fight-b #hk_b b { font-size: 10.5px; }
+body.fight-b .keycap span { font-size: 11px; margin-top: 2px; }
+body.fight-b .keycap small { font-size: 10px; right: 3px; top: 2px; }
+body.fight-b .dmg-btn { font-size: 15px; border-radius: 10px; }
 .dmg-btn { z-index: 3; padding: 0; font-size: 13px; font-weight: 900; background: rgba(0,0,0,.5); border: 2px solid rgba(255,211,77,.7); color: #ffd34d; border-radius: 10px; }
 .overlay.dmg { z-index: 60; }
 .dmg-box { width: 352px; max-height: 620px; overflow-y: auto; background: #120f1a; border: 2px solid #ffd34d; border-radius: 16px; padding: 12px 12px 14px; color: #eee; }
@@ -685,7 +690,7 @@ img[data-v]:not([src]) { visibility: hidden; }
 .ver-tag { right: calc(env(safe-area-inset-right) + 2px); bottom: env(safe-area-inset-bottom); }
 .test-on .ver-tag { pointer-events: auto; right: calc(env(safe-area-inset-right) + 48px); }
 /* 工單33：天生屬性武器的商店卡：右上角屬性小圖示、外框屬性色 */
-.card-elem { position: absolute; right: 3px; top: 21px; width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,.55); border: 1.5px solid var(--ec); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
+.card-elem { position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: rgba(0,0,0,.55); border: 1.5px solid var(--ec); display: flex; align-items: center; justify-content: center; z-index: 2; pointer-events: none; }
 .card-elem .ic { width: 14px; height: 14px; }
 .card.born { box-shadow: inset 0 0 0 2px var(--ec); }
 /* 工單35：下方控制台皮膚（底圖＋4 個顏色在 js/art.js CONSOLE_SKINS；這裡只用 --sk-* 變數，換皮膚不用改這裡） */

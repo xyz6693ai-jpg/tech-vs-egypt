@@ -24,7 +24,7 @@
   const txt = (c, s, x, y, size, col, align = 'center', stroke = 4, weight = 900) => {
     c.font = `${weight} ${size}px -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`; c.textAlign = align; c.textBaseline = 'middle';
     if (stroke) { c.lineWidth = stroke; c.strokeStyle = 'rgba(0,0,0,.85)'; c.lineJoin = 'round'; c.strokeText(s, x, y); }
-    c.fillStyle = col; c.fillText(s, x, y);
+    if (typeof elemFillText === 'function') elemFillText(c, s, x, y, col); else { c.fillStyle = col; c.fillText(s, x, y); } // 工單39：屬性字上色
   };
   // f：0＝剛開始（框最大）→1＝縮到底（該按 Ctrl+C）；超過 1 一點點＝寬容時間
   function scan(c, x, y, r, f, t) {

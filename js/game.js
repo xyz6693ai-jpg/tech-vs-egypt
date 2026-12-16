@@ -8,23 +8,24 @@ if (document.fonts && document.fonts.load) { document.fonts.load(`900 20px ${FON
 const STAGE_W = 390, STAGE_H = 732;
 const FIELD_W = 390;
 const FIELD_H0 = 210, FIELD_HMAX = 210 + FIELD_GROW; // 商店時戰場 210 高；戰鬥中放大到 404 高
-const PACK_W = 390, PACK_H = 280;
+const PACK_W = 390, PACK_H = 336, PACK_GRID_H = 280; // 工單39：畫布高一點，上面放一排暫放區（格子大小還是照 280 算）
 let CELL = 44; // 背包一格多大：看背包有幾列自動算（7×6 → 44、7×7 → 37）
 const PLAYER_X = 40;
 const BG_DIM = 0.4; // 背景調暗多少（0.4＝暗 40%）
 const RANGE_X = BAL.rangeX, STOP_X = BAL.stopX;
 // 戰場的高度跟著「放大程度」fk（0＝商店、1＝戰鬥）走：地板線、怪走的路、基地、飛的武器的位置
 let FIELD_H = FIELD_H0, GROUND_Y = 118, LANE_T = 134, LANE_B = 196, PLAYER_Y = 168, FLY_Y = 66, BG_ZOOM = 1;
-let fieldK = 0, fieldP = 0;
+let fieldK = 0, fieldP = 0, fieldG = 0; // fieldG：戰場真的長高多少（0～1；工單39 FIELD_GROW 0 → 一直 0）
 function setGeom(k) {
   fieldK = k;
+  const g = fieldG = k * FIELD_GROW / 194; // 下面這些位置是照戰場長高 194 調的；工單39 戰場不長高 → 跟商店時一樣
   FIELD_H = FIELD_H0 + FIELD_GROW * k;
-  GROUND_Y = 118 + 90 * k;
-  LANE_T = 134 + 110 * k;
-  LANE_B = 196 + 178 * k;
-  PLAYER_Y = 168 + 143 * k;
-  FLY_Y = 114 + 95 * k; // 工單25：商店時無人機那排往下移，不蓋到「下一波」預告框（戰鬥時一樣 209）
-  BG_ZOOM = 1 + 0.35 * k;
+  GROUND_Y = 118 + 90 * g;
+  LANE_T = 134 + 110 * g;
+  LANE_B = 196 + 178 * g;
+  PLAYER_Y = 168 + 143 * g;
+  FLY_Y = 114 + 95 * g; // 工單25：商店時無人機那排往下移，不蓋到「下一波」預告框（戰鬥時一樣 209）
+  BG_ZOOM = 1 + 0.35 * g;
 }
 // 怪物在路上的高低：lane 0～1。畫的時候換成戰場上的 y；算範圍、距離用原本 62 點寬的那條路（戰場放大不影響數值）
 function laneY(lane) { return LANE_T + lane * (LANE_B - LANE_T); }
@@ -83,7 +84,7 @@ try { SETTINGS = Object.assign(SETTINGS, JSON.parse(localStorage.getItem(SET_KEY
 delete SETTINGS.pressure; // 工單08：壓力調整拿掉了
 if (!speedSteps().includes(speedMul)) speedMul = 1;
 function saveSettings() { try { localStorage.setItem(SET_KEY, JSON.stringify(SETTINGS)); } catch (e) { /* 無 */ } }
-function setCellSize() { CELL = Math.floor(Math.min((PACK_W - 16) / PACK_COLS, (PACK_H - 16) / SETTINGS.rows)); }
+function setCellSize() { CELL = Math.floor(Math.min((PACK_W - 16) / PACK_COLS, (PACK_GRID_H - 16) / SETTINGS.rows)); }
 setCellSize();
 
 let G;
@@ -884,7 +885,7 @@ function muzzle(w) {
   return p.fly ? { x: p.x + p.size * 0.35, y: p.y + Math.sin(G.time * 2.4 + w.uid) * 3 } : { x: p.x + p.size * 0.35, y: p.y - p.size * 0.55 };
 }
 // 工單26：主角（駭客）畫多高：商店 84，戰鬥時放大（塔不站戰場了，主角放大一點）
-function heroH() { const H = FXLIB.scene.P.hero; return H.h * (1 + (H.fightK - 1) * fieldK); }
+function heroH() { const H = FXLIB.scene.P.hero; return H.h * (1 + (H.fightK - 1) * fieldG); } // 工單39：戰場不長高，主角也不放大
 /* ---------------- 工單26：塔改成背包格子（挑款頁 A：冷卻畫在戰鬥時縮小的背包格子上） ---------------- */
 function isTower(it) { return ITEMS[it.id].kind === 'atk' && !FLY_WEAPONS.has(it.id) && it.id !== 'dog'; }
 // 那件武器在背包格子上的位置（換成戰場座標；在戰場下面，子彈從下面飛進戰場）
@@ -2589,7 +2590,7 @@ function drawField() {
       c.strokeText('弱點', tx, t.y - t.size * 0.85); c.fillStyle = '#fff'; c.fillText('弱點', tx, t.y - t.size * 0.85); c.restore();
     }
     c.lineWidth = FXLIB.dmg.P.stroke; c.strokeStyle = FXLIB.dmg.P.strokeCol;
-    c.strokeText(txt, tx, t.y); c.fillStyle = t.color; c.fillText(txt, tx, t.y);
+    c.strokeText(txt, tx, t.y); elemFillText(c, txt, tx, t.y, t.color); // 工單39：屬性字上色
     if (ic) { // 碎片、金幣、生命：數字後面放小圖
       const ih = t.size * 1.05, iw = ih * ic.naturalWidth / ic.naturalHeight;
       c.drawImage(ic, tx + c.measureText(txt).width / 2 + 1, t.y - ih * 0.82, iw, ih);
@@ -2635,11 +2636,11 @@ function drawField() {
     c.font = `900 ${fs}px ${FONT_TITLE}`;
     c.textAlign = 'center';
     c.lineWidth = 6; c.strokeStyle = '#000';
-    const by = Math.min(70 + 60 * fieldK, GROUND_Y - 20);
+    const by = Math.min(70 + 60 * fieldG, GROUND_Y - 20);
     const bx = fs < 34 ? FIELD_W / 2 : FIELD_W / 2 + 20;
     c.strokeText(bannerText, bx, by);
     c.fillStyle = G.banner.boss ? '#ff4d6a' : G.banner.gold ? '#ffd34d' : '#fff';
-    c.fillText(bannerText, bx, by);
+    elemFillText(c, bannerText, bx, by); // 工單39：屬性字上色
     if (G.banner.sub) { c.font = `800 16px ${FONT_TITLE}`; c.lineWidth = 4; c.strokeText(G.banner.sub, bx, by + 24); c.fillStyle = '#ffd34d'; c.fillText(G.banner.sub, bx, by + 24); }
     c.restore();
   }
@@ -2721,45 +2722,48 @@ function showNextWave() {
 /* ---------------- 畫背包 ---------------- */
 let drag = null; // { it, offX, offY, px, py, moved, sx, sy }
 
-// 工單15：背包右邊多一排「後備背包」（最多 6 格，放著不上戰場）；格子整個往左挪
-const RES_GAP = 14;
+// 工單15：後備背包（最多 6 格，放著不上戰場）
+// 工單39：從背包右邊那一直欄搬到背包上面，變一橫排（左邊寫「暫放」，右邊 6 格）；背包不用再讓出右邊，整個變大
+const RES_GAP = 10, RES_LABEL = 40, RES_MAX_S = 40; // 暫放排和背包隔多遠、左邊字多寬、一格最大多大
+function resRowH() { return reserveN() > 0 ? resOrigin0().rs + RES_GAP : 0; }
+function resOrigin0() { const w = PACK_COLS * CELL, step = (w - RES_LABEL) / RESERVE.max; return { step, rs: Math.min(RES_MAX_S, Math.floor(step - 4)) }; }
 function gridOrigin() {
-  const { cols, rows } = packSize();
-  const side = reserveN() > 0 ? RES_GAP + CELL : 0; // 工單23：沒有暫放區就不留位置
-  return { gx: Math.round((PACK_W - cols * CELL - side) / 2), gy: Math.round((PACK_H - rows * CELL) / 2) };
+  const { cols, rows } = packSize(), top = resRowH(); // 工單23：沒有暫放區就不留位置
+  return { gx: Math.round((PACK_W - cols * CELL) / 2), gy: Math.round((PACK_H - rows * CELL + top) / 2) };
 }
-function resOrigin() { const { gx, gy } = gridOrigin(); return { rx: gx + PACK_COLS * CELL + RES_GAP, ry: gy, rs: Math.min(CELL, Math.floor((PACK_H - 2 * gy) / RESERVE.max)) }; }
+// rx, ry：第 0 格左上角；step：一格佔多寬；rs：格子多大
+function resOrigin() { const { gx, gy } = gridOrigin(), { step, rs } = resOrigin0(); return { rx: gx + RES_LABEL + (step - rs) / 2, ry: gy - RES_GAP - rs, rs, step, lx: gx }; }
 // 手指在第幾格後備背包（不在就 -1）
 function resSlotAt(p) {
   if (!reserveN()) return -1;
-  const { rx, ry, rs } = resOrigin();
-  if (p.x < rx - 8 || p.x > rx + rs + 8) return -1;
-  const i = Math.floor((p.y - ry) / rs);
+  const { rx, ry, rs, step } = resOrigin();
+  if (p.y < ry - 8 || p.y > ry + rs + 6) return -1;
+  const i = Math.floor((p.x - rx + (step - rs) / 2) / step);
   return i >= 0 && i < RESERVE.max ? i : -1;
 }
 function drawReserve(c, bgOnly) {
-  const { rx, ry, rs } = resOrigin(), n = reserveN();
+  const { rx, ry, rs, step, lx } = resOrigin(), n = reserveN();
   if (!n) return; // 工單23：沒點 I09 整個不出現
   if (!bgOnly) { // 底圖在快取裡：這裡只畫道具（一件佔幾格就畫在連續幾格裡）
     for (const { it, s, k } of resSlots()) {
-      const bx = rx + 3, by = ry + s * rs + 3, bw = rs - 6, bh = k * rs - 6;
+      const bx = rx + s * step + 2, by = ry + 2, bw = (k - 1) * step + rs - 4, bh = rs - 4;
       roundRect(c, bx, by, bw, bh, 7); c.fillStyle = 'rgba(60,50,85,.55)'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.6)'; c.lineWidth = 1.2; c.stroke();
       if (drag && drag.moved && drag.it === it) continue;
-      const u = Math.min(bw / it.w, bh / it.h) * 0.92;
+      const u = Math.min(bw / it.w, bh / it.h) * 0.94;
       drawItem(c, it, bx + (bw - it.w * u) / 2, by + (bh - it.h * u) / 2, u, { selected: G.selected === it.uid, alpha: 0.9 });
     }
     return;
   }
-  roundRect(c, rx - 5, ry - 8, rs + 10, rs * RESERVE.max + 16, 10);
-  c.fillStyle = '#0d0b14'; c.fill(); c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
+  roundRect(c, lx - 2, ry - 4, PACK_COLS * CELL + 4, rs + 8, 9);
+  c.fillStyle = 'rgba(8,14,26,.85)'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.45)'; c.lineWidth = 1.5; c.stroke();
   for (let i = 0; i < RESERVE.max; i++) {
-    const py = ry + i * rs;
-    roundRect(c, rx + 2, py + 2, rs - 4, rs - 4, 7);
-    if (i >= n) { c.fillStyle = '#100d16'; c.fill(); drawLock(c, rx + rs / 2, py + rs / 2, rs * 0.22, 0.3); continue; }
+    const px = rx + i * step;
+    roundRect(c, px + 1, ry + 1, rs - 2, rs - 2, 7);
+    if (i >= n) { c.fillStyle = '#100d16'; c.fill(); drawLock(c, px + rs / 2, ry + rs / 2, rs * 0.22, 0.3); continue; }
     c.fillStyle = '#17131f'; c.fill(); c.strokeStyle = 'rgba(201,185,143,.35)'; c.lineWidth = 1.2; c.setLineDash([3, 3]); c.stroke(); c.setLineDash([]);
   }
-  c.save(); c.font = '700 10px sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(201,185,143,.8)';
-  c.fillText('暫放', rx + rs / 2, ry - 11 < 8 ? ry + rs * RESERVE.max + 18 : ry - 11); c.restore();
+  c.save(); c.font = '900 13px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(232,214,160,.95)';
+  c.fillText('暫', lx + RES_LABEL / 2, ry + rs / 2 - 8); c.fillText('放', lx + RES_LABEL / 2, ry + rs / 2 + 8); c.restore();
 }
 // 把道具從背包或後備背包拿出來
 function takeOut(it) { G.items = G.items.filter(i => i !== it); if (G.reserve) G.reserve = G.reserve.filter(o => o !== it); }
@@ -3505,7 +3509,7 @@ function renderUI() {
     if (G.shopSel === i) card.classList.add('sel');
     const d = ITEMS[o.id];
     const cwMax = (parseFloat(card.style.width) || 110) - 12;
-    const unit = Math.min(30, cwMax / d.w, Math.min(52, (parseFloat(card.style.height) || 84) - 30) / d.h); // 工單35：卡片變矮時圖跟著縮
+    const unit = Math.min((cwMax + 4) / d.w, ((parseFloat(card.style.height) || 84) - 6) / d.h); // 工單39：道具圖放大成卡片主角（撐滿卡片，名字、價錢疊在上面）
     // 卡片上直接寫名字（短名），不用點也看得出是什麼
     const nm = document.createElement('span');
     nm.className = 'card-name';
@@ -4430,5 +4434,6 @@ function simWave(maxSec = 400) {
   return G.phase;
 }
 // 工單25：背包畫出來的範圍（戰鬥時縮小靠左用）
-function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(), side = reserveN() > 0 ? RES_GAP + CELL : 0; return { l: gx - 6, r: gx + cols * CELL + side + 6, t: gy - 6, b: gy + rows * CELL + 6 }; }
+function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(), top = resRowH(); return { l: gx - 3, r: gx + cols * CELL + 3, t: gy - top - 5, b: gy + rows * CELL + 3 }; } // 工單39：暫放在上面
 window.PHK = { get G() { return G; }, packBox, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };
+elemAutoColor(document.body); // 工單39：畫面上所有寫到屬性的字自動上屬性色（方法在 data.js）

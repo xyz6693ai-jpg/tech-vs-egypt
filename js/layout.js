@@ -16,7 +16,7 @@
     dmg:    { x: 306, y: 92, w: 76, h: 28 },   // 工單20：輸出統計按鈕（商店、戰鬥中都在）
     hotkeys: { x: 98, y: 92, w: 204, h: 44 }, // 工單20：三個按鍵（只在戰鬥中出現）
     sync:   { x: 4, y: 48, w: 46, h: 22 },    // 工單22：同頻欄（戰場左上，收起來一色一顆小圖示往下排）
-    pack:   { x: 0, y: 254, w: 390, h: 280 },
+    pack:   { x: 0, y: 254, w: 390, h: PACK_H }, // 工單39：背包畫布高一點（上面多一排暫放）
     rotate: { x: 10, y: 538, w: 64, h: 46 },
     sell:   { x: 80, y: 538, w: 64, h: 46 },
     merge:  { x: 150, y: 538, w: 76, h: 46 },
@@ -31,12 +31,15 @@
   const SK = typeof consoleSkin === 'function' ? consoleSkin() : null;
   const CON = BASE.console;
   const area = f => ({ x: CON.x + f[0] * CON.w, y: CON.y + f[1] * CON.h, w: (f[2] - f[0]) * CON.w, h: (f[3] - f[1]) * CON.h });
+  let KEYS = null; // 工單39：打仗時 Ctrl+C／Ctrl+Z／Backspace／統計 四顆鍵放在右側按鈕區（跟旋轉、出售同一塊）
   if (SK) {
     const S = area(SK.side), pad = 4, gap = 7, bh = 40;
     const bx = S.x + pad, bw = S.w - pad * 2;
     ['rotate', 'sell', 'merge', 'tidy'].forEach((k, i) => { BASE[k] = { x: bx, y: S.y + pad + i * (bh + gap), w: bw, h: bh }; });
     const gy = S.y + pad + 4 * (bh + gap);
     BASE.go = { x: bx, y: gy, w: bw, h: S.y + S.h - pad - gy };
+    const kg = 7, kh = (S.h - pad * 2 - kg * 3) / 4;
+    KEYS = { x: bx, y: S.y + pad, w: bw, kh, gap: kg };
     const B = area(SK.bottom), by = B.y + B.h + SHOP_ROW.dy; // 工單36：鎖定／刷新那排往上移，不壓到主機圖下面那條青色框線（商店卡片矮一點讓位）
     BASE.lockleft = { x: B.x, y: by, w: 80, h: SHOP_ROW.h };
     BASE.reroll = { x: B.x + 86, y: by, w: B.w - 86, h: SHOP_ROW.h };
@@ -53,9 +56,9 @@
   function packFit(box) {
     const b = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390, t: 0, b: 280 };
     const s = Math.min(1, box.w / (b.r - b.l), box.h / (b.b - b.t));
-    return { x: box.x + (box.w - (b.r - b.l) * s) / 2 - b.l * s, y: box.y + (box.h - (b.b - b.t) * s) / 2 - b.t * s, s, w: 390, h: 280 };
+    return { x: box.x + (box.w - (b.r - b.l) * s) / 2 - b.l * s, y: box.y + (box.h - (b.b - b.t) * s) / 2 - b.t * s, s, w: PACK_W, h: PACK_H };
   }
-  function packGridBox(dy) { const A = area(SK.grid), m = 3; return { x: A.x + m, y: A.y + m + (dy || 0), w: A.w - m * 2, h: A.h - m * 2 }; }
+  function packGridBox(dy) { const A = area(SK.grid), m = 2; return { x: A.x + m, y: A.y + m + (dy || 0), w: A.w - m * 2, h: A.h - m * 2 }; } // 工單39：背包撐滿格子區
   function base(k) {
     if (k.startsWith('card')) return cardBase(Number(k.slice(4)));
     if (k === 'pack' && SK) return packFit(packGridBox());
@@ -84,7 +87,7 @@
   }
 
   // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
-  const GROW = 194;
+  const GROW = FIELD_GROW; // 工單39：0（戰場不長高、控制台不往下移）
   const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft'].includes(k);
   // 工單25（pick6 戰鬥時版面 B）：打仗時背包縮小靠左（只能看）；Ctrl+C／Ctrl+Z／Backspace／統計四顆大按鍵直排在右邊（右手單手好按）
   // 買東西時背包回正常大小、按鍵收起來（統計回到右上角）
@@ -100,17 +103,17 @@
         const F = FIGHT_B;
         if (k === 'field') h = p.h + GROW * fk;
         else if (k === 'console') y = p.y + GROW * fk; // 工單35：控制台跟著背包往下移
-        else if (k === 'pack' && SK && !L.pack) { // 工單35：打仗時背包縮小，還是放在控制台格子區裡（右邊讓給四顆大按鍵）
-          const gb = packGridBox(GROW), fb = { x: gb.x, y: gb.y, w: Math.min(gb.w, F.keyX - 6 - gb.x), h: Math.min(gb.h, 732 - 4 - gb.y) }, q = packFit(fb);
-          x = mix(p.x, q.x, fk); y = mix(p.y, q.y, fk); s = mix(p.s, q.s, fk);
-        } else if (k === 'pack') {
+        else if (k === 'pack' && SK) { /* 工單39：打仗時背包跟商店一樣大、一樣位置（不縮小、不跳） */ }
+        else if (k === 'pack') {
           y = p.y + GROW * fk;
           const box = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390 };
           const sb = Math.min(1, F.packW / Math.max(1, box.r - box.l));
           s = mix(p.s, sb, fk); x = mix(p.x, F.packL - box.l * sb, fk);
-        } else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
+        } else if (k === 'hotkeys' && KEYS) { x = KEYS.x; y = KEYS.y; w = KEYS.w; h = KEYS.kh * 3 + KEYS.gap * 2; s = 1; }
+        else if (k === 'dmg' && KEYS) { x = mix(p.x, KEYS.x, fk); y = mix(p.y, KEYS.y + 3 * (KEYS.kh + KEYS.gap), fk); w = mix(p.w, KEYS.w, fk); h = mix(p.h, KEYS.kh, fk); }
+        else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
         else if (k === 'dmg') { x = mix(p.x, F.keyX, fk); y = mix(p.y, F.keyY + 3 * (F.keyH + F.gap), fk); w = mix(p.w, F.keyW, fk); h = mix(p.h, F.keyH, fk); }
-        else if (HIDE_IN_FIGHT(k)) { y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); }
+        else if (HIDE_IN_FIGHT(k)) { if (!SK) y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); } // 工單39：有控制台皮膚時原地淡掉，不往下滑
       }
       if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6)); // 工單20：三個按鍵只在戰鬥中
       el.style.left = `${x}px`;
