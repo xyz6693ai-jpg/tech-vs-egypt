@@ -40,35 +40,74 @@ const testMode = (() => {
     return css;
   }
   // 整個畫面（#stage：canvas＋文字按鈕）畫成一張 PNG（工單32：外層用 body＋同樣的 class，戰鬥版面的 CSS 才對得上）；瀏覽器不讓的話，退回只合成 canvas
+  // 工單52 B4：戰場常常拍不到（全黑或只有一半）——canvas 轉成圖片塞進 SVG，手機 Safari 常來不及解碼。改成三層合成：
+  //   ① 底層 SVG（戰場框、控制台底圖；canvas 不放）→ ② 戰場、背包 canvas 直接畫上去（一定拍得到）→ ③ 上層 SVG（數字、按鈕、商店卡、彈出視窗）→ ④ 特效層 canvas
+  const DIRECT = ['fieldCanvas', 'packCanvas'], TOP = ['fxTop', 'qteCanvas'];
+  async function inlineBg(root) { // 行內 style 的 background-image（例如控制台底圖）也換成 data:，不然 SVG 裡讀不到
+    for (const el of [root, ...root.querySelectorAll('[style]')]) {
+      const bg = el.style && el.style.backgroundImage; const m = bg && bg.match(/url\((['"]?)([^'")]+)\1\)/);
+      if (m && !m[2].startsWith('data:')) { const d = await toData(new URL(m[2], location.href).href); if (d) el.style.backgroundImage = `url("${d}")`; }
+    }
+  }
+  async function svgLayer(clone, W, H) {
+    for (const im of clone.querySelectorAll('img')) { const s = im.getAttribute('src'); if (s && !s.startsWith('data:')) im.src = await toData(new URL(s, location.href).href); }
+    await inlineBg(clone);
+    clone.querySelectorAll('script').forEach(s => s.remove());
+    const css = await pageCss();
+    const html = new XMLSerializer().serializeToString(clone);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%"><body xmlns="http://www.w3.org/1999/xhtml" class="${document.body.className.replace(/\b(rep-open|cheat-open)\b/g, '')}" style="margin:0;width:${W}px;height:${H}px;overflow:hidden;background:transparent;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;"><style>${css.replace(/<\/style/gi, '')}</style>${html}</body></foreignObject></svg>`;
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+    try { if (img.decode) await img.decode(); } catch (e) { /* 無 */ }
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // Safari：等兩幀，SVG 裡的圖才畫得出來
+    return img;
+  }
+  function cloneStage(st, W, H) {
+    const clone = st.cloneNode(true);
+    clone.style.cssText = `position:relative;left:0;top:0;transform:none;width:${W}px;height:${H}px;`;
+    return clone;
+  }
+  function drawCanvasAt(g, c, sr, sk) {
+    if (!c || !c.width || !c.offsetParent || getComputedStyle(c).visibility === 'hidden') return;
+    const r = c.getBoundingClientRect(), part = c.closest('.part'), pr = part ? part.getBoundingClientRect() : sr;
+    if (part && (part.style.visibility === 'hidden' || part.classList.contains('hidden'))) return;
+    const L = Math.max(r.left, pr.left), T = Math.max(r.top, pr.top), R = Math.min(r.right, pr.right), B = Math.min(r.bottom, pr.bottom);
+    if (R <= L || B <= T) return;
+    g.save(); g.beginPath(); g.rect((L - sr.left) / sk, (T - sr.top) / sk, (R - L) / sk, (B - T) / sk); g.clip();
+    g.drawImage(c, (r.left - sr.left) / sk, (r.top - sr.top) / sk, r.width / sk, r.height / sk);
+    g.restore();
+  }
   async function shot() {
     const st = document.getElementById('stage');
     const W = st.offsetWidth, H = st.offsetHeight, k = 2;
     const out = document.createElement('canvas'); out.width = W * k; out.height = H * k;
     const g = out.getContext('2d'); g.scale(k, k);
+    const sr = st.getBoundingClientRect(), sk = sr.width / W || 1;
+    g.fillStyle = '#120f1a'; g.fillRect(0, 0, W, H);
+    const kids = [...st.children], cut = kids.indexOf(document.getElementById('pPack'));
     try {
-      const clone = st.cloneNode(true);
-      clone.style.cssText = `position:relative;left:0;top:0;transform:none;width:${W}px;height:${H}px;`;
-      const src = st.querySelectorAll('canvas'), dst = clone.querySelectorAll('canvas');
-      src.forEach((c, i) => { const im = document.createElement('img'); im.src = c.toDataURL(); im.setAttribute('style', c.getAttribute('style') || ''); im.className = c.className; if (c.id) im.id = c.id; im.width = c.offsetWidth; im.height = c.offsetHeight; dst[i].replaceWith(im); });
-      for (const im of clone.querySelectorAll('img')) { const s = im.getAttribute('src'); if (s && !s.startsWith('data:')) im.src = await toData(new URL(s, location.href).href); }
-      clone.querySelectorAll('script').forEach(s => s.remove());
-      const css = await pageCss();
-      const html = new XMLSerializer().serializeToString(clone);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject width="100%" height="100%"><body xmlns="http://www.w3.org/1999/xhtml" class="${document.body.className.replace(/\b(rep-open|cheat-open)\b/g, '')}" style="margin:0;width:${W}px;height:${H}px;overflow:hidden;color:#fff;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;"><style>${css.replace(/<\/style/gi, '')}</style>${html}</body></foreignObject></svg>`;
-      const img = new Image();
-      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
-      g.drawImage(img, 0, 0, W, H);
-      return await new Promise((res, rej) => out.toBlob(b => (b ? res(b) : rej(new Error('blob'))), 'image/png'));
-    } catch (e) {
-      g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#120f1a'; g.fillRect(0, 0, W, H);
-      const sr = st.getBoundingClientRect(), sk = sr.width / W || 1;
-      for (const c of st.querySelectorAll('canvas')) {
-        if (!c.offsetParent || !c.width) continue;
-        const r = c.getBoundingClientRect();
-        g.drawImage(c, (r.left - sr.left) / sk, (r.top - sr.top) / sk, r.width / sk, r.height / sk);
-      }
-      return new Promise(res => out.toBlob(res, 'image/png'));
-    }
+      // ① 底層：#pPack（含）以前的零件，canvas 先拿掉
+      const A = cloneStage(st, W, H);
+      [...A.children].forEach((el, i) => { if (i > cut) el.style.visibility = 'hidden'; });
+      A.querySelectorAll('canvas').forEach(c => { c.style.visibility = 'hidden'; });
+      g.drawImage(await svgLayer(A, W, H), 0, 0, W, H);
+    } catch (e) { /* 底層畫不出來：只剩底色，canvas 照樣直接畫 */ }
+    // ② 戰場、背包 canvas 直接畫（不經過 SVG，一定拍得到）
+    for (const id of DIRECT) drawCanvasAt(g, document.getElementById(id), sr, sk);
+    try {
+      // ③ 上層：#pPack 以後的零件（文字、按鈕、商店卡、彈出視窗）；彈出視窗裡的 canvas 轉成圖片放進去
+      const B = cloneStage(st, W, H); B.style.background = 'transparent';
+      [...B.children].forEach((el, i) => { if (i <= cut) el.style.visibility = 'hidden'; });
+      const src = st.querySelectorAll('canvas'), dst = B.querySelectorAll('canvas');
+      src.forEach((c, i) => {
+        if (DIRECT.includes(c.id) || TOP.includes(c.id)) { dst[i].style.visibility = 'hidden'; return; }
+        const im = document.createElement('img'); im.src = c.toDataURL(); im.setAttribute('style', c.getAttribute('style') || ''); im.className = c.className; if (c.id) im.id = c.id; im.width = c.offsetWidth; im.height = c.offsetHeight; dst[i].replaceWith(im);
+      });
+      g.drawImage(await svgLayer(B, W, H), 0, 0, W, H);
+    } catch (e) { /* 上層畫不出來：至少有戰場和背包 */ }
+    // ④ 特效層（王招、飄字）
+    for (const id of TOP) drawCanvasAt(g, document.getElementById(id), sr, sk);
+    return new Promise((res, rej) => out.toBlob(b => (b ? res(b) : rej(new Error('blob'))), 'image/png'));
   }
   function say(t) { if (typeof toast === 'function') toast(t); }
   /* 工單32：回報畫面 —— 暫停、截圖鋪滿、紅筆畫圈、打字（iPhone 鍵盤麥克風可講話）、分享（navigator.share 帶圖；不行就下載） */

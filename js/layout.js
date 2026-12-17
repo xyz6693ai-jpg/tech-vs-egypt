@@ -53,15 +53,22 @@
     return { x: 14 + i * (w + gap), y: 592, w, h: 84 };
   }
   // 工單35：背包縮放後放進控制台的格子區正中間（格子不能壓到外框）；box＝可以放的範圍
-  function packFit(box) {
+  // 工單52 A2：left＝靠左貼齊（不置中）、top＝靠上（往上吃掉空白）
+  function packFit(box, left, top) {
     const b = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390, t: 0, b: 280 };
     const s = Math.min(1, box.w / (b.r - b.l), box.h / (b.b - b.t));
-    return { x: box.x + (box.w - (b.r - b.l) * s) / 2 - b.l * s, y: box.y + (box.h - (b.b - b.t) * s) / 2 - b.t * s, s, w: PACK_W, h: PACK_H };
+    const fx = left ? 0 : (box.w - (b.r - b.l) * s) / 2, fy = top ? 0 : (box.h - (b.b - b.t) * s) / 2;
+    return { x: box.x + fx - b.l * s, y: box.y + fy - b.t * s, s, w: PACK_W, h: PACK_H };
   }
-  function packGridBox(dy) { const A = area(SK.grid), m = 2; return { x: A.x + m, y: A.y + m + (dy || 0), w: A.w - m * 2, h: A.h - m * 2 }; } // 工單39：背包撐滿格子區
+  // 工單52 A2：背包區（暫存 2×7＋主背包）放大到填滿：左邊貼齊畫面、往上吃到控制台頂條下面、往右到按鈕欄、往下到商店卡上面
+  const PACK_AREA = { top: 34, l: 2, gapR: 4, gapB: 3 };
+  function packGridBox() {
+    const S = area(SK.side), B = area(SK.bottom), y = CON.y + PACK_AREA.top;
+    return { x: CON.x + PACK_AREA.l, y, w: S.x - PACK_AREA.gapR - (CON.x + PACK_AREA.l), h: B.y - PACK_AREA.gapB - y };
+  }
   function base(k) {
     if (k.startsWith('card')) return cardBase(Number(k.slice(4)));
-    if (k === 'pack' && SK) return packFit(packGridBox());
+    if (k === 'pack' && SK) return packFit(packGridBox(), true, true);
     return BASE[k];
   }
 
@@ -87,7 +94,7 @@
   }
 
   // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
-  const GROW = FIELD_GROW; // 工單39：0（戰場不長高、控制台不往下移）
+  const GROW = FIELD_GROW; // 工單52 B1：150（開戰時戰場長高、控制台往下縮）
   const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft'].includes(k);
   // 工單25（pick6 戰鬥時版面 B）：打仗時背包縮小靠左（只能看）；Ctrl+C／Ctrl+Z／Backspace／統計四顆大按鍵直排在右邊（右手單手好按）
   // 買東西時背包回正常大小、按鍵收起來（統計回到右上角）
@@ -103,14 +110,14 @@
         const F = FIGHT_B;
         if (k === 'field') h = p.h + GROW * fk;
         else if (k === 'console') y = p.y + GROW * fk; // 工單35：控制台跟著背包往下移
-        else if (k === 'pack' && SK) { /* 工單39：打仗時背包跟商店一樣大、一樣位置（不縮小、不跳） */ }
+        else if (k === 'pack' && SK) { y = p.y + (GROW - (PHK.packResShift ? PHK.packResShift() : 0) * s) * fk; } // 工單52 B1：跟著控制台往下；暫存區收起來，主背包往上補到暫存區的位置
         else if (k === 'pack') {
           y = p.y + GROW * fk;
           const box = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390 };
           const sb = Math.min(1, F.packW / Math.max(1, box.r - box.l));
           s = mix(p.s, sb, fk); x = mix(p.x, F.packL - box.l * sb, fk);
-        } else if (k === 'hotkeys' && KEYS) { x = KEYS.x; y = KEYS.y; w = KEYS.w; h = KEYS.kh * 3 + KEYS.gap * 2; s = 1; }
-        else if (k === 'dmg' && KEYS) { x = mix(p.x, KEYS.x, fk); y = mix(p.y, KEYS.y + 3 * (KEYS.kh + KEYS.gap), fk); w = mix(p.w, KEYS.w, fk); h = mix(p.h, KEYS.kh, fk); }
+        } else if (k === 'hotkeys' && KEYS) { x = KEYS.x; y = KEYS.y + GROW * fk; w = KEYS.w; h = KEYS.kh * 3 + KEYS.gap * 2; s = 1; }
+        else if (k === 'dmg' && KEYS) { x = mix(p.x, KEYS.x, fk); y = mix(p.y, KEYS.y + GROW + 3 * (KEYS.kh + KEYS.gap), fk); w = mix(p.w, KEYS.w, fk); h = mix(p.h, KEYS.kh, fk); }
         else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
         else if (k === 'dmg') { x = mix(p.x, F.keyX, fk); y = mix(p.y, F.keyY + 3 * (F.keyH + F.gap), fk); w = mix(p.w, F.keyW, fk); h = mix(p.h, F.keyH, fk); }
         else if (HIDE_IN_FIGHT(k)) { if (!SK) y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); } // 工單39：有控制台皮膚時原地淡掉，不往下滑

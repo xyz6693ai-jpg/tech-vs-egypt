@@ -621,6 +621,7 @@ function initBossUi() {
 }
 
 /* ---------------- 三個按鍵 ---------------- */
+const HK_RED_LEAD = 0.3; // 工單52 B3：Ctrl+C 提早幾秒開始閃紅光（王招寬容前後各 0.15 秒）
 function hotkeyOn(k) {
   const H = HOTKEYS[k];
   if (!H) return false;
@@ -701,8 +702,12 @@ function renderHotkeys() {
     const on = hotkeyOn(k), cd = (G.hk && G.hk[k]) || 0;
     el.classList.toggle('locked', !on);
     el.classList.toggle('cool', on && cd > 0);
-    const can = k === 'c' && on && cd <= 0 && (G.monsters.some(m => m.hp > 0 && m.charge && m.charge.ctrlC) || (G.qte && G.qte.phase === 'scan'));
-    el.classList.toggle('hot', can);
+    // 工單52 B3：平常不動、不閃；只有「現在按下去打得斷」的那一下才閃紅光
+    // 王招：掃描框縮到底前 HK_RED_LEAD 秒～寬容時間結束；舊蓄力招：放出來前最後 1 秒
+    const R = typeof BOSS_QTE_RULE !== 'undefined' ? BOSS_QTE_RULE : { scan: 1, grace: 0.15 };
+    const can = !!(k === 'c' && on && cd <= 0) && !!(G.monsters.some(m => m.hp > 0 && m.charge && m.charge.ctrlC && m.charge.len - m.charge.t <= 1)
+      || (G.qte && G.qte.phase === 'scan' && G.qte.e >= R.scan - HK_RED_LEAD && G.qte.e <= R.scan + R.grace));
+    el.classList.toggle('hot', can); // 工單52 B3：can 一定要是 true/false（以前沒有王招時是 undefined → toggle 每一幀切換一次 → 按鈕一直閃，就是「一直震動」的原因）
     const sub = el.querySelector('small');
     const txt = !on ? `第${HOTKEYS[k].unlock}章` : cd > 0 ? `${Math.ceil(cd)}s` : '';
     if (sub.textContent !== txt) sub.textContent = txt;

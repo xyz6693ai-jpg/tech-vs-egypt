@@ -167,7 +167,8 @@ function talDot(id) {
   const c = TALENT_BOARD.byId.get(id);
   return !!c && canReach(id) && !talFull() && META.shards >= c.cost && !(META.dotSeen || []).includes(id);
 }
-function talAnyDot() { return TALENT_BOARD.cells.some(c => talDot(c.id)); }
+function talAnyDot() { return TALENT_BOARD.cells.some(c => talDot(c.id) && !(META.dotHome || []).includes(c.id)); } // 工單52 D3：主畫面天賦鈕的紅點，打開天賦盤一次就消失，等有新的點得起的格子才再亮
+function talDotHomeSeen() { if (!META.dotHome) META.dotHome = []; let ch = false; for (const c of TALENT_BOARD.cells) if (talDot(c.id) && !META.dotHome.includes(c.id)) { META.dotHome.push(c.id); ch = true; } if (ch) saveMeta(); }
 function talDotSeen(id) { if (!META.dotSeen) META.dotSeen = []; if (!META.dotSeen.includes(id)) { META.dotSeen.push(id); saveMeta(); } }
 function ultLocked(id) { return isUlt(id) && !(typeof META !== 'undefined' && META && META.mainClear) && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
 // 工單43：天賦按王分段開放（balance.js TAL_GATE）：要打倒第幾章的王才點得到；0＝開局就開
@@ -299,6 +300,7 @@ function talPageSwitch(i) {
 }
 function talPageFix() { const P = talPages(); if (!talPageOpen(P.cur)) talPageSwitch(0); }
 function talPageTap(i) {
+  if (i === 1 && META.pg2Seen !== todayStr()) { META.pg2Seen = todayStr(); saveMeta(); renderTalPages(); } // 工單52 D3：紅點點過一次就消失
   if (talPageOpen(i)) { talPageSwitch(i); return; }
   if (i === 1) showAd('天賦第 2 頁（今天可以用）', () => { talPageAdMark(); saveMeta(); talPageSwitch(1); });
   else showPay(`天賦第 ${i + 1} 頁（永久）`, TAL_PAGES.price, () => { talPages().owned[i] = true; saveMeta(); talPageSwitch(i); });
@@ -311,7 +313,7 @@ function renderTalPages() {
   for (let i = 0; i < TAL_PAGES.count; i++) {
     const open = talPageOpen(i);
     const tag = open ? '' : i === 1 ? (META.noAds ? ' 🔒' : ' 📺') : ' 購買';
-    const dot = i === 1 && !open && !META.noAds ? '<i class="rdot"></i>' : ''; // 工單18：第 2 頁今天還沒看廣告開
+    const dot = i === 1 && !open && !META.noAds && META.pg2Seen !== todayStr() ? '<i class="rdot"></i>' : ''; // 工單18：第 2 頁今天還沒看廣告開；工單52 D3：點過一次今天就不再亮
     h += `<button type="button" data-p="${i}" class="${i === P.cur ? 'on' : ''}${open ? '' : ' shut'}">第${i + 1}頁${tag}${dot}</button>`;
   }
   const perm = P.adCount >= TAL_PAGES.adNeed;
@@ -383,6 +385,8 @@ function talSetup() {
       renderTalents();
     } else if (canReach(id) && META.shards < c.cost) toast('資料晶片不夠');
   });
+  talEl('btnTalSum').addEventListener('click', () => { talEl('talSumBody').innerHTML = talSumHTML(); talEl('talSum').classList.remove('hidden'); }); // 工單52 D1
+  talEl('talSum').addEventListener('click', ev => { if (ev.target.id === 'talSum' || ev.target.closest('#talSumClose')) talEl('talSum').classList.add('hidden'); });
   talEl('talPages').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) talPageTap(Number(b.dataset.p)); });
   talEl('btnTalReset').addEventListener('click', () => {
     if (talentSpent() <= 0) { toast('還沒有點亮任何天賦'); return; }
@@ -445,6 +449,59 @@ function talKeepVisible() {
 }
 // 工單28：顏色照路線（talentlib/talents.js）：火橘紅、冰淡藍、毒綠、雷黃、詛咒紫、削弱粉紅、內圈／按鍵淡灰紫、機率操控銀白；組合格雙色
 const TAL_ROUTE = new Map(TALENT_BOARD.routes.map(r => [r.id, r]));
+/* 工單52 D1：天賦「加總」面板（董事長 12/17 定，算介面修）：已點亮的效果同一系放一起、用路線顏色、數字加總
+   EFF_LABEL：能加總的效果怎麼寫（pct＝百分比、n＝數量、s＝秒、cut＝少幾秒）；其他特殊效果只列天賦名字 */
+const EFF_LABEL = {
+  atk: ['全部武器攻擊力', 'pct'], rate: ['全部武器攻速', 'pct'], crit: ['暴擊率', 'pct'], critDmg: ['暴擊傷害', 'pct'], lifePct: ['基地血量', 'pct'],
+  shardPct: ['晶片掉落', 'pct'], startGold: ['開局算力', 'n'], dmgReduce: ['基地受到傷害減少', 'pct'], bossDmg: ['對王傷害', 'pct'],
+  wmDmg: ['無屬性武器傷害', 'pct'], wmRate: ['無屬性武器攻速', 'pct'], wmDmg_drone: ['無人機傷害', 'pct'], wmDmg_dog: ['機械狗傷害', 'pct'], wmDmg_laser: ['雷射傷害', 'pct'], wmDmg_drill: ['鑽頭傷害', 'pct'], wmDmg_sat: ['衛星傷害', 'pct'], wmRate_laser: ['雷射攻速', 'pct'],
+  fireDmg: ['火屬性傷害', 'pct'], fireProc: ['點燃機率', 'pct'], burnTime: ['燃燒時間', 's'], burnDmg: ['燃燒傷害', 'pct'], burnSpread: ['野火多傳', 'n', '隻'],
+  iceDmg: ['冰屬性傷害', 'pct'], iceProc: ['寒霜機率', 'pct'], slowUp: ['減速', 'pct'], slowTime: ['減速時間', 's'], freezeProc: ['冰凍機率', 'pct'], freezeTime: ['冰凍時間', 's'],
+  poisonDmg: ['毒屬性傷害', 'pct'], poisonProc: ['中毒機率', 'pct'], poisonStack: ['毒疊層上限', 'n', '層'], poisonTime: ['中毒時間', 's'], poisonSpread: ['毒霧多傳', 'n', '隻'],
+  boltDmg: ['雷屬性傷害', 'pct'], boltProc: ['電弧機率', 'pct'], boltJump: ['電弧多跳', 'n', '隻'], strikeProc: ['落雷機率', 'pct'],
+  curseDmg: ['詛咒屬性傷害', 'pct'], curseProc: ['詛咒機率', 'pct'], curseVuln: ['被詛咒的怪多受傷', 'pct'], curseTime: ['詛咒時間', 's'], mummyProc: ['小木乃伊機率', 'pct'], mummyCap: ['小木乃伊上限', 'n', '隻'],
+  packRow: ['背包多開', 'n', '排'], reservePack: ['暫存區多開', 'n', '格'], weaponCap: ['武器上限', 'n', '把'], shopSlot: ['商店格數', 'n', '格'], lockN: ['商店鎖定次數', 'n', '次'],
+  tierLuck: ['高階出現機率', 'pct'], pickSlots: ['三選一選項', 'n', '個'], rerollUnlock: ['每波刷新', 'n', '次'], rerollMax: ['每波刷新', 'n', '次'], rerollCut: ['刷新費', 'ncut', '算力'], maxTierUp: ['合成上限', 'n', '階'],
+  ctrlcCd: ['Ctrl+C 冷卻', 'cut'], ctrlzCd: ['Ctrl+Z 冷卻', 'cut'], bkspCd: ['Backspace 冷卻', 'cut'], qteTime: ['王招限時', 's'], qteBuffTime: ['破解加成時間', 's'], qteFailCut: ['王招失敗懲罰時間', 'pctCut'],
+};
+function effFmt(v, f, unit) {
+  const r = x => Math.round(x * 10) / 10;
+  if (f === 'pct') return `+${r(v * 100)}%`;
+  if (f === 'pctCut') return `−${r(v * 100)}%`;
+  if (f === 's') return `+${r(v)} 秒`;
+  if (f === 'cut') return `−${r(v)} 秒`;
+  if (f === 'ncut') return `−${r(v)}${unit ? ' ' + unit : ''}`;
+  return `+${r(v)}${unit ? ' ' + unit : ''}`;
+}
+function talSumHTML() {
+  const groups = new Map(); // route → { name, color, sum: Map, other: [] }
+  for (const id of talState().lit) {
+    if (id === 'T000') continue;
+    const c = TALENT_BOARD.byId.get(id); if (!c) continue;
+    const key = c.route || c.sector;
+    if (!groups.has(key)) groups.set(key, { name: talRouteName(c), color: talCellColor(c), sum: new Map(), other: [] });
+    const g = groups.get(key);
+    let special = false;
+    for (const [k, v] of Object.entries(c.def.eff || {})) {
+      if (EFF_LABEL[k] && typeof v === 'number') g.sum.set(k, (g.sum.get(k) || 0) + v);
+      else if (k.startsWith('unlockItem_')) { const it = ITEMS[k.slice(11)]; if (it) g.other.push(`解鎖 <a class="item-link" data-item="${k.slice(11)}">${it.name}</a>`); }
+      else special = true;
+    }
+    if (special) g.other.push(`${c.def.name}${c.big ? '（大天賦）' : ''}`);
+  }
+  if (!groups.size) return '<div class="ts-empty">還沒點亮任何天賦</div>';
+  let h = '';
+  for (const g of groups.values()) {
+    h += `<div class="ts-grp" style="--rc:${g.color}"><div class="ts-name">${g.name}</div>`;
+    const merged = new Map(); // 同一個字（例如「每波刷新」）合在一起
+    for (const [k, v] of g.sum) { const [lab, f, u] = EFF_LABEL[k]; const mk = lab + f; const o = merged.get(mk) || { lab, f, u, v: 0 }; o.v += v; merged.set(mk, o); }
+    for (const o of merged.values()) h += `<div class="ts-row"><span>${o.lab}</span><b>${effFmt(o.v, o.f, o.u)}</b></div>`;
+    for (const t of g.other) h += `<div class="ts-row ts-other">${t}</div>`;
+    h += '</div>';
+  }
+  return h;
+}
+const TAL_RING = { k: 1.13, onW: 3.6, offW: 2.6, glowW: 9 }; // 工單52 D2：路線色外框（離格子多遠、點亮／沒亮多粗、發光多寬）
 function talCellColor(c) { return c.sector === 'combo' && c.combo ? TALENT_COLOR[c.combo[0]] : (TAL_ROUTE.get(c.route) || {}).color || TALENT_COLOR[c.sector]; }
 function talRouteName(c) { return (TAL_ROUTE.get(c.route) || {}).name || TALENT_SECTOR_NAME[c.sector] || ''; }
 // 工單16（挑款 A）：黑底、晶片節點、直角青色電路線；還沒探索的地方用沙塵迷霧蓋住
@@ -671,13 +728,20 @@ function drawTalents() {
       const gr = r * 2.3; ctx.drawImage(talGlow(ccol), p.x - gr, p.y - gr, gr * 2, gr * 2); // ① B：亮了用流派顏色發光
       if (!talFrame(ctx, p.x, p.y, r, 'on', ccol)) talHexChip(ctx, p.x, p.y, r, '#1a1424', ccol, 2.4 * TV.k, ccol, ccol);
     } else if (reach && !talFull()) {
-      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(now * 3.5);
+      ctx.globalAlpha = 0.9; // 工單52 D3：不閃（一顆只用一種提示：點得起的用紅點）
       if (!talFrame(ctx, p.x, p.y, r, 'reach', col)) talHexChip(ctx, p.x, p.y, r, '#14161c', col, 1.6 * TV.k, '#556070', '#3a4450');
       ctx.globalAlpha = 1;
     } else if (!talFrame(ctx, p.x, p.y, r, 'off', lock ? '#b8902a' : null)) talHexChip(ctx, p.x, p.y, r, '#14161c', lock ? '#b8902a' : '#2e3440', 1.2 * TV.k, '#2a2e36', null);
     if (c.big) { ctx.save(); ctx.globalAlpha = on ? 1 : 0.85; ctx.strokeStyle = on ? '#fff6d0' : col; ctx.lineWidth = 2.2 * TV.k; talHexPath(ctx, p.x, p.y, r * 1.06); ctx.stroke(); ctx.restore(); } // 大天賦：框更亮
-    // 流派小色點（沒亮的時候去色，看這顆知道是哪一派）
-    if (c.id !== 'T000' && !on) { ctx.fillStyle = col; ctx.globalAlpha = reach ? 0.8 : 0.45; ctx.beginPath(); ctx.arc(p.x - r * 0.62, p.y - r * 0.62, 2.2 * TV.k, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+    // 工單52 D2：格框外圍一圈粗的路線顏色（火紅、冰藍…），點亮時發光；一眼看得出是哪條路線（取代原本左上角的小色點）
+    if (c.id !== 'T000' && !(c.sector === 'combo' && c.combo)) {
+      const rr = r * TAL_RING.k;
+      ctx.save(); ctx.lineJoin = 'round';
+      if (on) { ctx.globalAlpha = 0.35; ctx.strokeStyle = col; ctx.lineWidth = TAL_RING.glowW * TV.k; talHexPath(ctx, p.x, p.y, rr); ctx.stroke(); } // 假的發光：寬一點、半透明再描一次（不用 shadowBlur，手機比較順）
+      ctx.globalAlpha = on ? 1 : reach ? 0.8 : 0.5;
+      ctx.strokeStyle = col; ctx.lineWidth = (on ? TAL_RING.onW : TAL_RING.offW) * TV.k; talHexPath(ctx, p.x, p.y, rr); ctx.stroke();
+      ctx.restore();
+    }
     if (c.sector === 'combo' && c.combo) talHalfHex(ctx, p.x, p.y, r + 5 * TV.k, TALENT_COLOR[c.combo[0]], TALENT_COLOR[c.combo[1]], 2 * TV.k, on ? 1 : 0.6); // 工單28：組合格雙色框
     const im = talIcon(c.icon);
     if (im) {
@@ -900,7 +964,10 @@ function renderTalCard() {
   if (isUlt(id)) say += ultLocked(id) ? '（終極天賦：主線通關後解鎖）' : '（終極天賦）';
   if (!lit && gateLocked(id)) say += `（${gateText(id)}）`; // 工單43
   else if (c.sector === 'combo') say += '（背包裡要同時有這兩種屬性的武器才生效）';
-  talEl('talCardSay').textContent = say;
+  // 工單52 C3：這格解鎖的道具名字可以點（像超連結），點了開道具詳細頁（圖、效果、佔格）
+  let sayH = say.replace(/[&<>]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch]));
+  for (const it of itemUnlockIds(c)) { const nm = ITEMS[it] && ITEMS[it].name; if (nm) sayH = sayH.split(nm).join(`<a class="item-link" data-item="${it}">${nm}</a>`); }
+  talEl('talCardSay').innerHTML = sayH;
   const btn = talEl('btnTalLight');
   let label, ok = false;
   if (lit) label = id === 'T000' ? '起點' : talNextRun(id) ? '已點亮・下一局生效' : '已點亮';
