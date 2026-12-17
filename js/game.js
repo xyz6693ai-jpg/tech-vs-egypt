@@ -822,7 +822,7 @@ function startWave() {
   G.closestX = FIELD_W;
   G.selected = null;
   G.healWin = 0; G.healUsed = 0; G.leechUsed = 0; G.leechShow = 0; G.leechT = 0; G.healFx = [];
-  G.dogs = new Map(); G.drills = []; G.sweeps = []; G.toxic = []; G.fires = [];
+  G.dogs = new Map(); G.spiders = new Map(); G.wormPops = []; G.drills = []; G.sweeps = []; G.toxic = []; G.fires = [];
   G.launchT0 = G.time; // 工單34：召喚物從背包格子飛出去
   G.elemItems = countElemItems(); // 每件這個屬性的裝備 +5% 觸發機率
   G.comboHas = packElems(); // 組合天賦看這一波背包裡有哪幾種屬性的武器
@@ -994,9 +994,10 @@ function swarmOut(it) {
 }
 // 子彈從武器身上射出去
 function muzzle(w) {
-  if (isTower(w)) { w.popT = FXLIB.cooldown.P.pop.t; return cellMuzzle(w); } // 工單26：塔在背包格子裡：子彈從那格射出去，格子亮一下
+  if (isTower(w)) { w.popT = FXLIB.cooldown.P.pop.t; return w.id === 'swarm' ? cellArtPt(w, SWARM_RAIL[0], SWARM_RAIL[1]) : cellMuzzle(w); } // 工單26：塔在背包格子裡：子彈從那格射出去，格子亮一下（工單49：蜂群從機櫃右上的發射軌道口射出去）
   const p0 = weaponSpots().get(w.uid);
   if (!p0) return { x: PLAYER_X + 18, y: PLAYER_Y - 40 };
+  if (w.id === 'laser') { ensureFx(); const f = G.wfx.get(w.uid); if (f) f.kick = 1; return spiderEye(spiderDrawSpot(p0) || p0); } // 工單49：光束從蜘蛛的雷射眼射出去
   const p = (p0.it.id === 'drone' && droneSpot(p0)) || satBase(p0); // 工單25：無人機在怪頭上、衛星在巡航
   ensureFx();
   const f = G.wfx.get(w.uid); if (f) f.kick = 1;
@@ -1005,7 +1006,9 @@ function muzzle(w) {
 // 工單26：主角（駭客）畫多高：商店 84，戰鬥時放大（塔不站戰場了，主角放大一點）
 function heroH() { const H = FXLIB.scene.P.hero; return H.h * (1 + (H.fightK - 1) * fieldG); } // 工單39：戰場不長高，主角也不放大
 /* ---------------- 工單26：塔改成背包格子（挑款頁 A：冷卻畫在戰鬥時縮小的背包格子上） ---------------- */
-function isTower(it) { return ITEMS[it.id].kind === 'atk' && !FLY_WEAPONS.has(it.id) && it.id !== 'dog'; }
+function isTower(it) { return ITEMS[it.id].kind === 'atk' && (!FLY_WEAPONS.has(it.id) || it.id === 'swarm') && !FIELD_WALKERS.has(it.id); }
+// 工單49：上戰場會跑、會走、會鑽的（機械狗、雷射蜘蛛、鑽地蠕蟲）；蜂群換成發射機櫃，留在格子裡當塔
+const FIELD_WALKERS = new Set(['dog', 'laser', 'drill']);
 // 那件武器在背包格子上的位置（換成戰場座標；在戰場下面，子彈從下面飛進戰場）
 function cellMuzzle(w) {
   const { gx, gy } = gridOrigin(), cs = cellsOf(w);
@@ -1015,6 +1018,19 @@ function cellMuzzle(w) {
   if (!pr.width || !fr.width) return { x: PLAYER_X + 18, y: FIELD_H + 10 };
   const kx = FIELD_W / fr.width;
   return { x: (pr.left + lx * pr.width / PACK_W - fr.left) * kx, y: (pr.top + ly0 * pr.height / PACK_H - fr.top) * kx, cell: true };
+}
+// 工單49：A154 毒蜂發射機櫃的發射軌道口（佔圖寬、圖高的幾成；圖沒轉時：右上那格的右邊）
+const SWARM_RAIL = [0.95, 0.27];
+// 工單49：道具圖上某一點（沒轉之前佔圖的幾成）在戰場上的位置（跟著道具在背包裡轉的方向轉；算法跟 art.js drawItemArt 一樣）
+function cellArtPt(w, fx, fy) {
+  const pr = packCanvas.getBoundingClientRect(), fr = fieldCanvas.getBoundingClientRect();
+  if (!pr.width || !fr.width) return cellMuzzle(w);
+  const { gx, gy } = gridOrigin(), d = ITEMS[w.id], rot = ((w.rot || 0) % 4 + 4) % 4;
+  const W = rot % 2 ? d.h : d.w, H = rot % 2 ? d.w : d.h, pad = CELL * (1 - CELL_LOOK.artPct) / 2;
+  let lx = (fx - 0.5) * (d.w * CELL - pad * 2), lyy = (fy - 0.5) * (d.h * CELL - pad * 2);
+  for (let i = 0; i < rot; i++) [lx, lyy] = [-lyy, lx]; // 順時針轉 90 度
+  const px = gx + (w.x + W / 2) * CELL + lx, py = gy + (w.y + H / 2) * CELL + lyy, kx = FIELD_W / fr.width;
+  return { x: (pr.left + px * pr.width / PACK_W - fr.left) * kx, y: (pr.top + py * pr.height / PACK_H - fr.top) * kx, cell: true };
 }
 // 子彈顏色：預設色；有主屬性（亮的色邊）換屬性色（工單26 二之二）
 function wColor(w) { const s = wstats(w); return FXLIB.wcol.of(w.id, fxMainElem(s.elem), ELEMS); }
@@ -1737,8 +1753,9 @@ function fire(w) {
       if (!G.drills) G.drills = [];
       // 工單13 補做：塔上的鑽頭飛出去，底座上再長一顆（工單27 換 A09 切出來的鑽頭；格子上 drawItemArt、戰場上 fxDrawDrillWeapon 看 _drillShot）
       w._drillShot = G.time; w._drillEvery = s.every;
-      const dm = isTower(w) ? muzzle(w) : null; // 工單26：鑽頭從背包格子飛出去
-      G.drills.push({ x: dm ? dm.x : sp ? sp.x + 13 : PLAYER_X + 30, lane, ly: ly(t), y0: dm ? dm.y : sp ? sp.y - sp.size * 0.8 : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
+      const dm = isTower(w) ? muzzle(w) : null; // 工單26：鑽頭從背包格子飛出去（工單49：蠕蟲上戰場了，從蠕蟲的頭鑽進地底）
+      const x0 = dm ? dm.x : sp ? sp.x + sp.size * 0.9 : PLAYER_X + 30;
+      G.drills.push({ x: x0, x0, lane, ly: ly(t), y0: dm ? dm.y : sp ? sp.y : PLAYER_Y, f: 0, dmg, crit, src: w, st: s, done: new Set(), spin: rand(0, 6) });
       break;
     }
     case 'sky': { // 全場一起扣血
@@ -1826,8 +1843,55 @@ function dogDust(dg, sp, dt) {
   const n = lite ? L.dustN : D.dustN, w = sp ? sp.size * 0.8 : 26;
   for (let i = 0; i < n; i++) G.particles.push({ x: dg.x - dg.dir * w * rand(0.15, 0.45), y: dg.fy - rand(0, 3), vx: -dg.dir * rand(15, 45), vy: rand(-28, -8), life: rand(0.3, 0.5), color: D.dustCol, floor: dg.fy + 2, dust: rand(D.dustSize[0], D.dustSize[1]) });
 }
-// 工單34：召喚物（會飛出去、跑出去的）＝無人機、機械狗、蜂群、衛星
-const SUMMONS = new Set(['drone', 'dog', 'swarm', 'sat']);
+/* ---------------- 工單49：雷射蜘蛛（A152）開戰走到前面停下；鑽地蠕蟲（A153）鑽的時候沉在地底 ---------------- */
+// 數字都在 fxlib/weapon/crawler.js（FXLIB.crawler.P）
+function updateSpiders(dt) {
+  if (!G.spiders) G.spiders = new Map();
+  const S = FXLIB.crawler.P.spider, spots = weaponSpots();
+  for (const uid of [...G.spiders.keys()]) if (!spots.has(uid) || spots.get(uid).it.id !== 'laser') G.spiders.delete(uid);
+  const age = G.time - (G.launchT0 == null ? -99 : G.launchT0), go = G.phase === 'fight' && age >= FXLIB.summon.P.launch.t;
+  let front = 0, spIdx = 0; // 走到地上所有武器的前面（看得到的那些：狗、蠕蟲、其他蜘蛛原本的位置）
+  for (const q of spots.values()) if (!q.fly && !isTower(q.it)) front = Math.max(front, q.x + Math.min(q.maxW, q.size * 2.6) * 0.5);
+  for (const p0 of [...spots.values()].sort((a, b) => b.x - a.x)) {
+    if (p0.it.id !== 'laser') continue;
+    let sd = G.spiders.get(p0.it.uid);
+    if (!sd) { sd = { x: p0.x, walk: false, dustT: 0 }; G.spiders.set(p0.it.uid, sd); }
+    if (G.phase !== 'fight') { sd.x = p0.x; sd.walk = false; continue; }
+    const tx = go ? Math.max(p0.x, Math.min(Math.max(p0.x + S.walk, front + p0.maxW * 0.5 + S.gap + p0.maxW * 0.7 * spIdx++), FIELD_W * S.maxX)) : p0.x, dx = tx - sd.x, step = S.spd * dt;
+    sd.walk = Math.abs(dx) > 0.5;
+    sd.x = Math.abs(dx) <= step ? tx : sd.x + Math.sign(dx) * step;
+    if (sd.walk && (sd.dustT += dt) >= S.dustEvery && G.particles.length < (SETTINGS.saver ? 90 : 300)) {
+      sd.dustT = 0;
+      for (let i = 0; i < S.dustN; i++) G.particles.push({ x: sd.x - p0.size * rand(0.3, 0.9), y: p0.y - rand(0, 3), vx: -rand(10, 35), vy: rand(-22, -6), life: rand(0.25, 0.45), color: S.dustCol, floor: p0.y + 2, dust: rand(S.dustSize[0], S.dustSize[1]) });
+    }
+  }
+}
+function spiderDrawSpot(p0) {
+  const sd = G.spiders && G.spiders.get(p0.it.uid);
+  if (!sd) return null;
+  return Object.assign({}, p0, { x: sd.x, walk: sd.walk });
+}
+// 蜘蛛的雷射眼在戰場上哪裡（圖怎麼畫見 js/fx.js fxDrawWeapon：地上的武器腳底在 p.y、寬最多 maxW）
+function spiderEye(p) {
+  const im = artImg(fieldArtName('laser', p.it.tier)), E = FXLIB.crawler.P.spider.eye;
+  if (!im) return { x: p.x + p.size * 0.35, y: p.y - p.size * 0.55 };
+  const ar = im.naturalWidth / im.naturalHeight;
+  let h = p.size, w = h * ar;
+  if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; }
+  return { x: p.x - w / 2 + w * E[0], y: p.y - h + h * E[1] };
+}
+// 蠕蟲沉多深（0＝站在地上、1＝整隻在地底）：開火就沉下去，最後一根鑽完等一下再冒回來
+function wormSink(it) { return G.phase === 'fight' ? it._sinkK || 0 : 0; }
+function updateWorms(dt) {
+  const W = FXLIB.crawler.P.worm;
+  for (const it of G.items) {
+    if (it.id !== 'drill') continue;
+    const busy = G.drills && G.drills.some(q => q.src === it), waited = it._wormEnd == null || G.time - it._wormEnd >= W.wait;
+    it._sinkK = busy ? Math.min(1, (it._sinkK || 0) + dt / W.sink) : waited ? Math.max(0, (it._sinkK || 0) - dt / W.rise) : it._sinkK || 0;
+  }
+}
+// 工單34：召喚物（會飛出去、跑出去的）＝無人機、機械狗、衛星（工單49：加雷射蜘蛛、鑽地蠕蟲；蜂群拿掉）
+const SUMMONS = new Set(['drone', 'dog', 'sat', 'laser', 'drill']); // 工單49：雷射蜘蛛、鑽地蠕蟲也從格子跳出去；蜂群改成留在格子裡的機櫃
 // 這件在背包格子正中間的位置（換成戰場座標；背包在戰場下面）
 function summonCellPt(it, pr, fr) {
   if (!pr.width || !fr.width) return null;
@@ -1938,6 +2002,7 @@ function updateSweeps() {
 }
 /* ---------------- 電漿鑽頭：射出去的電漿鑽 ---------------- */
 function updateDrills(dt) {
+  if (G.wormPops && G.wormPops.length) { for (const q of G.wormPops) q.t += dt; G.wormPops = G.wormPops.filter(q => q.t < FXLIB.crawler.P.worm.pop.t); }
   if (!G.drills || !G.drills.length) return;
   for (const p of G.drills) {
     const d = ITEMS[p.src.id];
@@ -1955,8 +2020,12 @@ function updateDrills(dt) {
       const mul = Math.min(d.rampMax, 1 + d.ramp * m.drillN);
       hit(m, p.dmg * mul, p.crit, p.src, p.st);
       p.heat = mul / d.rampMax;
+      // 工單49：蠕蟲從怪腳下竄出來（只是畫面；同一隻怪竄完才會再竄）
+      const PO = FXLIB.crawler.P.worm.pop;
+      if (!G.wormPops) G.wormPops = [];
+      if (!(m.wormPopT > G.time) && G.wormPops.length < PO.max) { m.wormPopT = G.time + PO.t; G.wormPops.push({ x: m.x, y: monsterBox(m).bottom, t: 0, it: p.src }); }
     }
-    if (p.x > FIELD_W + 30) p.gone = true;
+    if (p.x > FIELD_W + 30) { p.gone = true; p.src._wormEnd = G.time; }
   }
   G.drills = G.drills.filter(p => !p.gone);
 }
@@ -2023,6 +2092,8 @@ function update(dt) {
       }
     }
     updateDogs(dt);
+    updateSpiders(dt); // 工單49
+    updateWorms(dt); // 工單49
     updateDrills(dt);
     updateAllies(dt);
     updateFireTalents(dt);
@@ -2249,7 +2320,7 @@ function winWave() {
   G.shots = [];
   G.mshots = []; G.rfx = [];
   G.shells = [];
-  G.drills = []; G.sweeps = [];
+  G.drills = []; G.sweeps = []; G.wormPops = []; G.spiders = new Map(); for (const it of G.items) { it._sinkK = 0; it._wormEnd = null; } // 工單49
   G.toxic = []; G.fires = [];
   if (G.dogs) for (const dg of G.dogs.values()) { dg.bites.length = 0; dg.target = null; } // 狗跑回家
   G.berserk = false;
@@ -2627,7 +2698,7 @@ function drawField() {
     const fr = fieldCanvas.getBoundingClientRect(), pr = packCanvas.getBoundingClientRect(), live = G.phase === 'fight' && fieldK > 0.5, age = G.time - (G.launchT0 == null ? -99 : G.launchT0);
     for (const p0 of spots.values()) {
       if (!SUMMONS.has(p0.it.id) || !artImg(fieldArtName(p0.it.id))) continue;
-      let p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0;
+      let p = (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'laser' && spiderDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0;
       const cp = live ? summonCellPt(p0.it, pr, fr) : null;
       if (cp && age < SUM.P.launch.t) p = Object.assign({}, p, SUM.launch(cp, p, age / SUM.P.launch.t), { flying: true });
       const me = fxMainElem(wstats(p0.it).elem), el = me === 'none' ? null : me, cy = p.fly ? p.y : p.y - p.size * 0.5;
@@ -2640,7 +2711,8 @@ function drawField() {
     if (isTower(p0.it)) continue; // 工單26：不會動的塔不放戰場，改成背包格子上的冷卻（子彈從格子射出去）
     if (!artImg(fieldArtName(p0.it.id))) continue;
     const sp = sumPos.get(p0.it.uid);
-    let p = sp ? sp.p : (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
+    let p = sp ? sp.p : (p0.it.id === 'dog' && dogDrawSpot(p0)) || (p0.it.id === 'laser' && spiderDrawSpot(p0)) || (p0.it.id === 'sat' && (satSpot(p0.it, satBase(p0)) || satBase(p0))) || (p0.it.id === 'drone' && droneSpot(p0)) || p0; // 機械狗跑出去了：畫在牠現在的位置；衛星巡航、橫掃時飛下來；無人機飛到怪頭上（工單25）
+    if (p0.it.id === 'drill' && !p.flying) p = Object.assign({}, p, { sink: wormSink(p0.it) }); // 工單49：蠕蟲鑽的時候沉在地底
     if (sp && sp.el) p = Object.assign({}, p, { auraCol: ELEMS[sp.el].color }); // 工單36：屬性光改成沿輪廓發光（fxDrawWeapon 畫，跟身體同一個動作），不畫圓、不帶粒子
     if (p.it.id === 'sat') FXLIB.sat.drawHalo(c, p.x, p.y, G.time); // 工單25：衛星後面淡淡的光暈（表示在天上）
     if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p); }
@@ -2786,7 +2858,9 @@ function drawField() {
   }
   for (const sh of G.shells) FXLIB.mortar.drawShell(c, sh.x0, sh.y0, sh.x1, sh.y1, Math.min(1, sh.f), sh.col && sh.col !== FXLIB.wcol.P.col.mortar ? Object.assign({}, FXLIB.mortar.P, { shellCol: sh.col, trailCol: sh.col }) : undefined); // 工單25：拋物線火球＋拖尾（工單26 實心、屬性變色）
   // 電漿鑽（往右衝，一路穿過整排）
-  if (G.drills) for (const p of G.drills) fxDrawDrillTop(c, p.x, p.y, G.time + p.spin, p.heat || 0, p.f, p.src.tier);
+  // 工單49：鑽頭改成地底的蠕蟲：地面一條土痕往前推，鑽到的怪腳下竄出來再縮回去（判定照舊，只換畫法）
+  if (G.drills) for (const p of G.drills) FXLIB.crawler.drawTrail(c, p.x0 != null ? p.x0 : p.x, p.x, p.y, G.time + p.spin, p.heat || 0);
+  if (G.wormPops) for (const q of G.wormPops) { const im = artImg(itemArtName('drill', q.it.tier)); if (im) FXLIB.crawler.drawPop(c, im, q.x, q.y, FIELD_PACK.size * 2.6 * FXLIB.crawler.P.worm.pop.h * 0.5, q.t / FXLIB.crawler.P.worm.pop.t, 0); }
   // 衛星 A98-1 橫掃的雷射
   if (G.sweeps) for (const q of G.sweeps) {
     const p0 = satBase(weaponSpots().get(q.w.uid)), p = p0 && satSpot(q.w, p0);

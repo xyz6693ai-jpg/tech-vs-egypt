@@ -12,14 +12,14 @@ const ART = {
 // 每個道具用哪張圖
 // 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、特斯拉 A96、蜂群 A97、衛星 A98（檔名就是素材編號）
 const ITEM_ART = {
-  drone: 'A05a-01', dog: 'A94-01', laser: 'A95', tesla: 'A96', mortar: 'A05e-01',
-  swarm: 'A97-01', frost: 'it_frost', sonic: 'A08-01', drill: 'A09-01', sat: 'A98', // 工單27：聲波塔 A08、電漿鑽頭 A09 鑽探機台（1～5 階，見 TIER_ART）
+  drone: 'A05a-01', dog: 'A94-01', laser: 'A152-01', tesla: 'A96', mortar: 'A05e-01',
+  swarm: 'A154-01', frost: 'it_frost', sonic: 'A08-01', drill: 'A153-01', sat: 'A98', // 工單27：聲波塔 A08；工單49：雷射 A152 機械蜘蛛、鑽頭 A153 機械蠕蟲、蜂群 A154 毒蜂發射機櫃（1～5 階，見 TIER_ART）
   sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
   mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
   ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
 };
 // 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
-const ITEM_FIT = { swarm: { s: 0.92, dx: -0.08, dy: -0.14, badgeAuto: true }, sat: { s: 0.96, dx: 0, dy: -0.18 } }; // 工單13：A97 母機比較大，往左上收一點才不會跑進 L 形缺的那格；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
+const ITEM_FIT = { sat: { s: 0.96, dx: 0, dy: -0.18 } }; // 工單49：蜂群換成 A154 機櫃，圖本來就照 L 形畫，不用再收；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
 // 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
 // 工單27：鑽頭不再用 A99（直立鑽頭）；射出去的鑽頭從 A09 新圖切出來（A09-0N-top），格子上剩底座（A09-0N-base）
 // 工單35：蜂群每一階都拆成母機 A97m-0N＋單隻小蜂 A97s-0N；鑽頭每一階切成鑽頭 A09top-0N＋底座 A09base-0N（舊 A97m／A97s／A99 留著不刪）
@@ -43,7 +43,7 @@ function drillRegrow(it) {
 }
 // 工單16：1～5 階新版升階圖（balance.js 的 TIER_ART，五張都齊的道具才有）：檔名「原編號-0階數」
 function itemArtName(id, tier) { if (id === 'drone' && (tier || 1) <= 1) return 'A05a-01h'; const t = TIER_ART[id]; return t ? `${t}-0${Math.max(1, Math.min(5, tier || 1))}` : ITEM_ART[id]; } // 工單19：最低階無人機改成橫的（機頭朝右）
-function fieldArtName(id, tier) { return id === 'swarm' ? `A97m-${tierN(tier)}` : FIELD_ART[id] || itemArtName(id, tier); }
+function fieldArtName(id, tier) { return FIELD_ART[id] || itemArtName(id, tier); } // 工單49：蜂群母機戰場圖 A97m 拿掉（A154 機櫃留在格子裡）
 const MONSTER_ART = { scarab: 'm_scarab', jackal: 'm_jackal', mummy: 'm_mummy', anubis: 'm_anubis' };
 // 怪物圖畫多大：h＝高度是 size 的幾倍；foot＝腳底在 y 下面 size 的幾倍
 const MONSTER_FIT = {
@@ -55,6 +55,7 @@ const MONSTER_FIT = {
 const NEW_ART_FIT = {
   A135: { h: 2.0, foot: 0.8 }, A136: { h: 3.1, foot: 1.0 }, A137: { h: 3.0, foot: 1.0 }, A138: { h: 2.8, foot: 1.0 },
   A139: { h: 2.0, foot: 0.8, fly: 1.3 }, A140: { h: 2.4, foot: 1.0 }, A141: { h: 2.9, foot: 1.0 }, A142: { h: 2.7, foot: 1.0 }, A143: { h: 3.1, foot: 1.0 },
+  A167: { h: 3.0, foot: 1.0 }, A168: { h: 2.4, foot: 0.8, fly: 1.3 }, // 工單49：美術單08 胡狼戰士、黃金飛鷹（飛鷹跟 A139 一樣飄在半空）
 };
 // 工單14：每章的王、同章新怪（工單35：有自己的圖就用自己的，沒有的第 2、8 章還是借現有小怪的圖）
 for (let c = 1; c <= 12; c++) {
@@ -108,7 +109,7 @@ const TAL_NEW_ICON_LIST = ['atk', 'rate', 'life', 'gold', 'shard', 'pick', 'shop
   for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
   for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
   for (const n of TAL_NEW_ICON_LIST) artLoad('ti_' + n, `ti_${n}.png`); // 工單27 天賦新圖示
-  for (let t = 1; t <= 5; t++) for (const n of [drillArt(t, 'base'), drillArt(t, 'top'), fieldArtName('swarm', t), beeArt(t)]) artLoad(n, `${n}.png`); // 工單35 鑽頭切成底座＋鑽頭、蜂群拆成母機＋小蜂（每一階）
+  for (let t = 1; t <= 5; t++) for (const n of [beeArt(t)]) artLoad(n, `${n}.png`); // 工單35 小蜂（每一階）；工單49：A09 底座／鑽頭、A97m 母機不再用，不載
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
   artLoad('A114-cell', 'A114-cell.webp'); artLoad('A132-cell', 'A132.webp'); // 工單24 武器格電路板、遺物格壁畫（工單27：壁畫換成正式的 A132，原本暫代的 A122 裁圖搬到 archive/img）
@@ -201,7 +202,7 @@ function drawItemArt(ctx, item, x, y, u, outlineOn) {
   ctx.translate(x + (W * u) / 2, y + (H * u) / 2);
   ctx.rotate((rot * Math.PI) / 2);
   // 工單27：電漿鑽頭（A09 鑽探機台）射出去之後，格子上的鑽頭不見、從底座長回來（圖從新圖切成底座＋鑽頭兩張）
-  const dk = item.id === 'drill' ? drillRegrow(item) : 1;
+  const dk = 1; // 工單49：鑽頭換成 A153 機械蠕蟲，整張圖，不再切底座＋鑽頭長回來
   const bIm = dk < 1 ? artImg(drillArt(item.tier, 'base')) : null, tIm = bIm ? artImg(drillArt(item.tier, 'top')) : null;
   const one = (img, a) => {
     const ol = outlineOn && typeof CELL_LOOK !== 'undefined' ? outlinedArt(img, dw, dh, ctx) : null;

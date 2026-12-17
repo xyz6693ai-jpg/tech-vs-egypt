@@ -329,7 +329,7 @@ const MONSTERS = {
 // 每章的王（boss1～boss12）和同章新怪（new2～new12）。新怪還沒有圖，借用現有小怪的圖和大小
 const NEW_MON_LIKE = { m_jackal: 'jackal', m_scarab: 'scarab', m_mummy: 'mummy',
   // 工單35：新怪有自己的圖了，打幾秒一下、大小、顏色還是照原本借的那隻（不動數值）
-  A135: 'scarab', A136: 'jackal', A137: 'mummy', A138: 'mummy', A139: 'scarab', A140: 'mummy', A141: 'mummy', A142: 'jackal', A143: 'jackal' };
+  A135: 'scarab', A136: 'jackal', A137: 'mummy', A138: 'mummy', A139: 'scarab', A140: 'mummy', A141: 'mummy', A142: 'jackal', A143: 'jackal', A167: 'jackal', A168: 'jackal' }; // 工單49
 for (let c = 1; c <= 12; c++) {
   const C = CHAPTERS[c];
   MONSTERS[`boss${c}`] = { name: `${C.name}（首領）`, short: '首領', hp: MB.boss.hp, spd: MB.boss.spd, atk: C.bossAtk, hit: MB.boss.hit, gold: MB.boss.gold, size: 34, color: '#1c1a24', boss: true, ch: c };

@@ -322,12 +322,12 @@ function checkpointGold(startWave) {
  * 三、章節（怪物弱點表＋出怪表）：每 5 波一隻王，一章 5 波，共 12 章 60 波，之後無盡
  * resist：抗性百分比；weak：弱點屬性；newMon：同章新怪（血量／移速／攻擊，照怪物弱點表的小怪欄）
  * art：王的圖（有現成的就用，沒有的先重複用別章的，lack: true 表示缺圖）
- * newArt：新怪的圖（工單35：美術單05 A135～A143 換掉借用的 m_scarab／m_jackal／m_mummy；第 2、8 章還是借用）
+ * newArt：新怪的圖（工單35：美術單05 A135～A143 換掉借用的 m_scarab／m_jackal／m_mummy；第 2、8 章還是借用；工單49：第 2、8 章換成美術單08 的 A167、A168）
  * ===================================================================== */
 const CHAPTERS = [
   null,
   { name: '木乃伊王', scene: '墓穴長廊', weak: 'fire', resist: {}, bossAtk: 3, newMon: null, cut: 2, art: 'b_mummyking' },
-  { name: '阿努比斯', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'm_jackal' },
+  { name: '阿努比斯', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'A167' }, // 工單49：美術單08 新圖（原本借 m_jackal）
   { name: '凱布利', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'A135' },
   { name: '賽特', scene: '沙暴廢墟', weak: 'ice', resist: { bolt: 0.85 }, bossAtk: 3, newMon: { name: '沙暴胡狼', hp: 24, spd: 58, atk: 2 }, cut: 2, art: 'b_set', newArt: 'A136' },
   { name: '甦醒的法老', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
@@ -335,7 +335,7 @@ const CHAPTERS = [
   { name: '歐西里斯', scene: '復活聖殿', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '再生木乃伊', hp: 45, spd: 25, atk: 2 }, cut: 2, art: 'b_osiris', newArt: 'A138' },
   { name: '太陽神拉', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
   // 工單15：Boss01～05 新王圖（Boss01 荷魯斯、Boss02 索貝克、Boss03 托特、Boss04 阿波菲斯、Boss05 遠古機械神）
-  { name: '荷魯斯', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '黃金飛鷹', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'm_jackal' },
+  { name: '荷魯斯', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '黃金飛鷹', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
   { name: '索貝克', scene: '地下暗河', weak: 'ice', resist: { fire: 0.85, poison: 0.85 }, bossAtk: 3, newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
   { name: '托特', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
   { name: '阿波菲斯', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
@@ -446,7 +446,7 @@ const LOGIN_SKIN = { 3: 'A106', 7: 'A104' };
 const CHAPTER_BG = [null, 'bg1', 'bg2', 'bg3', 'bg4', 'bg5', 'A109', 'A109', 'A110', 'A110', 'A111', 'A111', 'A112'];
 const ENDLESS_BG = 'A107';
 // 升階圖換新版（工單16 第七項）：1～5 階五張都齊的才換（檔名「原編號-階數」）
-const TIER_ART = { drone: 'A05a', dog: 'A94', ra: 'A39', cobra: 'A41', sonic: 'A08', drill: 'A09', swarm: 'A97' }; // 工單27：聲波塔、電漿鑽頭換新升階圖；工單35：蜂群 A97-01～05、鑽頭 1 階換正式圖
+const TIER_ART = { drone: 'A05a', dog: 'A94', ra: 'A39', cobra: 'A41', sonic: 'A08', drill: 'A153', swarm: 'A154', laser: 'A152' }; // 工單27：聲波塔、電漿鑽頭換新升階圖；工單35：蜂群 A97-01～05、鑽頭 1 階換正式圖；工單49：雷射 A152、鑽頭 A153、蜂群 A154（美術單07）
 
 /* =====================================================================
  * 工單17：新小怪 N01～N12（平衡單06 報告＋試算表「平衡單06新小怪」分頁）

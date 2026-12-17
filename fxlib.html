@@ -81,7 +81,7 @@
 </div>
 <div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
 
-<script>VLOAD(['fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js']);</script>
+<script>VLOAD(['fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js']);</script>
 <script>
 'use strict';
 /* =========================================================================
@@ -402,6 +402,8 @@ const CARDS = {
     { mod: 'sat', name: '衛星光炮', note: '先閃紅色瞄準圈，再一道光打下來', file: 'fxlib/weapon/sat.js', demo: 'sat' },
     { mod: 'swarm', name: '蜂群', note: '小蜂飛出去', file: 'fxlib/game/look.js', ctl: [['h', '小蜂多大', 6, 26, 1]] },
     { mod: 'dog', name: '機械狗咬', note: '三道爪痕', file: 'fxlib/game/look.js', ctl: [['col', '顏色', 'color'], ['w', '多粗', 1, 8, 0.5], ['gap', '爪痕間隔', 2, 14, 0.5]] },
+    { mod: 'crawler', name: '雷射蜘蛛、鑽地蠕蟲（工單49）', note: '蜘蛛開戰走到前面停下、光束從雷射眼射出；蠕蟲開火沉地、土痕往前推、怪腳下竄出再縮回', file: 'fxlib/weapon/crawler.js',
+      ctl: [['spider.walk', '蜘蛛至少走多遠', 0, 200, 2], ['spider.spd', '蜘蛛走多快', 10, 200, 5], ['worm.sink', '蠕蟲沉下去幾秒', 0.05, 1, 0.01], ['worm.rise', '蠕蟲冒回來幾秒', 0.05, 1, 0.01], ['worm.pop.t', '竄出來幾秒', 0.2, 1.5, 0.05]] },
     { mod: 'summon', name: '召喚物（工單34）', note: '機械狗跑起來彈、咬下去撲；帶屬性的召喚物身上一圈屬性光＋粒子；開戰從背包格子飛出去；格子到召喚物的訊號線', file: 'fxlib/game/summon.js',
       ctl: [['aura.a', '屬性光多亮', 0, 1, 0.02], ['aura.r', '屬性光多大', 0.4, 2, 0.05], ['parts.n', '粒子幾顆', 0, 12, 1], ['link.a', '訊號線多淡', 0, 1, 0.02]], adv: [['dog.bob', '狗跑步彈多高', 0, 12, 0.5], ['dog.lunge', '狗撲多遠', 0, 30, 1], ['launch.t', '飛出去幾秒', 0.1, 1.5, 0.05], ['launch.arc', '飛出去拋多高', 0, 120, 2]] },
   ],

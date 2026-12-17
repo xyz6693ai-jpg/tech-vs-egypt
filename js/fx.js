@@ -84,7 +84,7 @@ function fxSparks(list, x, y, n, colors) {
 }
 
 /* ---------------- 戰場上的武器 ---------------- */
-const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']);
+const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']); // 工單49：蜂群換成 A154 發射機櫃，留在背包格子裡（game.js isTower 算它是塔，不畫在戰場）；排位照舊，王招挑「最前排武器」才不會變
 // FIELD_PACK：武器排在基地右邊 left～right 這一段；size＝武器高度；maxAr＝最寬幾倍；兩排時後排高 rowGap；衛星懸在飛行高度再往上 skyUp（最高到 skyY）
 const FIELD_PACK = { left: 46, right: 230, size: 34, maxAr: 2.6, gap: 4, rowGap: 24, overlap: 0.62, skyY: 40, skyUp: 70 };
 // 工單23：戰場上武器自動排整齊，不再跟著背包格子位置（背包擺位只管色邊和遺物相鄰）
@@ -125,7 +125,7 @@ function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
 const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
 // 工單23：每張戰場武器圖的機頭原本朝哪（right 不用寫）。up＝畫的時候順時針轉 90 度，變成朝右
 // 無人機 ★2～★5 是俯視圖、機頭朝上；特斯拉線圈、衛星沒有機頭（衛星砲口朝下，懸在上空往下打）
-const ART_FACE = { 'A05a-02': 'up', 'A05a-03': 'up', 'A05a-04': 'up', 'A05a-05': 'up' };
+const ART_FACE = { 'A05a-02': 'up', 'A05a-03': 'up', 'A05a-04': 'up', 'A05a-05': 'up', 'A153-01': 'up', 'A153-02': 'up', 'A153-03': 'up', 'A153-04': 'up', 'A153-05': 'up' }; // 工單49：A153 蠕蟲是直的、鑽頭朝上，戰場上轉成鑽頭朝右趴在地上
 function artTurn(art) { return ART_FACE[art] === 'up' ? Math.PI / 2 : 0; }
 // 畫一張圖到 (bx,by,bw,bh) 這個框（轉正後的大小）；rot≠0 時先轉
 function drawTurned(ctx, img, bx, by, bw, bh, rot) {
@@ -148,12 +148,16 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   const bob = p.fly ? Math.sin(t * (fig8 ? 2.6 : 2.4) + p.it.uid) * (fig8 ? 3.2 : 3) : 0;
   const sway = fig8 ? Math.sin(t * 1.3 + p.it.uid) * 3.5 : 0;
   const x = p.x - (kick || 0) * 3 + sway, y = p.y + bob;
-  if (p.it.id === 'drill') return fxDrawDrillWeapon(ctx, im, p, t, w, h, kick); // 電漿鑽頭：橫過來朝右，轉起來
+  // 工單49：鑽地蠕蟲沉進地底：只畫地面以上、整隻往下移（洞口另外畫）
+  const sink = p.it.id === 'drill' && p.sink > 0 && FXLIB.crawler ? p.sink : 0;
+  if (sink >= 1) { FXLIB.crawler.drawHole(ctx, x, y, w * 0.5, 1); return; }
   // 影子（會飛的：飛高一點影子小一點、淡一點）
   const sk = p.fly ? 1 - (bob + 3.2) / 20 : 1;
   ctx.fillStyle = `rgba(0,0,0,${0.35 * sk})`;
   ctx.beginPath(); ctx.ellipse(x, p.fly ? p.y + h * 0.8 : y, w * 0.35 * sk, 2.5 * sk, 0, 0, Math.PI * 2); ctx.fill();
   const top = p.fly ? y - h / 2 : y - h;
+  if (sink) { FXLIB.crawler.drawHole(ctx, x, y, w * 0.5, sink); ctx.save(); ctx.beginPath(); ctx.rect(x - w * 2, top - h * 2, w * 4, y - top + h * 2 + 1); ctx.clip(); ctx.translate(0, sink * h * 1.05); }
+  const sw = p.it.id === 'laser' && FXLIB.crawler ? FXLIB.crawler.spiderPose(p.walk, t, p.it.uid) : null; // 工單49：雷射蜘蛛走路點頭、站著呼吸
   // 工單36：身體的位置、轉向、動作算一次；光和身體用同一個（之前光畫在原地，狗跑、無人機歪的時候後面多一層殘影）
   const tier = p.it.tier || 1;
   const po = p.it.id === 'dog' && (p.flip || p.bite || p.run) && FXLIB.summon ? FXLIB.summon.dogPose(p.run, p.bite ? 1 - p.bite / 0.22 : null, t, p.it.uid) : null;
@@ -162,6 +166,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     if (po) { ctx.translate(x, y + po.dy); if (p.flip) ctx.scale(-1, 1); ctx.translate(po.dx, 0); ctx.rotate(po.rot); ctx.scale(po.sx, 2 - po.sx); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
     else if (p.flip || p.bite) { ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); if (p.bite) ctx.rotate(-0.25 * Math.sin((p.bite / 0.22) * Math.PI)); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
     else if (p.it.id === 'dog') { const br = Math.sin(t * 2.2 + p.it.uid) * 0.03; ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); } // 工單19 待機 A：機械狗小小呼吸
+    else if (sw) { ctx.translate(x, y + sw.dy); ctx.rotate(sw.rot); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
     else if (p.tilt) { ctx.translate(x, top + h / 2); ctx.rotate(p.tilt); drawTurned(ctx, img, -w * k / 2, -h * k / 2, w * k, h * k, turn); } // 工單25：無人機飛的時候機身歪一點
     else drawTurned(ctx, img, x - w * k / 2, top - h * (k - 1) / 2, w * k, h * k, turn);
     ctx.restore();
@@ -187,6 +192,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     }
   }
   body(im, 1);
+  if (sink) ctx.restore();
   if (po || p.flip || p.bite) return; // 機械狗跑、咬：只畫身體（跟以前一樣）
   if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧
   if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮
@@ -194,9 +200,10 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     if (tt) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.1 + 0.06 * tier; ctx.drawImage(tt, x - w / 2, top, w, h); ctx.restore(); }
   }
   if (p.it.id === 'swarm') fxDrawHomeBees(ctx, p, t, x, top + h / 2, w, h); // 工單13：還沒飛出去的小蜂繞著母機
-  if (kick > 0) { // 開火：槍口閃一下
+  if (kick > 0) { // 開火：槍口閃一下（工單49：蜘蛛在雷射眼上閃）
+    const E = p.it.id === 'laser' && FXLIB.crawler ? FXLIB.crawler.P.spider.eye : [0.95, 0.45];
     ctx.fillStyle = `rgba(255,255,220,${kick})`;
-    ctx.beginPath(); ctx.arc(x + w * 0.45, top + h * 0.45, 2 + 4 * kick, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x - w / 2 + w * E[0], top + h * E[1] + (sw ? sw.dy : 0), 2 + 4 * kick, 0, Math.PI * 2); ctx.fill();
   }
 }
 
