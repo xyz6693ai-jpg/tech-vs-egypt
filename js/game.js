@@ -537,9 +537,10 @@ function weaponDps(w, s, one = false) { // 工單54 C6：one＝只打一隻（�
 // 工單54 C6：每秒傷害寫「最小～最大」：最小＝只打一隻，最大＝連鎖／雷跳打滿；兩個一樣（只打一隻的武器）就只寫一個數字
 // 工單55 F1：範圍武器「打滿」算 AREA_FULL 隻：多打到的每隻照這把的濺射比例算（無人機 5 成、機械狗 6 成，其他整發）
 const AREA_FULL = 3;
+const AREA_FULL_IDS = ['drone', 'mortar', 'laser', 'sonic', 'drill', 'sat', 'dog']; // 無人機、迫擊砲、機械蜘蛛、聲波塔、鑽頭、衛星、機械狗
 function areaFullMul(id) {
+  if (!AREA_FULL_IDS.includes(id)) return 1; // 只算工單55 列的 7 把；特斯拉（連鎖）、蜂群本來就算好了，冷凍砲工單沒列
   const d = ITEMS[id];
-  if (d.fire === 'chain' || d.fire === 'swarm') return 1; // 連鎖、蜂群本來就算好了
   const mul = d.fire === 'bite' ? WEAPON_AREA.dog.mul : d.splash && WEAPON_AREA[d.splash] && WEAPON_AREA[d.splash].mul != null ? WEAPON_AREA[d.splash].mul : 1;
   return 1 + (AREA_FULL - 1) * mul;
 }
