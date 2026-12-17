@@ -149,7 +149,7 @@ W01b|2|破解王/王招|破解時間 I|王招限時 +${WEAPON_MOD.boss.qteTime} 
 W02a|2|破解王/打王|打王傷害 II|對王傷害再 +${Math.round(WEAPON_MOD.boss.dmg * 100)}%|120|W01b/W02b|bossDmg:${WEAPON_MOD.boss.dmg}
 W02b|2|破解王/王招|破解餘威|破解成功的傷害加成時間 +${WEAPON_MOD.boss.buffTime} 秒|120|W02a/W03a|qteBuffTime:${WEAPON_MOD.boss.buffTime}
 W03a|3|破解王/王招|沉著應對|王招失敗的懲罰時間 -${Math.round(WEAPON_MOD.boss.failCut * 100)}%|1400|W02b|qteFailCut:${WEAPON_MOD.boss.failCut}
-W03b|3|武器改造/主幹|機械改造 I|無屬性武器（無人機、機械狗、雷射、鑽頭、衛星）傷害 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|1400|I09/W01a/I04/W01b|wmDmg:${WEAPON_MOD.all.dmg}
+W03b|3|武器改造/主幹|機械改造 I|無屬性武器（無人機、機械狗、機械蜘蛛、鑽頭、衛星）傷害 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|1400|I09/W01a/I04/W01b|wmDmg:${WEAPON_MOD.all.dmg}
 W04a|3|武器改造/主幹|機械改造 II|無屬性武器攻速 +${Math.round(WEAPON_MOD.all.rate * 100)}%|1400|WCAP1/W05a/I09/W06a/W08a|wmRate:${WEAPON_MOD.all.rate}
 W04b|3|按鍵/Ctrl+C|中斷加速 I|Ctrl+C 冷卻 -3 秒（15 → 12 秒）|1400|W01b/I11/W01a/W05b|ctrlcCd:3
 W05a|3|武器改造/主幹|機械改造 III|無屬性武器傷害再 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|1400|W04a/W01b/I09/W09a/W10b/W11b|wmDmg:${WEAPON_MOD.all.dmg}
@@ -162,8 +162,8 @@ W07c|5|按鍵/Ctrl+C|中斷加速 II|Ctrl+C 冷卻再 -4 秒（12 → 8 秒）|1
 W08a|4|武器改造/機械狗|機械狗：鈦合金牙|機械狗傷害 +${Math.round(WEAPON_MOD.dog.dmg * 100)}%|7500|W04a/W08b|wmDmg_dog:${WEAPON_MOD.dog.dmg}
 W08b|5|武器改造/機械狗|機械狗：大口咬|機械狗順劈範圍 +${Math.round(WEAPON_MOD.dog.cleave * 100)}%|14000|W08a/W08c|wmCleave_dog:${WEAPON_MOD.dog.cleave}
 W08c|6|武器改造/機械狗|機械狗：連咬|每次撲咬咬 ${WEAPON_MOD.dog.bites} 下|25000|W08b|wmBite_dog:1
-W09a|4|武器改造/雷射|雷射：聚焦鏡|雷射傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|7500|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
-W09b|5|武器改造/雷射|雷射：快速充能|雷射攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|14000|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
+W09a|4|武器改造/雷射|雷射：聚焦鏡|機械蜘蛛傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|7500|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
+W09b|5|武器改造/雷射|雷射：快速充能|機械蜘蛛攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|14000|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
 W09c|5|按鍵/Backspace|退格加速 I|Backspace 冷卻 -4 秒（25 → 21 秒）|14000|W06b/W11c|bkspCd:4
 W10a|6|武器改造/雷射|雷射：折射|光束打到最後一隻後再折射一次，打向旁邊最近的一隻（同樣傷害，一路上的怪都打到）|25000|W09b|wmRefract_laser:1
 W10b|4|武器改造/鑽頭|鑽頭：硬化鑽頭|鑽頭傷害 +${Math.round(WEAPON_MOD.drill.dmg * 100)}%|7500|W05a/W10c|wmDmg_drill:${WEAPON_MOD.drill.dmg}
@@ -184,7 +184,7 @@ CTL07|4|機率操控/加權|劇毒專精池|毒屬性遺物與蜂群無人機（
 CTL08|4|機率操控/加權|詛咒專精池|詛咒遺物與聲波塔（天生詛咒）出現率 ×2.2|7500|CTL07/CTL09/CTL13|boostElem_curse:2.2
 CTL09|4|機率操控/加權|火焰專精池|火屬性遺物與迫擊砲（天生火）出現率 ×2.2|7500|CTL08/CTL10/CTL14|boostElem_fire:2.2
 CTL10|4|機率操控/加權|雷電專精池|雷屬性遺物與特斯拉線圈（天生雷）出現率 ×2.2|7500|CTL09/CTL15/CTLX|boostElem_bolt:2.2
-CTL11|3|機率操控/武器|雷射訂單|「雷射砲塔」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL06/CTL01/PACK3|boostItem_laser:2.5
+CTL11|3|機率操控/武器|雷射訂單|「機械蜘蛛」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL06/CTL01/PACK3|boostItem_laser:2.5
 CTL12|3|機率操控/武器|迫擊砲訂單|「迫擊砲」在商店出現機率提高為 2.5 倍|1400|CTL11/CTL13/CTL07/CTL02|boostItem_mortar:2.5
 CTL13|3|機率操控/武器|蜂群訂單|「蜂群無人機」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL14/CTL08/CTL03|boostItem_swarm:2.5
 CTL14|3|機率操控/武器|衛星訂單|「衛星光炮」在商店出現機率提高為 2.5 倍|1400|CTL13/CTL15/CTL09/CTL04|boostItem_sat:2.5
@@ -473,7 +473,7 @@ const TIER_ART = { drone: 'A05a', dog: 'A94', ra: 'A39', cobra: 'A41', sonic: 'A
 const ARMOR_CAP = 0.5;
 const NEW_MON = {
   N05: { name: '金甲聖甲蟲', hp: 20, atk: 1.0, hit: 2.0, spd: 42, gold: 1, shard: 0.9, armor: 0.25, weak: 'fire', resist: { poison: 0.30 }, size: 15, fit: { h: 2.1, foot: 0.85 }, skill: '護甲 25%（燒、毒無視護甲）' },
-  N11: { name: '噬魂蟲巢', hp: 32, atk: 1.0, hit: 2.5, spd: 20, gold: 1.1, shard: 1, armor: 0, weak: 'bolt', resist: { ice: 0.25 }, size: 20, fit: { h: 2.0, foot: 0.8 }, skill: '每 7 秒孵 2 隻小蟲（最多 2 次）' },
+  N11: { name: '噬魂蟲巢', hp: 32, atk: 1.0, hit: 2.5, spd: 20, gold: 1.1, shard: 1, armor: 0, weak: 'bolt', resist: { ice: 0.25 }, size: 20, fit: { h: 2.0, foot: 0.8 }, stay: 190, jit: 40, skill: '站在原地不走，每 7 秒孵 2 隻小蟲（最多 3 次）' }, // 工單53 M2：不走路（stay＝停在防火牆右邊幾像素、jit 前後錯開）；不會走到門口咬人，孵化次數 2→3 補回來
   N07: { name: '沙暴巨蛇', hp: 24, atk: 1.2, hit: 1.8, spd: 48, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { bolt: 0.50 }, size: 18, fit: { h: 2.6, foot: 0.9 }, skill: '每 8 秒沙暴：最前排武器攻速 -20%' },
   N06: { name: '雷紋胡狼', hp: 18, atk: 1.1, hit: 1.5, spd: 66, gold: 1, shard: 0.9, armor: 0, weak: 'curse', resist: { bolt: 0.50 }, size: 16, fit: { h: 3.0, foot: 1.0 }, skill: '每 6 秒衝刺（最多 2 次，冰住或變慢會打斷）' },
   N10: { name: '詛咒石棺', hp: 36, atk: 1.2, hit: 2.4, spd: 20, gold: 1.1, shard: 1, armor: 0.15, weak: 'curse', resist: { fire: 0.45 }, size: 18, fit: { h: 3.2, foot: 1.0 }, skill: '每 7 秒替旁邊 2 隻怪加 10% 減傷' },
@@ -488,7 +488,7 @@ const NEW_MON = {
 };
 // 技能數字（平衡單06；N08 閃避率董事長改回機率閃避 20%，暫定）
 const MON_SKILL = {
-  hatch: { every: 7, n: 2, max: 2 },                 // N11
+  hatch: { every: 7, n: 2, max: 3 },                 // N11｜工單53 M2：蟲巢不走路了，最多孵 2→3 次
   sand: { every: 8, time: 2.5, rateDown: 0.20 },     // N07：最前排武器攻速 -20%（不疊加）
   dash: { every: 6, time: 1.5, spdUp: 0.40, max: 2 },// N06
   aura: { every: 7, time: 3, r: 60, n: 2, dr: 0.10 },// N10
@@ -543,7 +543,7 @@ const BOSS_SKILL = {
        omen: '頭上浮出金色天秤、晃一晃', tease: '天秤已經準備好了。', open: '審判程式……載入中。請把心臟……放上天秤。' },
   3: { skill: '縮殼', kind: 'shell', every: 12, charge: 2, time: 3, single: 0.30, say: '每 12 秒縮殼 3 秒：單發只打進三成，燃燒、爆炸等範圍和持續傷害照打',
        omen: '殼閃金光', tease: '能源輸送線路……偵測到干擾。', open: '能源輸送中。偵測到干擾源一名，開始排除。' },
-  4: { skill: '沙牆', kind: 'wall', every: 15, charge: 2, hpPct: 0.08, say: '每 15 秒立一道沙牆（血量＝王的 8%），打破才打得到本體；雷射砲、電漿鑽頭直接穿過',
+  4: { skill: '沙牆', kind: 'wall', every: 15, charge: 2, hpPct: 0.08, say: '每 15 秒立一道沙牆（血量＝王的 8%），打破才打得到本體；機械蜘蛛、電漿鑽頭直接穿過',
        omen: '地上捲起一圈沙', tease: '沙暴越來越大了。', open: '混亂模組啟動。這裡的沙，會埋掉所有訊號。' },
   5: { skill: '黃金外殼／核心暴走', kind: 'pharaoh', p1: { taken: 0.78, curse: 1.25 }, p2At: 0.5, // 平衡單10：taken 0.70→0.78、p2.taken 1.30→1.40、rate 2→1.6、beam 1.2→1.3
        p2: { taken: 1.40, rate: 1.6, every: 10, charge: 2, beam: 1.3, stop: 0.8 },

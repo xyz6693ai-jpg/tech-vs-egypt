@@ -28,7 +28,7 @@ function qGeo() {
   for (const k2 of G.open) { const cx = k2 % PACK_COLS, cy = Math.floor(k2 / PACK_COLS); if (cy >= rows) continue; x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx); y1 = Math.max(y1, cy); }
   if (x1 < 0) { x0 = 0; y0 = 0; x1 = cols - 1; y1 = rows - 1; }
   const X = ox + gx * pk, Y = oy + gy * pk;
-  const top = typeof resH === 'function' ? oy + (gy - resH() - RES_TAG - 5) * pk : Y; // 工單41：背包上面多了暫存區，提示條放在暫存區上面（不蓋到 Ctrl+C 鍵）
+  const top = typeof packBox === 'function' ? oy + packBox().t * pk : Y; // 工單53：暫存區沒開時收起來，提示條跟著背包上緣 // 工單41：背包上面多了暫存區，提示條放在暫存區上面（不蓋到 Ctrl+C 鍵）
   return { x: X, y: Y, top, cs, cols, rows, w: cols * cs, h: rows * cs, o: { x: X + x0 * cs, y: Y + y0 * cs, w: (x1 - x0 + 1) * cs, h: (y1 - y0 + 1) * cs } };
 }
 function qItemRect(it, g = qGeo()) { return { x: g.x + it.x * g.cs, y: g.y + it.y * g.cs, w: it.w * g.cs, h: it.h * g.cs, cx: g.x + (it.x + it.w / 2) * g.cs, cy: g.y + (it.y + it.h / 2) * g.cs }; }
@@ -38,6 +38,10 @@ function qBossPt(m) {
   return { x: (fr.left - st.left) / k + m.x * kf, y: (fr.top - st.top) / k + (b.top + b.bottom) / 2 * kf, r: Math.max(26, (b.bottom - b.top) * kf * 0.42), top: (fr.top - st.top) / k + b.top * kf };
 }
 const qAtk = () => G.items.filter(w => ITEMS[w.id].kind === 'atk');
+// 工單53 F4：「點背包上東西」的王招（裹布、滾動、沙暴…）同一套：招進行中背包道具變灰、點不到（手指只給王招），要點的東西可點範圍放大
+const QTE_PACK_TAP = { kits: [1, 3, 4, 6, 7, 8, 10, 11], bugR: 46, featherR: 34, grey: 'rgba(28,32,40,.62)' }; // kits＝招的東西在背包上的王；bugR 凱布利甲蟲（原 34）；featherR 荷魯斯羽毛（原 28）
+function qtePackLock() { const Q = G && G.qte; return !!(Q && Q.phase !== 'scan'); } // 王招畫面出來後（示範、進行中）：背包道具不接手指
+function qGreyPack(c, g) { c.save(); c.fillStyle = QTE_PACK_TAP.grey; for (const w of G.items) { const r = qItemRect(w, g); c.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); } c.restore(); }
 function qArt(w) { return artImg(itemArtName(w.id, w.tier)); }
 function qDrawImg(c, im, x, y, w, h, rot = 0, a = 1) {
   const nw = im && (im.naturalWidth || im.width), nh = im && (im.naturalHeight || im.height); // 工單49：也能畫上色過的剪影（canvas）
@@ -270,9 +274,9 @@ const QTE_KIT = {
         if (b.y < Y0 + m) { b.y = Y0 + m; b.vy = Math.abs(b.vy); } if (b.y > Y1 - m) { b.y = Y1 - m; b.vy = -Math.abs(b.vy); }
       }
     },
-    press(q, p) {
+    press(q, p) { // 工單53 F4：蟲的可點範圍 34 → 46（QTE_PACK_TAP.bugR）
       const b = q.bugs.filter(b => !b.done).sort((a, b2) => qdist(a, p) - qdist(b2, p))[0];
-      if (b && qdist(b, p) < 34) { b.done = true; if (b.w) b.w.qteMul = 1; qGood(p); if (q.bugs.every(b => b.done)) qteWin(); }
+      if (b && qdist(b, p) < QTE_PACK_TAP.bugR) { b.done = true; if (b.w) b.w.qteMul = 1; qGood(p); if (q.bugs.every(b => b.done)) qteWin(); }
     },
     fail(q) {
       const left = q.bugs.filter(b => !b.done && b.w && G.items.includes(b.w));
@@ -530,7 +534,7 @@ const QTE_KIT = {
     },
     press(q, p) {
       const S = BOSS_QTE[8], f = q.fs.filter(f => !f.done).sort((a, b) => qdist(a, p) - qdist(b, p))[0];
-      if (!f || qdist(f, p) > 28) return;
+      if (!f || qdist(f, p) > QTE_PACK_TAP.featherR) return; // 工單53 F4：可點範圍 28 → 34
       f.done = true;
       if (f.real) { qGood(p); if (q.fs.every(f => !f.real || f.done)) qteWin(); return; }
       f.wrong = 0.5; G.qte.left = Math.max(0, G.qte.left - S.wrongCost); qTip(`假的！扣 ${S.wrongCost} 秒`); qSound('fail');
@@ -990,8 +994,8 @@ function bossHasQte(m) { return !!(m && BOSS_QTE[m.ch]); }
 // 每一幀（主迴圈，真實時間 dt），回傳這一幀戰場跑幾倍（0＝教學暫停、slowK＝放招慢動作）
 function bossQteTick(dt) {
   if (G.qteEnd) { G.qteEnd.e += dt; if (G.qteEnd.e > 1.6) G.qteEnd = null; }
-  if (G.qteBonus > 0) G.qteBonus = Math.max(0, G.qteBonus - dt * (G.phase === 'fight' ? speedMul : 1));
-  qTierTick(dt * (G.phase === 'fight' ? speedMul : 1));
+  if (G.qteBonus > 0) G.qteBonus = Math.max(0, G.qteBonus - dt * runSpeed()); // 工單53 F1：王招中 1 倍速
+  qTierTick(dt * runSpeed());
   if (G.phase !== 'fight' || G.intro) { if (G.qte && G.phase !== 'fight') qteResetAll(); return 1; }
   const R = QR();
   const m = G.monsters.find(b => b.hp > 0 && isBossM(b) && bossHasQte(b));
@@ -1078,6 +1082,7 @@ function bossQteDraw() {
     const R = QR(), K = QTE_KIT[Q.ch];
     if (Q.phase === 'scan' && G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.scan(c, b.x, b.y, b.r, Q.e / R.scan, Q.e); }
     if (Q.phase !== 'scan') {
+      if (QTE_PACK_TAP.kits.includes(Q.ch)) qGreyPack(c, g); // 工單53 F4：要點背包上東西的王招：背包道具變灰（也點不到）
       K.draw(c, Q.q, g, Q.e + t);
       if (Q.phase === 'alert') { F.alert(c, STAGE_W, STAGE_H, Q.e); if (G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.bang(c, b.x, b.top - 30, Q.e); } }
       const teach = Q.phase === 'teach', by = Math.max(4, g.top - 58);

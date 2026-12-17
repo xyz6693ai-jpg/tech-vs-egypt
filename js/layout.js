@@ -54,21 +54,24 @@
   }
   // 工單35：背包縮放後放進控制台的格子區正中間（格子不能壓到外框）；box＝可以放的範圍
   // 工單52 A2：left＝靠左貼齊（不置中）、top＝靠上（往上吃掉空白）
-  function packFit(box, left, top) {
+  function packFit(box, left, top, grow) {
     const b = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390, t: 0, b: 280 };
-    const s = Math.min(1, box.w / (b.r - b.l), box.h / (b.b - b.t));
+    const s = Math.min(grow ? 9 : 1, box.w / (b.r - b.l), box.h / (b.b - b.t));
+    if (grow && PHK.setPackExtra) PHK.setPackExtra(box.w / s - (b.r - b.l), box.h / s - (b.b - b.t)); // 工單53 B1：另一邊空的用電路板填滿金框
     const fx = left ? 0 : (box.w - (b.r - b.l) * s) / 2, fy = top ? 0 : (box.h - (b.b - b.t) * s) / 2;
     return { x: box.x + fx - b.l * s, y: box.y + fy - b.t * s, s, w: PACK_W, h: PACK_H };
   }
   // 工單52 A2：背包區（暫存 2×7＋主背包）放大到填滿：左邊貼齊畫面、往上吃到控制台頂條下面、往右到按鈕欄、往下到商店卡上面
-  const PACK_AREA = { top: 34, l: 2, gapR: 4, gapB: 3 };
+  // 工單53 B1：背包嵌在控制台金屬框裡面（A148 金色內框，量出來的比例：左 20、上 52、右 296、下 333，控制台 390×478）
+  const PACK_IN = [20 / 390, 52 / 478, 296 / 390, 333 / 478];
   function packGridBox() {
-    const S = area(SK.side), B = area(SK.bottom), y = CON.y + PACK_AREA.top;
-    return { x: CON.x + PACK_AREA.l, y, w: S.x - PACK_AREA.gapR - (CON.x + PACK_AREA.l), h: B.y - PACK_AREA.gapB - y };
+    const x = CON.x + CON.w * PACK_IN[0], y = CON.y + CON.h * PACK_IN[1];
+    return { x, y, w: CON.x + CON.w * PACK_IN[2] - x, h: CON.y + CON.h * PACK_IN[3] - y };
   }
   function base(k) {
     if (k.startsWith('card')) return cardBase(Number(k.slice(4)));
-    if (k === 'pack' && SK) return packFit(packGridBox(), true, true);
+    if (k === 'pack' && SK) return packFit(packGridBox(), true, true, true);
+    if (k === 'hotkeys' && KEYS) return { x: KEYS.x, y: KEYS.y, w: KEYS.w, h: KEYS.kh * 3 + KEYS.gap * 2 }; // 工單53 F5：三顆鍵的原位＝右側按鈕欄（不是戰場上方）
     return BASE[k];
   }
 
@@ -116,7 +119,7 @@
           const box = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390 };
           const sb = Math.min(1, F.packW / Math.max(1, box.r - box.l));
           s = mix(p.s, sb, fk); x = mix(p.x, F.packL - box.l * sb, fk);
-        } else if (k === 'hotkeys' && KEYS) { x = KEYS.x; y = KEYS.y + GROW * fk; w = KEYS.w; h = KEYS.kh * 3 + KEYS.gap * 2; s = 1; }
+        } else if (k === 'hotkeys' && KEYS) { x = p.x; y = p.y + GROW * fk; w = KEYS.w; h = KEYS.kh * 3 + KEYS.gap * 2; s = 1; }
         else if (k === 'dmg' && KEYS) { x = mix(p.x, KEYS.x, fk); y = mix(p.y, KEYS.y + GROW + 3 * (KEYS.kh + KEYS.gap), fk); w = mix(p.w, KEYS.w, fk); h = mix(p.h, KEYS.kh, fk); }
         else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
         else if (k === 'dmg') { x = mix(p.x, F.keyX, fk); y = mix(p.y, F.keyY + 3 * (F.keyH + F.gap), fk); w = mix(p.w, F.keyW, fk); h = mix(p.h, F.keyH, fk); }
@@ -166,6 +169,7 @@
     }
   }
   $('layoutToggle').addEventListener('click', () => setOn(!on));
+  function exit() { if (on) setOn(false); } // 工單53 F5：按開戰時先自動退出排版模式（不然遊戲停著、卡在「戰鬥中」）
 
   $('btnExport').addEventListener('click', () => {
     const txt = exportText();
@@ -187,6 +191,7 @@
     try { localStorage.removeItem(KEY); } catch (e) { /* 無 */ }
     $('exportBox').classList.add('hidden');
     apply();
+    if (typeof renderUI === 'function') renderUI();
   });
 
   // ---- 拖動與兩指縮放（一次動一個零件）----
@@ -261,6 +266,6 @@
 
   if (SK && typeof applyConsoleSkin === 'function') applyConsoleSkin(parts.console);
   apply();
-  window.PHK_LAYOUT = { setOn, exportText, apply, get L() { return L; } };
+  window.PHK_LAYOUT = { setOn, exit, exportText, apply, get L() { return L; } };
   if (window.G || (window.PHK && PHK.G)) renderUI(); // 卡片寬度定了之後重畫一次
 })();

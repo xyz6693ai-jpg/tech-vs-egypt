@@ -70,6 +70,11 @@
     if (low && Math.sin(t * p.blink) > 0) col = '#ffb0b0';
     c.fillStyle = col; c.fillRect(x, y, w * pct, h);
     c.strokeStyle = low ? '#ff6b6b' : 'rgba(127,246,255,.7)'; c.lineWidth = 1.2; c.strokeRect(x - 2, y - 2, w + 4, h + 4);
+    if (p.nums !== false) { // 工單53 F2：血條上寫「現在血／最大血」
+      const txt = `${Math.max(0, Math.ceil(life))} / ${Math.ceil(maxLife)}`;
+      c.font = "900 11px -apple-system, 'PingFang TC', sans-serif"; c.textAlign = 'center';
+      c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(txt, x + w / 2, y + h / 2 + 0.5); c.fillStyle = '#fff'; c.fillText(txt, x + w / 2, y + h / 2 + 0.5);
+    }
     c.restore();
   }
   // 血少：畫面四邊發紅（越少越紅）

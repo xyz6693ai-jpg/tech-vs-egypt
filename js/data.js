@@ -28,7 +28,7 @@ const ITEMS = {
     style: '撲咬順劈', note: '從基地前跑出去撲咬最前面的怪，順手劈到旁邊的怪，被咬到的都停一下',
   },
   laser: {
-    kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
+    kind: 'atk', name: '機械蜘蛛', short: '蜘蛛', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
     dmg: tierVals(21), every: 2.2, band: 26, // 工單51（平衡單14）：dmg 24 → 21
     style: '貫穿', note: '一道光貫穿整排，那一排的怪全部打到',
   },
@@ -343,7 +343,7 @@ for (let c = 1; c <= 12; c++) {
 // 工單17：新小怪 N01～N12＋蟲巢孵的小蟲（數字在 balance.js 的 NEW_MON）
 const NEW_SKILL = { N05: 'armor', N11: 'hatch', N07: 'sand', N06: 'dash', N10: 'aura', N03: 'shield', N04: 'deathBurn', N08: 'evade', N09: 'dive', N12: 'heal', N02: 'fog', N01: 'smash' };
 for (const [k, n] of Object.entries(NEW_MON)) {
-  MONSTERS[k] = { name: n.name, short: n.name.slice(-2), hp: n.hp, spd: n.spd, atk: n.atk, hit: n.hit, gold: n.gold, shard: n.shard, size: n.size, color: '#3a3330', armor: n.armor, weak: n.weak, resist: n.resist, nmon: true, summon: !!n.summon, skill: NEW_SKILL[k] || null, say: n.skill || '', evade: k === 'N08' ? MON_SKILL.evade : 0 };
+  MONSTERS[k] = { name: n.name, short: n.name.slice(-2), hp: n.hp, spd: n.spd, atk: n.atk, hit: n.hit, gold: n.gold, shard: n.shard, size: n.size, color: '#3a3330', armor: n.armor, weak: n.weak, resist: n.resist, nmon: true, summon: !!n.summon, skill: NEW_SKILL[k] || null, say: n.skill || '', evade: k === 'N08' ? MON_SKILL.evade : 0, stay: n.stay, stayJit: n.jit || 0 };
 }
 // 工單46：遠程怪 R1、R2（數字在 balance.js 的 MON_RANGED）
 for (const [k, n] of Object.entries(MON_RANGED)) {

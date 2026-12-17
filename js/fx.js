@@ -75,6 +75,10 @@ function fxBaseBar(ctx, x, y, life, maxLife, t) {
   if (low && Math.sin(t * B.blink) > 0) col = '#ffb0b0'; // 血少：會閃
   ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * pct, h);
   ctx.strokeStyle = low ? '#ff6b6b' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+  // 工單53 F2：基地頭上血條上方寫「現在血／最大血」
+  const txt = `${Math.max(0, Math.ceil(life))}/${Math.ceil(maxLife)}`;
+  ctx.save(); ctx.font = "900 11px -apple-system, 'PingFang TC', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, x, y - 2); ctx.fillStyle = low ? '#ffb0b0' : '#fff'; ctx.fillText(txt, x, y - 2); ctx.restore();
 }
 function fxSparks(list, x, y, n, colors) {
   if (typeof SETTINGS !== 'undefined' && SETTINGS.saver) n = Math.ceil(n / 2); // 工單34 省電畫質：火花減半
@@ -143,7 +147,7 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   const turn = artTurn(art); // 工單23：機頭轉正朝右
   const ar = turn ? im.naturalHeight / im.naturalWidth : im.naturalWidth / im.naturalHeight;
   let h = p.size, w = h * ar;
-  if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; } // 太寬的（雷射砲塔）縮到格子裡
+  if (p.maxW && w > p.maxW) { w = p.maxW; h = w / ar; } // 太寬的（機械蜘蛛）縮到格子裡
   h *= pop; w *= pop;
   // 工單19 待機 C：無人機、蜂群畫 8 字慢慢飄（衛星照舊上下飄）；飛高影子變小變淡
   const fig8 = p.it.id === 'drone' || p.it.id === 'swarm';

@@ -454,7 +454,7 @@ const TAL_ROUTE = new Map(TALENT_BOARD.routes.map(r => [r.id, r]));
 const EFF_LABEL = {
   atk: ['全部武器攻擊力', 'pct'], rate: ['全部武器攻速', 'pct'], crit: ['暴擊率', 'pct'], critDmg: ['暴擊傷害', 'pct'], lifePct: ['基地血量', 'pct'],
   shardPct: ['晶片掉落', 'pct'], startGold: ['開局算力', 'n'], dmgReduce: ['基地受到傷害減少', 'pct'], bossDmg: ['對王傷害', 'pct'],
-  wmDmg: ['無屬性武器傷害', 'pct'], wmRate: ['無屬性武器攻速', 'pct'], wmDmg_drone: ['無人機傷害', 'pct'], wmDmg_dog: ['機械狗傷害', 'pct'], wmDmg_laser: ['雷射傷害', 'pct'], wmDmg_drill: ['鑽頭傷害', 'pct'], wmDmg_sat: ['衛星傷害', 'pct'], wmRate_laser: ['雷射攻速', 'pct'],
+  wmDmg: ['無屬性武器傷害', 'pct'], wmRate: ['無屬性武器攻速', 'pct'], wmDmg_drone: ['無人機傷害', 'pct'], wmDmg_dog: ['機械狗傷害', 'pct'], wmDmg_laser: ['機械蜘蛛傷害', 'pct'], wmDmg_drill: ['鑽頭傷害', 'pct'], wmDmg_sat: ['衛星傷害', 'pct'], wmRate_laser: ['機械蜘蛛攻速', 'pct'],
   fireDmg: ['火屬性傷害', 'pct'], fireProc: ['點燃機率', 'pct'], burnTime: ['燃燒時間', 's'], burnDmg: ['燃燒傷害', 'pct'], burnSpread: ['野火多傳', 'n', '隻'],
   iceDmg: ['冰屬性傷害', 'pct'], iceProc: ['寒霜機率', 'pct'], slowUp: ['減速', 'pct'], slowTime: ['減速時間', 's'], freezeProc: ['冰凍機率', 'pct'], freezeTime: ['冰凍時間', 's'],
   poisonDmg: ['毒屬性傷害', 'pct'], poisonProc: ['中毒機率', 'pct'], poisonStack: ['毒疊層上限', 'n', '層'], poisonTime: ['中毒時間', 's'], poisonSpread: ['毒霧多傳', 'n', '隻'],

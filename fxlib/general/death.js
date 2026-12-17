@@ -1,4 +1,5 @@
-// 特效庫｜通用｜死亡（怪物倒下）：整隻從頭往下一層一層散成沙，沙被風吹一點、掉到地上；同時噴出一把沙粒
+// 特效庫｜通用｜死亡（怪物倒下）：整隻從頭往下一層一層散成沙，沙在原地往下掉、落地堆成一小堆再淡掉；同時噴出一小把沙粒
+// 工單53 M1：拿掉風（沙不再往右吹），沙粒少一點省效能
 // 獨立檔案，不靠遊戲的任何東西。遊戲：js/fx.js 的 fxDrawCorpse 和 js/game.js 的 kill() 都改成叫這裡。
 'use strict';
 (function (root) {
@@ -8,12 +9,12 @@
     dur: 2,                // 整段多久（秒）
     dissolve: 0.25,        // 從頭到腳散完要幾秒
     fadeAt: 0.7,           // 幾秒後沙開始淡掉
-    cols: 80, bossCols: 48, // 沙粒多細：圖切成幾欄（王比較細）
+    cols: 56, bossCols: 36, // 沙粒多細：圖切成幾欄（王比較細）｜工單53 M1：80→56、48→36（沙粒少一半，省效能）
     busyCols: 20, busyN: 6, // 工單26：忙的時候粗一點——場上同時變沙超過 busyN 隻，小怪改用 busyCols 欄（手機才不卡；董事長的值不動）
     sand: [214, 178, 118], sandMix: 1, // 沙粒顏色往這個米黃色靠多少
-    wind: [10, 30], lift: 12, gravity: 370, // 沙被風往右吹、往上一點、往下掉
+    spread: 10, lift: 0, gravity: 370, pile: 7, // 工單53 M1：沒有風｜spread＝往兩邊散開多少、lift＝往上飄（0＝不飄）、pile＝落地堆多高
     // 同時噴出來的沙粒（遊戲的粒子系統負責飛和落地：重力 420、落到 floor 停住）
-    burst: { n: 29, nBoss: 40, nBusy: 4, colors: ['#c99000', '#d4a95a', '#f3dba0', '#b8893f'], vx: [-60, 90], vy: [-140, -20], life: [0.7, 1.4], floorJit: 8 },
+    burst: { n: 12, nBoss: 22, nBusy: 3, colors: ['#c99000', '#d4a95a', '#f3dba0', '#b8893f'], vx: [-35, 35], vy: [-60, -10], life: [0.7, 1.4], floorJit: 8 },
   };
   const rnd = (a, b) => a + Math.random() * (b - a);
   const grains = new Map();
@@ -33,7 +34,7 @@
         const i = (y * w + x) * 4;
         if (d[i + 3] < 110) continue;
         const r = d[i] * (1 - m) + sr * m, gg = d[i + 1] * (1 - m) + sg * m, b = d[i + 2] * (1 - m) + sb * m;
-        out.list.push({ fx: (x + 0.5) / w, fy: (y + 0.5) / h, c: `rgb(${r | 0},${gg | 0},${b | 0})`, vx: p.wind[0] + Math.random() * p.wind[1], vy: -Math.random() * p.lift, j: Math.random() });
+        out.list.push({ fx: (x + 0.5) / w, fy: (y + 0.5) / h, c: `rgb(${r | 0},${gg | 0},${b | 0})`, vx: (x + 0.5 - w / 2) / w * p.spread * 2 + (Math.random() - 0.5) * p.spread * 0.6, vy: -Math.random() * p.lift, j: Math.random(), ph: (1 - Math.abs((x + 0.5) / w * 2 - 1)) * (0.5 + Math.random() * 0.5) });
       }
     } catch (e) { out = null; } // 讀不到像素（圖不是同一個網站）：只用噴出來的沙粒
     grains.set(k, out);
@@ -61,8 +62,8 @@
         if (q.fy > dissolve + 0.02) continue;
         const st = e - q.fy * p.dissolve * 0.9 - q.j * 0.05;
         if (st < 0) continue;
-        const px = x - dw / 2 + q.fx * dw + q.vx * st;
-        const py = Math.min(bottom + q.j * 4, top + q.fy * dh + q.vy * st + p.gravity * st * st);
+        const px = x - dw / 2 + q.fx * dw + q.vx * Math.min(st, 0.5); // 往兩邊散一點就停（沒有風）
+        const py = Math.min(bottom - q.ph * p.pile, top + q.fy * dh + q.vy * st + p.gravity * st * st); // 落地堆成中間高、兩邊低的一小堆
         ctx.fillStyle = q.c; ctx.fillRect(px, py, sz, sz);
       }
       ctx.globalAlpha = 1;

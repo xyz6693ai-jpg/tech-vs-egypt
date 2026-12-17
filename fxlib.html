@@ -5,6 +5,7 @@
 <script>document.write('<script src="js/version.js?t=' + Date.now() + '"><\/script>');</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9B%A0%3C/text%3E%3C/svg%3E"><!-- 工單53 S2：工具頁用小扳手圖示，跟遊戲分得出來 -->
 <title>遊戲畫面總控制台</title>
 <style>
   html, body { margin: 0; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
@@ -153,7 +154,7 @@ const WORD = {
   hitOn: '被打閃一下', contOn: '有狀態纏著', refS: '對照怪大小', kMin: '最小縮到', nK: '數量倍數', light: '冰詛咒淡幾成', maxCont: '最多幾隻纏著', maxHit: '最多幾隻閃', again: '播到幾成能重播', stackK: '每層放大', stackMax: '最多放大', minK: '最少減到幾成', manyN: '超過幾隻怪開始減', auto: '自動減量',
   bright: '亮度', fwX: '防火牆位置', fwOn: '畫光牆', fwW: '光牆寬', fwA: '光牆亮', fwCol: '光牆顏色', fwScan: '掃描線', front: '身體前緣', jit: '前後錯開', qy: '排隊上下錯開',
   heroTop: '主角最上層', barY: '血條位置（上下）', barH: '血條粗', label: '字', labelCol: '字的顏色', edge: '四邊最紅', hpShow: '被打顯示幾秒', hpFade: '淡出幾秒', hpH: '粗細倍數', bossHead: '王頭上也畫',
-  muralK: '壁畫磚多大', sp: '呼吸幾秒', rainbow: '彩虹', busyCols: '很多隻時沙粒', busyN: '幾隻算很多', bossCols: '王的沙粒', sandMix: '往米黃靠', lift: '往上飄', gravity: '掉多快', dissolve: '散完幾秒', cols: '沙粒細',
+  muralK: '壁畫磚多大', sp: '呼吸幾秒', rainbow: '彩虹', busyCols: '很多隻時沙粒', busyN: '幾隻算很多', bossCols: '王的沙粒', sandMix: '往米黃靠', lift: '往上飄', pile: '落地堆多高', gravity: '掉多快', dissolve: '散完幾秒', cols: '沙粒細',
 };
 const NUMS = { 0: '第1', 1: '第2', 2: '第3', 3: '第4', 4: '第5', 5: '第6' };
 function niceName(path) {
@@ -228,14 +229,14 @@ const DEMOS = [
   {
     id: 'death', name: '死亡', note: '怪倒下：從頭往下散成沙＋噴沙', file: 'fxlib/general/death.js', lib: FXLIB.death,
     ctl: [['burst.colors.0', '沙的顏色', 'color'], ['burst.n', '噴沙數量', 0, 60, 1], ['dur', '整段多久', 0.4, 3, 0.05], ['cols', '沙粒細', 10, 80, 1]],
-    adv: [['dissolve', '散完要幾秒', 0.1, 1.5, 0.05], ['fadeAt', '幾秒開始淡', 0.1, 2.5, 0.05], ['gravity', '掉多快', 0, 600, 10], ['lift', '往上飄', 0, 80, 2], ['sandMix', '往米黃靠', 0, 1, 0.05]],
+    adv: [['dissolve', '散完要幾秒', 0.1, 1.5, 0.05], ['fadeAt', '幾秒開始淡', 0.1, 2.5, 0.05], ['gravity', '掉多快', 0, 600, 10], ['lift', '往上飄', 0, 80, 2], ['spread', '往兩邊散', 0, 40, 1], ['pile', '落地堆多高', 0, 20, 1], ['sandMix', '往米黃靠', 0, 1, 0.05]],
     run(c, W, H, t, p, S) {
       const im = IMG.m_mummy; if (!ok(im)) return;
       const cyc = p.dur + 0.6, k = t % cyc, n = Math.floor(t / cyc);
       const h = H * 0.72, w = h * im.naturalWidth / im.naturalHeight, top = H * 0.12, bottom = top + h;
       S.parts = S.parts || [];
       if (S.n !== n) { S.n = n; FXLIB.death.burst(S.parts, W / 2, bottom - h * 0.35, h * 0.3, p.burst.n, p); }
-      if (k < p.dur) FXLIB.death.draw(c, im, { x: W / 2, top, bottom, dw: w, dh: h, t: p.dur - k }, { cols: p.cols, key: 'demo' + p.sand + p.sandMix + p.lift }, p);
+      if (k < p.dur) FXLIB.death.draw(c, im, { x: W / 2, top, bottom, dw: w, dh: h, t: p.dur - k }, { cols: p.cols, key: 'demo' + p.sand + p.sandMix + p.lift + '|' + p.spread }, p);
       FXLIB.death.stepParts(S.parts, S.dt); FXLIB.death.drawParts(c, S.parts);
     },
   },
@@ -358,7 +359,7 @@ const CARDS = {
     { mod: 'walk', name: '小怪走路', note: '彈跳＋輕輕搖（C 款）。工單26 修了走路一卡一卡（怪攻擊完沒切回走路狀態）', file: 'fxlib/game/walk.js',
       ctl: [['amp', '跳多高', 0, 0.2, 0.005], ['rate.other', '步伐多快（一般怪）', 1, 10, 0.1], ['rotC', '搖多少', 0, 0.2, 0.005]], adv: [['rate.scarab', '步伐（聖甲蟲）', 1, 15, 0.1], ['rate.jackal', '步伐（胡狼）', 1, 12, 0.1], sel('style', '款', [['A', 'A 彈跳壓扁'], ['B', 'B 只搖'], ['C', 'C 彈跳＋搖']])], skip: ['boss'] },
     { mod: 'hit', name: '受擊', note: '閃白＋抖。抖是董事長 12/12 調的；閃白照精緻守則縮短到 0.08 秒、更亮，外面多一圈光', file: 'fxlib/general/hit.js', demo: 'hit' },
-    { mod: 'death', name: '死亡變沙', note: '從頭往下散成沙＋噴沙（董事長 12/12 的值）。同時很多隻變沙時小怪沙粒自動變粗（手機才不卡）', file: 'fxlib/general/death.js', demo: 'death' },
+    { mod: 'death', name: '死亡變沙', note: '從頭往下散成沙、原地落地堆一下再淡掉（工單53 拿掉風、沙粒變少）。同時很多隻變沙時小怪沙粒自動變粗（手機才不卡）', file: 'fxlib/general/death.js', demo: 'death' },
     { mod: 'styles', name: '暴擊數字／冰凍款式', note: '暴擊用 2 款（紅色爆炸）；冰凍用 2 款', file: 'fxlib/game/look.js',
       ctl: [sel('crit', '暴擊數字', [[1, '1 款'], [2, '2 款（現在）'], [3, '3 款']]), sel('freeze', '冰凍', [[1, '1 款'], [2, '2 款（現在）']])], skip: ['walk', 'merge'] },
     { mod: 'dmg', name: '一般傷害數字', note: '顏色跟屬性走：火紅、冰藍、毒綠、雷黃、詛咒紫、沒屬性白', file: 'fxlib/game/look.js',

@@ -820,3 +820,30 @@ img[data-v]:not([src]) { visibility: hidden; }
 .sb-row.off b { color: #9a93ad; font-weight: 400; }
 .sb-row.sum { border-bottom: 0; border-top: 2px solid rgba(255,211,77,.6); margin-top: 2px; font-size: 17px; }
 .sb-row.sum b { color: #9fe8ff; font-size: 19px; }
+
+/* 工單53 V2：主畫面版本號移到左上角小字；左邊三顆小按鈕（7日、造型、去除廣告）排成整齊一直排 */
+.overlay.home .ver-tag { left: 8px; right: auto; top: 4px; bottom: auto; padding: 2px; font-size: 10px; color: rgba(255,255,255,.45); }
+.test-on .overlay.home .ver-tag { right: auto; }
+.home-side { position: absolute; left: 10px; top: 232px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+.overlay.home .home-side .side-btn { position: static; width: 52px; height: 52px; padding: 0; border-radius: 14px; background: rgba(13,10,24,.85); border: 1.5px solid rgba(255,215,106,.7); color: #ffd76a; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1; box-shadow: 0 0 8px rgba(0,0,0,.6); }
+.overlay.home .home-side .side-btn span { font-size: 20px; }
+.overlay.home .home-side .side-btn img { height: 28px; }
+.overlay.home .home-side .side-btn small { font-size: 11px; font-weight: 800; margin: 0; white-space: nowrap; letter-spacing: -.02em; }
+.overlay.home .home-side .no-ads-btn small { font-size: 10px; }
+.overlay.home .home-side #btnLogin { position: relative; top: auto; right: auto; left: auto; }
+.overlay.home { padding-bottom: 52px; }
+/* 左邊直排小按鈕讓位：兩格數字框窄一點，不會跟小按鈕疊（繼續、無盡鈕都出現時框會往上移） */
+.overlay.home .tile { width: 124px; }
+
+/* 工單53 B1：背包嵌進控制台金框裡，不再用深色底蓋掉金框 */
+#stage.skin-on .console-bg::after { display: none; }
+
+/* 工單53 M3：下一波預告彈窗：每一行點得到（打開完整怪物卡） */
+#monCard .nw-row[data-mon] { cursor: pointer; border-radius: 8px; }
+#monCard .nw-row[data-mon]:active { background: rgba(255,214,120,.12); }
+#monCard .nw-txt { flex: 1; min-width: 0; }
+#monCard .nw-more { float: right; font-style: normal; color: #ffd27a; font-weight: 900; margin-left: 6px; }
+#monCard .nw-sk { color: #e8dcff; }
+#monCard .nw-hint { margin-top: 4px; font-size: 11px; color: #bfb3dc; text-align: center; }
+#monCard .nw-txt span.nw-name { color: #fff; }
+#monCard { overflow-y: auto; overscroll-behavior: contain; } /* 工單53 M3：預告彈窗太長時在框裡捲 */

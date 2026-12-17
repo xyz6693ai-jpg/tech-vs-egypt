@@ -8,7 +8,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#120f1a">
   <title>法老被駭了</title>
-  <link rel="icon" href="data:,">
+  <!-- 工單53 S2：分頁和加到主畫面的小圖示＝「法老被駭了」標誌（img/A120 做的） -->
+  <link rel="icon" type="image/png" href="img/icon64.png">
+  <link rel="apple-touch-icon" href="img/icon180.png">
   <script>VCSS('css/style.css');</script>
 </head>
 <body>
@@ -129,7 +131,6 @@
     <!-- 主畫面 -->
     <div id="homeScreen" class="overlay home hidden">
       <button id="btnSettings" class="settings-btn" type="button" aria-label="設定">⚙</button>
-      <button id="btnLogin" class="login-btn" type="button" aria-label="七日登入"><span>🎁</span><small>7日</small></button>
       <div class="home-title has-art"><img data-v="img/A120.webp" alt="法老被駭了"></div>
       <div class="home-tiles">
         <div class="tile"><span class="ti">🏆</span><b id="homeBest">—</b></div>
@@ -139,7 +140,12 @@
       <button id="btnStart" class="home-main go" type="button">▶ 開始</button>
       <button id="btnUpg" class="home-sub talent-btn" type="button"><img class="ic" data-v="img/ic_gear.png" alt=""> 天賦</button>
       <button id="btnEndless" class="home-sub endless-btn hidden" type="button">☠ 無盡冥界 <small id="endlessBest"></small></button>
-      <div class="home-row"><button id="btnSkin" class="skin-btn" type="button"><img id="skinImg" alt=""><span id="skinName">駭客</span></button><button id="btnNoAds" class="no-ads-btn" type="button">去除廣告</button></div>
+      <!-- 工單53 V2：左邊三顆小按鈕排成一直排（7日、造型、去除廣告） -->
+      <div class="home-side">
+        <button id="btnLogin" class="login-btn side-btn" type="button" aria-label="七日登入"><span>🎁</span><small>7日</small></button>
+        <button id="btnSkin" class="skin-btn side-btn" type="button"><img id="skinImg" alt=""><small id="skinName">造型</small></button>
+        <button id="btnNoAds" class="no-ads-btn side-btn" type="button"><span>🚫</span><small>去除廣告</small></button>
+      </div>
       <div class="ver-tag" data-ver></div>
     </div>
 
