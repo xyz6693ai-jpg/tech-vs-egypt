@@ -853,3 +853,15 @@ img[data-v]:not([src]) { visibility: hidden; }
 .pv-line { display: block; margin-top: 4px; }
 .pv-tag { display: inline-block; background: #ffd34d; color: #000; font-weight: 900; font-size: 12px; line-height: 1.35; padding: 0 5px; border-radius: 4px; margin-right: 5px; vertical-align: 1px; }
 .ip-row > span:first-child .pv-tag { margin-right: 0; font-size: 13px; }
+/* 工單55：天賦盤小地圖（右邊縮放鈕下面；收起來剩一個小圖示） */
+.tal-mini { position: absolute; right: 8px; top: 210px; z-index: 6; width: 108px; height: 108px; border-radius: 10px; background: rgba(4,14,10,.82); border: 1.5px solid rgba(255,215,106,.55); box-shadow: 0 2px 8px rgba(0,0,0,.5); overflow: hidden; }
+.tal-mini canvas { width: 108px; height: 108px; display: block; touch-action: none; }
+.tal-mini-x { position: absolute; right: 2px; top: 2px; width: 22px; height: 22px; padding: 0; border-radius: 6px; font-size: 16px; font-weight: 900; line-height: 1; background: rgba(40,34,60,.9); color: #ffe7a0; border: 1px solid rgba(255,215,106,.55); }
+.tal-mini-ic { position: absolute; right: 8px; top: 210px; z-index: 6; width: 40px; height: 40px; padding: 7px; border-radius: 10px; background: linear-gradient(#3a3352, #242036); border: 1.5px solid rgba(255,215,106,.55); display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.tal-mini-ic i { display: block; border-radius: 2px; background: #ffe7a0; opacity: .85; }
+.tal-mini-ic i:nth-child(2), .tal-mini-ic i:nth-child(3) { opacity: .4; }
+
+/* 工單55 F5：基地血三位數，數字縮小、圖示間距收一點，不壓到算力圖示 */
+.stat.life.long { gap: 2px; }
+.stat.life.long img.ic { margin-right: 0; }
+.stat.life.long b { font-size: 14px; letter-spacing: -0.5px; }

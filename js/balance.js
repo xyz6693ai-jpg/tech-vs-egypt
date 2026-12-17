@@ -162,10 +162,10 @@ W07c|5|按鍵/Ctrl+C|中斷加速 II|Ctrl+C 冷卻再 -4 秒（12 → 8 秒）|1
 W08a|4|武器改造/機械狗|機械狗：鈦合金牙|機械狗傷害 +${Math.round(WEAPON_MOD.dog.dmg * 100)}%|7500|W04a/W08b|wmDmg_dog:${WEAPON_MOD.dog.dmg}
 W08b|5|武器改造/機械狗|機械狗：大口咬|機械狗順劈範圍 +${Math.round(WEAPON_MOD.dog.cleave * 100)}%|14000|W08a/W08c|wmCleave_dog:${WEAPON_MOD.dog.cleave}
 W08c|6|武器改造/機械狗|機械狗：連咬|每次撲咬咬 ${WEAPON_MOD.dog.bites} 下|25000|W08b|wmBite_dog:1
-W09a|4|武器改造/雷射|雷射：聚焦鏡|機械蜘蛛傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|7500|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
-W09b|5|武器改造/雷射|雷射：快速充能|機械蜘蛛攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|14000|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
+W09a|4|武器改造/機械蜘蛛|機械蜘蛛：聚焦鏡|機械蜘蛛傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|7500|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
+W09b|5|武器改造/機械蜘蛛|機械蜘蛛：快速充能|機械蜘蛛攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|14000|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
 W09c|5|按鍵/Backspace|退格加速 I|Backspace 冷卻 -4 秒（25 → 21 秒）|14000|W06b/W11c|bkspCd:4
-W10a|6|武器改造/雷射|雷射：折射|光束打到最後一隻後再折射一次，打向旁邊最近的一隻（同樣傷害，一路上的怪都打到）|25000|W09b|wmRefract_laser:1
+W10a|6|武器改造/機械蜘蛛|機械蜘蛛：折射|光束打到最後一隻後再折射一次，打向旁邊最近的一隻（同樣傷害，一路上的怪都打到）|25000|W09b|wmRefract_laser:1
 W10b|4|武器改造/鑽頭|鑽頭：硬化鑽頭|鑽頭傷害 +${Math.round(WEAPON_MOD.drill.dmg * 100)}%|7500|W05a/W10c|wmDmg_drill:${WEAPON_MOD.drill.dmg}
 W10c|5|武器改造/鑽頭|鑽頭：鑽得更寬|從地底冒出的範圍 +${Math.round(WEAPON_MOD.drill.pop * 100)}%|14000|W10b/W11a|wmPop_drill:${WEAPON_MOD.drill.pop}
 W11a|6|武器改造/鑽頭|鑽頭：頂飛|冒出時把怪頂飛，暈 ${WEAPON_MOD.drill.stun} 秒（王一半）|25000|W10c|wmStun_drill:${WEAPON_MOD.drill.stun}
@@ -184,7 +184,7 @@ CTL07|4|機率操控/加權|劇毒專精池|毒屬性遺物與蜂群無人機（
 CTL08|4|機率操控/加權|詛咒專精池|詛咒遺物與聲波塔（天生詛咒）出現率 ×2.2|7500|CTL07/CTL09/CTL13|boostElem_curse:2.2
 CTL09|4|機率操控/加權|火焰專精池|火屬性遺物與迫擊砲（天生火）出現率 ×2.2|7500|CTL08/CTL10/CTL14|boostElem_fire:2.2
 CTL10|4|機率操控/加權|雷電專精池|雷屬性遺物與特斯拉線圈（天生雷）出現率 ×2.2|7500|CTL09/CTL15/CTLX|boostElem_bolt:2.2
-CTL11|3|機率操控/武器|雷射訂單|「機械蜘蛛」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL06/CTL01/PACK3|boostItem_laser:2.5
+CTL11|3|機率操控/武器|機械蜘蛛訂單|「機械蜘蛛」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL06/CTL01/PACK3|boostItem_laser:2.5
 CTL12|3|機率操控/武器|迫擊砲訂單|「迫擊砲」在商店出現機率提高為 2.5 倍|1400|CTL11/CTL13/CTL07/CTL02|boostItem_mortar:2.5
 CTL13|3|機率操控/武器|蜂群訂單|「蜂群無人機」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL14/CTL08/CTL03|boostItem_swarm:2.5
 CTL14|3|機率操控/武器|衛星訂單|「衛星光炮」在商店出現機率提高為 2.5 倍|1400|CTL13/CTL15/CTL09/CTL04|boostItem_sat:2.5

@@ -529,13 +529,22 @@ function weaponDps(w, s, one = false) { // 工單54 C6：one＝只打一隻（�
   let dps = hit * rate;
   if (E.fire) dps += hit * E.fire * Math.min(1, ELEM_RULE.burnTime * rate);
   if (E.poison) dps += hit * E.poison * Math.min(ELEM_RULE.poisonStacks, ELEM_RULE.poisonTime * rate);
-  if (E.bolt && !one) dps += hit * E.bolt * boltJumps(E.bolt) * rate;
+  // 工單55 F2：雷跳照戰鬥實際算：打中時 procP('bolt') 機率，多跳 TALENT_RULE.boltJumps＋天賦 隻，每隻扣 這發×雷強度×arcBase×(1＋天賦)（只改顯示）
+  if (E.bolt && !one) dps += hit * E.bolt * FORMULA.arcBase * (1 + tal('boltArcDmg')) * procP('bolt') * (TALENT_RULE.boltJumps + tal('boltJump')) * rate;
   const n = (d.count || 1) * (d.fire === 'chain' && !one ? s.chain : 1);
   return dps * n;
 }
 // 工單54 C6：每秒傷害寫「最小～最大」：最小＝只打一隻，最大＝連鎖／雷跳打滿；兩個一樣（只打一隻的武器）就只寫一個數字
+// 工單55 F1：範圍武器「打滿」算 AREA_FULL 隻：多打到的每隻照這把的濺射比例算（無人機 5 成、機械狗 6 成，其他整發）
+const AREA_FULL = 3;
+function areaFullMul(id) {
+  const d = ITEMS[id];
+  if (d.fire === 'chain' || d.fire === 'swarm') return 1; // 連鎖、蜂群本來就算好了
+  const mul = d.fire === 'bite' ? WEAPON_AREA.dog.mul : d.splash && WEAPON_AREA[d.splash] && WEAPON_AREA[d.splash].mul != null ? WEAPON_AREA[d.splash].mul : 1;
+  return 1 + (AREA_FULL - 1) * mul;
+}
 function dpsTxt(w, s, wrap = v => v) {
-  const lo = fmtNum(weaponDps(w, s, true)), hi = fmtNum(weaponDps(w, s));
+  const lo = fmtNum(weaponDps(w, s, true)), hi = fmtNum(weaponDps(w, s) * areaFullMul(w.id));
   return lo === hi ? wrap(hi) : `${wrap(lo)}～${wrap(hi)}`;
 }
 // 總戰力：背包裡所有武器每秒傷害加起來
@@ -3013,7 +3022,7 @@ function drawField() {
   if (G.intro) { // 工單26：王出場：名字＋一行小字（鏡頭以外的字不跟著放大）
     c.setTransform(camBase);
     const m = G.intro.m, ch = MONSTERS[m.type].ch;
-    FXLIB.boss.intro.drawText(c, FIELD_W, FIELD_H, G.intro.e, CHAPTERS[ch] ? bossFull(ch) : MONSTERS[m.type].name, FXLIB.boss.SUB[ch] ? `第 ${ch} 章首領・${FXLIB.boss.SUB[ch]}` : '');
+    FXLIB.boss.intro.drawText(c, FIELD_W, FIELD_H, G.intro.e, CHAPTERS[ch] ? bossFull(ch) : MONSTERS[m.type].name, CHAPTERS[ch] ? `第 ${ch} 章首領${BOSS_QTE[ch] ? `・招式：${BOSS_QTE[ch].name}` : ''}` : ''); // 工單55 F3：小字改寫這隻王的王招名（不再跟稱號重複）
     c.restore(); return;
   }
   const bossBar = G.phase === 'fight' && G.monsters.find(m => m.hp > 0 && MONSTERS[m.type].boss && (m.barOn || m.introDone)); // 工單53 F3
@@ -4008,7 +4017,7 @@ function toast(msg, ms) {
 let lastSlots = -1;
 function renderUI() {
   $('sWave').textContent = `第${G.wave}波`;
-  $('sLife').textContent = fmtNum(Math.ceil(Math.max(0, G.life)));
+  $('sLife').textContent = fmtNum(Math.ceil(Math.max(0, G.life))); lifeFit();
   $('sGold').textContent = fmtNum(G.gold);
   $('sShards').textContent = fmtNum(G.runShards);
   document.body.classList.toggle('fighting', G.phase !== 'shop');
@@ -5121,10 +5130,13 @@ function loop(now) {
   renderHotkeys(); bossPreviewCheck(); // 工單20：三個按鍵、王關預告
   if ((dmgUiT += dt) > 0.5) { dmgUiT = 0; renderDmgPanel(); }
   const life = $('sLife');
-  if (life.textContent !== fmtNum(Math.ceil(Math.max(0, G.life)))) { life.textContent = fmtNum(Math.ceil(Math.max(0, G.life))); }
+  if (life.textContent !== fmtNum(Math.ceil(Math.max(0, G.life)))) { life.textContent = fmtNum(Math.ceil(Math.max(0, G.life))); lifeFit(); }
   if (G.gold !== lastGold) { lastGold = G.gold; renderUI(); }
   requestAnimationFrame(loop);
 }
+
+// 工單55 F5：基地血三位數以上，數字縮小一點，不壓到右邊的算力圖示
+function lifeFit() { const b = $('sLife'); b.parentNode.classList.toggle('long', b.textContent.length >= 3); }
 
 fitStage();
 if (!loadGame()) { newGame(); G.noSave = true; clearSave(); } // 沒有存檔：背景先擺一局空的，不算正在玩

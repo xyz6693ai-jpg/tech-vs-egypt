@@ -2,6 +2,10 @@
    [日期, 哪張工單／平衡單, 哪個數字, 從, 改成] */
 'use strict';
 const CHANGELOG = [
+  ['12/17', '工單55', '遊戲版本號（js/version.js）', 'v0.54', 'v0.55'],
+  ['12/17', '工單55', '範圍武器卡上秒傷最大值（js/game.js AREA_FULL，只改顯示不改傷害）', '只算打 1 隻', '打滿算 3 隻（多打的照濺射比例：無人機 0.5、機械狗 0.6，其他整發）'],
+  ['12/17', '工單55', '秒傷／總戰力裡雷跳的隻數（js/game.js weaponDps，只改顯示不改傷害）', 'boltJumps(雷強度)＝2～4 隻、整發、每次必跳', '照戰鬥實際：機率 × (1＋雷跳天賦) 隻 × 雷傷倍率 1.4 ×(1＋雷傷天賦)'],
+  ['12/17', '工單55', '天賦名（js/balance.js W09a／W09b／W10a、CTL11，不是平衡）', '雷射：聚焦鏡／快速充能／折射、雷射訂單', '機械蜘蛛：聚焦鏡／快速充能／折射、機械蜘蛛訂單'],
   ['12/17', '工單54', '遊戲版本號（js/version.js）', 'v0.53', 'v0.54'],
   ['12/17', '工單54', '天賦路線 12 色（talentlib/talents.js color、js/talent.js TALENT_COLOR，外觀不是平衡）', '舊色（留在 talentlib/styles.js glass）', '基礎 #ffffff／背包 #3f7bff／商店 #c98a3a／暴擊與合成 #ff5ccf／破解王 #ff2a4a／機率操控 #00f0b0／武器改造 #9aa8bc／冰 #4fd8ff／毒 #6aff3a／詛咒 #b057ff／火 #ff6a1a／雷 #ffe81a／核心 #ffd34d'],
   ['12/17', '工單54', '天賦盤款式 FXLIB.talent.P.style（fxlib/game/talent.js，外觀不是平衡）', 'glass（沙底玻璃）', 'pcbB（綠色舊電路板）'],

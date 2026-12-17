@@ -359,7 +359,7 @@ function talSetup() {
     } else if (talDown) {
       const dx = (ev.clientX - talDown.x) / sc, dy = (ev.clientY - talDown.y) / sc;
       if (Math.hypot(dx, dy) > 8) talDown.moved = true;
-      if (talDown.moved) { TV.ty = null; TV.x = talDown.vx + dx; TV.y = talDown.vy + dy; talClamp(); drawTalents(); }
+      if (talDown.moved) { TV.ty = null; TV.tx = null; TV.x = talDown.vx + dx; TV.y = talDown.vy + dy; talClamp(); drawTalents(); }
     }
   });
   const up = ev => {
@@ -410,7 +410,7 @@ function talRect() { return talCv.getBoundingClientRect(); }
 const TAL_ZOOM = [0.4, 2.6]; // 最小（整個盤面看得到）、最大
 function talZoom(f) {
   const k = Math.max(TAL_ZOOM[0], Math.min(TAL_ZOOM[1], TV.k * f));
-  TV.x *= k / TV.k; TV.y *= k / TV.k; TV.k = k; TV.ty = null;
+  TV.x *= k / TV.k; TV.y *= k / TV.k; TV.k = k; TV.ty = null; TV.tx = null;
   talClamp(); drawTalents();
 }
 function talScale() { return talRect().width / TV.W; }
@@ -1067,6 +1067,7 @@ function renderTalents() {
   renderTalCard();
   renderTalLegend();
   drawTalents();
+  talMiniSetup();
 }
 // 工單28：角落小圖例（顏色＝哪一類）；同一個顏色的路線併成一條
 function renderTalLegend() {
@@ -1088,7 +1089,85 @@ function talLoop() {
       TV.y += (TV.ty - TV.y) * 0.25;
       if (Math.abs(TV.ty - TV.y) < 0.5) { TV.y = TV.ty; TV.ty = null; }
     }
+    if (TV.tx != null && !talDown) { // 工單55 M2：點小地圖，大盤平滑移過去
+      TV.x += (TV.tx - TV.x) * 0.25;
+      if (Math.abs(TV.tx - TV.x) < 0.5) { TV.x = TV.tx; TV.tx = null; }
+    }
     drawTalents();
+    talMiniDraw();
   }
   talAnim = requestAnimationFrame(talLoop);
+}
+
+/* ---------------- 工單55：天賦盤小地圖 ----------------
+ * M1 角落一張整張盤的縮小版：只畫點和線、照路線顏色，點亮的亮、沒點的暗；框＝大盤現在看到的範圍
+ * M2 點小地圖哪裡，大盤平滑移到那裡；在小地圖上拖也可以
+ * M3 右上角小鈕收成一個小圖示，再點打開；記住玩家上次的選擇（localStorage）
+ * M4 放在右邊縮放鈕下面，不擋免費洗點、加總、圖例、縮放鈕 */
+const TAL_MINI = { size: 108, pad: 6, key: 'phk-talmini-v1', dim: 0.38 };
+function talMiniOpen() { try { return localStorage.getItem(TAL_MINI.key) !== '0'; } catch (e) { return true; } }
+function talMiniSetup() {
+  const scr = talEl('talentScreen');
+  let box = talEl('talMini');
+  if (!box) {
+    box = document.createElement('div'); box.id = 'talMini'; box.className = 'tal-mini';
+    box.innerHTML = '<canvas id="talMiniCv"></canvas><button type="button" id="talMiniHide" class="tal-mini-x" aria-label="收起小地圖">－</button>';
+    const ic = document.createElement('button'); ic.type = 'button'; ic.id = 'talMiniShow'; ic.className = 'tal-mini-ic'; ic.setAttribute('aria-label', '打開小地圖'); ic.innerHTML = '<i></i><i></i><i></i><i></i>';
+    scr.appendChild(box); scr.appendChild(ic);
+    const set = v => { try { localStorage.setItem(TAL_MINI.key, v ? '1' : '0'); } catch (e) { /* 無 */ } talMiniSetup(); };
+    talEl('talMiniHide').addEventListener('click', ev => { ev.stopPropagation(); set(false); });
+    ic.addEventListener('click', () => set(true));
+    const cv = talEl('talMiniCv');
+    let drag = false;
+    const go = (ev, smooth) => {
+      const r = cv.getBoundingClientRect(), M = talMiniMap(), sc = r.width / TAL_MINI.size;
+      const u = ((ev.clientX - r.left) / sc - M.ox) / M.s, v = ((ev.clientY - r.top) / sc - M.oy) / M.s; // 小地圖上的位置 → 盤面座標
+      const k = TV.S * TV.k, lim = TV.S * (TALENT_BOARD.maxR + 1.5) * TV.k, cl = q => Math.max(-lim, Math.min(lim, q));
+      const nx = cl(-u * k), ny = cl(-v * k);
+      if (smooth) { TV.tx = nx; TV.ty = ny; } else { TV.tx = null; TV.ty = null; TV.x = nx; TV.y = ny; }
+    };
+    cv.addEventListener('pointerdown', ev => { ev.stopPropagation(); drag = false; cv.setPointerCapture(ev.pointerId); cv._d = { x: ev.clientX, y: ev.clientY }; });
+    cv.addEventListener('pointermove', ev => { if (!cv._d) return; if (!drag && Math.hypot(ev.clientX - cv._d.x, ev.clientY - cv._d.y) > 4) drag = true; if (drag) go(ev, false); });
+    cv.addEventListener('pointerup', ev => { if (!cv._d) return; if (!drag) go(ev, true); cv._d = null; drag = false; });
+    cv.addEventListener('pointercancel', () => { cv._d = null; drag = false; });
+  }
+  const open = talMiniOpen();
+  box.classList.toggle('hidden', !open);
+  talEl('talMiniShow').classList.toggle('hidden', open);
+  talMiniDraw();
+}
+// 盤面座標（格子 px／py）→ 小地圖座標：整張盤塞進小地圖、置中
+function talMiniMap() {
+  if (TAL_MINI.map) return TAL_MINI.map;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const c of TALENT_BOARD.cells) { x0 = Math.min(x0, c.px); x1 = Math.max(x1, c.px); y0 = Math.min(y0, c.py); y1 = Math.max(y1, c.py); }
+  const W = TAL_MINI.size - TAL_MINI.pad * 2, s = Math.min(W / (x1 - x0 || 1), W / (y1 - y0 || 1));
+  TAL_MINI.map = { s, ox: TAL_MINI.size / 2 - (x0 + x1) / 2 * s, oy: TAL_MINI.size / 2 - (y0 + y1) / 2 * s };
+  return TAL_MINI.map;
+}
+function talMiniDraw() {
+  const cv = talEl('talMiniCv');
+  if (!cv || talEl('talMini').classList.contains('hidden')) return;
+  const N = TAL_MINI.size, dpr = Math.min(3, window.devicePixelRatio || 1) * (talScale() || 1);
+  if (cv._dpr !== dpr) { cv._dpr = dpr; cv.width = Math.round(N * dpr); cv.height = Math.round(N * dpr); }
+  const ctx = cv.getContext('2d'), M = talMiniMap(), lit = new Set(talState().lit);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, N, N);
+  const P = c => [M.ox + c.px * M.s, M.oy + c.py * M.s];
+  ctx.lineCap = 'round';
+  for (const ln of TALENT_BOARD.lines) { // 線：兩頭都點亮才亮
+    const A = TALENT_BOARD.byId.get(ln.a), B = TALENT_BOARD.byId.get(ln.b);
+    if (!A || !B) continue;
+    const on = lit.has(ln.a) && lit.has(ln.b), [ax, ay] = P(A), [bx, by] = P(B);
+    ctx.globalAlpha = on ? 0.95 : TAL_MINI.dim * 0.8; ctx.strokeStyle = talLineCol(ln); ctx.lineWidth = on ? 1.3 : 0.7;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  }
+  for (const c of TALENT_BOARD.cells) { // 點：點亮的亮、大一點
+    const on = lit.has(c.id), [x, y] = P(c);
+    ctx.globalAlpha = on ? 1 : TAL_MINI.dim; ctx.fillStyle = c.route === 'core' ? '#ffd34d' : talCellColor(c);
+    ctx.beginPath(); ctx.arc(x, y, on ? 2.5 : 1.7, 0, Math.PI * 2); ctx.fill();
+  }
+  // 框：大盤現在看到的範圍（螢幕四角換回盤面座標）
+  const k = TV.S * TV.k, u0 = (-TV.W / 2 - TV.x) / k, u1 = (TV.W / 2 - TV.x) / k, v0 = (-TV.H / 2 - TV.y) / k, v1 = (TV.H / 2 - TV.y) / k;
+  ctx.globalAlpha = 1; ctx.strokeStyle = '#ffe7a0'; ctx.lineWidth = 1.4;
+  ctx.strokeRect(M.ox + u0 * M.s, M.oy + v0 * M.s, (u1 - u0) * M.s, (v1 - v0) * M.s);
 }
