@@ -2317,7 +2317,7 @@ function bossDown(m) {
   if (!META.bossNew) META.bossNew = [];
   const isNew = !META.bossNew.includes(c);
   let chips = 0;
-  if (isNew) { META.bossNew.push(c); chips = firstClearChips(); META.shards += chips; G.firstChips = (G.firstChips || 0) + chips; }
+  if (isNew) { META.bossNew.push(c); chips = firstClearChips(c); META.shards += chips; G.firstChips = (G.firstChips || 0) + chips; }
   G.bossTalk = { c, isNew, chips };
   saveMeta();
 }
@@ -4115,13 +4115,8 @@ function showPay(what, price, done) {
   $('payOk').onclick = () => { $('payScreen').classList.add('hidden'); done(); };
   $('payNo').onclick = () => $('payScreen').classList.add('hidden');
 }
-// 首通獎勵：夠點「下一圈」的一格（看這一頁天賦點到第幾圈；工單23：看這一局開局時的天賦，局中點的不算）
-function firstClearChips() {
-  const lit = (runTalLit() || talState().lit).map(id => TALENT_BOARD.byId.get(id)).filter(Boolean);
-  const r = Math.min(6, Math.max(0, ...lit.map(c => c.ring)) + 1);
-  const cell = TALENT_BOARD.cells.find(c => c.ring === r);
-  return cell ? cell.cost : 0;
-}
+// 首通獎勵：工單51（平衡單14）改成固定表 FIRST_CLEAR_CHIPS（第 c 章王）
+function firstClearChips(c) { return FIRST_CLEAR_CHIPS[c - 1] || 0; }
 /* ---------------- 工單16：主線通關成績單、管理員權限動畫、無盡冥界 ---------------- */
 function showClear() {
   G.phase = 'clear'; G.paused = true;

@@ -169,6 +169,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   /* ---------- 4 武器道具 ---------- */
   page('武器道具', [
     sec('武器', 'js/data.js → ITEMS（dmg、every、shape）、itemPrice()', ['名稱', '屬性', '佔幾格', '每幾秒', ...tierCols.map(c => `傷害${c}`), ...tierCols.map(c => `價錢${c}`), '哪格天賦解鎖（工單43）'], ATK_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.every, ...tiers.map(t => r2(d.dmg[t - 1])), ...tiers.map(t => itemPrice(id, t)), unlockBy(id)]; }), { num: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13] }),
+    sec('首通王獎勵（工單51／平衡單14）', 'js/balance.js → FIRST_CLEAR_CHIPS；js/game.js → firstClearChips(c)', ['章', '第一次打倒王給的晶片'], FIRST_CLEAR_CHIPS.map((v, i) => [`第 ${i + 1} 章`, v]).concat([['合計', FIRST_CLEAR_CHIPS.reduce((a, b) => a + b, 0)]])),
     sec('武器改造、打王、商店格數（工單50）', 'js/balance.js → WEAPON_MOD、CTLX_RULE、SHOP_SLOTS；天賦 W01a～W12b（武器改造 18 格＋打王 5 格）、CTLX、I12、LOCK1', ['項目', '值'], [
       ['武器改造主幹（W03b／W04a／W05a）', `無屬性武器（${WEAPON_MOD.mech.map(id => ITEMS[id].name).join('、')}）傷害 +${pct(WEAPON_MOD.all.dmg)}、攻速 +${pct(WEAPON_MOD.all.rate)}、傷害再 +${pct(WEAPON_MOD.all.dmg)}`],
       ['無人機（W06a→W07a→W07b★）', `傷害 +${pct(WEAPON_MOD.drone.dmg)} → 濺射範圍 +${pct(WEAPON_MOD.drone.splash)} → 僚機（每發是本體 ${pct(WEAPON_MOD.drone.wing)}）`],

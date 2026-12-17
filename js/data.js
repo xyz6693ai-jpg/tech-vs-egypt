@@ -24,22 +24,22 @@ const ITEMS = {
   },
   dog: {
     kind: 'atk', name: '機械狗', short: '機械狗', fire: 'bite', shape: ['XX'], price: 6, color: '#4fa3c7', range: 'melee', area: 'area',
-    dmg: tierVals(14), every: 1.1, run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒（工單33：不再是火系）
+    dmg: tierVals(10), every: 1.1, run: 320, stun: 0.3, // run：跑多快；stun：被咬到的怪停幾秒（工單33：不再是火系） // 工單51（平衡單14）：dmg 14 → 10
     style: '撲咬順劈', note: '從基地前跑出去撲咬最前面的怪，順手劈到旁邊的怪，被咬到的都停一下',
   },
   laser: {
     kind: 'atk', name: '雷射砲塔', short: '雷射', fire: 'pierce', shape: ['XXX'], price: 9, color: '#3d64ff', range: 'ranged', area: 'area',
-    dmg: tierVals(24), every: 2.2, band: 26,
+    dmg: tierVals(21), every: 2.2, band: 26, // 工單51（平衡單14）：dmg 24 → 21
     style: '貫穿', note: '一道光貫穿整排，那一排的怪全部打到',
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(11), every: 1.4, chain: [3, 4, 5, 6, 7], born: 'bolt', // born：天生屬性（工單33）
+    dmg: tierVals(10), every: 1.4, chain: [3, 4, 5, 6, 7], born: 'bolt', // born：天生屬性（工單33） // 工單51（平衡單14）：dmg 11 → 10
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
     kind: 'atk', name: '迫擊砲', short: '迫擊砲', fire: 'shell', shape: ['XX', 'XX'], price: 8, color: '#18a3b8', range: 'ranged', area: 'area',
-    dmg: tierVals(28), every: 2.4, radius: [46, 50, 54, 58, 62], born: 'fire',
+    dmg: tierVals(23), every: 2.4, radius: [46, 50, 54, 58, 62], born: 'fire', // 工單51（平衡單14）：dmg 28 → 23
     style: '範圍爆炸', note: '砲彈落地爆炸，炸到一圈的怪',
   },
   // ---- 工單05 新武器 ----
@@ -55,7 +55,7 @@ const ITEMS = {
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
-    dmg: tierVals(14), every: 2.6, reach: 70, born: 'curse', // 工單44：推多遠改在 balance.js 的 WEAPON_PASSIVE.sonic
+    dmg: tierVals(13), every: 2.6, reach: 70, born: 'curse', // 工單44：推多遠改在 balance.js 的 WEAPON_PASSIVE.sonic // 工單51（平衡單14）：dmg 14 → 13
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
@@ -359,7 +359,7 @@ const ECON = {
   startLife: FORMULA.startLife,     // 工單14：開局 20 血
   waveBonus: FORMULA.waveBonus,     // 打完第 w 波給的錢
   killGold: FORMULA.killGoldDecay,  // 打死怪的算力 × 這個倍數（小數會累積；越後面越少）
-  rerollCost: REROLL07, // 工單20（平衡單07）：同一波第 n 次刷新（n 從 0 算）＝3＋2n(n＋1)：3、7、15、27…，下一波回到 3（balance.js REROLL07）
+  rerollCost: REROLL07, // 工單51（平衡單14）：同一波第 n 次刷新（n 從 0 算）＝2＋n(n＋1)：2、4、8、14、22…，下一波回到 2（balance.js REROLL07）
   shopSlots: SHOP_SLOTS.start, // 工單50：開局 1 格（balance.js SHOP_SLOTS）
 };
 
