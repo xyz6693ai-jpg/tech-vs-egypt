@@ -183,7 +183,9 @@ function tierStar(g, x, y, r, fill) {
   for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
   g.closePath(); g.fillStyle = fill; g.fill();
 }
-const TIER_COLORS = [null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
+// 工單56 A2：階級色統一（總控 12/18 定）：1 階白灰、2 階綠、3 階藍、4 階紫、5 階金；背包★底色、格子外框、戰場 tierGlow（fx.js）都用這套
+const TIER_HUE = [null, '#c9ced6', '#3ddc6a', '#3d8bff', '#b05cff', '#ffc23d'];
+const TIER_COLORS = [null, TIER_HUE[2], TIER_HUE[3], TIER_HUE[4], TIER_HUE[5]]; // 舊的用法：TIER_COLORS[階-1]（合成特效顏色）
 // 屬性小圖（白線，不寫字）：r 是半徑
 function drawElemGlyph(ctx, el, cx, cy, r, color) {
   ctx.save();
@@ -447,8 +449,8 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     if (opts.hot) drawCellHot(ctx, cells, x, y, u, w, h, opts.hot, 1);
     ctx.drawImage(fcv, x, y, w * u, h * u);
     // 原本的外框顏色規則：科技青、遺物金（細線描在框外緣）
-    shapePath(ctx, cells, x, y, u, 1.5, u * 0.22);
-    ctx.lineWidth = 1.5; ctx.strokeStyle = frame; ctx.globalAlpha *= 0.55; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
+    shapePath(ctx, cells, x, y, u, 1.5, u * 0.22); // 工單56 A2：細外框帶階級色
+    ctx.lineWidth = 2; ctx.strokeStyle = TIER_HUE[item.tier] || frame; ctx.globalAlpha *= 0.75; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
     if (def.elemOf) { // 屬性遺物：框裡面一圈屬性顏色
       shapePath(ctx, cells, x, y, u, u * 0.2, u * 0.12);
       ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
@@ -499,22 +501,24 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   }
   // 工單18（挑款 2A 改）：每件都放「★階數」，很小，放在左上角那一格的左上角
   // 工單24：改成金色字 #ffd257＋細黑邊＋淡黑影，拿掉深色小底
-  if (!opts.noTier) {
-    let tl = cells[0];
-    for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
-    const fs = Math.max(9, Math.min(12, u * 0.24));
-    const bx = x + tl[0] * u + pad + 1, by = y + tl[1] * u + pad;
-    const txt = '★' + item.tier;
-    ctx.save();
-    ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-    ctx.shadowColor = '#000'; ctx.shadowBlur = 3;
-    ctx.fillStyle = CELL_LOOK.starColor; ctx.fillText(txt, bx, by);
-    ctx.shadowBlur = 0; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.strokeStyle = '#000'; ctx.strokeText(txt, bx, by); // 細黑邊（畫在字外面 0.6px）
-    ctx.fillText(txt, bx, by);
-    ctx.restore();
-  }
   // 工單22：編譯邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
   if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(ctx, item, x, y, u, !!opts.edgeLit);
+  if (!opts.noTier) { // （畫在編譯邊上面，不被粗邊蓋住） // 工單56 A2：★數字放大，底色照階級（1 白灰／2 綠／3 藍／4 紫／5 金）
+    let tl = cells[0];
+    for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
+    const fs = Math.max(10, Math.min(15, u * 0.3));
+    const bx = x + tl[0] * u + pad, by = y + tl[1] * u + pad;
+    const txt = '★' + item.tier;
+    ctx.save();
+    ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(txt).width, bw = tw + fs * 0.5, bh = fs * 1.2;
+    roundRectPath(ctx, bx, by, bw, bh, bh * 0.4);
+    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 3; ctx.fillStyle = TIER_HUE[item.tier] || CELL_LOOK.starColor; ctx.fill();
+    ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke();
+    ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, bx + fs * 0.25, by + bh / 2 + 0.5);
+    ctx.fillStyle = '#fff'; ctx.fillText(txt, bx + fs * 0.25, by + bh / 2 + 0.5);
+    ctx.restore();
+  }
   // 工單24：拿掉右上角屬性小圓點；拖遺物時的提示改在格子裡面亮（上面 drawCellHot），不動外框（外框留給編譯邊）
   if (opts.hot && !fcv) {
     const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;

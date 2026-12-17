@@ -537,7 +537,7 @@ function weaponDps(w, s, one = false) { // 工單54 C6：one＝只打一隻（�
 // 工單54 C6：每秒傷害寫「最小～最大」：最小＝只打一隻，最大＝連鎖／雷跳打滿；兩個一樣（只打一隻的武器）就只寫一個數字
 // 工單55 F1：範圍武器「打滿」算 AREA_FULL 隻：多打到的每隻照這把的濺射比例算（無人機 5 成、機械狗 6 成，其他整發）
 const AREA_FULL = 3;
-const AREA_FULL_IDS = ['drone', 'mortar', 'laser', 'sonic', 'drill', 'sat', 'dog']; // 無人機、迫擊砲、機械蜘蛛、聲波塔、鑽頭、衛星、機械狗
+const AREA_FULL_IDS = ['drone', 'mortar', 'laser', 'sonic', 'drill', 'sat', 'dog', 'frost']; // 無人機、迫擊砲、機械蜘蛛、聲波塔、鑽頭、衛星、機械狗；工單56 E3 加冷凍砲（扇形）
 function areaFullMul(id) {
   if (!AREA_FULL_IDS.includes(id)) return 1; // 只算工單55 列的 7 把；特斯拉（連鎖）、蜂群本來就算好了，冷凍砲工單沒列
   const d = ITEMS[id];
@@ -887,7 +887,7 @@ function startWave() {
   G.spawnT = 0.6;
   G.sandT = 0; G.fogT = 0; G.sandUids = null;
   const ent = isBossWave(w) && CHAPTERS[bossChapter(w)] && CHAPTERS[bossChapter(w)].enter;
-  G.banner = { text: ent || (isBossWave(w) ? '首領來了！' : `第 ${w} 波`), t: ent ? 2.6 : 1.6, boss: isBossWave(w), sub: ent ? `${bossFull(bossChapter(w))} 登場` : null };
+  G.banner = { text: ent || (isBossWave(w) ? '首領來了！' : waveName(w)), t: ent ? 2.6 : 1.6, boss: isBossWave(w), sub: ent ? `${bossFull(bossChapter(w))} 登場` : null };
   for (const it of G.items) it.cd = rand(0.1, 0.5);
   renderUI();
 }
@@ -1026,7 +1026,7 @@ function weaponSpots() {
   const key = G.items.filter(i => ITEMS[i.id].kind === 'atk').map(i => `${i.uid}${i.id}@${i.x},${i.y},${i.rot}`).join(',') + '|' + Math.round(PLAYER_Y); // 工單16：照背包排法，搬動了就重排
   if (key !== wspotKey) {
     wspotKey = key; wspotMap = new Map();
-    for (const p of fxWeaponLayout(G.items, PLAYER_X, PLAYER_Y + 24, FLY_Y)) wspotMap.set(p.it.uid, p);
+    for (const p of fxWeaponLayout(G.items.filter(i => !isTower(i)), PLAYER_X, PLAYER_Y + 24, FLY_Y)) wspotMap.set(p.it.uid, p); // 工單56 B1：留在背包當塔的（特斯拉、迫擊砲…）不佔戰場的位置
   }
   return wspotMap;
 }
@@ -1489,14 +1489,22 @@ function fxMiss(m) {
 }
 // 沙暴打到的：戰場最前排（最靠右）那幾件武器
 // 工單23：自動排好後最前面（最右邊）那把；地上的優先，沒有才算飛的
+// 工單56 B1：戰場排位改了（塔不佔位、放寬），沙暴挑「最前排」照舊用原本的排法算，玩法不變
+let logicSpotKey = '', logicSpotList = [];
+function logicSpots() {
+  const key = wspotKey;
+  weaponSpots();
+  if (key !== logicSpotKey || logicSpotKey !== wspotKey) { logicSpotKey = wspotKey; logicSpotList = fxWeaponLayout(G.items, PLAYER_X, PLAYER_Y + 24, FLY_Y, true); }
+  return logicSpotList;
+}
 function frontMost() {
-  const all = [...weaponSpots().values()], gr = all.filter(p => !p.fly), list = gr.length ? gr : all;
+  const all = logicSpots(), gr = all.filter(p => !p.fly), list = gr.length ? gr : all;
   if (!list.length) return null;
   return list.reduce((a, b) => (b.x > a.x ? b : a)).it;
 }
 function frontWeapons() {
-  const sp = [...weaponSpots().values()].filter(p => !p.fly);
-  const list = sp.length ? sp : [...weaponSpots().values()];
+  const sp = logicSpots().filter(p => !p.fly);
+  const list = sp.length ? sp : logicSpots();
   if (!list.length) return new Set();
   const mx = Math.max(...list.map(p => p.x));
   return new Set(list.filter(p => p.x >= mx - 22).map(p => p.it.uid));
@@ -2393,6 +2401,50 @@ function showBossTalk(c, isNew, then, chips = 0) {
   draw();
   box.classList.remove('hidden');
 }
+// 工單56 B5：過關掉算力幣：幾顆幣掉在戰場上彈一彈、停一下，再吸到頂欄算力數字（數字跳一下）。算力是馬上加的，只是頂欄晚一點才顯示
+const COIN_DROP = { max: 8, base: 3, per: 5, size: 22, fall: 0.45, wait: 0.45, fly: 0.5, gap: 0.06 };
+function goldShown() { return Math.max(0, G.gold - (G.goldHold || 0)); }
+function coinDrop(bonus) {
+  const st = $('stage'); if (!st || bonus <= 0) return;
+  const F = COIN_DROP, n = Math.min(F.max, F.base + Math.floor(bonus / F.per));
+  const gp = $('sGold').parentElement, gx = gp.offsetLeft + 16, gy = gp.offsetTop + gp.offsetHeight / 2;
+  const fe = document.querySelector('[data-part="field"]'), fl = fe ? { x: fe.offsetLeft, y: fe.offsetTop, w: fe.offsetWidth, h: fe.offsetHeight } : { x: 0, y: 44, w: 390, h: 210 };
+  G.goldHold = (G.goldHold || 0) + bonus;
+  let left = bonus;
+  const coins = [];
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement('img'); el.className = 'coin-drop'; el.src = 'img/ti_gold.png'; el.alt = '';
+    el.style.width = el.style.height = F.size + 'px';
+    st.appendChild(el);
+    const share = i === n - 1 ? left : Math.round(bonus / n); left -= share;
+    coins.push({ el, share, x0: fl.x + fl.w * (0.35 + Math.random() * 0.4), y0: fl.y + 40 + Math.random() * 30, gy: fl.y + fl.h * 0.62 + Math.random() * 18, vx: (Math.random() - 0.5) * 60, d: i * F.gap, done: false });
+  }
+  const t0 = performance.now();
+  (function tick(now) {
+    const t = (now - t0) / 1000; let alive = 0;
+    for (const c of coins) {
+      if (c.done) continue; alive++;
+      const tt = t - c.d; let x = c.x0, y = c.y0, sc = 1;
+      if (tt < 0) { c.el.style.opacity = 0; continue; }
+      c.el.style.opacity = 1;
+      if (tt < F.fall + F.wait) { // 掉下來彈兩下
+        const k = Math.min(1, tt / F.fall), b = Math.abs(Math.cos(k * Math.PI * 1.5)) * (1 - k);
+        x = c.x0 + c.vx * Math.min(tt, F.fall); y = c.gy - (c.gy - c.y0) * (k < 0.34 ? 1 - (k / 0.34) ** 2 : b * 0.6);
+        c.fx = x; c.fy = y;
+      } else {
+        const k = Math.min(1, (tt - F.fall - F.wait) / F.fly), e = k * k;
+        x = c.fx + (gx - c.fx) * e; y = c.fy + (gy - c.fy) * e - Math.sin(k * Math.PI) * 40; sc = 1 - 0.35 * k;
+        if (k >= 1) {
+          c.done = true; c.el.remove(); G.goldHold = Math.max(0, (G.goldHold || 0) - c.share);
+          $('sGold').textContent = fmtNum(goldShown());
+          gp.classList.remove('bump'); void gp.offsetWidth; gp.classList.add('bump');
+        }
+      }
+      c.el.style.transform = `translate(${x - F.size / 2}px, ${y - F.size / 2}px) scale(${sc})`;
+    }
+    if (alive) requestAnimationFrame(tick); else { G.goldHold = 0; $('sGold').textContent = fmtNum(goldShown()); }
+  })(t0);
+}
 function winWave() {
   if (isBossWave(G.wave)) META.bossBest = Math.max(META.bossBest, G.wave);
   if (G.wave > CHAPTER_N * CHAPTER_WAVES) META.endlessBest = Math.max(META.endlessBest || 0, G.wave); // 無盡模式：記最高波數
@@ -2401,7 +2453,8 @@ function winWave() {
   G.hist = []; G.recentDead = []; G.hk = { c: 0, z: 0, b: 0 };
   const bonus = ECON.waveBonus(G.wave);
   G.gold += bonus;
-  G.banner = { text: `過關 +${bonus}`, t: 1.6, gold: true };
+  G.banner = { text: isBossWave(G.wave) ? '破解封印' : '入侵下一層', t: 1.6, gold: true }; // 工單56 B4/B5：不寫「過關 +N」，改掉算力幣
+  coinDrop(bonus);
   const done = G.wave;
   G.wave++;
   if (G.wave > META.best) {
@@ -2707,7 +2760,7 @@ function lose() {
   saveRunLog('lost'); // 工單23
   hideMonCard();
   const record = G.wave > G.startBest && G.startBest > 0;
-  $('loseSub').textContent = `撐到第 ${G.wave} 波（第 ${Math.min(CHAPTER_N, chapterOf(G.wave))} 章${G.wave > CHAPTER_N * CHAPTER_WAVES ? '・無盡' : ''}）`;
+  $('loseSub').textContent = `撐到 ${waveName(G.wave)}（全部第 ${G.wave} 波）`; // 工單56 B4
   renderShardBreak('lose'); // 工單52 E2
   $('loseDmg').innerHTML = runDmgHtml(); // 工單20：整局輸出排行＋屬性比例
   $('loseRecord').classList.toggle('hidden', !record);
@@ -2739,6 +2792,7 @@ function fieldBg(bg, k) {
   bgCache = { key, cv };
   return cv;
 }
+const BOSS_FOCUS = { minionA: 0.3 }; // 工單56 C5
 function drawField() {
   const c = fctx;
   ensureFx();
@@ -2837,12 +2891,15 @@ function drawField() {
   for (const cp of G.corpses) ents.push({ y: cp.bottom, cp });
   for (const al of G.allies || []) ents.push({ y: al.y, al });
   ents.sort((a, b) => a.y - b.y);
+  const focusM = G.intro ? G.intro.m : (G.qte && G.qte.phase === 'alert' ? G.qte.m : null); // 工單56 C5：王出場特寫／放招那一下：小怪半透明變暗，王最後畫（最上層、亮）
   for (const e of ents) {
+    if (e.m && focusM) { if (e.m !== focusM) { c.save(); c.globalAlpha = BOSS_FOCUS.minionA; e.m.statusList = null; drawMonster(c, e.m, G.time); c.restore(); } continue; }
     if (e.m) { e.m.statusList = null; drawMonster(c, e.m, G.time); }
     else if (e.w) { fxDrawWeapon(c, e.w, G.time, G.wfx.get(e.w.it.uid).born, G.wfx.get(e.w.it.uid).kick); fxWeaponDebuff(c, e.w, G.time); drawWeaponOff(c, e.w); }
     else if (e.al) drawAlly(c, e.al);
     else fxDrawCorpse(c, e.cp);
   }
+  if (focusM && G.monsters.includes(focusM)) { focusM.statusList = null; drawMonster(c, focusM, G.time); }
   if (FXLIB.hero.P.heroTop) drawHero();
 
   // 工單25（pick6 衛星 B）：衛星快開火時，要打的怪腳下先閃紅色瞄準圈
@@ -3088,7 +3145,7 @@ function drawNextWave(c) {
   const boss = isBossWave(G.wave);
   const colW = 44, y0 = 40, h = 56; // 工單17：上面讓給進度條
   const chn = chapterOf(G.wave);
-  const title = boss ? `第 ${G.wave} 波 ${bossFull(bossChapter(G.wave))}！` : `下一波：第 ${G.wave} 波`;
+  const title = boss ? `${waveName(G.wave)} ${bossFull(bossChapter(G.wave))}！` : `下一波：${waveName(G.wave)}`; // 工單56 B4
   c.save();
   c.font = '900 12px -apple-system, sans-serif'; const tw = c.measureText(title).width;
   c.font = '800 10px -apple-system, sans-serif'; const hw = c.measureText('點看詳細 ⓘ').width;
@@ -3120,7 +3177,7 @@ function drawNextWave(c) {
 function nextWaveHTML() {
   const { cnt, all } = nextWaveTypes(), w = G.wave;
   const chn = chapterOf(w);
-  let h = `<div class="mc-head"><div><b>第 ${w} 波</b>${isBossWave(w) ? '<span class="mc-boss">首領</span>' : ''}<small class="nw-ch">${chn > CHAPTER_N ? '無盡' : `第${chn}章`}・共 ${G.next.queue.length} 隻</small></div></div>`;
+  let h = `<div class="mc-head"><div><b>${waveName(w)}</b><small class="nw-ch">全部第 ${w} 波・共 ${G.next.queue.length} 隻</small></div></div>`;
   for (const k of all) {
     const d = MONSTERS[k], ch = bossChapter(w);
     const res = d.nmon ? d.resist : chResist(ch), wk = d.nmon ? d.weak : CHAPTERS[ch].weak;
@@ -3129,8 +3186,8 @@ function nextWaveHTML() {
     // 工單53 M3：拿掉「掉多少算力」；加血量、攻擊（打一下扣多少）、速度、技能一句話；點一行打開這隻怪的完整怪物卡
     const hp = monHp(k, w), atk = monAtk(k, w), spd = d.spd * spdScale(w);
     h += `<div class="nw-row" data-mon="${k}">${im}<div class="nw-txt"><span class="nw-name"><b>${d.name.replace('（首領）', '')}</b> ×${cnt[k]}<i class="nw-more">›</i></span>`
-      + `<span>血 <b>${fmtNum(hp)}</b>　攻擊 <b>${Math.round(atk * 10) / 10}</b>　速度 <b>${monSpeedWord(spd)}</b></span>`
-      + `<span class="nw-sk">技能：${monSkillLine(d)}</span>`
+      + `<span>血 <b>${fmtNum(hp)}</b>　${monStays(d) ? '<b>不會攻擊基地</b>　速度 <b>不移動</b>' : `攻擊 <b>${Math.round(atk * 10) / 10}</b>　速度 <b>${monSpeedWord(spd)}</b>`}</span>` // 工單56 D1
+      + (d.boss && BOSS_QTE[d.ch || ch] ? `<span class="nw-sk">怎麼破解：${BOSS_QTE[d.ch || ch].say}</span><span class="nw-sk"><span class="fail-tag">失敗</span>${bossFailShort(BOSS_QTE[d.ch || ch])}</span>` : `<span class="nw-sk">技能：${monSkillLine(d)}</span>`) // 工單56 C6
       + `<span>怕 ${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>　抗 ${rl.length ? rl.join(' ') : '沒有'}</span></div></div>`;
   }
   h += '<div class="nw-hint">點一隻看完整怪物卡</div>';
@@ -3289,6 +3346,90 @@ function drawLock(c, cx, cy, r, alpha) {
   c.restore();
 }
 
+// 工單56：拿起或點一個道具時的提示（透明綠）
+//  A1 相鄰：會吃到它效果（或給它效果）的相鄰道具輕輕閃
+//  A3 合成：背包、暫存區、商店裡同名同階、可以合成的那件一閃一閃＋「合」字
+//  A4 編譯邊：每條沒亮的編譯邊外面一個小箭頭（從這邊貼）；拿著同色遺物拖時，同色編譯邊一起閃、邊外可以貼的空格蓋透明綠
+const HINT = { green: '61,255,140', a: 0.26, pulse: 0.14, sp: 5, mergeSp: 9 };
+function hintFocus() {
+  if (G.phase === 'lost') return null;
+  if (drag && drag.it) return { it: drag.it, moving: !!drag.moved, shop: drag.fromShop != null };
+  const s = selectedItem();
+  if (s) return { it: s, res: (G.reserve || []).includes(s) };
+  if (G.phase === 'shop' && G.shopSel != null && G.shop[G.shopSel]) return { it: G.shop[G.shopSel], shop: true };
+  return null;
+}
+function hintFill(c, cells, ox, oy, k, label) {
+  const now = performance.now() / 1000;
+  c.save();
+  c.fillStyle = `rgba(${HINT.green},${HINT.a + HINT.pulse * Math.sin(now * k)})`;
+  c.shadowColor = `rgb(${HINT.green})`; c.shadowBlur = 8;
+  for (const [x, y] of cells) { roundRect(c, ox + x * CELL + 3, oy + y * CELL + 3, CELL - 6, CELL - 6, 7); c.fill(); }
+  if (label) {
+    const [lx, ly] = cells.reduce((m, p) => (p[1] < m[1] || (p[1] === m[1] && p[0] > m[0]) ? p : m), cells[0]); // 右上角那一格
+    const cx = ox + (lx + 1) * CELL - CELL * 0.24, cy = oy + ly * CELL + CELL * 0.24, r = CELL * 0.2;
+    c.shadowBlur = 0; c.globalAlpha = 0.75 + 0.25 * Math.sin(now * k);
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = `rgb(${HINT.green})`; c.fill();
+    c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,.7)'; c.stroke();
+    c.font = `900 ${Math.round(r * 1.25)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#04210f'; c.fillText(label, cx, cy + 1);
+  }
+  c.restore();
+}
+function drawPackHints(c, gx, gy) {
+  // A4：沒亮的編譯邊外面一個小箭頭（主背包）
+  if (G.phase === 'shop') {
+    const si = drag && drag.moved ? { lit: {} } : syncInfo();
+    for (const w of G.items) if (w.edge && !si.lit[w.uid] && !(drag && drag.moved && drag.it === w)) drawEdgeArrow(c, w, gx, gy, CELL);
+  }
+  const F = hintFocus();
+  shopMergeHint(F);
+  if (!F) return;
+  const it = F.it, d = ITEMS[it.id], { rx, ry } = resOrigin();
+  // A1 相鄰
+  let cs = null;
+  if (F.moving && !F.shop) { const tg = dropTarget(); if (!tg.merge && !resCellAt({ x: drag.px, y: drag.py })) cs = cellsOf(it, tg.x, tg.y); }
+  else if (F.moving && F.shop && drag.px > -900) { const tg = dropTarget(); if (!tg.merge && !resCellAt({ x: drag.px, y: drag.py })) cs = cellsOf(it, tg.x, tg.y); }
+  else if (!F.moving && !F.shop && !F.res) cs = cellsOf(it);
+  if (cs) {
+    const want = d.kind === 'buf' ? 'atk' : d.kind === 'atk' ? 'buf' : null;
+    for (const o of G.items) {
+      if (o === it || ITEMS[o.id].kind !== want) continue;
+      const oc = cellsOf(o);
+      if (oc.some(([x1, y1]) => cs.some(([x2, y2]) => Math.abs(x1 - x2) + Math.abs(y1 - y2) === 1))) hintFill(c, oc, gx, gy, HINT.sp);
+    }
+  }
+  // A3 合成
+  if (it.tier < maxTier()) {
+    for (const o of G.items) if (o !== it && o.id === it.id && o.tier === it.tier) hintFill(c, cellsOf(o), gx, gy, HINT.mergeSp, '合');
+    if (resShown()) for (const o of G.reserve || []) if (o && o !== it && o.id === it.id && o.tier === it.tier) hintFill(c, cellsOf(o), rx, ry, HINT.mergeSp, '合');
+  }
+  // A4 拿著屬性遺物拖：同色編譯邊一起閃＋邊外可以貼的空格
+  if (F.moving && d.kind === 'buf' && d.elemOf) {
+    const now = performance.now() / 1000;
+    for (const w of G.items) {
+      if (!w.edge || w.edge.el !== d.elemOf) continue;
+      const L = edgeLocal(w);
+      if (!L) continue;
+      c.save(); c.globalAlpha = 0.5 + 0.5 * Math.sin(now * 10); drawEdgeSeg(c, w, gx + w.x * CELL, gy + w.y * CELL, CELL, true); c.restore();
+      drawEdgeArrow(c, w, gx, gy, CELL, 1.25);
+      const [dx, dy] = EDGE_DIRS[L.dir], ex = w.x + L.x + dx, ey = w.y + L.y + dy, under = itemAt(ex, ey);
+      if (isOpen(ex, ey) && (!under || under === it)) hintFill(c, [[ex, ey]], gx, gy, HINT.mergeSp);
+    }
+  }
+}
+// A3：商店卡片同名同階的加 class（閃＋「合」）
+let shopHintKey = '';
+function shopMergeHint(F) {
+  const key = F && F.it.tier < maxTier() ? `${F.it.id}|${F.it.tier}|${F.shop && !F.moving ? G.shopSel : ''}` : '';
+  if (key === shopHintKey) return;
+  shopHintKey = key;
+  for (let i = 0; i < 5; i++) {
+    const card = $(`card${i}`), o = G.shop[i];
+    const on = !!(key && o && i < G.slots && o.id === F.it.id && o.tier === F.it.tier && !(F.shop && !F.moving && i === G.shopSel) && !(drag && drag.fromShop === i));
+    card.classList.toggle('merge-hint', on);
+  }
+}
+
 let packFitKey = '';
 function drawPack() {
   const c = pctx;
@@ -3366,9 +3507,11 @@ function drawPackGrid(c, cols, rows, gx, gy) {
     if (can) {
       c.font = `800 ${Math.round(CELL * 0.27)}px sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(price, px + CELL / 2, py + CELL * 0.8);
+      const icS = CELL * 0.26, pw = c.measureText(String(price)).width, tx = px + CELL / 2 + icS / 2; // 工單56 B6：數字前面放算力圖示
+      { const gi = artImg('ti_gold'); if (gi) c.drawImage(gi, tx - pw / 2 - icS - 1, py + CELL * 0.8 - icS / 2, icS, icS); }
+      c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(price, tx, py + CELL * 0.8);
       c.fillStyle = G.gold >= price ? '#ffd34d' : '#ff6b6b';
-      c.fillText(price, px + CELL / 2, py + CELL * 0.8);
+      c.fillText(price, tx, py + CELL * 0.8);
     }
   }
 }
@@ -3410,7 +3553,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
   const si = drag && drag.moved ? { prim: {}, lit: {} } : syncInfo(); // 工單24：主屬性小圓點拿掉了，只剩編譯邊亮不亮
   // 工單18：拖著遺物時，算出放在那裡會影響哪幾件武器
   let hotSet = null, hotCol = null;
-  if (drag && drag.moved && ITEMS[drag.it.id].kind === 'buf') {
+  if (false && drag && drag.moved && ITEMS[drag.it.id].kind === 'buf') { // 工單56 A1：改成 drawPackHints 的透明綠（不分屬性色）
     const tg = dropTarget(), d0 = ITEMS[drag.it.id];
     const cs = drag.it.cells.map(([a, b]) => [tg.x + a, tg.y + b]);
     hotCol = d0.elemOf ? paleElem(d0.elemOf, 1, 0.2) : '#ffe680';
@@ -3472,6 +3615,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
     }
     c.restore();
   }
+  drawPackHints(c, gx, gy); // 工單56 A1／A3／A4
   drawPackBossFx(c, gx, gy, CELL); // 工單20：共鳴光框、被停掉的道具、托特鎖定框、阿波菲斯交叉箭頭
   drawReserve(c);
   // 拖曳中的道具
@@ -3628,6 +3772,58 @@ function undoTidy() {
   toast('已經復原成整理前的樣子');
   renderUI();
   return true;
+}
+// 工單56 G1：測試模式才有的「自動排最強」：試很多種排法（隨機重排＋兩兩換順序＋轉向），挑總每秒傷害最高的（含編譯邊、遺物相鄰、同頻）；1 秒內跑完，可以復原一次
+const AUTO_BEST = { ms: 700 }; // 最多想幾毫秒（加上畫面更新，1 秒內）
+function layoutDps() {
+  const lk = links(); let t = 0;
+  for (const w of G.items) if (ITEMS[w.id].kind === 'atk') t += weaponDps(w, weaponStats(w, lk)) * areaFullMul(w.id);
+  return t;
+}
+function autoBestPack() {
+  if (G.phase !== 'shop' || !G.items.length) return false;
+  if (G.autoUndo && G.autoUndo.key === packLayoutKey()) { // 復原一次
+    for (const p of G.autoUndo.before) { const it = G.items.find(i => i.uid === p.uid); if (it) { setRot(it, p.rot); it.x = p.x; it.y = p.y; it.flash = 0.5; } }
+    G.autoUndo = null; G.statCache = new Map(); toast('已經復原'); renderUI(); return true;
+  }
+  const before = G.items.map(i => ({ uid: i.uid, x: i.x, y: i.y, rot: i.rot }));
+  const restore = () => { for (const p of before) { const it = G.items.find(i => i.uid === p.uid); setRot(it, p.rot); it.x = p.x; it.y = p.y; } };
+  const apply = pl => { for (const p of pl) { const it = G.items.find(i => i.uid === p.uid); setRot(it, p.rot); it.x = p.x; it.y = p.y; } };
+  const evalOrder = (order, rots) => { // 照這個順序、這些起始方向排排看，回傳 { pl, sc }
+    for (let i = 0; i < order.length; i++) setRot(order[i], rots[i]);
+    const pl = tryPack(order); restore(); if (!pl) return null;
+    apply(pl); const sc = layoutDps(); restore(); return { pl, sc };
+  };
+  const t0 = performance.now(), base = layoutDps();
+  let best = { pl: before, sc: base }, tries = 0;
+  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  while (performance.now() - t0 < AUTO_BEST.ms) {
+    let order = shuffle(G.items.slice()), rots = order.map(() => Math.floor(Math.random() * 4));
+    let cur = evalOrder(order, rots); tries++;
+    if (!cur) continue;
+    for (let k = 0; k < 40 && performance.now() - t0 < AUTO_BEST.ms; k++) { // 爬山：兩兩換順序、或轉一件
+      const o2 = order.slice(), r2 = rots.slice(), i = Math.floor(Math.random() * o2.length), j = Math.floor(Math.random() * o2.length);
+      if (Math.random() < 0.6) { [o2[i], o2[j]] = [o2[j], o2[i]]; [r2[i], r2[j]] = [r2[j], r2[i]]; } else r2[i] = (r2[i] + 1 + Math.floor(Math.random() * 3)) % 4;
+      const nx = evalOrder(o2, r2); tries++;
+      if (nx && nx.sc >= cur.sc) { order = o2; rots = r2; cur = nx; }
+    }
+    if (cur.sc > best.sc) best = cur;
+  }
+  restore();
+  if (best.pl === before) { toast(`試了 ${tries} 種，現在就是最強（${fmtNum(base)}/秒）`); return false; }
+  apply(best.pl); for (const it of G.items) it.flash = 0.5;
+  G.statCache = new Map(); G.autoUndo = { before, key: packLayoutKey() };
+  toast(`試了 ${tries} 種：每秒傷害 ${fmtNum(base)} → ${fmtNum(best.sc)}（再按一次復原）`);
+  G.autoLast = { tries, base, best: best.sc };
+  renderUI();
+  return true;
+}
+function renderAutoBest() { // 測試模式＋買東西時才出現
+  let b = document.getElementById('btnAutoBest');
+  const on = typeof testMode !== 'undefined' && testMode.on && G && G.phase === 'shop';
+  if (!b) { if (!on) return; b = document.createElement('button'); b.id = 'btnAutoBest'; b.type = 'button'; b.className = 'auto-best'; b.addEventListener('click', ev => { ev.stopPropagation(); autoBestPack(); }); $('stage').appendChild(b); }
+  b.classList.toggle('hidden', !on);
+  b.textContent = G.autoUndo && G.autoUndo.key === packLayoutKey() ? '復原排列' : '自動排最強';
 }
 function dropTarget() {
   const { gx, gy } = gridOrigin();
@@ -3805,15 +4001,19 @@ function weaponAreaR(id, tier) {
 function areaWord(r) { return r < AREA_SCALE.mid ? '小' : r < AREA_SCALE.big ? '中' : '大'; }
 // 屬性白話（用屬性顏色）
 // 工單22：武器說明卡的編譯邊那一行
-function edgeTipHTML(w, s) {
-  const N = COMPILE.names, out = [];
-  if (s.born) out.push(`${iconHTML(`ic_${s.born}`, ELEMS[s.born].name)}${ELEM_SPAN(s.born, `天生${ELEMS[s.born].name}屬性`)}（只能用同色編譯加強，不能改成別的屬性）`);
+function edgeTipHTML(w, s, more) { // 工單56 E2：天生屬性＋編譯邊合成一行；括號裡的細節放進「詳細」（more 陣列）
+  const N = COMPILE.names, out = [], mo = more || [];
+  if (s.born) {
+    const el = s.born, nm = ELEMS[el].name, head = `${iconHTML(`ic_${el}`, nm)}${ELEM_SPAN(el, `${nm}屬性`)}`;
+    out.push(`${head}：${w.edge ? (s.edgeLit ? `貼著${nm}遺物，${UP('更強了')}` : `貼${ELEM_SPAN(el, `${nm}遺物`)}會更強`) : '天生的'}`);
+    mo.push(`天生${nm}屬性：只能用同色編譯加強，不能改成別的屬性`);
+    if (w.edge) mo.push(s.edgeLit ? `${nm}${N.edge}亮了：${nm}屬性加強` : `有${nm}${N.edge}：貼上${nm}遺物加強${nm}屬性`);
+  }
   if (s.blocked) out.push(`${ELEM_SPAN(s.blocked, `${ELEMS[s.blocked].name}遺物`)}貼在編譯邊上：${DOWN(`這把是${ELEMS[s.born].name}屬性，只能加強`)}`);
-  if (w.edge && s.born) out.push(s.edgeLit ? `${ELEM_SPAN(s.born, `${ELEMS[s.born].name}${N.edge}亮了`)}：${ELEMS[s.born].name}屬性${UP('加強')}` : `有${ELEM_SPAN(s.born, `${ELEMS[s.born].name}${N.edge}`)}：貼上${ELEM_SPAN(s.born, `${ELEMS[s.born].name}遺物`)}加強${ELEMS[s.born].name}屬性`);
-  else if (w.edge) {
-    const el = w.edge.el, rel = ELEM_KEYS.length && Object.keys(ITEMS).find(k => ITEMS[k].elemOf === el);
-    out.push(s.prim === el ? `${ELEM_SPAN(el, `${ELEMS[el].name}${N.edge}亮了`)}：${N.main} ${ELEM_SPAN(el, ELEMS[el].name)}（全額）`
-      : `有${ELEM_SPAN(el, `${ELEMS[el].name}${N.edge}`)}：貼上${ELEM_SPAN(el, `${ELEMS[el].name}遺物${rel ? `（${ITEMS[rel].name}）` : ''}`)}變成${ELEM_SPAN(el, `${ELEMS[el].name}屬性`)}`);
+  if (w.edge && !s.born) {
+    const el = w.edge.el, nm = ELEMS[el].name, rel = ELEM_KEYS.length && Object.keys(ITEMS).find(k => ITEMS[k].elemOf === el);
+    out.push(s.prim === el ? `${ELEM_SPAN(el, `${nm}屬性`)}：${nm}${N.edge}亮了` : `${ELEM_SPAN(el, `${nm}${N.edge}`)}：貼${ELEM_SPAN(el, `${nm}遺物`)}變${nm}屬性`);
+    mo.push(s.prim === el ? `${nm}${N.edge}亮了：${N.main} ${nm}（全額）` : `有${nm}${N.edge}：貼上${nm}遺物${rel ? `（${ITEMS[rel].name}）` : ''}變成${nm}屬性`);
   }
   if (s.elemFlat) out.push(`沒貼在${N.edge}上的屬性遺物：傷害 ${UP(`+${pct(s.elemFlat)}`)}（沒有特效）`);
   if (s.prim && s.reso > 1) out.push(`${ELEMS[s.prim].name}${N.sync} ${syncTier(syncCount()[s.prim])} 階：傷害 ${UP(`+${pct(s.reso - 1)}`)}`);
@@ -3885,7 +4085,8 @@ function itemTipHTML(id, tier, it, sell, edge) {
     simple += `<div class="tt-row"><span>攻速</span><span>一秒 <b>${speedUp > 0 ? UP(perSec(s.every)) : speedUp < 0 ? DOWN(perSec(s.every)) : perSec(s.every)}</b> 下</span></div>`;
     const r0 = weaponAreaR(id, tier);
     if (r0) { const w1 = areaWord(r0 * (s.area || 1)); simple += `<div class="tt-row"><span>範圍</span><span><b>${s.area > 1 ? UP(w1) : w1}</b></span></div>`; }
-    simple += edgeTipHTML(fake, s); // 工單22／23：編譯邊、主屬性、非編譯邊純傷害
+    const edgeMore = []; simple += edgeTipHTML(fake, s, edgeMore); // 工單22／23：編譯邊、主屬性、非編譯邊純傷害
+    if (edgeMore.length) more += `<div class="tt-src">${edgeMore.join('<br>')}</div>`; // 工單56 E2
     more += `<div class="tt-row"><span>暴擊</span><span><b>${pct(s.crit)}</b> 機率，打 ×${Math.round(s.critMult * 10) / 10}</span></div>`;
     const src = [];
     const rl = [];
@@ -4017,9 +4218,11 @@ function toast(msg, ms) {
 /* ---------------- 介面 ---------------- */
 let lastSlots = -1;
 function renderUI() {
-  $('sWave').textContent = `第${G.wave}波`;
+  { const nm = waveName(G.wave), m = nm.match(/^(\S+?)(?:[ ・](.+))?$/); // 工單56 B4：頂欄兩行：地點／幾之幾＋灰色全部第 N 波
+    $('sWave').innerHTML = `<b class="wv-sc">${m[1]}</b><span class="wv-n">${m[2] || ''}<small class="wv-all">全部第${G.wave}波</small></span>`; }
   $('sLife').textContent = fmtNum(Math.ceil(Math.max(0, G.life))); lifeFit();
-  $('sGold').textContent = fmtNum(G.gold);
+  $('sGold').textContent = fmtNum(goldShown());
+  renderAutoBest(); // 工單56 G1
   $('sShards').textContent = fmtNum(G.runShards);
   document.body.classList.toggle('fighting', G.phase !== 'shop');
   const sel = selectedItem();
@@ -4051,6 +4254,7 @@ function renderUI() {
   // 商店格數變了（永久升級），通知排版重排卡片
   if (lastSlots !== G.slots) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); }
   // 商店卡片：每張是一個獨立零件
+  shopHintKey = ''; // 工單56 A3：卡片重畫了，合成提示重新套
   for (let i = 0; i < 5; i++) {
     const card = $(`card${i}`);
     const shield = card.querySelector('.layout-shield');
@@ -4965,6 +5169,36 @@ fieldCanvas.addEventListener('pointerdown', ev => {
 const MON_TAP_R = 1.0;
 const monCard = $('monCard');
 let monCardOf = null; // { m: 戰場上那一隻（或 null）, type }
+// 工單56 D1：不走到基地的怪（噬魂蟲巢 stay）：速度寫「不移動」、攻擊寫「不會攻擊基地」
+function monStays(d) { return d && d.stay != null; }
+// 工單56 C6：王卡：外面只放一句「怎麼破解」＋血、打基地一下扣多少、速度＋怕／抗；招名點了開詳細卡
+const monCardBoss = true;
+function monElLine(wk, res) {
+  const rl = Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => `${iconHTML(`ic_${k}`, ELEMS[k].name)}<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>−${Math.round(v * 100)}%`);
+  return `怕 ${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>　抗 ${rl.length ? rl.join(' ') : '沒有'}`;
+}
+function monCardBossHTML(o, d, v) {
+  const ch = MONSTERS[o.type].ch || (o.m && o.m.ch) || bossChapter(G.wave), QS = BOSS_QTE[ch];
+  const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
+  let h = `<div class="mc-head">${im}<div><b>${d.name.replace('（首領）', '')}</b><span class="mc-boss">首領</span></div></div>`;
+  // 決定總表 12/18：卡上三行：怎麼破解／失敗會怎樣（紅色「失敗」小標籤）／數值（血、攻、速），其他收進「更多」
+  if (QS) h += `<div class="mc-solve">怎麼破解：<b>${QS.say}</b></div><div class="mc-fail"><span class="fail-tag">失敗</span>${bossFailShort(QS)}</div>`;
+  h += `<div class="mc-stat">血 <b>${fmtNum(v.hp)}</b>${v.hp < v.maxHp ? ` / ${fmtNum(v.maxHp)}` : ''}　攻 <b>${Math.round(v.atk * 10) / 10}</b>　速 <b>${monSpeedWord(v.spd)}</b></div><div class="mc-bar"><i style="width:${Math.round(v.pct * 100)}%"></i></div>`;
+  h += `<div class="mc-row mc-els1">${monElLine(v.wk, v.res)}</div>`;
+  if (QS) h += `<button type="button" class="mc-skill" data-skill="${ch}">王招「${QS.name}」<i>更多 ›</i></button>`;
+  return h;
+}
+function bossFailShort(QS) { return QS.fail.split(/[（(]/)[0]; } // 括號裡的細節放詳細卡
+function bossSkillHTML(ch) { // 工單56 C6：王招詳細卡
+  const QS = BOSS_QTE[ch], R = BOSS_QTE_RULE;
+  return `<div class="mc-head"><div><b>王招「${QS.name}」</b><span class="mc-boss">${CHAPTERS[ch] ? bossFull(ch) : ''}</span></div></div>`
+    + `<div class="mc-row"><span>放招</span><span>${QS.rule}</span></div>`
+    + `<div class="mc-row"><span>破解</span><span>${QS.say}，限時 <b>${QS.limit}</b> 秒</span></div>`
+    + `<div class="mc-row"><span>沒破</span><span>${QS.fail}</span></div>`
+    + `<div class="mc-row"><span>打斷</span><span>放招前王身上出現掃描框，框縮到最小那一下按 <b>Ctrl+C</b>（前後 ${R.grace} 秒內）就不會放</span></div>`
+    + `<div class="mc-row"><span>背包</span><span><i class="mc-key off"></i>停火的武器變灰　<i class="mc-key half"></i>減半的武器紅框</span></div>`
+    + `<button type="button" class="mc-skill mc-back" data-back="1">‹ 回王卡</button>`;
+}
 function monSpeedWord(v) { return v < BAL.monSlow ? '慢' : v < BAL.monFast ? '普通' : '快'; }
 function monCardHTML(o) {
   const d = MONSTERS[o.type], w = G.wave;
@@ -4980,8 +5214,9 @@ function monCardHTML(o) {
   h += `<div class="mc-row"><span>血量</span><span><b>${fmtNum(hp)}</b> / ${fmtNum(maxHp)}</span></div>`;
   h += `<div class="mc-bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`;
   // 工單52 C5：拿掉「掉多少錢」；怕／抗寫成數字；加上能力值：血量、速度、攻擊、技能
-  h += `<div class="mc-row"><span>速度</span><span><b>${monSpeedWord(spd)}</b>（每秒走 ${Math.round(spd)}）</span></div>`;
-  h += `<div class="mc-row"><span>攻擊</span><span>打一下扣 <b>${Math.round(atk * 10) / 10}</b> 血，每 ${d.hit} 秒一下</span></div>`;
+  if (d.boss && monCardBoss) return monCardBossHTML(o, d, { hp, maxHp, pct, atk, spd, wk, res }) + (o.m && !live ? `<div class="mc-dead">已經打倒了</div>` : ''); // 工單56 C6
+  h += `<div class="mc-row"><span>速度</span><span>${monStays(d) ? '<b>不移動</b>（走進來就站住）' : `<b>${monSpeedWord(spd)}</b>（每秒走 ${Math.round(spd)}）`}</span></div>`; // 工單56 D1：照實際行為
+  h += `<div class="mc-row"><span>攻擊</span><span>${monStays(d) ? '<b>不會攻擊基地</b>' : `打一下扣 <b>${Math.round(atk * 10) / 10}</b> 血，每 ${d.hit} 秒一下`}</span></div>`;
   const sk = [];
   if (d.ranged && !/遠程/.test(d.say || '')) sk.push('遠程（站遠遠的打基地）');
   if (d.evade && !/閃避/.test(d.say || '')) sk.push(`閃避（${Math.round(d.evade * 100)}% 躲掉攻擊）`);
@@ -5012,7 +5247,7 @@ function hideMonCard() { monCard.classList.add('hidden'); monCardOf = null; }
 // 卡片開著的時候，血量跟著更新（每 0.2 秒）
 let monCardT = 0;
 function tickMonCard(dt) {
-  if (!monCardOf || !monCardOf.m) return;
+  if (!monCardOf || !monCardOf.m || monCardOf.skill) return;
   monCardT -= dt; if (monCardT > 0) return;
   monCardT = 0.2;
   monCard.innerHTML = monCardHTML(monCardOf);
@@ -5021,6 +5256,12 @@ function tickMonCard(dt) {
 document.addEventListener('pointerdown', ev => { if (monCardOf && !monCard.contains(ev.target)) hideMonCard(); });
 // 工單53 M3：下一波預告彈窗：點其中一行 → 換成那隻怪的完整怪物卡（位置不動）
 monCard.addEventListener('click', ev => {
+  const sk = ev.target.closest && ev.target.closest('.mc-skill');
+  if (sk && monCardOf) { // 工單56 C6：點招名 → 詳細卡；點「回王卡」→ 回去
+    if (sk.dataset.back) { monCardOf = monCardOf.prev || monCardOf; monCard.innerHTML = monCardHTML(monCardOf); }
+    else { monCardOf = { m: null, type: null, skill: +sk.dataset.skill, prev: monCardOf }; monCard.innerHTML = bossSkillHTML(monCardOf.skill); }
+    return;
+  }
   const row = ev.target.closest && ev.target.closest('.nw-row[data-mon]');
   if (!row || !monCardOf || !monCardOf.wave) return;
   monCardOf = { m: null, type: row.dataset.mon };

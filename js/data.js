@@ -452,6 +452,12 @@ function atkScale(w) {
   return (1 + (w - 1) * FORMULA.atkPerWave + (c - 1) * FORMULA.atkPerCh) * (w <= FORMULA.earlyAtkWaves ? FORMULA.earlyAtkMul : 1);
 }
 function isBossWave(w) { return w % CHAPTER_WAVES === 0; }
+// 工單56 B4：波數顯示成地點（內部波數不變）。主線「墓穴長廊 3／5」、王那波「墓穴長廊・首領」；61 波起「無盡冥界 第 N 波」
+function waveScene(w) { const c = chapterOf(w); return c > CHAPTER_N ? '無盡冥界' : ((CHAPTERS[c] && CHAPTERS[c].scene) || `第${c}章`); }
+function waveName(w) {
+  if (chapterOf(w) > CHAPTER_N) return `無盡冥界 第 ${w - CHAPTER_N * CHAPTER_WAVES} 波`;
+  return isBossWave(w) ? `${waveScene(w)}・首領` : `${waveScene(w)} ${(w - 1) % CHAPTER_WAVES + 1}／${CHAPTER_WAVES}`;
+}
 // 每波小怪數量：round(6 ＋ 波數 × 3.5)
 function waveCount(w) { return Math.round(FORMULA.countBase + w * FORMULA.countPerWave); }
 // 這一波的怪幾秒內出完（越後面拉得越長，讓每波大約 30～45 秒）
@@ -526,7 +532,7 @@ const REWARDS = {
   rate:  { icon: '⚡', art: 'ic_hourglass', name: '攻速提升', say: '所有武器打更快', val: FORMULA.pickRate },
   crit:  { icon: '🎯', art: 'ic_weapon', name: '暴擊提升', say: '所有武器更常暴擊', val: FORMULA.pickCrit },
   life:  { icon: '❤️', art: 'ic_life', name: '基地補強', say: '補一半的血', heal: FORMULA.pickHeal }, // 工單14：不加最大血量，只補一半
-  gold:  { icon: '🪙', art: 'ic_gold', name: '一袋算力', say: '馬上拿到算力' },
+  gold:  { icon: '🪙', art: 'ti_gold', name: '一袋算力', say: '馬上拿到算力' },
 };
 // 工單09：三選一的「屬性特別選項」（比較少見；可以重複拿，效果疊加）。效果的寫法跟天賦一樣（同一套效果名稱）
 const ELEM_PICK_CHANCE = 0.25;   // 每次三選一，有多少機率其中一張換成屬性特別選項

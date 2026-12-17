@@ -428,7 +428,7 @@ const WEAPON_AREA = {
 const WEAPON_PASSIVE = {
   mortar: { fireT: 2, rK: 0.7, burn: 0.2, say: '落地處留一灘火 2 秒，怪走過去會燒' },          // 地上火：幾秒、多大（×爆炸半徑）、燒傷每秒（×這發傷害）
   frost: { crit: 0.1, time: 3, say: '被它打到的怪，其他武器打牠暴擊率 +10%（3 秒）' },
-  tesla: { firstMax: 7, say: '每波第一次射程內怪夠多時，那一擊一定跳滿 7 隻' },                         // 第一擊跳幾隻（＝5 階的跳數）
+  tesla: { firstMax: 7, say: '每波第一擊，必定跳滿 7 隻' }, // 工單56 E1：說明改短                         // 第一擊跳幾隻（＝5 階的跳數）
   swarm: { bees: 1, say: '中毒的怪死掉放出 1 隻小蜂' },
   sonic: { push: 46, boss: 0.15, say: '每次發波把前排的怪往後推一點（王推很少）' },            // 推多遠、王只推幾成
 };

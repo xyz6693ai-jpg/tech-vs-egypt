@@ -92,14 +92,15 @@ function fxSparks(list, x, y, n, colors) {
 /* ---------------- 戰場上的武器 ---------------- */
 const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']); // 工單49：蜂群換成 A154 發射機櫃，留在背包格子裡（game.js isTower 算它是塔，不畫在戰場）；排位照舊，王招挑「最前排武器」才不會變
 // FIELD_PACK：武器排在基地右邊 left～right 這一段；size＝武器高度；maxAr＝最寬幾倍；兩排時後排高 rowGap；衛星懸在飛行高度再往上 skyUp（最高到 skyY）
-const FIELD_PACK = { left: 46, right: 230, size: 34, maxAr: 2.6, gap: 4, rowGap: 24, overlap: 0.62, skyY: 40, skyUp: 70 };
+const FIELD_PACK = { left: 46, right: 230, widthK: 0.82, flyMaxK: 0.74, size: 34, maxAr: 2.6, gap: 4, rowGap: 24, overlap: 0.62, skyY: 40, skyUp: 70 };
 // 工單23：戰場上武器自動排整齊，不再跟著背包格子位置（背包擺位只管編譯邊和遺物相鄰）
 // 地上的：遠程排後（靠基地）、近戰排前（靠怪）；無人機、蜂群飛在半空一排；衛星懸在戰場最上面往下打
 // 全部機頭朝右（圖的原本朝向在 ART_FACE，畫的時候轉正）
-function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
+function fxWeaponLayout(items, baseX, groundY, flyY = 66, legacy = false) { // legacy：照工單56 以前的排法（只給沙暴挑「最前排」用，玩法不變）
   const ws = items.filter(it => ITEMS[it.id].kind === 'atk');
   if (!ws.length) return [];
-  const L = FIELD_PACK, x0 = baseX + L.left, x1 = baseX + L.right, span = x1 - x0;
+  // 工單56 B1：排位區照戰場寬度等比例放寬（工單52 戰場放大後 right 230 太窄，右邊一大塊空）：右邊界＝戰場寬 × widthK
+  const L = FIELD_PACK, x0 = baseX + L.left, x1 = legacy ? baseX + L.right : Math.max(baseX + L.right, (typeof FIELD_W !== 'undefined' ? FIELD_W : 390) * L.widthK), span = x1 - x0;
   const byUid = (a, b) => a.uid - b.uid;
   const sats = ws.filter(it => it.id === 'sat').sort(byUid);
   const fly = ws.filter(it => FLY_WEAPONS.has(it.id) && it.id !== 'sat').sort(byUid);
@@ -123,12 +124,23 @@ function fxWeaponLayout(items, baseX, groundY, flyY = 66) {
   };
   // 地上：遠程在左（後）、近戰在右（前）；超過 3 把前後交錯排（一把低一把高）
   lay(ground, L.size, groundY + 6, false, ground.length > 3);
-  lay(fly, L.size * 0.85, flyY, true, false);
+  // 工單56 B1：飛的那排錯開地上武器，不疊在頭上：放在地上兩把中間的空檔（空檔不夠就整段平均排、跟地上的錯半格）
+  if (legacy) lay(fly, L.size * 0.85, flyY, true, false);
+  else if (fly.length) {
+    const gx = out.filter(p => !p.fly).map(p => p.x).sort((a, b) => a - b);
+    const gaps = [];
+    for (let i = 0; i + 1 < gx.length; i++) gaps.push((gx[i] + gx[i + 1]) / 2);
+    const flyMax = (typeof FIELD_W !== 'undefined' ? FIELD_W : 390) * L.flyMaxK; // 右上角有倍速、統計鈕，飛的不要超過這裡
+    if (gx.length && gx[gx.length - 1] + L.size * 1.4 <= flyMax) gaps.push(gx[gx.length - 1] + L.size * 1.4);
+    const fs = L.size * 0.85;
+    if (gx.length && fly.length <= gaps.length) fly.forEach((it, i) => out.push({ it, fly: true, size: fs, maxW: fs * L.maxAr, x: gaps[gaps.length - fly.length + i], y: flyY }));
+    else fly.forEach((it, i) => out.push({ it, fly: true, size: fs, maxW: fs * L.maxAr, x: x0 + (Math.min(x1, flyMax) - x0) * (i + 0.5) / fly.length, y: flyY }));
+  }
   // 衛星：懸在戰場最上面
   sats.forEach((it, i) => out.push({ it, fly: true, sky: true, size: L.size, maxW: L.size * L.maxAr, x: x0 + span * (sats.length === 1 ? 0.55 : 0.2 + 0.7 * i / (sats.length - 1)), y: Math.max(L.skyY, flyY - L.skyUp) }));
   return out.sort((a, b) => a.y - b.y); // 畫的順序：上面的先畫
 }
-const tierGlow = [null, null, '#7dffb0', '#c77dff', '#ffa53d', '#ff3dd8'];
+const tierGlow = [null, null, '#3ddc6a', '#3d8bff', '#b05cff', '#ffc23d']; // 工單56 A2：跟背包★同一套（2 綠／3 藍／4 紫／5 金；1 階照舊不發光）
 // 工單23：每張戰場武器圖的機頭原本朝哪（right 不用寫）。up＝畫的時候順時針轉 90 度，變成朝右
 // 無人機 ★2～★5 是俯視圖、機頭朝上；特斯拉線圈、衛星沒有機頭（衛星砲口朝下，懸在上空往下打）
 const ART_FACE = { 'A05a-02': 'up', 'A05a-03': 'up', 'A05a-04': 'up', 'A05a-05': 'up', 'A153-01': 'up', 'A153-02': 'up', 'A153-03': 'up', 'A153-04': 'up', 'A153-05': 'up' }; // 工單49：A153 蠕蟲是直的、鑽頭朝上，戰場上轉成鑽頭朝右趴在地上
@@ -1134,7 +1146,7 @@ function fxProgressDraw(g, wave) {
     g.fillStyle = '#fff'; g.beginPath(); const ax = x(w), ay = y + h / 2 + 1; g.moveTo(ax, ay); g.lineTo(ax - 5, ay + 7); g.lineTo(ax + 5, ay + 7); g.closePath(); g.fill();
   }
   fxLockIcon(g, R + 18, y, 11, endless || (typeof META !== 'undefined' && META && META.mainClear));
-  const txt = endless ? `無盡冥界 第 ${wave - N} 波` : `第 ${wave} 波／共 ${N} 波`;
+  const txt = typeof waveName === 'function' ? `${waveName(wave)}　全部第 ${wave} 波` : (endless ? `無盡冥界 第 ${wave - N} 波` : `第 ${wave} 波／共 ${N} 波`); // 工單56 B4
   g.font = '900 12px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(txt, (L + R) / 2, y + 17);
   g.fillStyle = '#fff'; g.fillText(txt, (L + R) / 2, y + 17);

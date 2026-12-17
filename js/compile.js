@@ -151,8 +151,9 @@ function compileWatch(dt) {
 function drawEdgeSeg(ctx, it, x, y, u, lit) {
   const L = edgeLocal(it);
   if (!L) return;
-  // 工單24：編譯邊＝一格的一整邊（角到角，約 92% 長），平滑實線約 5px，外面一圈同色光（照調整台）
-  const col = ELEMS[L.el].color, lw = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeW : 5, ins = Math.max(2.5, u * 0.05), e0 = u * 0.04, e1 = u * 0.96;
+  // 工單24：編譯邊＝一格的一整邊（角到角，約 92% 長）
+  // 工單56 A4：加粗成約 2 倍、屬性色實色＋發光；亮了（貼上同色遺物）光更強、慢慢呼吸
+  const col = ELEMS[L.el].color, lw = (typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeW : 5) * EDGE_BOLD, ins = Math.max(lw / 2 + 1, u * 0.05), e0 = u * 0.06, e1 = u * 0.94;
   const cx = x + L.x * u, cy = y + L.y * u;
   const seg = [
     [cx + e0, cy + ins, cx + e1, cy + ins],
@@ -160,11 +161,26 @@ function drawEdgeSeg(ctx, it, x, y, u, lit) {
     [cx + e0, cy + u - ins, cx + e1, cy + u - ins],
     [cx + ins, cy + e0, cx + ins, cy + e1],
   ][L.dir];
+  const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000, glow = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeGlow : 6;
   ctx.save();
-  ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = lw;
+  ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.shadowColor = col;
   ctx.beginPath(); ctx.moveTo(seg[0], seg[1]); ctx.lineTo(seg[2], seg[3]);
-  if (lit) { ctx.shadowColor = col; ctx.shadowBlur = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeGlow : 6; ctx.stroke(); }
-  else { ctx.globalAlpha *= 0.55; ctx.stroke(); } // 沒貼同色遺物：一樣的線，暗一點、不發光（工單22 規則：只是裝飾）
+  if (lit) { ctx.shadowBlur = glow * (2 + 0.6 * Math.sin(now * 3)); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha *= 0.55; ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 0.3; ctx.stroke(); }
+  else { ctx.shadowBlur = glow; ctx.globalAlpha *= 0.9; ctx.stroke(); } // 沒貼同色遺物：實色、淡淡發光（亮了光更強＋中間一條白芯）
+  ctx.restore();
+}
+const EDGE_BOLD = 2; // 工單56 A4：編譯邊粗細＝CELL_LOOK.edgeW 的幾倍
+// 工單56 A4：編譯邊外側一個小箭頭，指向「從這邊貼」（ox,oy＝背包左上角）
+function drawEdgeArrow(ctx, it, ox, oy, u, k = 1) {
+  const L = edgeLocal(it);
+  if (!L) return;
+  const [dx, dy] = EDGE_DIRS[L.dir], col = ELEMS[L.el].color;
+  const mx = ox + (it.x + L.x + 0.5 + dx * 0.5) * u, my = oy + (it.y + L.y + 0.5 + dy * 0.5) * u; // 邊的中點
+  const r = u * 0.15 * k, tx = mx + dx * u * 0.04, ty = my + dy * u * 0.04, bxp = mx + dx * (u * 0.04 + r * 1.5), byp = my + dy * (u * 0.04 + r * 1.5);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(bxp - dy * r, byp + dx * r); ctx.lineTo(bxp + dy * r, byp - dx * r); ctx.closePath();
+  ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 6; ctx.fill();
+  ctx.shadowBlur = 0; ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.stroke();
   ctx.restore();
 }
 // 背包上：編譯邊第一次亮起來的小火花（整局第一次更大、多一圈光、跳「主屬性！」）
@@ -213,6 +229,7 @@ function syncRows() {
   });
 }
 function renderSync() {
+  renderSideFlow(); // 工單56 B3
   const box = $('syncBar');
   if (!box) return;
   const rows = syncRows(), act = rows.filter(r => r.have > 0);
@@ -220,6 +237,9 @@ function renderSync() {
   const key = `${on}|${syncOpen}|${G.wave > CHAPTER_N * CHAPTER_WAVES}|` + rows.map(r => `${r.el}${r.have}`).join(',');
   if (key === syncKeyLast) return;
   syncKeyLast = key;
+  renderSyncLights(rows);
+  box.classList.add('hidden'); // 工單56 B2：戰場左上角「同頻」小標拿掉，改成控制台右上角三顆同頻燈
+  if (SYNC_LIGHT.on) return;
   box.classList.toggle('hidden', !on);
   if (!on) return;
   const nm = COMPILE.names;
@@ -237,6 +257,56 @@ function renderSync() {
     h += '</div>';
   }
   box.innerHTML = h;
+}
+/* ---------------- 工單56 B2：同頻燈（控制台右上角三顆燈，「旋轉」鈕上方） ----------------
+   平常三顆白色暗著；同屬性的格子滿 3／6／9 格亮一／二／三顆（亮的顏色＝那個屬性色）。點燈跳小視窗 */
+const SYNC_LIGHT = { on: true, x: [0.7987, 0.8458, 0.8929], y: 0.062, d: 0.032 }; // 燈在控制台底圖 A148 上的位置（佔寬高的比例）、直徑（佔寬）
+// 工單56 B3：控制台兩側青藍發光條：光點沿著流過（商店慢、打仗快），王放招時變紅（CSS：.side-flow）
+const SIDE_FLOW = [[0.0244, 0.2133, 0.3256], [0.0244, 0.5364, 0.6492], [0.9641, 0.2123, 0.3267], [0.9641, 0.5354, 0.6497]]; // 底圖上四段光條：x 中心、y 上、y 下（佔寬高的比例）
+let sideFlowRed = null;
+function renderSideFlow() {
+  const host = document.getElementById('pConsole');
+  if (!host) return;
+  if (!document.getElementById('sideFlow')) {
+    const box = document.createElement('div'); box.id = 'sideFlow'; box.className = 'side-flows';
+    SIDE_FLOW.forEach(([x, y0, y1], i) => {
+      const d = document.createElement('i'); d.className = 'side-flow';
+      d.style.left = `${x * 100}%`; d.style.top = `${y0 * 100}%`; d.style.height = `${(y1 - y0) * 100}%`; d.style.animationDelay = `${-i * 0.7}s`;
+      box.appendChild(d);
+    });
+    host.appendChild(box);
+  }
+  const red = !!(G && G.qte);
+  if (red !== sideFlowRed) { sideFlowRed = red; document.body.classList.toggle('qte-red', red); }
+}
+function syncBest(rows) {
+  let b = null;
+  for (const r of rows) if (r.have > 0 && (!b || r.t > b.t || (r.t === b.t && r.have > b.have))) b = r;
+  return b;
+}
+function renderSyncLights(rows) {
+  const host = document.getElementById('pConsole');
+  if (!host) return;
+  let box = document.getElementById('syncLights');
+  if (!box) {
+    box = document.createElement('div'); box.id = 'syncLights'; box.className = 'sync-lights';
+    for (let i = 0; i < 3; i++) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'sync-light'; b.setAttribute('aria-label', '同頻燈');
+      b.style.left = `${SYNC_LIGHT.x[i] * 100}%`; b.style.top = `${SYNC_LIGHT.y * 100}%`; b.style.width = `${SYNC_LIGHT.d * 100}%`;
+      b.addEventListener('click', ev => { ev.stopPropagation(); showSyncPop(b); });
+      box.appendChild(b);
+    }
+    host.appendChild(box);
+  }
+  const best = syncBest(rows), n = best ? best.t : 0, col = best ? ELEMS[best.el].color : '';
+  [...box.children].forEach((b, i) => { b.classList.toggle('on', i < n); b.style.setProperty('--lc', i < n ? col : '#ffffff'); });
+}
+function showSyncPop(btn) {
+  const rows = syncRows(), act = rows.filter(r => r.have > 0), nm = COMPILE.names;
+  const line = r => `<div class="tt-row"><span style="color:${ELEMS[r.el].color};font-weight:900">${ELEMS[r.el].name}</span><span>現在 ${r.have} 格${r.next != null ? `／下一級要 ${r.next} 格` : '（已滿）'}，${r.t ? `全部武器加傷 ${UP('+' + Math.round(r.cur * 100) + '%')}` : '還沒加傷'}</span></div>`;
+  tipEl.innerHTML = `<b>${nm.sync}燈</b>${act.length ? act.sort((a, b) => b.t - a.t || b.have - a.have).map(line).join('') : '<div class="tt-say">還沒有同屬性的格子</div>'}<div class="tt-say" style="margin-top:6px">同屬性的格子滿 ${SYNC.tiers.join('／')} 格，全部武器加傷</div>`;
+  const r = btn.getBoundingClientRect(), p = toStage(r.left + r.width / 2, r.bottom);
+  placeTip(p.x, p.y, true);
 }
 function initSyncUi() {
   const box = $('syncBar');

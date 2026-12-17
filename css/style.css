@@ -141,7 +141,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 18px; height: 20px; background: url(../img/ic_gold.png?v=20261212c) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 20px; height: 20px; background: url(../img/ti_gold.png?v=20261217a) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -198,7 +198,7 @@ body.layout-on .layout-toggle { opacity: 1; background: #ffd34d; color: #000; }
 .card.poor .price { color: #ff6b6b; }
 #btnReroll { padding: 0; }
 .price { color: #ffd34d; font-weight: 800; }
-.price::before { content: ""; display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 3px; background: #ffd34d; vertical-align: 0; }
+.price::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 2px; background: url(../img/ti_gold.png?v=20261217a) center / contain no-repeat; vertical-align: -2px; } /* 工單56 B6：算力圖示換 ti_gold */
 body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 #pField { overflow: hidden; }
 .card.k-atk { border-color: #45e6ff; box-shadow: 0 0 8px rgba(69,230,255,.35); }
@@ -865,3 +865,81 @@ img[data-v]:not([src]) { visibility: hidden; }
 .stat.life.long { gap: 2px; }
 .stat.life.long img.ic { margin-right: 0; }
 .stat.life.long b { font-size: 14px; letter-spacing: -0.5px; }
+
+/* 工單56 A3：商店裡同名同階、可以合成的那張：透明綠一閃一閃＋「合」字 */
+.card.merge-hint { animation: mergeHint .7s ease-in-out infinite alternate; }
+.card.merge-hint::after { content: '合'; position: absolute; right: 4px; top: 4px; width: 22px; height: 22px; border-radius: 50%; background: #3dff8c; color: #04210f; font: 900 14px/22px sans-serif; text-align: center; border: 1.5px solid rgba(0,0,0,.7); z-index: 3; pointer-events: none; }
+@keyframes mergeHint { from { box-shadow: 0 0 0 2px rgba(61,255,140,.35), inset 0 0 0 999px rgba(61,255,140,.08); } to { box-shadow: 0 0 14px 3px rgba(61,255,140,.85), inset 0 0 0 999px rgba(61,255,140,.22); } }
+
+/* 工單56 B2：同頻燈（蓋在控制台底圖的綠黃紅三顆燈上） */
+.sync-lights { position: absolute; inset: 0; pointer-events: none; }
+.sync-light { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; padding: 0; margin: 0; min-width: 0; height: auto; pointer-events: auto; cursor: pointer;
+  border: 1.5px solid rgba(20,26,40,.9); background: radial-gradient(circle at 38% 34%, #c9ced8 0 14%, #7d8492 50%, #3e4350 100%); opacity: 1; box-shadow: none; z-index: 2; }
+.sync-light::before { content: ''; position: absolute; inset: -9px; border-radius: 50%; } /* 好點一點 */
+.sync-light.on { opacity: 1; background: radial-gradient(circle at 38% 34%, #fff 0 16%, var(--lc) 52%, color-mix(in srgb, var(--lc) 55%, #000) 100%); box-shadow: 0 0 8px 2px var(--lc), 0 0 16px 4px color-mix(in srgb, var(--lc) 45%, transparent); animation: syncLightOn 1.6s ease-in-out infinite; }
+@keyframes syncLightOn { 50% { box-shadow: 0 0 5px 1px var(--lc), 0 0 10px 2px color-mix(in srgb, var(--lc) 35%, transparent); } }
+
+/* 工單56 B3：控制台兩側光條：光點慢慢流過（打仗快一點、王放招變紅），亮度輕 */
+.side-flows { position: absolute; inset: 0; pointer-events: none; }
+.side-flow { position: absolute; width: 1.6%; transform: translateX(-50%); border-radius: 3px; overflow: hidden; opacity: .75; mix-blend-mode: screen;
+  background: linear-gradient(180deg, transparent 0, transparent 38%, rgba(220,255,255,.95) 48%, rgba(120,245,255,.7) 54%, transparent 64%, transparent 100%) 0 0 / 100% 300%;
+  animation: sideFlow 3.2s linear infinite; }
+body.fighting .side-flow { animation-duration: 1.4s; }
+body.qte-red .side-flow { background-image: linear-gradient(180deg, transparent 0, transparent 30%, rgba(255,90,90,.95) 46%, rgba(255,40,60,.8) 56%, transparent 70%, transparent 100%); animation-duration: .9s; box-shadow: 0 0 8px rgba(255,60,60,.6); }
+@keyframes sideFlow { from { background-position: 0 100%; } to { background-position: 0 0; } }
+/* 工單56 B4：頂欄地點波數＋灰色小字總波數 */
+#sWave { display: flex; flex-direction: column; line-height: 1.08; font-size: 13px; overflow: visible; }
+#sWave .wv-sc { font-weight: 900; }
+#sWave .wv-n { font-size: 13px; white-space: nowrap; }
+#sWave .wv-all { font-size: 10px; color: #aab3bd; font-weight: 700; margin-left: 3px; }
+[data-part="wave"] { overflow: visible; }
+/* 工單56 B5：過關掉的算力幣 */
+.coin-drop { position: absolute; left: 0; top: 0; z-index: 60; pointer-events: none; filter: drop-shadow(0 0 4px rgba(255,210,80,.8)); opacity: 0; }
+/* 工單56 C6：王卡（一句怎麼破解、招名點了看詳細） */
+.mc-solve { margin: 4px 0 6px; padding: 5px 8px; border-radius: 8px; background: rgba(100,255,224,.12); border: 1px solid rgba(100,255,224,.45); font-size: 15px; line-height: 1.4; color: #dffcf5; }
+.mc-solve b { color: #fff; }
+.mc-skill { display: block; width: 100%; margin-top: 6px; padding: 7px 10px; border-radius: 9px; border: 1.5px solid #ffcf62; background: rgba(60,36,8,.85); color: #ffe7a8; font: 900 15px/1.2 inherit; text-align: left; cursor: pointer; }
+.mc-skill i { float: right; font-style: normal; font-size: 13px; color: #ffcf62; }
+.mc-skill.mc-back { text-align: center; border-color: #8aa; color: #dde; background: rgba(20,30,40,.85); }
+.mc-key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 3px; }
+.mc-key.off { background: #6b7078; }
+.mc-key.half { border: 2.5px solid #ff514e; }
+#bpSkill .bp-solve { display: block; margin-bottom: 4px; }
+#bpSkill .mc-skill { margin-top: 4px; }
+/* 工單56 F1：字放大（有空間就放大，直式最小 13px）。商店那排一定放大 */
+.card-name { font-size: 16px; top: 2px; }
+.card .price { font-size: 18px; }
+.card-lock { font-size: 15px; height: 28px; }
+.card .card-why { font-size: 14px; }
+#lockLeft { font-size: 14px; }
+#lockLeft b { font-size: 17px; }
+#stage.skin-on #btnReroll { font-size: 17px; }
+#btnReroll small { font-size: 15px; }
+#btnReroll .price { font-size: 18px; }
+.pick-tag { font-size: 13px; }
+.pick-pw { font-size: 14px; }
+.speed-btn { font-size: 13.5px; }
+.speed-btn .sp-tv { font-size: 12px; }
+.mc-boss { font-size: 13px; }
+#monCard .nw-ch { font-size: 13px; }
+#monCard .nw-txt { font-size: 13.5px; }
+#monCard .nw-hint { font-size: 13px; }
+.tal-pages .tp-note, .lose-box .ad-btn small, .login-days .ld small, .login-note, .start-btn small { font-size: 13px; }
+.ch-build small { font-size: 13px; }
+.dmg-pct, .dmg-more, .dmg-empty, .dmg-elem-lab, .dmg-res .dmg-row { font-size: 13px; }
+.keycap b { font-size: 13px; }
+.keycap span { font-size: 12px; }
+.keycap small { font-size: 11px; }
+.overlay.home .login-btn small { font-size: 13px; }
+.overlay.home .home-side .side-btn small { font-size: 13px; }
+.overlay.home .home-side .no-ads-btn small { font-size: 12px; }
+.pv-tag { font-size: 13px; }
+/* 工單56 G1：測試模式「自動排最強」 */
+.auto-best { position: absolute; right: 8px; top: 206px; z-index: 30; padding: 5px 10px; border-radius: 10px; border: 1.5px solid #ff8af0; background: rgba(40,8,48,.88); color: #ffd6fb; font: 900 13px/1.2 sans-serif; }
+/* 工單56 G2：作弊面板：中文名在前，英文鍵名灰色小字 */
+.ch-row .ch-k .ch-en { margin-left: 6px; font-size: 11px; color: #7f7a92; font-weight: 400; overflow-wrap: anywhere; }
+.mc-fail { display: block; margin: 2px 0 6px; font-size: 15px; line-height: 1.4; color: #ffd6d0; }
+.fail-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; background: #ff4d4d; color: #fff; font-weight: 900; font-size: 13px; line-height: 20px; vertical-align: 1px; }
+.mc-stat { font-size: 16px; color: #fff; margin: 2px 0; }
+.mc-stat b { font-size: 17px; }
+.mc-els1 { font-size: 15px; }

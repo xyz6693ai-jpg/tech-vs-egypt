@@ -43,6 +43,32 @@ const QTE_PACK_TAP = { kits: [1, 3, 4, 6, 7, 8, 10, 11], bugR: 46, featherR: 34,
 function qtePackLock() { const Q = G && G.qte; return !!(Q && Q.phase !== 'scan'); } // 王招畫面出來後（示範、進行中）：背包道具不接手指
 function qGreyPack(c, g) { c.save(); c.fillStyle = QTE_PACK_TAP.grey; for (const w of G.items) { const r = qItemRect(w, g); c.fillRect(r.x + 1, r.y + 1, r.w - 2, r.h - 2); } c.restore(); }
 function qArt(w) { return artImg(itemArtName(w.id, w.tier)); }
+// 工單56 C1～C4：王招提示：整個畫面變暗多少、紅箭頭大小
+const QTE_HINT = { dim: 'rgba(4,6,12,.62)', arrow: 26, arrowCol: 'rgba(255,60,60,.92)', bob: 7 };
+function qAffectMarks(c, g) {
+  c.save();
+  for (const w of G.items) {
+    if (ITEMS[w.id].kind !== 'atk') continue;
+    const r = qItemRect(w, g), off = w.offT > 0, half = (w.qteMul && w.qteMul < 1) || w.qteSlowT > 0 || w.qteMissT > 0;
+    if (off) { c.fillStyle = 'rgba(120,126,136,.55)'; c.fillRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4); }
+    else if (half) { c.strokeStyle = QRED; c.lineWidth = 3; c.shadowColor = QRED; c.shadowBlur = 8; c.strokeRect(r.x + 2.5, r.y + 2.5, r.w - 5, r.h - 5); c.shadowBlur = 0; }
+  }
+  c.restore();
+}
+function qPlateHint(c, x, y, t) { // 工單56 C3：空盤：閃的圈＋紅箭頭「放這裡」
+  const k = 0.5 + 0.5 * Math.sin(t * 6);
+  c.save(); c.strokeStyle = `rgba(100,255,224,${0.55 + 0.45 * k})`; c.lineWidth = 3; c.shadowColor = QMINT; c.shadowBlur = 10 + 8 * k;
+  c.beginPath(); c.arc(x, y, 34 + 4 * k, 0, Math.PI * 2); c.stroke(); c.restore();
+  if (G.qte && G.qte.phase === 'active') qHintArrow(c, x, y - 18, t, '放這裡');
+}
+function qHintArrow(c, x, y, t, say) { // 紅箭頭從上往下指著（上下輕輕跳），旁邊可以寫一兩個字
+  const A = QTE_HINT.arrow, b = Math.sin(t * 7) * QTE_HINT.bob, top = y - A * 0.55 - A * 1.5 + b, up = top < 6; // 上面沒位置就從下面往上指
+  c.save(); c.translate(x, up ? y + A * 0.55 - b : top); if (up) c.scale(1, -1);
+  c.shadowColor = '#ff2b2b'; c.shadowBlur = 12; c.fillStyle = QTE_HINT.arrowCol; c.strokeStyle = '#2a0000'; c.lineWidth = 2;
+  c.beginPath(); c.moveTo(-A * 0.28, 0); c.lineTo(A * 0.28, 0); c.lineTo(A * 0.28, A * 0.8); c.lineTo(A * 0.6, A * 0.8); c.lineTo(0, A * 1.5); c.lineTo(-A * 0.6, A * 0.8); c.lineTo(-A * 0.28, A * 0.8); c.closePath(); c.fill(); c.shadowBlur = 0; c.stroke();
+  c.restore();
+  if (say) FXLIB.bossqte.txt(c, say, x + A * 0.75, (up ? y + A * 1.4 : top + A * 0.6) , 14, '#ffd0d0', 'left', 3);
+}
 function qDrawImg(c, im, x, y, w, h, rot = 0, a = 1) {
   const nw = im && (im.naturalWidth || im.width), nh = im && (im.naturalHeight || im.height); // 工單49：也能畫上色過的剪影（canvas）
   if (!nw) return false;
@@ -153,6 +179,7 @@ const QTE_KIT = {
     },
     end(q) { for (const w of q.ws) qOn(w, '封印'); },
     fail() { return '繃帶自己鬆開了，全部復火'; },
+    arrowSay() { return '從這裡劃'; },
     pts(q, f, g) { const o = g.o, P = ([x, y]) => ({ x: o.x - 6 + x * (o.w + 12), y: o.y - 6 + y * (o.h + 12) }); return { a: P(f.a), b: P(f.b) }; },
     press(q, p, g) {
       for (const f of q.bands) if (!f.done) { const s = this.pts(q, f, g); if (qdist(p, s.a) < 42) { q.drag = { band: f, max: 0 }; return; } }
@@ -179,7 +206,17 @@ const QTE_KIT = {
         const dd = q.drag && q.drag.band === f ? q.drag.max : 0;
         if (dd > 0) { c.fillStyle = 'rgba(100,255,224,.55)'; c.fillRect(0, -6, L * dd, 12); }
         c.fillStyle = '#63321b'; for (let k = 0.22; k < 0.95; k += 0.18) { const x = L * k; c.beginPath(); c.moveTo(x + 10, 0); c.lineTo(x - 5, -7); c.lineTo(x - 5, 7); c.closePath(); c.fill(); } // 箭頭
-        c.fillStyle = '#122c38'; c.beginPath(); c.arc(0, 0, 13, 0, Math.PI * 2); c.fill(); c.strokeStyle = QMINT; c.lineWidth = 3; c.beginPath(); c.arc(0, 0, 9 + Math.sin(t * 8) * 1.5, 0, Math.PI * 2); c.stroke(); // 箭尾圓點
+        { // 工單56 C2：每條繃帶上一支大的半透明紅箭頭，從起點往前流、閃
+          const ph = (t * 0.9) % 1, n = 3;
+          for (let i = 0; i < n; i++) {
+            const k = ((i / n + ph) % 1), x = L * (0.08 + k * 0.84), a = Math.sin(k * Math.PI) * (0.55 + 0.25 * Math.sin(t * 9));
+            c.globalAlpha = a; c.fillStyle = '#ff3b3b'; c.beginPath(); c.moveTo(x + 22, 0); c.lineTo(x - 8, -17); c.lineTo(x - 2, 0); c.lineTo(x - 8, 17); c.closePath(); c.fill();
+          }
+          c.globalAlpha = 1;
+        }
+        { const pr = 18 + Math.sin(t * 6) * 3; // 工單56 C2：起點圓圈大一點、一直脈動
+          c.fillStyle = 'rgba(100,255,224,.22)'; c.beginPath(); c.arc(0, 0, pr + 8, 0, Math.PI * 2); c.fill();
+          c.fillStyle = '#122c38'; c.beginPath(); c.arc(0, 0, 17, 0, Math.PI * 2); c.fill(); c.strokeStyle = QMINT; c.lineWidth = 3.5; c.beginPath(); c.arc(0, 0, pr * 0.72, 0, Math.PI * 2); c.stroke(); } // 箭尾圓點
         c.restore();
       }
     },
@@ -193,12 +230,12 @@ const QTE_KIT = {
       const cx = g.x + g.w / 2, top = g.y + 8, tilt = (0.22 + 0.12 * q.tilt) * q.side, optY = g.y + g.h - 34;
       const H = Math.min(g.w * 0.9, 150), beamY = optY - 32 - H * 0.66, arm = H * 0.33, hang = H * 0.34; // 底座剛好在三個選項上面
       const pan = s => ({ x: cx + s * arm * Math.cos(tilt) - hang * Math.sin(tilt), y: beamY + s * arm * Math.sin(tilt) + hang * Math.cos(tilt) });
-      const opts = q.opts.map((o, i) => ({ x: g.x + g.w * (0.2 + 0.3 * i), y: optY }));
+      const opts = q.opts.map((o, i) => ({ x: g.x + g.w * (0.16 + 0.34 * i), y: optY })); // 工單56 C3：三個選項拉開
       return { cx, top, beamY, arm, tilt, H, empty: pan(q.side), full: pan(-q.side), opts };
     },
     press(q, p, g) {
       const G2 = this.geo(q, g);
-      q.opts.forEach((o, i) => { if (!q.drag && !o.used && qdist(p, G2.opts[i]) < 34) q.drag = { i, p }; });
+      q.opts.forEach((o, i) => { if (!q.drag && !o.used && qdist(p, G2.opts[i]) < 42) q.drag = { i, p }; });
     },
     move(q, p) { if (q.drag) q.drag.p = p; },
     release(q, p, g) {
@@ -214,6 +251,7 @@ const QTE_KIT = {
       if (w.tier > 1) { w.qteTier = { back: w.tier, t: qPen(S.pen) }; w.tier--; qStatsDirty(); return `${ITEMS[w.id].name}掉到 ${w.tier} 階（${qPen(S.pen)} 秒）`; }
       weaponOff(w, qPen(S.lowStop), '審判'); return `${ITEMS[w.id].name}已經 1 階，停火 ${qPen(S.lowStop)} 秒`;
     },
+    noArrow: true, // 工單56 C3：紅箭頭指空盤（不指答案），在 qPlateHint 畫
     demo(q, u, g) { const G2 = this.geo(q, g), i = q.opts.findIndex(o => o.k === q.want), a = G2.opts[i], b = G2.empty; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; },
     draw(c, q, g, t) {
       const G2 = this.geo(q, g), W = q.w && G.items.includes(q.w) ? qItemRect(q.w, g) : null;
@@ -235,22 +273,22 @@ const QTE_KIT = {
       for (const [P, empty] of [[G2.empty, true], [G2.full, false]]) {
         const hx = P.x, hy = P.y - 52;
         if (sc) { // 工單49：盤是圖上的，這裡只放東西
-          if (empty) { c.globalAlpha = 0.45 + 0.3 * Math.sin(t * 6); qIcon(c, q.want, hx, P.y - 22, 40, true); c.globalAlpha = 1; c.strokeStyle = QMINT; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.arc(hx, P.y - 20, 26, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); }
+          if (empty) { qPlateHint(c, hx, P.y - 22, t); c.globalAlpha = 0.7 + 0.3 * Math.sin(t * 6); qIcon(c, q.want, hx, P.y - 22, 54, true); c.globalAlpha = 1; c.strokeStyle = QMINT; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.arc(hx, P.y - 20, 26, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); }
           else if (q.w) qDrawImg(c, qArt(q.w), hx, P.y - 22, 50, 40);
           continue;
         }
         c.strokeStyle = QGOLD; c.lineWidth = 2.5; c.beginPath(); c.moveTo(hx - 38, P.y - 2); c.lineTo(hx, hy); c.lineTo(hx + 38, P.y - 2); c.stroke();
         c.beginPath(); c.moveTo(hx - 44, P.y - 2); c.lineTo(hx + 44, P.y - 2); c.lineTo(hx + 28, P.y + 12); c.lineTo(hx - 28, P.y + 12); c.closePath(); c.fillStyle = '#b87325'; c.fill(); c.strokeStyle = QGOLD; c.lineWidth = 2.5; c.stroke();
         if (empty) { // 空盤：亮出要秤的東西的影子
-          c.globalAlpha = 0.45 + 0.3 * Math.sin(t * 6); qIcon(c, q.want, hx, P.y - 24, 44, true); c.globalAlpha = 1;
+          qPlateHint(c, hx, P.y - 24, t); c.globalAlpha = 0.7 + 0.3 * Math.sin(t * 6); qIcon(c, q.want, hx, P.y - 24, 56, true); c.globalAlpha = 1;
           c.strokeStyle = QMINT; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.arc(hx, P.y - 22, 30, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
         } else if (q.w) qDrawImg(c, qArt(q.w), hx, P.y - 26, 56, 48);
       }
       // 三個選項
       q.opts.forEach((o, i) => {
         const P = q.drag && q.drag.i === i ? q.drag.p : G2.opts[i];
-        c.fillStyle = 'rgba(7,20,32,.9)'; c.beginPath(); c.arc(G2.opts[i].x, G2.opts[i].y, 30, 0, Math.PI * 2); c.fill(); c.strokeStyle = QGOLD; c.lineWidth = 2; c.stroke();
-        qIcon(c, o.k, P.x, P.y, 44, false);
+        c.fillStyle = 'rgba(7,20,32,.9)'; c.beginPath(); c.arc(G2.opts[i].x, G2.opts[i].y, 36, 0, Math.PI * 2); c.fill(); c.strokeStyle = QGOLD; c.lineWidth = 2.5; c.stroke(); // 工單56 C3：選項大一點（三個一樣，不提示哪個對）
+        qIcon(c, o.k, P.x, P.y, 54, false);
       });
       c.restore();
     },
@@ -1082,8 +1120,10 @@ function bossQteDraw() {
     const R = QR(), K = QTE_KIT[Q.ch];
     if (Q.phase === 'scan' && G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.scan(c, b.x, b.y, b.r, Q.e / R.scan, Q.e); }
     if (Q.phase !== 'scan') {
-      if (QTE_PACK_TAP.kits.includes(Q.ch)) qGreyPack(c, g); // 工單53 F4：要點背包上東西的王招：背包道具變灰（也點不到）
+      c.save(); c.fillStyle = QTE_HINT.dim; c.fillRect(0, 0, STAGE_W, STAGE_H); c.restore(); // 工單56 C1：王招一出來整個畫面（戰場、背包、按鈕）變暗，只有要操作的東西亮（取代工單53 F4 的背包變灰）
+      qAffectMarks(c, g); // 工單56 C6：受影響的武器：停火＝灰、減半＝紅框
       K.draw(c, Q.q, g, Q.e + t);
+      if (Q.phase === 'active' && K.demo && !K.noArrow) { const a = K.demo(Q.q, 0, g); if (a) qHintArrow(c, a.x, a.y, t, K.arrowSay ? K.arrowSay(Q.q) : ''); } // 工單56 C4：要操作的地方一個紅箭頭（從哪裡開始）
       if (Q.phase === 'alert') { F.alert(c, STAGE_W, STAGE_H, Q.e); if (G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.bang(c, b.x, b.top - 30, Q.e); } }
       const teach = Q.phase === 'teach', by = Math.max(4, g.top - 58);
       const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
