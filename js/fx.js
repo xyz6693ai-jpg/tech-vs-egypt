@@ -28,6 +28,8 @@ function fxPose(m, t, style = FX.WALK) {
     dx += k < 0.25 ? (k / 0.25) * s * 0.35 : k < 0.45 ? s * 0.35 - ((k - 0.25) / 0.2) * s * 1.4 : -s * 1.05 * Math.pow(1 - (k - 0.45) / 0.55, 2);
     if (k > 0.25 && k < 0.6) rot -= 0.12;
   }
+  // 工單50：鑽頭「頂飛」：從地底被頂起來一下（0.35 秒的拋物線）
+  if (m.knockT > 0) { const k = 1 - m.knockT / 0.35; dy -= Math.sin(Math.PI * k) * s * 1.1; rot += Math.sin(Math.PI * k) * 0.25; }
   // 受擊：抖一下
   if (m.shakeT > 0) dx += FXLIB.hit.shakeDx(m.shakeT, t, m.seed || 0); // 工單24：特效庫 fxlib/general/hit.js
   return { dx, dy, rot, sx, sy };

@@ -360,7 +360,7 @@ const ECON = {
   waveBonus: FORMULA.waveBonus,     // 打完第 w 波給的錢
   killGold: FORMULA.killGoldDecay,  // 打死怪的算力 × 這個倍數（小數會累積；越後面越少）
   rerollCost: REROLL07, // 工單20（平衡單07）：同一波第 n 次刷新（n 從 0 算）＝3＋2n(n＋1)：3、7、15、27…，下一波回到 3（balance.js REROLL07）
-  shopSlots: 3,
+  shopSlots: SHOP_SLOTS.start, // 工單50：開局 1 格（balance.js SHOP_SLOTS）
 };
 
 // 背包：最終 7 欄 × 6 列（設定後台可切 7×7），一開始全部畫出來，沒開的格子上鎖

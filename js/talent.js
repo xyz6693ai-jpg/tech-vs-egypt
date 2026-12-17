@@ -21,6 +21,8 @@ function talNewIcon(c) {
   const ks = Object.keys(c.def.eff).join('+'), T = TAL_NEW_ICON;
   if (c.id === 'T000') return 'ti_atk';
   if (c.sector === 'combo') return 'ti_combo';
+  if (c.sector === 'weap') return /wmRate/.test(ks) ? 'ti_rate' : 'ti_atk'; // 工單50：武器改造
+  if (c.id === 'CTLX') return 'ti_luck';
   if (c.sector === 'weak') return /ctrlc/.test(ks) ? 'ti_ctrlc' : /ctrlz/.test(ks) ? 'ti_ctrlz' : /bksp/.test(ks) ? 'ti_bksp' : 'ti_boss';
   if (c.sector === 'ctl') return /banElem/.test(ks) ? 'ti_lock' : /boostItem/.test(ks) ? 'ti_shop' : null; // 屬性專精池沒有對應的圖，照舊錢袋
   if (c.sector === 'inner') { const k = T.inner[Object.keys(c.def.eff)[0] || '']; return k ? 'ti_' + k : null; }
@@ -65,7 +67,7 @@ const TALENT_BOARD = (() => {
     else if (TAL_SECTOR[pre]) { c.sector = TAL_SECTOR[pre].el; c.icon = `ic_${c.sector}`; }
     else if (pre === 'C') c.sector = 'combo';
     else if (pre === 'W') { c.sector = 'weak'; c.icon = /ctrlc|ctrlz|bksp/.test(Object.keys(c.def.eff).join()) ? 'ic_hourglass' : 'ic_jackal'; c.chapter = Number(c.id.slice(1, 3)); } // 工單21：按鍵升級格用沙漏圖示
-    else if (pre === 'CTL') { const ks = Object.keys(c.def.eff).join(); c.sector = 'ctl'; c.icon = /banElem/.test(ks) ? 'ic_lock' : /boostItem/.test(ks) ? 'ic_shop' : 'ic_moneybag'; }
+    else if (pre === 'CTL' || c.id === 'CTLX') { const ks = Object.keys(c.def.eff).join(); c.sector = 'ctl'; c.icon = /banElem/.test(ks) ? 'ic_lock' : /boostItem/.test(ks) ? 'ic_shop' : 'ic_moneybag'; }
     else if (pre === 'WCAP') { c.sector = 'inner'; c.icon = 'ic_weapon'; }
     else {
       c.sector = 'inner';
@@ -85,6 +87,7 @@ const TALENT_BOARD = (() => {
   for (const c of cells) {
     const o = (D && D.cells && D.cells[c.id]) || (D && D.added && D.added.find(a => a.id === c.id)) || {};
     c.route = o.route || c.sector;
+    if (c.route === 'weap') { c.sector = 'weap'; c.icon = talNewIcon(c); } // 工單50：破解王改用途的 18 格變「武器改造」
     c.big = !!o.big;
     if (o.name) c.def.name = o.name;
     if (o.say) c.def.say = o.say;
@@ -98,7 +101,8 @@ const TALENT_BOARD = (() => {
     pos = out.pos; bends = out.bends;
   }
   for (const c of cells) if (c.manual) pos[c.id] = c.manual;
-  if (typeof TALENTLIB !== 'undefined' && (!bends || cells.some(c => c.manual))) bends = TALENTLIB.routeEdges(libCells, pos).bends;
+  const straight = !!(D && D.layout && D.layout.edges); // 工單50：第二版漏斗網＝直線（照預覽），雷＋冰組合兩條是繞外圈的弧（arcs 已取點）
+  if (!straight && typeof TALENTLIB !== 'undefined' && (!bends || cells.some(c => c.manual))) bends = TALENTLIB.routeEdges(libCells, pos).bends;
   let maxR = 0;
   for (const c of cells) { const p = pos[c.id] || [0, 0]; c.px = p[0]; c.py = p[1]; maxR = Math.max(maxR, Math.hypot(c.px, c.py)); }
   // 每條線的走法（PCB 走線：一段直的＋一段 45 度斜的；點列是盤面座標）
@@ -106,13 +110,14 @@ const TALENT_BOARD = (() => {
   for (const c of cells) for (const n of c.nb) {
     if (n < c.id) continue;
     const o = byId.get(n), k = c.id < n ? c.id + '|' + n : n + '|' + c.id;
-    const pts = typeof TALENTLIB !== 'undefined' ? TALENTLIB.path([c.px, c.py], [o.px, o.py], (bends || {})[k] || 'a') : [[c.px, c.py], [o.px, c.py], [o.px, o.py]];
+    const arc = straight && D.layout.arcs && D.layout.arcs[k];
+    const pts = arc ? (arc[0][0] === c.px && arc[0][1] === c.py ? arc.slice() : arc.slice().reverse()) : straight ? [[c.px, c.py], [o.px, o.py]] : typeof TALENTLIB !== 'undefined' ? TALENTLIB.path([c.px, c.py], [o.px, o.py], (bends || {})[k] || 'a') : [[c.px, c.py], [o.px, c.py], [o.px, o.py]];
     lines.push({ a: c.id, b: n, pts });
   }
   return { cells, byId, lines, maxR, routes: (D && D.routes) || [] };
 })();
-const TALENT_COLOR = { fire: '#ff7a2e', ice: '#7fd8ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#c06bff', inner: '#cfc6e6', core: '#f3ead7', weak: '#ff8a9a', ctl: '#e8eef5', combo: '#ffffff' };
-const TALENT_SECTOR_NAME = { fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', inner: '內圈', core: '起點', weak: '削弱', ctl: '機率操控', combo: '組合' };
+const TALENT_COLOR = { weap: '#d8c39a', fire: '#ff7a2e', ice: '#7fd8ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#c06bff', inner: '#cfc6e6', core: '#f3ead7', weak: '#ff8a9a', ctl: '#e8eef5', combo: '#ffffff' };
+const TALENT_SECTOR_NAME = { weap: '武器改造', fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', inner: '內圈', core: '起點', weak: '削弱', ctl: '機率操控', combo: '組合' };
 
 /* ---------------- 點亮狀態（存在累積進度 META.talent） ---------------- */
 // lit：點亮的格；seen：迷霧已揭開的格（洗點也保留）

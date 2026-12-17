@@ -125,17 +125,17 @@ function qteResetAll() {
 const qPct = v => `${Math.round(v * 100)}%`;
 const QTE_TEACH = {
   1: S => ['沿箭頭{動:劃斷兩條繃帶}', `不劃也會自己鬆開，但這段時間{敗:全部停火}`],
-  2: S => ['把天秤要的東西{動:拖上空盤}，拖錯倒數變快', `失敗：一把武器{敗:掉一階 ${S.pen} 秒}`],
+  2: S => ['把天秤要的東西{動:拖上空盤}，拖錯倒數變快', `失敗：一把武器{敗:掉一階 ${qPen(S.pen)} 秒}`],
   3: S => [`{動:點掉 ${S.n} 隻亂跑的聖甲蟲}`, '失敗：武器被{敗:滾到別格}'],
-  4: S => ['在沙上{動:來回擦}', `失敗：沙硬化，{敗:再停火 ${S.pen} 秒}`],
-  5: S => ['{動:連點}把鎖鏈扯回來', `失敗：最強的 ${S.n} 把{敗:被沒收 ${S.pen} 秒}`],
-  6: S => [`把安卡{動:塗滿 ${qPct(S.need)}}`, `失敗：最強的那把{敗:死 ${S.pen} 秒}`],
-  7: S => ['把月亮{動:拖去遮形狀一樣的太陽}', `失敗：過熱蔓延，{敗:停火 ${S.pen} 秒}`],
-  8: S => ['{動:點頂端完整、沒有缺口的}真羽毛，點錯扣時間', `失敗：{敗:亂瞄準 ${S.pen} 秒}`],
-  9: S => [`{動:長按拉桿 ${S.hold} 秒}，放手會掉回去`, `拖越久水淹越高，被淹的{敗:攻速減半 ${S.pen} 秒}`],
-  10: S => ['先{動:點相同的}，規則改了就{動:點不同的}', `失敗：全部武器變成{敗:王抗的屬性 ${S.pen} 秒}`],
-  11: S => ['從蛇尾{動:一筆劃到蛇頭}', `失敗：最強的那把{敗:被吞 ${S.pen} 秒}`],
-  12: S => [`指針進金色區時{動:點}，要{動:連中 ${S.hits} 次}`, `失敗：王的血{敗:倒回 ${S.back} 秒前}`],
+  4: S => ['在沙上{動:來回擦}', `失敗：沙硬化，{敗:再停火 ${qPen(S.pen)} 秒}`],
+  5: S => ['{動:連點}把鎖鏈扯回來', `失敗：最強的 ${S.n} 把{敗:被沒收 ${qPen(S.pen)} 秒}`],
+  6: S => [`把安卡{動:塗滿 ${qPct(S.need)}}`, `失敗：最強的那把{敗:死 ${qPen(S.pen)} 秒}`],
+  7: S => ['把月亮{動:拖去遮形狀一樣的太陽}', `失敗：過熱蔓延，{敗:停火 ${qPen(S.pen)} 秒}`],
+  8: S => ['{動:點頂端完整、沒有缺口的}真羽毛，點錯扣時間', `失敗：{敗:亂瞄準 ${qPen(S.pen)} 秒}`],
+  9: S => [`{動:長按拉桿 ${S.hold} 秒}，放手會掉回去`, `拖越久水淹越高，被淹的{敗:攻速減半 ${qPen(S.pen)} 秒}`],
+  10: S => ['先{動:點相同的}，規則改了就{動:點不同的}', `失敗：全部武器變成{敗:王抗的屬性 ${qPen(S.pen)} 秒}`],
+  11: S => ['從蛇尾{動:一筆劃到蛇頭}', `失敗：最強的那把{敗:被吞 ${qPen(S.pen)} 秒}`],
+  12: S => [`指針進金色區時{動:點}，要{動:連中 ${S.hits} 次}`, `失敗：王的血{敗:倒回 ${qPen(S.back)} 秒前}`],
 };
 const QTE_TEACH_CUT = '看到掃描框{動:縮到底那一下按 Ctrl+C}就能打斷這招'; // 第一次遇到王招時多教這一句
 function qteTeach(ch) { const f = QTE_TEACH[ch], S = BOSS_QTE[ch]; return f && S ? f(S) : [S ? S.say : '']; }
@@ -207,8 +207,8 @@ const QTE_KIT = {
     fail(q) {
       const w = q.w; if (!w || !G.items.includes(w)) return '審判落空';
       const S = BOSS_QTE[2];
-      if (w.tier > 1) { w.qteTier = { back: w.tier, t: S.pen }; w.tier--; qStatsDirty(); return `${ITEMS[w.id].name}掉到 ${w.tier} 階（${S.pen} 秒）`; }
-      weaponOff(w, S.lowStop, '審判'); return `${ITEMS[w.id].name}已經 1 階，停火 ${S.lowStop} 秒`;
+      if (w.tier > 1) { w.qteTier = { back: w.tier, t: qPen(S.pen) }; w.tier--; qStatsDirty(); return `${ITEMS[w.id].name}掉到 ${w.tier} 階（${qPen(S.pen)} 秒）`; }
+      weaponOff(w, qPen(S.lowStop), '審判'); return `${ITEMS[w.id].name}已經 1 階，停火 ${qPen(S.lowStop)} 秒`;
     },
     demo(q, u, g) { const G2 = this.geo(q, g), i = q.opts.findIndex(o => o.k === q.want), a = G2.opts[i], b = G2.empty; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; },
     draw(c, q, g, t) {
@@ -318,8 +318,8 @@ const QTE_KIT = {
     release(q) { q.drag = null; },
     fail(q) {
       const left = q.sand.filter(f => f.v < 1 && G.items.includes(f.w)), S = BOSS_QTE[4];
-      for (const f of left) { qOn(f.w, '沙埋'); weaponOff(f.w, S.pen, '沙硬化'); }
-      return left.length ? `${left.length} 堆沙硬化，再停火 ${S.pen} 秒` : '沙暴過去了';
+      for (const f of left) { qOn(f.w, '沙埋'); weaponOff(f.w, qPen(S.pen), '沙硬化'); }
+      return left.length ? `${left.length} 堆沙硬化，再停火 ${qPen(S.pen)} 秒` : '沙暴過去了';
     },
     demo(q, u, g) { const f = q.sand.find(f => f.v < 1) || q.sand[0], p = qCellPt(f.x, f.y, g); return { x: p.x + Math.sin(u * Math.PI * 6) * g.cs * 0.45, y: p.y + 4 }; },
     draw(c, q, g, t) {
@@ -349,7 +349,7 @@ const QTE_KIT = {
     tick(q, dt) {
       if (!G.qte || G.qte.phase !== 'active') return;
       const S = BOSS_QTE[5];
-      q.d = Math.min(1, q.d + dt * G.qte.rate / S.limit); // 沒人扯：剛好時間到拖到底
+      q.d = Math.min(1, q.d + dt * G.qte.rate / (G.qte.lim || S.limit)); // 沒人扯：剛好時間到拖到底
       for (const w of q.ws) w.qteMul = 1 - S.weak * q.d; // 拖越遠越弱
       if (q.snap > 0) q.snap -= dt;
       if (q.d >= 1) qteFail();
@@ -360,8 +360,8 @@ const QTE_KIT = {
     },
     fail(q) {
       const S = BOSS_QTE[5], ws = q.ws.filter(w => G.items.includes(w));
-      for (const w of ws) weaponOff(w, S.pen, '沒收');
-      return ws.length ? `${ws.map(w => ITEMS[w.id].name).join('、')}被沒收 ${S.pen} 秒` : '王權徵收落空';
+      for (const w of ws) weaponOff(w, qPen(S.pen), '沒收');
+      return ws.length ? `${ws.map(w => ITEMS[w.id].name).join('、')}被沒收 ${qPen(S.pen)} 秒` : '王權徵收落空';
     },
     bar(g) { const o = g.o, w = Math.min(o.w * 0.86, 240); return { x: o.x + o.w / 2 - w / 2, y: o.y + o.h / 2 - 9, w, h: 18 }; },
     demo(q, u, g) { const b = this.bar(g), k = (u * 4) % 1; return { x: b.x + b.w * 0.5, y: b.y + b.h / 2 + (k < 0.5 ? 0 : 6) }; },
@@ -409,8 +409,8 @@ const QTE_KIT = {
     },
     fail(q) {
       const S = BOSS_QTE[6], w = q.w; if (!w || !G.items.includes(w)) return '復活失敗';
-      qOn(w, '死亡'); weaponOff(w, S.pen, '死亡');
-      return `復活失敗，${ITEMS[w.id].name}死 ${S.pen} 秒`;
+      qOn(w, '死亡'); weaponOff(w, qPen(S.pen), '死亡');
+      return `復活失敗，${ITEMS[w.id].name}死 ${qPen(S.pen)} 秒`;
     },
     demo(q, u, g) { const P = this.pts(g), i = Math.min(P.length - 1, Math.floor(u * P.length)); return P[i]; },
     draw(c, q, g, t) {
@@ -476,8 +476,8 @@ const QTE_KIT = {
       const S = BOSS_QTE[7], hit = new Set();
       for (const f of q.suns) if (!f.done) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const w = qOwner(f.x + dx, f.y + dy); if (w && ITEMS[w.id].kind === 'atk') hit.add(w); }
       for (const f of q.suns) qOn(f.w, '過熱');
-      for (const w of hit) weaponOff(w, S.pen, '過熱');
-      return hit.size ? `過熱蔓延，${hit.size} 把武器停火 ${S.pen} 秒` : '太陽下山了';
+      for (const w of hit) weaponOff(w, qPen(S.pen), '過熱');
+      return hit.size ? `過熱蔓延，${hit.size} 把武器停火 ${qPen(S.pen)} 秒` : '太陽下山了';
     },
     demo(q, u, g) { const H = this.homes(q, g), f = q.suns.find(f => !f.done) || q.suns[0], i = q.moons.findIndex(m => !m.used && m.k === f.k), a = H[Math.max(0, i)], b = qCellPt(f.x, f.y, g); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; },
     draw(c, q, g, t) {
@@ -537,8 +537,8 @@ const QTE_KIT = {
     },
     fail(q) {
       const S = BOSS_QTE[8], ws = q.fs.filter(f => f.real && !f.done && f.w && G.items.includes(f.w)).map(f => f.w);
-      for (const w of ws) w.qteMissT = S.pen;
-      return ws.length ? `奪目：${ws.length} 把武器亂瞄準 ${S.pen} 秒（一半打空）` : '鷹羽散了';
+      for (const w of ws) w.qteMissT = qPen(S.pen);
+      return ws.length ? `奪目：${ws.length} 把武器亂瞄準 ${qPen(S.pen)} 秒（一半打空）` : '鷹羽散了';
     },
     demo(q) { const f = q.fs.find(f => f.real && !f.done) || q.fs[0]; return { x: f.x, y: f.y }; },
     draw(c, q, g, t) {
@@ -554,12 +554,12 @@ const QTE_KIT = {
     cast(q) { q.hold = 0; q.on = false; q.e = 0; },
     end(q) { q.on = false; },
     lever(g) { const o = g.o; return { x: o.x + o.w / 2, y: o.y + Math.min(o.h * 0.34, g.cs * 1.5) }; },
-    level(q) { const S = BOSS_QTE[9], r1 = S.limit * S.rise[0], r2 = S.limit * S.rise[1]; return q.e <= r1 ? q.e / r1 : Math.min(S.rows, 1 + (q.e - r1) / Math.max(0.01, r2 - r1)); },
+    level(q) { const S = BOSS_QTE[9], LM = (G.qte && G.qte.lim) || S.limit, r1 = LM * S.rise[0], r2 = LM * S.rise[1]; return q.e <= r1 ? q.e / r1 : Math.min(S.rows, 1 + (q.e - r1) / Math.max(0.01, r2 - r1)); },
     rowsY(n, g) { const y1 = Math.round((g.o.y + g.o.h - g.y) / g.cs) - 1; return Array.from({ length: n }, (_, i) => y1 - i); },
     flood(n, g) {
       if (n <= 0) return 0;
       const S = BOSS_QTE[9], ys = new Set(this.rowsY(n, g)), ws = qAtk().filter(w => cellsOf(w).some(([, y]) => ys.has(y)));
-      for (const w of ws) w.qteSlowT = S.pen;
+      for (const w of ws) w.qteSlowT = qPen(S.pen);
       return ws.length;
     },
     tick(q, dt, g) {
@@ -568,7 +568,7 @@ const QTE_KIT = {
       q.hold = q.on ? q.hold + dt : Math.max(0, q.hold - dt * S.drain);
       if (q.hold >= S.hold) {
         const n = Math.floor(this.level(q) + 1e-6), k = this.flood(n, g);
-        if (n > 0) bossText(G.qte.m, `水淹 ${n} 排：${k} 把攻速減半 ${S.pen} 秒`, '#7fd8ff', 14);
+        if (n > 0) bossText(G.qte.m, `水淹 ${n} 排：${k} 把攻速減半 ${qPen(S.pen)} 秒`, '#7fd8ff', 14);
         qGood(this.lever(g)); qteWin();
       }
     },
@@ -576,7 +576,7 @@ const QTE_KIT = {
     release(q) { if (q.on && q.hold < BOSS_QTE[9].hold) qTip('放手了，拉桿退回去'); q.on = false; },
     fail(q) {
       const S = BOSS_QTE[9], k = this.flood(S.rows, qGeo());
-      return `水淹 ${S.rows} 排，${k} 把武器攻速減半 ${S.pen} 秒`;
+      return `水淹 ${S.rows} 排，${k} 把武器攻速減半 ${qPen(S.pen)} 秒`;
     },
     demo(q, u, g) { const L = this.lever(g); return { x: L.x + 22, y: L.y + 20 }; }, // 手指按在拉桿右下，不蓋住拉桿
     draw(c, q, g, t) {
@@ -651,9 +651,9 @@ const QTE_KIT = {
     fail(q) {
       const S = BOSS_QTE[10], m = G.qte && G.qte.m, res = Object.entries((m && m.res) || CHAPTERS[10].resist).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
       const el = res.length ? res[0][0] : Object.keys(CHAPTERS[10].resist)[0], ws = qAtk();
-      for (const w of ws) { w.qteElem = el; w.qteElemT = S.pen; }
+      for (const w of ws) { w.qteElem = el; w.qteElemT = qPen(S.pen); }
       qStatsDirty();
-      return `真名被改寫：${ws.length} 把武器變成${ELEMS[el].name}屬性 ${S.pen} 秒（托特抗${ELEMS[el].name}）`;
+      return `真名被改寫：${ws.length} 把武器變成${ELEMS[el].name}屬性 ${qPen(S.pen)} 秒（托特抗${ELEMS[el].name}）`;
     },
     barCol(q) { return q.stage === 2 ? '#ff7ad9' : null; },
     say(q) { return q.stage === 2 ? '規則改了：{動:點跟真名不一樣的}！' : '{動:點跟真名一樣的}'; }, // 工單40：重點上色
@@ -722,8 +722,8 @@ const QTE_KIT = {
     release(q) { if (q.drag) { q.drag = false; q.prog = 0; qTip('不能放手，從蛇尾重劃'); } },
     fail(q) {
       const S = BOSS_QTE[11], w = q.w; if (!w || !G.items.includes(w)) return '混沌退去了';
-      weaponOff(w, S.pen, '吞噬');
-      return `${ITEMS[w.id].name}被巨蛇吞了 ${S.pen} 秒`;
+      weaponOff(w, qPen(S.pen), '吞噬');
+      return `${ITEMS[w.id].name}被巨蛇吞了 ${qPen(S.pen)} 秒`;
     },
     demo(q, u, g) { const P = this.pts(q, g); return P[Math.min(P.length - 1, Math.round(u * (P.length - 1)))]; },
     draw(c, q, g, t) {
@@ -782,13 +782,13 @@ const QTE_KIT = {
     },
     fail(q) {
       const S = BOSS_QTE[12], m = G.qte && G.qte.m; if (!m || !G.monsters.includes(m)) return '時間倒轉落空';
-      const log = m.hpLog || [], tt = G.time - S.back; let hp0 = null;
+      const log = m.hpLog || [], tt = G.time - qPen(S.back); let hp0 = null;
       for (const e of log) if (e.t <= tt) hp0 = e.hp;
       if (hp0 == null && log.length) hp0 = log[0].hp;
       if (hp0 == null || hp0 <= m.hp) return '時間倒轉：王的血沒變';
       const add = hp0 - m.hp; m.hp = Math.min(m.maxHp, hp0); m.hpBig = Math.max(m.hpBig || 0, m.hp / m.maxHp);
       bossText(m, `時間倒轉 +${Math.round(add / m.maxHp * 100)}%`, '#ffcf62', 17);
-      return `時間倒轉：王的血回到 ${S.back} 秒前（+${Math.round(add / m.maxHp * 100)}%）`;
+      return `時間倒轉：王的血回到 ${qPen(S.back)} 秒前（+${Math.round(add / m.maxHp * 100)}%）`;
     },
     demo(q, u, g) { const C = this.clock(g); return { x: C.x + C.r * 0.62, y: C.y + C.r * 0.62 }; }, // 點哪裡都算；手指放右下，不蓋住指針
     draw(c, q, g, t) {
@@ -919,6 +919,8 @@ function qGlyph(c, k, x, y, s, col) {
   else { c.beginPath(); c.ellipse(0, h * 0.05, h * 0.55, h * 0.35, -0.2, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.arc(h * 0.45, -h * 0.45, h * 0.22, 0, Math.PI * 2); c.stroke(); c.beginPath(); c.moveTo(h * 0.65, -h * 0.45); c.lineTo(h * 0.95, -h * 0.35); c.moveTo(-h * 0.5, h * 0.1); c.lineTo(-h, h * 0.3); c.moveTo(-h * 0.05, h * 0.4); c.lineTo(-h * 0.1, h); c.moveTo(h * 0.2, h * 0.38); c.lineTo(h * 0.25, h); c.stroke(); }
   c.restore();
 }
+// 工單50：破解王「沉著應對」：王招失敗的懲罰時間打折（WEAPON_MOD.boss.failCut）
+function qPen(v) { return Math.round(v * (1 - (typeof tal === 'function' ? tal('qteFailCut') : 0)) * 10) / 10; }
 function qteTip(t) { if (G.qte) { G.qte.tip = t; G.qte.tipT = 1.1; } }
 const qTip = qteTip;
 function qGood(p) { qSound('tap'); if (G.qte) G.qte.sparks.push({ x: p.x, y: p.y, e: 0 }); }
@@ -928,7 +930,7 @@ function qteStart(m) {
 }
 function qteCast() {
   const Q = G.qte, g = qGeo();
-  Q.phase = 'alert'; Q.e = 0; Q.left = Q.S.limit;
+  Q.phase = 'alert'; Q.e = 0; Q.lim = Q.S.limit + tal('qteTime'); Q.left = Q.lim; // 工單50：破解王「破解時間」加限時
   if (!qAtk().length) { G.qte = null; return; } // 背包沒有武器：不放
   QTE_KIT[Q.ch].cast(Q.q, g);
   G.screenShake = Math.max(G.screenShake, 0.33);
@@ -944,7 +946,7 @@ function qteActivate() {
 function qteWin() {
   const Q = G.qte; if (!Q || Q.phase !== 'active') return;
   QTE_KIT[Q.ch].end(Q.q);
-  G.qteBonus = QR().bonusT;
+  G.qteBonus = QR().bonusT + tal('qteBuffTime'); // 工單50：破解王「破解餘威」
   G.qteEnd = { kind: 'won', e: 0, m: Q.m };
   G.screenShake = Math.max(G.screenShake, 0.19);
   qSound('success');
@@ -1081,7 +1083,7 @@ function bossQteDraw() {
       const teach = Q.phase === 'teach', by = Math.max(4, g.top - 58);
       const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
             bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
-      F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? Q.S.limit : Q.left, Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
+      F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? (Q.lim || Q.S.limit) : Q.left, Q.lim || Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
       if (Q.rate > 1) F.txt(c, `倒數 ×${Q.rate.toFixed(1)}`, STAGE_W - 70, by + 60, 12, '#ff9a8a', 'center', 3);
       if (teach) {
         const lines = qteTeach(Q.ch).slice(); if (Q.firstEver) lines.push(QTE_TEACH_CUT); // 工單40：兩行（做什麼／失敗會怎樣），第一次遇到王招多一行 Ctrl+C

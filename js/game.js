@@ -189,7 +189,7 @@ function newGame(startWave = 1) {
     rewinds: 0, // 這局看廣告回溯了幾次
     adSpeed: false, // 這局看過廣告開 2 倍速
     freeReroll: 0, // 這一波看廣告免費刷新用了幾次
-    slots: ECON.shopSlots + tal('shopSlot'), // 天賦「擴充攤位」
+    slots: shopSlotN(), // 工單50：開局 1 格，天賦「商店擴充 I／II」各 +1（最多 3 格）
     locks: [], // 商店鎖定：哪幾格鎖住
     lockPaid: [], lockUsed: 0, // 工單17：鎖定次數（這格扣過了沒、這局用了幾次）
     revived: false, // 黃金沙漏用過了沒
@@ -289,7 +289,7 @@ function applySave(d) {
     const maxLife = Math.max(1, num(d.maxLife, G.maxLife));
     Object.assign(G, {
       wave, startWave: num(d.startWave, 1), life: Math.min(maxLife, Math.max(1, num(d.life, maxLife))), maxLife, gold: Math.max(0, num(d.gold, G.gold)),
-      open: Array.isArray(d.open) ? d.open.filter(k => typeof k === 'number') : G.open, cellsBought: num(d.cellsBought, 0), slots: num(d.slots, G.slots), runShards: num(d.runShards, 0),
+      open: Array.isArray(d.open) ? d.open.filter(k => typeof k === 'number') : G.open, cellsBought: num(d.cellsBought, 0), slots: Math.min(SHOP_SLOTS.max, num(d.slots, G.slots)) /* 工單50：最多 3 格 */, runShards: num(d.runShards, 0),
       startBest: num(d.startBest, 0), cheered: !!d.cheered,
       rerolls: num(d.rerolls, 0), kills: num(d.kills, 0), healAcc: num(d.healAcc, 0), goldAcc: num(d.goldAcc, 0),
       bonus: Object.assign({ dmg: 0, rate: 0, crit: 0 }, d.bonus), gains: Object.assign({}, d.gains),
@@ -464,6 +464,9 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   }
   // 天賦：攻擊、攻速、暴擊、暴擊傷害、五種屬性傷害、殺怪回血
   s.talDmg = tal('atk'); s.talRate = tal('rate'); s.talCrit = tal('crit');
+  // 工單50：天賦「武器改造」（WEAPON_MOD）：無屬性 5 把吃主幹＋自己那條
+  if (WEAPON_MOD.mech.includes(w.id)) { s.talDmg += tal('wmDmg') + tal(`wmDmg_${w.id}`); s.talRate += tal('wmRate') + tal(`wmRate_${w.id}`); }
+  s.bossUp = tal('bossDmg'); // 工單50：破解王「打王傷害」
   // 工單14：暴擊要先點「暴擊模組」；暴擊倍率 = max(2.0, 遺物暴傷) ＋ 天賦暴傷
   s.critMult += tal('critDmg');
   const bo = Object.assign({ dmg: 0, rate: 0, crit: 0 }, bonus || {});
@@ -477,6 +480,7 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   s.dmg = d.dmg[tier - 1] * (1 + s.dmgUp + bo.dmg + s.talDmg + (s.main ? tal(`${s.main}Dmg`) : 0)) * Math.max(BAL.dmgDownFloor, 1 - s.dmgDown);
   s.reso = syncMul(s.prim); s.dmg *= s.reso; // 工單22：同頻（主屬性一樣的武器格數 4／8／12 分階）
   s.every = d.every / (1 + s.rateUp + bo.rate + s.talRate);
+  if (w.id === 'sat') s.every *= Math.max(0.2, 1 - tal('wmCd_sat')); // 工單50：衛星：快速冷卻
   s.relicCrit = s.crit;
   s.crit = Math.min(BAL.critCap, s.crit + bo.crit + s.talCrit);
   s.chain = d.chain ? d.chain[tier - 1] : 1;
@@ -584,7 +588,14 @@ function rollOne() {
   const edge = rollEdge(id); // 工單22：點了編譯系統，武器有機率帶色邊
   return edge ? { id, tier, edge } : { id, tier };
 }
-function rollShop() {
+function shopSlotN() { return Math.min(SHOP_SLOTS.max, ECON.shopSlots + tal('shopSlot')); }
+// 工單50：機率操控大天賦 CTLX「越級刷新」：刷新商店時每格有機率直接高一階（最高 5 階）
+function tierUpRoll(o) {
+  const up = tal('shopTierUp');
+  if (!o || !up || o.tier >= TIER_MAX || Math.random() >= up) return o;
+  return Object.assign({}, o, { tier: o.tier + 1, tierUp: true });
+}
+function rollShop(re = false) {
   const old = G.shop || [];
   if (!G.locks) G.locks = [];
   if (!G.lockPaid) G.lockPaid = [];
@@ -593,7 +604,7 @@ function rollShop() {
     if (G.locks[i] && old[i]) { // 鎖住的那格不換；第一次真的留住才扣 1 次
       G.shop.push(old[i]);
       if (!G.lockPaid[i]) { G.lockPaid[i] = true; G.lockUsed = (G.lockUsed || 0) + 1; }
-    } else { G.locks[i] = false; G.lockPaid[i] = false; G.shop.push(rollOne()); }
+    } else { G.locks[i] = false; G.lockPaid[i] = false; G.shop.push(re ? tierUpRoll(rollOne()) : rollOne()); }
   }
   G.shopSel = -1;
 }
@@ -664,12 +675,12 @@ function reroll() {
   if (G.phase !== 'shop') return;
   if (!tal('rerollUnlock')) { toast('要先點天賦「商店刷新 I」'); return; }
   if (G.rerolls >= rerollMax()) { toast(`這一波刷新 ${rerollMax()} 次用完了`); return; }
-  if (allLocked()) { toast('三格都鎖住了，先打開一格才能刷新'); return; }
+  if (allLocked()) { toast(G.slots > 1 ? '格子都鎖住了，先打開一格才能刷新' : '這格鎖住了，先打開才能刷新'); return; }
   const cost = rerollPrice();
   if (G.gold < cost) { toast('算力不夠'); return; }
   G.gold -= cost;
   G.rerolls++;
-  rollShop();
+  rollShop(true);
   hideTip();
   renderUI();
 }
@@ -1369,6 +1380,7 @@ function hit(m, dmg, crit, w, s, noJump = false) {
     if (jumps.length) flashRelics(s.relicElem.bolt);
     jumps.full = jumps.length >= n;
   }
+  if (s.bossUp && MONSTERS[m.type].boss) dmg *= 1 + s.bossUp; // 工單50：打王傷害
   damage(m, dmg, crit, w);
   let last = m;
   jumps.forEach((j, i) => {
@@ -1627,16 +1639,17 @@ function areaHit(kind, t, o) {
     }
     if (fx) G.beams.push({ kind: 'cone', x1: ax, y1: t.y, x2: ax, y2: t.y, r: A.r, half, t: 0.32, max: 0.32, col: o.col });
   } else if (kind === 'drone') { // 命中點小濺射
-    within(t.x, ly(t), A.r, m => { if (m !== t) hit(m, o.dmg * A.mul, o.crit, o.src, o.st, true); });
-    if (fx) G.beams.push({ kind: 'splash', x1: t.x, y1: t.y, x2: t.x, y2: t.y, r: A.r, t: 0.25, max: 0.25, col: o.col });
+    const r = A.r * (1 + tal('wmSplash_drone')); // 工單50：無人機：擴散彈
+    within(t.x, ly(t), r, m => { if (m !== t) hit(m, o.dmg * A.mul, o.crit, o.src, o.st, true); });
+    if (fx) G.beams.push({ kind: 'splash', x1: t.x, y1: t.y, x2: t.x, y2: t.y, r, t: 0.25, max: 0.25, col: o.col });
   } else if (kind === 'dog') { // 撲咬順劈＋暈
-    const stun = A.stun;
-    within(t.x, ly(t), A.r, m => {
+    const stun = A.stun, r = A.r * (1 + tal('wmCleave_dog')); // 工單50：機械狗：大口咬
+    within(t.x, ly(t), r, m => {
       if (m === t) return;
       if (!G.berserk) m.stunT = Math.max(m.stunT || 0, stun * (MONSTERS[m.type].boss ? 0.5 : 1));
       hit(m, o.dmg * A.mul, o.crit, o.src, o.st, true);
     });
-    if (fx) G.beams.push({ kind: 'cleave', x1: t.x, y1: t.y - 6, x2: t.x, y2: t.y, r: A.r, t: 0.28, max: 0.28, col: wColor(o.src) });
+    if (fx) G.beams.push({ kind: 'cleave', x1: t.x, y1: t.y - 6, x2: t.x, y2: t.y, r, t: 0.28, max: 0.28, col: wColor(o.src) });
   } else if (kind === 'swarm') { // 每隻小蜂命中爆小毒圈：旁邊的吃 70%，圈裡每隻疊一層毒
     const pd = o.dmg * A.poison;
     within(t.x, ly(t), A.r, m => {
@@ -1680,6 +1693,10 @@ function fire(w) {
   switch (d.fire) {
     case 'shot': // 單體子彈（無人機連射、冷凍砲冰彈）
       G.shots.push({ x: mz.x, y: fromY + rand(-2, 2), target: t, dmg, crit, src: w, st: s, spd: d.shotSpd || 600, kind: d.shotKind, col });
+      if (w.id === 'drone' && tal('wmWing_drone')) { // 工單50：無人機：僚機（小一號跟在旁邊，一起打）
+        const wp = wingSpot(w);
+        if (wp) G.shots.push({ x: wp.x + wp.size * 0.3, y: wp.y + 2, target: (targets[1] && Math.random() < 0.5 ? targets[1] : t), dmg: dmg * tal('wmWing_drone'), crit, src: w, st: s, spd: d.shotSpd || 600, kind: d.shotKind, col, wing: 1 });
+      }
       break;
     case 'swarm': { // 三架小無人機各追一隻
       // 工單14 追加：3 隻小蜂飛到後排，各打不同的怪（從最後面的往前挑）
@@ -1692,6 +1709,7 @@ function fire(w) {
     case 'bite': { // 機械狗：從基地前跑出去撲咬（跑到了才咬下去）
       const dg = dogOf(w);
       dg.bites.push({ dmg, crit, s });
+      if (tal('wmBite_dog')) for (let i = 1; i < WEAPON_MOD.dog.bites; i++) dg.bites.push({ dmg, crit, s, extra: true }); // 工單50：機械狗：連咬
       if (!dg.target || dg.target.hp <= 0) dg.target = t;
       dg.idle = 0;
       break;
@@ -1701,7 +1719,21 @@ function fire(w) {
       // 工單23：光束從砲口一直線打向那隻怪，延長到戰場右邊（不再拐直角彎）
       const ex = FIELD_W + 10, ey = mz.y + (t.y - mz.y) * (ex - mz.x) / Math.max(20, t.x - mz.x);
       G.beams.push({ kind: 'laser', x1: mz.x, y1: mz.y, x2: ex, y2: ey, w: band * laneK(), t: 0.2, max: 0.2, col });
-      for (const m of targets) if (Math.abs(ly(m) - ly(t)) <= band) hit(m, dmg, crit, w, s);
+      const hitL = targets.filter(m => Math.abs(ly(m) - ly(t)) <= band);
+      for (const m of hitL) hit(m, dmg, crit, w, s);
+      if (tal('wmRefract_laser') && hitL.length) { // 工單50：雷射：折射——打到的最後一隻（最遠那隻）再折一道光到旁邊最近、還沒打到的那隻，一路上的都打
+        const last = hitL.reduce((a, b) => (b.x > a.x ? b : a));
+        const nx = targets.filter(m => m.hp > 0 && !hitL.includes(m)).sort((a, b) => Math.hypot(a.x - last.x, ly(a) - ly(last)) - Math.hypot(b.x - last.x, ly(b) - ly(last)))[0];
+        if (nx) {
+          const ax = last.x, ay = ly(last), dx = nx.x - ax, dy = ly(nx) - ay, L2 = Math.max(1, dx * dx + dy * dy);
+          G.beams.push({ kind: 'laser', x1: last.x, y1: last.y - 8, x2: nx.x, y2: nx.y - 8, w: band * laneK() * 0.7, t: 0.2, max: 0.2, col });
+          for (const m of targets) {
+            if (m.hp <= 0 || hitL.includes(m)) continue;
+            const u = Math.max(0, Math.min(1, ((m.x - ax) * dx + (ly(m) - ay) * dy) / L2));
+            if (Math.hypot(m.x - (ax + u * dx), ly(m) - (ay + u * dy)) <= band) hit(m, dmg, crit, w, s);
+          }
+        }
+      }
       break;
     }
     case 'chain': { // 連鎖
@@ -1772,6 +1804,10 @@ function fire(w) {
         hit(m, dmg, crit, w, s);
       }
       G.flashSky = 0.2;
+      if (tal('wmBeam_sat') && w.skyN % WEAPON_MOD.sat.every === 0 && list.length) { // 工單50：衛星：雙光柱——多一道打血最多的那隻
+        const big = list.filter(m => m.hp > 0).sort((a, b) => b.hp - a.hp)[0];
+        if (big) { G.beams.push({ kind: 'sky', x0: sm.x + 18, y0: sm.y, x1: big.x, y1: big.y, x2: big.x, y2: big.y, t: 0.6, max: 0.6, col }); hit(big, dmg, crit, w, s); }
+      }
       break;
     }
   }
@@ -1814,7 +1850,7 @@ function updateDogs(dt) {
     const step = d.run * dt;
     if (dist > step) { dg.x += (dx / dist) * step; dg.fy += (dy / dist) * step; dg.run += dt; dg.dir = dx >= 0 ? 1 : -1; dogDust(dg, sp, dt); }
     else { dg.x = tx; dg.fy = tfy; dg.dir = 1; }
-    if (dg.bites.length && dg.target && dist <= step + 4) {
+    if (dg.bites.length && dg.target && dist <= step + 4 && !(dg.bites[0].extra && dg.biteT > 0.22 - WEAPON_MOD.dog.gap)) { // 工單50：連咬的第二口隔一下
       const b = dg.bites.shift();
       const m = dg.target;
       dg.biteT = 0.22;
@@ -1921,6 +1957,12 @@ function updateDrones(dt) {
   });
   if (G.droneFx.size > ds.length) for (const k of [...G.droneFx.keys()]) if (!ds.some(p => p.it.uid === k)) G.droneFx.delete(k);
 }
+// 工單50：無人機「僚機」：小一號跟在本體左後方（本體不在戰場上就沒有）
+function wingSpot(w) {
+  const p0 = weaponSpots().get(w.uid), p = p0 && droneSpot(p0);
+  if (!p) return null;
+  return Object.assign({}, p, { x: p.x - p.size * 0.75, y: p.y + p.size * 0.15 + Math.sin(G.time * 3.1 + w.uid) * 3, size: p.size * 0.55, wing: true });
+}
 function droneSpot(p) {
   const st = G.droneFx && G.droneFx.get(p.it.uid);
   return st ? Object.assign({}, p, { x: st.x, y: st.y, tilt: st.tilt }) : null;
@@ -2010,7 +2052,7 @@ function updateDrills(dt) {
     const yy = laneY(p.lane);
     p.y = p.f < 0.12 ? p.y0 + (yy - p.y0) * (p.f / 0.12) : yy; // 先從鑽頭身上落到那一排
     p.x += d.boltSpd * dt;
-    const band = d.band * p.st.area;
+    const band = d.band * p.st.area * (1 + tal('wmPop_drill')); // 工單50：鑽頭：鑽得更寬（從地底冒出的範圍）
     for (const m of G.monsters) {
       if (m.hp <= 0 || p.done.has(m) || Math.abs(ly(m) - p.ly) > band || Math.abs(m.x - p.x) > 16) continue;
       p.done.add(m);
@@ -2024,6 +2066,8 @@ function updateDrills(dt) {
       const PO = FXLIB.crawler.P.worm.pop;
       if (!G.wormPops) G.wormPops = [];
       if (!(m.wormPopT > G.time) && G.wormPops.length < PO.max) { m.wormPopT = G.time + PO.t; G.wormPops.push({ x: m.x, y: monsterBox(m).bottom, t: 0, it: p.src }); }
+      const ks = tal('wmStun_drill'); // 工單50：鑽頭：頂飛（同一隻 1 秒內只頂一次；王暈一半；狂暴不暈）
+      if (ks && m.hp > 0 && !(m.knockAt > G.time - 1)) { m.knockAt = G.time; m.knockT = 0.35; if (!G.berserk) m.stunT = Math.max(m.stunT || 0, ks * (MONSTERS[m.type].boss ? 0.5 : 1)); }
     }
     if (p.x > FIELD_W + 30) { p.gone = true; p.src._wormEnd = G.time; }
   }
@@ -2044,6 +2088,7 @@ function update(dt) {
   for (const m of G.monsters) {
     m.y = laneY(m.lane); // 戰場放大縮小時，怪跟著路走
     if (m.lungeT > 0) m.lungeT -= dt;
+    if (m.knockT > 0) m.knockT -= dt; // 工單50：鑽頭頂飛
     if (m.shakeT > 0) m.shakeT -= dt;
     if (m.zapT > 0) m.zapT -= dt;
     // 中毒：腳下留一灘毒液
@@ -2715,7 +2760,10 @@ function drawField() {
     if (p0.it.id === 'drill' && !p.flying) p = Object.assign({}, p, { sink: wormSink(p0.it) }); // 工單49：蠕蟲鑽的時候沉在地底
     if (sp && sp.el) p = Object.assign({}, p, { auraCol: ELEMS[sp.el].color }); // 工單36：屬性光改成沿輪廓發光（fxDrawWeapon 畫，跟身體同一個動作），不畫圓、不帶粒子
     if (p.it.id === 'sat') FXLIB.sat.drawHalo(c, p.x, p.y, G.time); // 工單25：衛星後面淡淡的光暈（表示在天上）
-    if (p.fly) { fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p); }
+    if (p.fly) {
+      if (p.it.id === 'drone' && !p.flying && G.phase === 'fight' && tal('wmWing_drone')) { const wp = wingSpot(p.it); if (wp) fxDrawWeapon(c, wp, G.time + 0.4, -9, G.wfx.get(p.it.uid).kick); } // 工單50：僚機
+      fxDrawWeapon(c, p, G.time, G.wfx.get(p.it.uid).born, G.wfx.get(p.it.uid).kick); fxWeaponDebuff(c, p, G.time); drawWeaponOff(c, p);
+    }
     else ents.push({ y: p.y, w: p });
   }
   for (const m of G.monsters) { const d = MONSTERS[m.type]; ents.push({ y: m.y + d.size * (MONSTER_FIT[m.type] ? MONSTER_FIT[m.type].foot : 1), m }); }
@@ -4235,7 +4283,7 @@ $('btnDouble').addEventListener('click', () => showAd('資料晶片翻倍', () =
 // 每一波一次：看廣告免費刷新商店（不算在刷新次數裡）
 function adReroll() {
   if (G.phase !== 'shop' || G.freeReroll >= ADS.freeRerollPerWave || allLocked()) return;
-  showAd('免費刷新商店', () => { G.freeReroll++; rollShop(); hideTip(); renderUI(); });
+  showAd('免費刷新商店', () => { G.freeReroll++; rollShop(true); hideTip(); renderUI(); });
 }
 $('btnAdReroll').addEventListener('click', ev => { ev.stopPropagation(); adReroll(); });
 function placeAdReroll() {
