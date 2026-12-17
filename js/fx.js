@@ -93,7 +93,7 @@ function fxSparks(list, x, y, n, colors) {
 const FLY_WEAPONS = new Set(['drone', 'swarm', 'sat']); // 工單49：蜂群換成 A154 發射機櫃，留在背包格子裡（game.js isTower 算它是塔，不畫在戰場）；排位照舊，王招挑「最前排武器」才不會變
 // FIELD_PACK：武器排在基地右邊 left～right 這一段；size＝武器高度；maxAr＝最寬幾倍；兩排時後排高 rowGap；衛星懸在飛行高度再往上 skyUp（最高到 skyY）
 const FIELD_PACK = { left: 46, right: 230, size: 34, maxAr: 2.6, gap: 4, rowGap: 24, overlap: 0.62, skyY: 40, skyUp: 70 };
-// 工單23：戰場上武器自動排整齊，不再跟著背包格子位置（背包擺位只管色邊和遺物相鄰）
+// 工單23：戰場上武器自動排整齊，不再跟著背包格子位置（背包擺位只管編譯邊和遺物相鄰）
 // 地上的：遠程排後（靠基地）、近戰排前（靠怪）；無人機、蜂群飛在半空一排；衛星懸在戰場最上面往下打
 // 全部機頭朝右（圖的原本朝向在 ART_FACE，畫的時候轉正）
 function fxWeaponLayout(items, baseX, groundY, flyY = 66) {

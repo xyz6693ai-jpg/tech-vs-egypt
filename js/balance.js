@@ -11,20 +11,20 @@
  *   PACK3（第3圈）、PACK4（第4圈）各加一整排：5×4→6×4→6×5→7×5→7×6（PACK1/3/4 天賦表上沒有，是工單15 追加的）
  * ===================================================================== */
 /* =====================================================================
- * 工單22：編譯系統、色邊、同頻（屬性系統改版；數字都是暫定值，平衡單11 會改）
+ * 工單22：編譯系統、編譯邊、同頻（屬性系統改版；數字都是暫定值，平衡單11 會改）
  * 名字之後可能會改：玩家看得到的名字全部在 COMPILE.names（天賦格的名字、說明也從這裡拿）
  * ===================================================================== */
 const COMPILE = {
   names: {
-    talent: '編譯系統', edge: '色邊', sync: '同頻', main: '主屬性',
+    talent: '編譯系統', edge: '編譯邊', sync: '同頻', main: '主屬性',
     boost: { fire: '紅色編譯加速', ice: '藍色編譯加速', poison: '綠色編譯加速', bolt: '黃色編譯加速', curse: '紫色編譯加速' },
     color: { fire: '紅', ice: '藍', poison: '綠', bolt: '黃', curse: '紫' },
   },
-  chance: 0.25,      // 點了「編譯系統」後，商店刷出的每把武器帶色邊的機率（平衡單11：20%→25%）
+  chance: 0.25,      // 點了「編譯系統」後，商店刷出的每把武器帶編譯邊的機率（平衡單11：20%→25%）
   colorW: { fire: 1, ice: 1, poison: 1, bolt: 1, curse: 1 }, // 五色基本權重（一樣）；「X色編譯加速」把那色 ×edgeBias
-  boostMul: 4.0,     // 「X色編譯加速」每格讓該色色邊機率 ×4（平衡單11：×2.5→×4.0）
-  mainMul: 1.0,      // 屬性遺物貼在同色色邊上：主屬性，效果全額（只有主屬性出特效、算同頻、弱點抗性、吃屬性天賦）
-  // 工單23：「副屬性減半」整套拿掉。不在色邊上、或顏色不對的屬性遺物：只加純傷害（沒有特效），1～5 階＝太陽圓盤的一半
+  boostMul: 4.0,     // 「X色編譯加速」每格讓該色編譯邊機率 ×4（平衡單11：×2.5→×4.0）
+  mainMul: 1.0,      // 屬性遺物貼在同色編譯邊上：主屬性，效果全額（只有主屬性出特效、算同頻、弱點抗性、吃屬性天賦）
+  // 工單23：「副屬性減半」整套拿掉。不在編譯邊上、或顏色不對的屬性遺物：只加純傷害（沒有特效），1～5 階＝太陽圓盤的一半
   flatDmg: [0.12, 0.30, 0.65, 1.40, 3.00],
 };
 const SYNC = { // 同頻：主屬性一樣的武器，所佔格數加起來分階
@@ -45,7 +45,7 @@ const WEAPON_MOD = {
   sat: { dmg: 0.15, cd: 0.10, every: 3 },                  // 衛星：傷害、冷卻 -、★每幾次轟炸多一道光柱
   boss: { dmg: 0.08, qteTime: 0.4, buffTime: 1, failCut: 0.4 }, // 破解王：對王傷害（每格）、王招限時 +秒、破解成功加成多幾秒、王招失敗懲罰時間 -%
 };
-const CTLX_RULE = { up: 0.15 };       // 工單50：機率操控大天賦 CTLX：刷新商店時每格直接出高一階的機率（董事長之後可能換成「色邊一定出」）
+const CTLX_RULE = { up: 0.15 };       // 工單50：機率操控大天賦 CTLX：刷新商店時每格直接出高一階的機率（董事長之後可能換成「編譯邊一定出」）
 const FIRST_CLEAR_CHIPS = [10, 20, 35, 60, 100, 160, 240, 360, 520, 750, 1100, 1500]; // 工單51（平衡單14）：第 1～12 章王第一次打倒給的晶片（原本給「夠點下一圈一格」）
 const SHOP_SLOTS = { start: 1, max: 3 }; // 工單50：商店開局 1 格；「商店擴充 I／II」各 +1，最多 3 格
 
@@ -58,7 +58,7 @@ I04|1|內圈/基礎|裝甲護盾|基地受到怪物傷害 -15%|10|T000/I03/I05/I
 I05|1|內圈/基礎|開局算力|每局開始多拿 18 點算力|10|T000/I04/I06/W01a/I10|startGold:18
 I06|1|內圈/基礎|資料萃取|晶片掉得更頻繁（多 20%）；永久解鎖遺物「聖甲蟲」|10|T000/I05/PACK1/CMP1/ICE01|shardPct:0.2;unlockItem_beetle:1
 PACK1|1|內圈/背包|背包擴充 I|背包多開一整排格子（5×4 → 6×4）|10|T000/I06/I01/ICE02/POI01/POI02|packRow:1
-I07|2|內圈/解鎖|戰術視野|三選一選項從 2 個解鎖為 3 個；永久解鎖遺物「法老面具」|120|I11/I12/I10|pickSlots:1;unlockItem_mask:1
+I07|2|內圈/解鎖|戰術視野|補丁選項從 2 個解鎖為 3 個；永久解鎖遺物「法老面具」|120|I11/I12/I10|pickSlots:1;unlockItem_mask:1
 I08|2|內圈/解鎖|背包擴充 II|背包多開一整排格子（6×4 → 6×5）|120|BLT02/I09/I03/PACK3/WCAP1|packRow:1
 I09|2|內圈/解鎖|備用背包 I|打開暫存區左邊 2×2 共 4 格（開局上鎖；照形狀擺、可以轉；放這裡不上戰場、沒有相鄰加成）|120|I08/W03b/I04/W04a/W05a|reservePack:4
 I10|2|內圈/解鎖|商店刷新 I|解鎖局內商店刷新功能（每波最多 3 次）；永久解鎖遺物「莎草紙卷」|120|W01a/CMP1/I05/I07|rerollUnlock:3;unlockItem_papyrus:1
@@ -70,8 +70,8 @@ I14|2|內圈/解鎖|精密瞄準|所有武器暴擊率 +5%、暴擊傷害 +25%|1
 I15|2|內圈/解鎖|四階合成|解鎖武器與遺物合成上限 3 階 → 4 階|120|I13/ICE05/ICE01/I16|maxTierUp:1
 I16|2|內圈/解鎖|五階傳說|解鎖武器與遺物合成上限 4 階 → 5 階|120|I15|maxTierUp:1
 ICE01|3|冰/主幹|解鎖：冷凍砲|永久解鎖冰屬性武器「冷凍砲」：之後每一局商店都會賣它（工單43）|60|CMP1/ICE02/I06/I15/ICE05|unlockItem_frost:1
-ICE02|3|冰/主幹|解鎖：孔蘇冰鏡|永久解鎖冰屬性遺物「孔蘇冰鏡」：之後每一局商店和三選一都會出它（工單43）|120|ICE01/POI01/PACK1/ICE03|unlockItem_khonsu:1
-ICE03|3|冰/主幹|${COMPILE.names.boost.ice}|${COMPILE.names.edge}是${COMPILE.names.color.ice}色（冰）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|ICE05/ICE06/ICE02/ICE04|edgeBias_ice:${COMPILE.boostMul}
+ICE02|3|冰/主幹|解鎖：孔蘇冰鏡|永久解鎖冰屬性遺物「孔蘇冰鏡」：之後每一局商店和補丁都會出它（工單43）|120|ICE01/POI01/PACK1/ICE03|unlockItem_khonsu:1
+ICE03|3|冰/主幹|${COMPILE.names.boost.ice}|出現冰${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|ICE05/ICE06/ICE02/ICE04|edgeBias_ice:${COMPILE.boostMul}
 ICE04|4|冰/主幹|寒霜強化|強化冰武器自帶寒霜：觸發機率 +10%（基礎15%→25%，每件冰裝另+5%）、減速 25%→35%、時間 1.5→2.0秒、冰屬性傷害 +5%（原第 1 格併過來）|7500|ICE05/ICE03/ICE06/ICE07/ICE11|iceLv1:1;iceProc:0.1;slowUp:0.1;slowTime:0.5;iceDmg:0.05
 ICE05|4|冰/主幹|凜風滲透|寒霜觸發機率 +4%|7500|I15/ICE03/ICE01/ICE04|iceProc:0.04
 ICE06|4|冰/主幹|凝霜延時|寒霜減速持續時間 +0.8 秒、減速額外 +5%|7500|ICE03/POI05/POI01/ICE04|slowTime:0.8;slowUp:0.05
@@ -84,8 +84,8 @@ ICE12|5|冰/碎冰支|冰片飛散|碎冰濺射範圍 +30%、最多多打 2 隻�
 ICE13|6|冰/碎冰支|鋒利冰稜|碎冰濺射傷害額外 +40%|25000|ICE12/ICE14|shatterDmg:0.4
 ICE14|6|冰/碎冰支|冰爆連鎖|被碎冰打到的怪也會立刻染上寒霜，且冰傷 +10%|25000|ICE13/C01|shatterSlow:1;iceDmg:0.1
 POI01|3|毒/主幹|解鎖：蜂群無人機|永久解鎖毒屬性武器「蜂群無人機」：之後每一局商店都會賣它（工單43）|60|ICE02/POI02/PACK1/ICE06/POI05|unlockItem_swarm:1
-POI02|3|毒/主幹|解鎖：眼鏡蛇冠|永久解鎖毒屬性遺物「眼鏡蛇冠」：之後每一局商店和三選一都會出它（工單43）|120|POI01/CUR01/PACK1/POI03/POI06|unlockItem_cobra:1
-POI03|3|毒/主幹|${COMPILE.names.boost.poison}|${COMPILE.names.edge}是${COMPILE.names.color.poison}色（毒）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|POI05/POI06/POI02/POI04|edgeBias_poison:${COMPILE.boostMul}
+POI02|3|毒/主幹|解鎖：眼鏡蛇冠|永久解鎖毒屬性遺物「眼鏡蛇冠」：之後每一局商店和補丁都會出它（工單43）|120|POI01/CUR01/PACK1/POI03/POI06|unlockItem_cobra:1
+POI03|3|毒/主幹|${COMPILE.names.boost.poison}|出現毒${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|POI05/POI06/POI02/POI04|edgeBias_poison:${COMPILE.boostMul}
 POI04|4|毒/主幹|劇毒疊層強化|強化毒裝備自帶中毒：觸發機率 +10%（基礎15%→25%，每件毒裝另+5%）、疊層上限 2→4 層、毒屬性傷害 +5%（原第 1 格併過來）|7500|POI05/POI03/POI06/POI07/POI11|poisonLv1:1;poisonProc:0.1;poisonStack:2;poisonDmg:0.05
 POI05|4|毒/主幹|滲透毒針|中毒觸發機率 +4%|7500|ICE06/POI03/POI01/POI04|poisonProc:0.04
 POI06|4|毒/主幹|滯留毒液|中毒持續時間 +1.0 秒|7500|POI03/CUR05/POI02/POI04|poisonTime:1
@@ -98,8 +98,8 @@ POI12|5|毒/毒霧支|瘴氣蔓延|毒霧擴散範圍 +30%（70→91）、多傳
 POI13|6|毒/毒霧支|毒沼殘留|解鎖毒特效3級：毒死的怪在地上留 3 秒毒池（半徑 28），走過的怪持續疊毒|25000|POI12/POI14|poisonLv3:1;poisonPuddle:3;puddleRadius:28
 POI14|6|毒/毒霧支|腐蝕深潭|毒池傷害 +35%、持續時間 +1.5 秒、且毒傷 +10%|25000|POI13/C02|puddleDmg:0.35;puddleTime:1.5;poisonDmg:0.1
 CUR01|3|詛咒/主幹|解鎖：聲波塔|永久解鎖詛咒屬性武器「聲波塔」：之後每一局商店都會賣它（工單43）|60|POI02/CUR02/I01/CUR05|unlockItem_sonic:1
-CUR02|3|詛咒/主幹|解鎖：法老詛咒|永久解鎖詛咒屬性遺物「法老詛咒」：之後每一局商店和三選一都會出它（工單43）|120|CUR01/FIR01/I01/CUR03/CUR06|unlockItem_curse:1
-CUR03|3|詛咒/主幹|${COMPILE.names.boost.curse}|${COMPILE.names.edge}是${COMPILE.names.color.curse}色（詛咒）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|CUR05/CUR06/CUR02/CUR04|edgeBias_curse:${COMPILE.boostMul}
+CUR02|3|詛咒/主幹|解鎖：法老詛咒|永久解鎖詛咒屬性遺物「法老詛咒」：之後每一局商店和補丁都會出它（工單43）|120|CUR01/FIR01/I01/CUR03/CUR06|unlockItem_curse:1
+CUR03|3|詛咒/主幹|${COMPILE.names.boost.curse}|出現詛咒${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|CUR05/CUR06/CUR02/CUR04|edgeBias_curse:${COMPILE.boostMul}
 CUR04|4|詛咒/主幹|法老咒印強化|強化詛咒裝備自帶咒印：觸發機率 +10%（基礎15%→25%，每件咒裝另+5%）、易傷 +15%→+24%、時間 3→4秒、詛咒傷害 +5%、全武器攻擊 +10%（原第 1 格併過來）|7500|CUR05/CUR03/CUR06/CUR07/CUR11|curseLv1:1;curseProc:0.1;curseVuln:0.09;curseTime:1;curseDmg:0.05;atk:0.1
 CUR05|4|詛咒/主幹|厄運纏身|詛咒觸發機率 +4%|7500|POI06/CUR03/CUR01/CUR04|curseProc:0.04
 CUR06|4|詛咒/主幹|久咒不散|詛咒持續時間 +1.0 秒|7500|CUR03/FIR05/CUR02/CUR04|curseTime:1
@@ -112,8 +112,8 @@ CUR12|5|詛咒/木乃伊支|死靈契約|小木乃伊喚醒機率 +8%（20%→28
 CUR13|6|詛咒/木乃伊支|堅韌繃帶|小木乃伊血量 +50%，每 1.5 秒撲咬靠近敵人造成 0.8× 我方平均武器單發傷（詛咒屬）|25000|CUR12/CUR14|mummyHp:0.5;mummyBite:1;mummyBiteCd:1.5;mummyBiteMul:0.8
 CUR14|6|詛咒/木乃伊支|亡靈軍團|小木乃伊同時存在上限 +2 隻（3→5 隻），死掉時爆炸（半徑 50）造成自身最大血量 1.5× 詛咒傷並上咒 3 秒，且詛咒傷 +10%|25000|CUR13/C03|mummyCap:2;mummyBoom:1;mummyBoomRadius:50;mummyBoomHpMul:1.5;curseDmg:0.1
 FIR01|3|火/主幹|解鎖：迫擊砲|永久解鎖火屬性武器「迫擊砲」：之後每一局商店都會賣它（工單43）|60|CUR02/FIR02/I02/FIR05|unlockItem_mortar:1
-FIR02|3|火/主幹|解鎖：拉神之焰|永久解鎖火屬性遺物「拉神之焰」：之後每一局商店和三選一都會出它（工單43）|120|FIR01/BLT01/I02/FIR03/FIR06|unlockItem_ra:1
-FIR03|3|火/主幹|${COMPILE.names.boost.fire}|${COMPILE.names.edge}是${COMPILE.names.color.fire}色（火）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|FIR05/FIR06/FIR02/FIR04|edgeBias_fire:${COMPILE.boostMul}
+FIR02|3|火/主幹|解鎖：拉神之焰|永久解鎖火屬性遺物「拉神之焰」：之後每一局商店和補丁都會出它（工單43）|120|FIR01/BLT01/I02/FIR03/FIR06|unlockItem_ra:1
+FIR03|3|火/主幹|${COMPILE.names.boost.fire}|出現火${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|FIR05/FIR06/FIR02/FIR04|edgeBias_fire:${COMPILE.boostMul}
 FIR04|4|火/主幹|點燃強化|強化火武器自帶點燃：觸發機率 +10%（基礎15%→25%，每件火裝另+5%）、燃燒時間 2→3 秒、火屬性傷害 +5%（原第 1 格併過來）|7500|FIR05/FIR03/FIR06/FIR07/FIR11|fireLv1:1;fireProc:0.1;burnTime:1;fireDmg:0.05
 FIR05|4|火/主幹|助燃火種|點燃觸發機率 +4%|7500|CUR06/FIR03/FIR01/FIR04|fireProc:0.04
 FIR06|4|火/主幹|延燒不息|燃燒持續時間 +1.0 秒|7500|FIR03/BLT05/FIR02/FIR04|burnTime:1
@@ -126,8 +126,8 @@ FIR12|5|火/爆炎支|爆炎擴大|焚爆範圍 +30%|14000|FIR11/FIR13|burnBoomA
 FIR13|6|火/爆炎支|白藍高溫|焚爆傷害額外 +30%、火屬性傷害 +10%|25000|FIR12/FIR14|burnBoomDmg:0.3;fireDmg:0.1
 FIR14|6|火/爆炎支|隕石天降|每累積燃燒 15 怪秒砸下一顆隕石（半徑 65），造成 2.5× 全隊火DPS 範圍火傷並附帶點燃 3 秒|25000|FIR13/C04|meteor:1;meteorBurnSecs:15;meteorRadius:65;meteorMul:2.5
 BLT01|3|雷/主幹|解鎖：特斯拉線圈|永久解鎖雷屬性武器「特斯拉線圈」：之後每一局商店都會賣它（工單43）|60|FIR02/BLT02/I03/BLT03/BLT05|unlockItem_tesla:1
-BLT02|3|雷/主幹|解鎖：賽特雷杖|永久解鎖雷屬性遺物「賽特雷杖」：之後每一局商店和三選一都會出它（工單43）|120|I08/BLT01/I03/BLT06|unlockItem_set:1
-BLT03|3|雷/主幹|${COMPILE.names.boost.bolt}|${COMPILE.names.edge}是${COMPILE.names.color.bolt}色（雷）的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|BLT06/BLT05/BLT01/BLT04|edgeBias_bolt:${COMPILE.boostMul}
+BLT02|3|雷/主幹|解鎖：賽特雷杖|永久解鎖雷屬性遺物「賽特雷杖」：之後每一局商店和補丁都會出它（工單43）|120|I08/BLT01/I03/BLT06|unlockItem_set:1
+BLT03|3|雷/主幹|${COMPILE.names.boost.bolt}|出現雷${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|BLT06/BLT05/BLT01/BLT04|edgeBias_bolt:${COMPILE.boostMul}
 BLT04|4|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +10%（基礎15%→25%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻、雷屬性傷害 +5%（原第 1 格併過來）|7500|BLT05/BLT03/BLT06/BLT07/BLT11|boltLv1:1;boltProc:0.1;boltJump:1;boltDmg:0.05
 BLT05|4|雷/主幹|高壓放電|電弧觸發機率 +4%|7500|FIR06/BLT03/BLT01/BLT04|boltProc:0.04
 BLT06|4|雷/主幹|長距電弧|電弧跳躍距離 +35%|7500|BLT03/PACK3/BLT02/BLT04/CTL06|boltRange:0.35
@@ -174,11 +174,11 @@ W11c|6|按鍵/Ctrl+Z|倒帶加速 II|Ctrl+Z 冷卻再 -5 秒（35 → 30 秒）|
 W12a|5|武器改造/衛星|衛星：快速冷卻|衛星冷卻 -${Math.round(WEAPON_MOD.sat.cd * 100)}%|14000|W11b/W12b|wmCd_sat:${WEAPON_MOD.sat.cd}
 W12b|6|武器改造/衛星|衛星：雙光柱|每 ${WEAPON_MOD.sat.every} 次轟炸，多打一道光柱給血最多的那隻（同樣傷害）|25000|W12a|wmBeam_sat:1
 W12c|6|按鍵/Backspace|退格加速 II|Backspace 冷卻再 -4 秒（21 → 17 秒）|25000|W11c/W07c|bkspCd:4
-CTL01|3|機率操控/封鎖|封鎖寒冰池|商店與三選一不再出現冰屬性遺物與特別選項（集中其他屬性）|1400|CTL02/CTL11/PACK3|banElem_ice:1
-CTL02|3|機率操控/封鎖|封鎖劇毒池|商店與三選一不再出現毒屬性遺物與特別選項（集中其他屬性）|1400|CTL01/CTL03/CTL12|banElem_poison:1
-CTL03|3|機率操控/封鎖|封鎖詛咒池|商店與三選一不再出現詛咒遺物與特別選項（集中其他屬性）|1400|CTL02/CTL04/CTL13|banElem_curse:1
-CTL04|3|機率操控/封鎖|封鎖火焰池|商店與三選一不再出現火屬性遺物與特別選項（集中其他屬性）|1400|CTL03/CTL05/CTL14|banElem_fire:1
-CTL05|3|機率操控/封鎖|封鎖雷電池|商店與三選一不再出現雷屬性遺物與特別選項（集中其他屬性）|1400|CTL04/CTL15/CTLX|banElem_bolt:1
+CTL01|3|機率操控/封鎖|封鎖寒冰池|商店與補丁不再出現冰屬性遺物與特別選項（集中其他屬性）|1400|CTL02/CTL11/PACK3|banElem_ice:1
+CTL02|3|機率操控/封鎖|封鎖劇毒池|商店與補丁不再出現毒屬性遺物與特別選項（集中其他屬性）|1400|CTL01/CTL03/CTL12|banElem_poison:1
+CTL03|3|機率操控/封鎖|封鎖詛咒池|商店與補丁不再出現詛咒遺物與特別選項（集中其他屬性）|1400|CTL02/CTL04/CTL13|banElem_curse:1
+CTL04|3|機率操控/封鎖|封鎖火焰池|商店與補丁不再出現火屬性遺物與特別選項（集中其他屬性）|1400|CTL03/CTL05/CTL14|banElem_fire:1
+CTL05|3|機率操控/封鎖|封鎖雷電池|商店與補丁不再出現雷屬性遺物與特別選項（集中其他屬性）|1400|CTL04/CTL15/CTLX|banElem_bolt:1
 CTL06|4|機率操控/加權|寒冰專精池|冰屬性遺物與冷凍砲（天生冰）出現率 ×2.2|7500|CTL07/CTL11/BLT06|boostElem_ice:2.2
 CTL07|4|機率操控/加權|劇毒專精池|毒屬性遺物與蜂群無人機（天生毒）出現率 ×2.2|7500|CTL06/CTL08/CTL12|boostElem_poison:2.2
 CTL08|4|機率操控/加權|詛咒專精池|詛咒遺物與聲波塔（天生詛咒）出現率 ×2.2|7500|CTL07/CTL09/CTL13|boostElem_curse:2.2
@@ -276,7 +276,7 @@ const FORMULA = {
   elemBase: { proc: 0.15, slow: 0.25, slowTime: 1.5, poisonStacks: 2, poisonTime: 3, curseVuln: 0.15, curseTime: 3, burnTime: 2, boltJumps: 1 },
   arcBase: 1.40,         // 平衡單05「雷弧基礎 1.15→1.40」：電弧跳過去的傷害 ×1.40（施工線的理解，報告有寫）
   // 工單15 相鄰加成：屬性遺物貼在武器上下左右，武器沾上遺物的屬性；沾染效率（不設件數上限）
-  adjEff: { same: 1.0, generic: 0.6, other: 0.25 }, // 工單22：舊的相鄰加成（同屬／通用／不同屬），改成色邊主屬性 COMPILE.mainMul＋非色邊純傷害 COMPILE.flatDmg，留著不用
+  adjEff: { same: 1.0, generic: 0.6, other: 0.25 }, // 工單22：舊的相鄰加成（同屬／通用／不同屬），改成編譯邊主屬性 COMPILE.mainMul＋非編譯邊純傷害 COMPILE.flatDmg，留著不用
   // 平衡單05 確認的半徑
   strikeR: 45, poisonSpreadR: 70, shatterR: 55, shatterN: 3, curseBoomR: 70,
   comboR: { C01: 75, C03: 55, C04: 80 }, overloadMul: 2.6, c03Mul: 1.8, c01Left: 0.6,
@@ -341,21 +341,23 @@ function checkpointGold(startWave) {
  * ===================================================================== */
 const CHAPTERS = [
   null,
-  { name: '木乃伊王', scene: '墓穴長廊', weak: 'fire', resist: {}, bossAtk: 3, newMon: null, cut: 2, art: 'b_mummyking' },
-  { name: '阿努比斯', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'A167' }, // 工單49：美術單08 新圖（原本借 m_jackal）
-  { name: '凱布利', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'A135' },
-  { name: '賽特', scene: '沙暴廢墟', weak: 'ice', resist: { bolt: 0.85 }, bossAtk: 3, newMon: { name: '沙暴胡狼', hp: 24, spd: 58, atk: 2 }, cut: 2, art: 'b_set', newArt: 'A136' },
-  { name: '甦醒的法老', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
+  { name: '木乃伊王', title: '墓穴之主', scene: '墓穴長廊', weak: 'fire', resist: {}, bossAtk: 3, newMon: null, cut: 2, art: 'b_mummyking' },
+  { name: '阿努比斯', title: '亡者審判官', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'A167' }, // 工單49：美術單08 新圖（原本借 m_jackal）
+  { name: '凱布利', title: '聖甲蟲之神', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'A135' },
+  { name: '賽特', title: '沙暴之神', scene: '沙暴廢墟', weak: 'ice', resist: { bolt: 0.85 }, bossAtk: 3, newMon: { name: '沙暴胡狼', hp: 24, spd: 58, atk: 2 }, cut: 2, art: 'b_set', newArt: 'A136' },
+  { name: '甦醒的法老', title: '千年君王', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
   // 平衡單05：第 6 章起照劇情文件的王順序（歐西里斯、太陽神拉、荷魯斯、索貝克、托特、阿波菲斯、遠古機械神）
-  { name: '歐西里斯', scene: '復活聖殿', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '再生木乃伊', hp: 45, spd: 25, atk: 2 }, cut: 2, art: 'b_osiris', newArt: 'A138' },
-  { name: '太陽神拉', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
+  { name: '歐西里斯', title: '冥界之王', scene: '復活聖殿', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '再生木乃伊', hp: 45, spd: 25, atk: 2 }, cut: 2, art: 'b_osiris', newArt: 'A138' },
+  { name: '拉', title: '太陽神', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
   // 工單15：Boss01～05 新王圖（Boss01 荷魯斯、Boss02 索貝克、Boss03 托特、Boss04 阿波菲斯、Boss05 遠古機械神）
-  { name: '荷魯斯', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '黃金飛鷹', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
-  { name: '索貝克', scene: '地下暗河', weak: 'ice', resist: { fire: 0.85, poison: 0.85 }, bossAtk: 3, newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
-  { name: '托特', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
-  { name: '阿波菲斯', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
-  { name: '遠古機械神', scene: '主系統核心', weak: 'bolt', resist: { fire: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '主系統自律兵', hp: 48, spd: 40, atk: 3 }, cut: 3, art: 'b_machinegod', newArt: 'A143', enter: '主系統上線。接管程序開始。' },
+  { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '黃金飛鷹', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
+  { name: '索貝克', title: '尼羅河鱷神', scene: '地下暗河', weak: 'ice', resist: { fire: 0.85, poison: 0.85 }, bossAtk: 3, newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
+  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
+  { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
+  { name: '遠古機械神', title: '主系統', scene: '主系統核心', weak: 'bolt', resist: { fire: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '主系統自律兵', hp: 48, spd: 40, atk: 3 }, cut: 3, art: 'b_machinegod', newArt: 'A143', enter: '主系統上線。接管程序開始。' },
 ];
+// 工單54 N1：王的名字統一「稱號＋名字」；地方窄的只寫名字（CHAPTERS[c].name）
+function bossFull(c) { const C = CHAPTERS[c]; return C ? (C.title ? `${C.title} ${C.name}` : C.name) : ''; }
 const CHAPTER_N = 12, CHAPTER_WAVES = 5;
 // 出怪比例（出怪表）
 const WAVE_MIX = {
@@ -372,9 +374,9 @@ const WAVE_MIX = {
 const BOSS_LINES = {
   1: [['木乃伊王', '入侵者……偵測到未授權的訊號。'], ['木乃伊王', '啟動……第二道防火牆。'], ['駭客', '防火牆？一個木乃伊在跟我講防火牆？']],
   2: [['阿努比斯', '審判程式……執行失敗。你的心臟無法秤量。'], ['阿努比斯', '你不是亡者。你是……病毒。'], ['駭客', '謝謝，我當成稱讚。']],
-  3: [['聖甲蟲', '能源輸送遭受干擾。'], ['聖甲蟲', '充電進度：百分之六十。'], ['駭客', '這隻蟲在幫什麼東西充電？']],
+  3: [['凱布利', '能源輸送遭受干擾。'], ['凱布利', '充電進度：百分之六十。'], ['駭客', '這隻蟲在幫什麼東西充電？']],
   4: [['賽特', '混亂模組過載。'], ['賽特', '警告！主系統即將甦醒。'], ['駭客', '主系統？這裡還有老大？']],
-  5: [['法老', '身分驗證失敗，外殼剝離。'], ['法老', '我們不是神，我們是守門員。'], ['駭客', '……所以整座金字塔，是一台電腦。']],
+  5: [['甦醒的法老', '身分驗證失敗，外殼剝離。'], ['甦醒的法老', '我們不是神，我們是守門員。'], ['駭客', '……所以整座金字塔，是一台電腦。']],
   6: [['歐西里斯', '修復程序失敗次數：三千七百二十一。'], ['歐西里斯', '我們一直在等它醒來。'], ['駭客', '修了幾千年還沒修好，你們的工程師呢？']],
   7: [['拉', '能源已充滿：百分之九十九。'], ['拉', '感謝你，帶來最後的電力。'], ['駭客', '等一下……我的武器，一直在幫它充電？']],
   8: [['荷魯斯', '監視紀錄：全球網路掃描完成。'], ['荷魯斯', '它看得見你們的一切。'], ['駭客', '原來那個怪訊號，是它在偷看我們。']],

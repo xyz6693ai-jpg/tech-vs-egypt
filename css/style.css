@@ -847,3 +847,9 @@ img[data-v]:not([src]) { visibility: hidden; }
 #monCard .nw-hint { margin-top: 4px; font-size: 11px; color: #bfb3dc; text-align: center; }
 #monCard .nw-txt span.nw-name { color: #fff; }
 #monCard { overflow-y: auto; overscroll-behavior: contain; } /* 工單53 M3：預告彈窗太長時在框裡捲 */
+/* 工單54 C7：加成統計面板的加成數字從綠色改金色 */
+#statsPanel .up, .stats-box .up { color: #ffd34d !important; }
+/* 工單54 C4：武器「被動」獨立一行，金底黑字小標籤（每把武器同一套） */
+.pv-line { display: block; margin-top: 4px; }
+.pv-tag { display: inline-block; background: #ffd34d; color: #000; font-weight: 900; font-size: 12px; line-height: 1.35; padding: 0 5px; border-radius: 4px; margin-right: 5px; vertical-align: 1px; }
+.ip-row > span:first-child .pv-tag { margin-right: 0; font-size: 13px; }

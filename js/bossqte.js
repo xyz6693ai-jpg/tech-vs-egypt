@@ -1093,7 +1093,7 @@ function bossQteDraw() {
       if (teach) {
         const lines = qteTeach(Q.ch).slice(); if (Q.firstEver) lines.push(QTE_TEACH_CUT); // 工單40：兩行（做什麼／失敗會怎樣），第一次遇到王招多一行 Ctrl+C
         const th = 44 + lines.length * (F.P.teach.lineGap || 27), ty = Math.max(46, by - th - 14);
-        F.teach(c, 16, ty, STAGE_W - 32, th, `${Q.S.name}（${CHAPTERS[Q.ch] ? CHAPTERS[Q.ch].name : ''}）`, lines, t);
+        F.teach(c, 16, ty, STAGE_W - 32, th, `${Q.S.name}（${CHAPTERS[Q.ch] ? bossFull(Q.ch) : ''}）`, lines, t);
         const u = Math.max(0, Math.min(1, (Q.e - 0.2) / (R.demo - 0.4)));
         if (Q.e < R.demo) { const p = K.demo(Q.q, u, g); F.hand(c, p.x, p.y, Q.e > 0.2); } // 示範一次，手指消失才開始倒數
       }

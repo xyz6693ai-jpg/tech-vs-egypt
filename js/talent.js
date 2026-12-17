@@ -112,11 +112,14 @@ const TALENT_BOARD = (() => {
     const o = byId.get(n), k = c.id < n ? c.id + '|' + n : n + '|' + c.id;
     const arc = straight && D.layout.arcs && D.layout.arcs[k];
     const pts = arc ? (arc[0][0] === c.px && arc[0][1] === c.py ? arc.slice() : arc.slice().reverse()) : straight ? [[c.px, c.py], [o.px, o.py]] : typeof TALENTLIB !== 'undefined' ? TALENTLIB.path([c.px, c.py], [o.px, o.py], (bends || {})[k] || 'a') : [[c.px, c.py], [o.px, c.py], [o.px, o.py]];
-    lines.push({ a: c.id, b: n, pts });
+    // 工單54 T3：B 綠色電路板款的走線＝只走橫、直和 45 度（先直走、最後一段 45 度斜進去，轉角一個焊點）；弧線照舊
+    const x1 = c.px, y1 = c.py, x2 = o.px, y2 = o.py, dx = x2 - x1, dy = y2 - y1;
+    const pcb = arc ? pts : Math.abs(dx) > Math.abs(dy) ? [[x1, y1], [x2 - Math.sign(dx) * Math.abs(dy), y1], [x2, y2]] : [[x1, y1], [x1, y2 - Math.sign(dy) * Math.abs(dx)], [x2, y2]];
+    lines.push({ a: c.id, b: n, pts, pcb, rev: Math.hypot(x1, y1) > Math.hypot(x2, y2) }); // rev：a 在外圈（畫光點要從裡往外流，倒過來畫）
   }
   return { cells, byId, lines, maxR, routes: (D && D.routes) || [] };
 })();
-const TALENT_COLOR = { weap: '#d8c39a', fire: '#ff7a2e', ice: '#7fd8ff', poison: '#7dff5a', bolt: '#ffe94d', curse: '#c06bff', inner: '#cfc6e6', core: '#f3ead7', weak: '#ff8a9a', ctl: '#e8eef5', combo: '#ffffff' };
+const TALENT_COLOR = { weap: '#9aa8bc', fire: '#ff6a1a', ice: '#4fd8ff', poison: '#6aff3a', bolt: '#ffe81a', curse: '#b057ff', inner: '#ffffff', core: '#ffd34d', weak: '#ff2a4a', ctl: '#00f0b0', combo: '#ffffff' }; // 工單54 T2：跟 talentlib/talents.js 的 12 色同一套
 const TALENT_SECTOR_NAME = { weap: '武器改造', fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', inner: '內圈', core: '起點', weak: '削弱', ctl: '機率操控', combo: '組合' };
 
 /* ---------------- 點亮狀態（存在累積進度 META.talent） ---------------- */
@@ -176,7 +179,7 @@ const TAL_GATE_OF = (() => { const m = new Map(); for (const [ch, ids] of Object
 function talGate(id) { if (id === 'T000') return 0; const g = TAL_GATE_OF.get(id); if (g != null) return g; const c = TALENT_BOARD.byId.get(id); return c ? TAL_GATE.ring[c.ring] || 0 : 0; }
 function talGateCleared() { return Math.max(0, ...((typeof META !== 'undefined' && META && META.bossNew) || []).filter(c => c >= 1 && c <= CHAPTER_N)); }
 function gateLocked(id) { return !TAL_GATE.off && talGate(id) > talGateCleared() && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
-function gateText(id) { const g = talGate(id); return `打倒第 ${g} 章「${CHAPTERS[g].name}」才開放`; }
+function gateText(id) { const g = talGate(id); return `打倒第 ${g} 章「${bossFull(g)}」才開放`; }
 // 工單43：道具永久解鎖。META.unlocked 記點過的解鎖格給的道具（洗點也不會收回）；舊存檔點過的格子也算
 function itemUnlockIds(c) { return c ? Object.keys(c.def.eff).filter(k => k.startsWith('unlockItem_')).map(k => k.slice(11)) : []; }
 function metaUnlocked() {
@@ -461,7 +464,7 @@ const EFF_LABEL = {
   boltDmg: ['雷屬性傷害', 'pct'], boltProc: ['電弧機率', 'pct'], boltJump: ['電弧多跳', 'n', '隻'], strikeProc: ['落雷機率', 'pct'],
   curseDmg: ['詛咒屬性傷害', 'pct'], curseProc: ['詛咒機率', 'pct'], curseVuln: ['被詛咒的怪多受傷', 'pct'], curseTime: ['詛咒時間', 's'], mummyProc: ['小木乃伊機率', 'pct'], mummyCap: ['小木乃伊上限', 'n', '隻'],
   packRow: ['背包多開', 'n', '排'], reservePack: ['暫存區多開', 'n', '格'], weaponCap: ['武器上限', 'n', '把'], shopSlot: ['商店格數', 'n', '格'], lockN: ['商店鎖定次數', 'n', '次'],
-  tierLuck: ['高階出現機率', 'pct'], pickSlots: ['三選一選項', 'n', '個'], rerollUnlock: ['每波刷新', 'n', '次'], rerollMax: ['每波刷新', 'n', '次'], rerollCut: ['刷新費', 'ncut', '算力'], maxTierUp: ['合成上限', 'n', '階'],
+  tierLuck: ['高階出現機率', 'pct'], pickSlots: ['補丁選項', 'n', '個'], rerollUnlock: ['每波刷新', 'n', '次'], rerollMax: ['每波刷新', 'n', '次'], rerollCut: ['刷新費', 'ncut', '算力'], maxTierUp: ['合成上限', 'n', '階'],
   ctrlcCd: ['Ctrl+C 冷卻', 'cut'], ctrlzCd: ['Ctrl+Z 冷卻', 'cut'], bkspCd: ['Backspace 冷卻', 'cut'], qteTime: ['王招限時', 's'], qteBuffTime: ['破解加成時間', 's'], qteFailCut: ['王招失敗懲罰時間', 'pctCut'],
 };
 function effFmt(v, f, unit) {
@@ -502,7 +505,66 @@ function talSumHTML() {
   return h;
 }
 const TAL_RING = { k: 1.13, onW: 3.6, offW: 2.6, glowW: 9 }; // 工單52 D2：路線色外框（離格子多遠、點亮／沒亮多粗、發光多寬）
-function talCellColor(c) { return c.sector === 'combo' && c.combo ? TALENT_COLOR[c.combo[0]] : (TAL_ROUTE.get(c.route) || {}).color || TALENT_COLOR[c.sector]; }
+function talCellColor(c) {
+  if (c.sector === 'combo' && c.combo) return TALENT_COLOR[c.combo[0]];
+  const old = !talPcb() && window.TALENTLIB_STYLES && TALENTLIB_STYLES.glass.routeColors[c.route]; // 工單54 T5：舊款（glass）用舊的路線顏色
+  return old || (TAL_ROUTE.get(c.route) || {}).color || TALENT_COLOR[c.sector];
+}
+// 工單54：天賦盤款式（fxlib/game/talent.js P.style）：'pcbB' B 綠色舊電路板（現在）／'glass' 玻璃基板（工單28～53 那版，留著）
+function talPcb() { return talLook().style !== 'glass'; }
+function talLinePts(ln) { return talPcb() ? ln.pcb : ln.pts; }
+// 線的顏色＝往外那格的路線（外面那格是核心／基礎時，看裡面那格）
+function talLineCol(ln) {
+  if (ln.col && ln.colStyle === talPcb()) return ln.col;
+  const A = TALENT_BOARD.byId.get(ln.a), B = TALENT_BOARD.byId.get(ln.b);
+  const o = Math.hypot(A.px, A.py) > Math.hypot(B.px, B.py) ? A : B, i = o === A ? B : A;
+  const pick = (o.route === 'core' || o.route === 'hub') && i.route !== 'core' ? i : o;
+  ln.colStyle = talPcb(); ln.col = pick.route === 'core' ? talCellColor(TALENT_BOARD.byId.get('I01') || pick) : talCellColor(pick);
+  return ln.col;
+}
+// B 款底板：墨綠底＋暗線路（只走橫直 45 度）＋金色焊點；畫一張可以無縫重複的小圖，當 CSS 背景鋪
+let talPcbTile = { key: '', url: '' };
+function talPcbBgUrl() {
+  const P = talLook().pcb, key = `${P.bg}|${P.tr}|${P.via}|${P.traces}`;
+  if (talPcbTile.key === key) return talPcbTile.url;
+  const N = 384, cv = document.createElement('canvas'); cv.width = cv.height = N;
+  const g = cv.getContext('2d'); g.fillStyle = P.bg; g.fillRect(0, 0, N, N);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const paths = [];
+  for (let i = 0; i < P.traces; i++) {
+    let x = rnd() * N, y = rnd() * N; const pts = [[x, y]];
+    for (let k = 0; k < 3; k++) { const d = 14 + rnd() * 46, a = Math.floor(rnd() * 8) * Math.PI / 4; x += Math.round(Math.cos(a)) * d; y += Math.round(Math.sin(a)) * d; pts.push([x, y]); }
+    paths.push(pts);
+  }
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { // 畫九次（往四邊錯開一張），接縫才對得上
+    for (const pts of paths) {
+      g.strokeStyle = P.tr; g.lineWidth = 2.2; g.beginPath(); pts.forEach(([x, y], j) => j ? g.lineTo(x + ox, y + oy) : g.moveTo(x + ox, y + oy)); g.stroke();
+      const [ex, ey] = pts[3]; g.globalAlpha = 0.7; g.strokeStyle = P.via; g.lineWidth = 1.3; g.beginPath(); g.arc(ex + ox, ey + oy, 2.8, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+    }
+  }
+  talPcbTile = { key, url: cv.toDataURL('image/png') };
+  return talPcbTile.url;
+}
+// B 款走線：沒點亮＝暗、細；點亮＝路線色、淡淡的光暈（比參考頁暗：主角是格子不是線）＋光點沿線往外流；轉角金色焊點
+function talTracePcb(ctx, pts, on, col, now) {
+  const P = talLook().pcb, k = TV.k;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.globalAlpha = 0.55; ctx.strokeStyle = '#000'; ctx.lineWidth = (on ? P.onW : P.offW) * k + 3 * k; ctx.stroke();
+  if (on) { ctx.globalAlpha = P.glowA; ctx.strokeStyle = col; ctx.lineWidth = P.glowW * k; ctx.stroke(); }
+  ctx.globalAlpha = on ? 0.95 : P.off; ctx.strokeStyle = col; ctx.lineWidth = (on ? P.onW : P.offW) * k; ctx.stroke();
+  if (on) { // 光點往外流（線的點列是從裡往外排的）
+    ctx.save(); ctx.globalAlpha = P.flowA; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, 1.6 * k);
+    ctx.setLineDash([2.5 * k, P.flowGap * k]); ctx.lineDashOffset = -now * P.flowSpd * k; ctx.stroke(); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  for (let i = 1; i + 1 < pts.length; i++) { // 轉角焊點
+    const [x, y] = pts[i], r = P.pad * k * (on ? 1.2 : 1);
+    ctx.fillStyle = on ? col : P.via; ctx.globalAlpha = on ? 1 : 0.8; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    if (on) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(0.6, 0.8 * k); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+}
 function talRouteName(c) { return (TAL_ROUTE.get(c.route) || {}).name || TALENT_SECTOR_NAME[c.sector] || ''; }
 // 工單16（挑款 A）：黑底、晶片節點、直角青色電路線；還沒探索的地方用沙塵迷霧蓋住
 // 終極天賦在迷霧裡透出一圈發光的輪廓（看不到內容）；揭開後標「通關後解鎖」
@@ -636,7 +698,7 @@ function talPowerFx(ctx) {
   const c = TALENT_BOARD.byId.get(G.id), col = talCellColor(c), q = talPos(c), k = TV.k;
   const ln = G.from && talLineOf(G.from, G.id);
   if (ln && el < 0.6) {
-    let pts = ln.pts.map(talPt); if (ln.a !== G.from) pts = pts.reverse();
+    let pts = talLinePts(ln).map(talPt); if (ln.a !== G.from) pts = pts.reverse();
     let L = 0; for (let i = 0; i + 1 < pts.length; i++) L += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
     const d = Math.min(1, el / 0.45) * L, seed = Math.floor(performance.now() / 50);
     ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -693,8 +755,15 @@ function drawTalents() {
   const S = TV.S * TV.k, R = S * TAL_NODE;
   // 底板：A114 玻璃基板＋一層深藍（CSS 背景畫，這裡只跟著拖動、縮放挪位置）
   const gs = S * LK.bg.tile, o = talPos({ px: 0, py: 0 });
-  const bgk = `${gs.toFixed(2)}|${o.x.toFixed(1)}|${o.y.toFixed(1)}|${LK.bg.tint}|${LK.bg.tintA}`;
-  if (talCv.dataset.bg !== bgk) {
+  const pcbOn = talPcb(), pgs = S * (LK.pcb ? LK.pcb.tile : 9);
+  const bgk = pcbOn ? `pcb|${pgs.toFixed(2)}|${o.x.toFixed(1)}|${o.y.toFixed(1)}|${LK.pcb.bg}` : `${gs.toFixed(2)}|${o.x.toFixed(1)}|${o.y.toFixed(1)}|${LK.bg.tint}|${LK.bg.tintA}`;
+  if (pcbOn && talCv.dataset.bg !== bgk) { // 工單54 T1：B 綠色舊電路板
+    talCv.dataset.bg = bgk;
+    talCv.style.backgroundColor = LK.pcb.bg;
+    talCv.style.backgroundImage = `url(${talPcbBgUrl()})`;
+    talCv.style.backgroundSize = `${pgs}px ${pgs}px`; talCv.style.backgroundPosition = `${o.x}px ${o.y}px`;
+  }
+  if (!pcbOn && talCv.dataset.bg !== bgk) {
     talCv.dataset.bg = bgk;
     const t = LK.bg.tint.replace('#', ''), rgb = [0, 2, 4].map(i => parseInt(t.slice(i, i + 2), 16)).join(',');
     talCv.style.backgroundImage = `linear-gradient(rgba(${rgb},${LK.bg.tintA}), rgba(${rgb},${LK.bg.tintA})), url(img/${TAL_GLASS_ART}.webp?v=${typeof ART_V !== 'undefined' ? ART_V : ''})`;
@@ -706,7 +775,8 @@ function drawTalents() {
   for (const ln of TALENT_BOARD.lines) {
     if (!isSeen(ln.a) || !isSeen(ln.b)) continue;
     const both = isLit(ln.a) && isLit(ln.b) && ln.a !== hotId && ln.b !== hotId;
-    talTrace(ctx, ln.pts.map(talPt), both, 1);
+    if (pcbOn) { const q = ln.pcb.map(talPt); talTracePcb(ctx, ln.rev ? q.reverse() : q, both, talLineCol(ln), now); }
+    else talTrace(ctx, ln.pts.map(talPt), both, 1);
   }
   for (const c of TALENT_BOARD.cells) {
     if (!isSeen(c.id)) continue;
@@ -745,13 +815,15 @@ function drawTalents() {
     if (c.sector === 'combo' && c.combo) talHalfHex(ctx, p.x, p.y, r + 5 * TV.k, TALENT_COLOR[c.combo[0]], TALENT_COLOR[c.combo[1]], 2 * TV.k, on ? 1 : 0.6); // 工單28：組合格雙色框
     const im = talIcon(c.icon);
     if (im) {
-      ctx.globalAlpha = on ? 1 : reach ? 0.6 : 0.25;
+      const IC = pcbOn && LK.icon ? LK.icon : { fill: TAL_ICON_FILL, k: 1.28, offA: 0.25, reachA: 0.6, litBoost: 0 }; // 工單54 T4：B 款圖示放大、亮一點
+      ctx.globalAlpha = on ? 1 : reach ? IC.reachA : IC.offA;
       const cut = artImg(TAL_FRAME.art) && talIconCut(c.icon, im, !on); // 工單26：有舊框的圖示裁掉舊框、放大填滿新框內圈
-      if (cut) { const R2 = r * TAL_FRAME.innerK * TAL_ICON_FILL; ctx.drawImage(cut, p.x - R2, p.y - R2, R2 * 2, R2 * 2); }
-      else {
-        const src = on ? im : talGray(c.icon, im), is = r * 1.28;
-        const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is);
-      }
+      const drawIc = () => {
+        if (cut) { const R2 = r * TAL_FRAME.innerK * IC.fill; ctx.drawImage(cut, p.x - R2, p.y - R2, R2 * 2, R2 * 2); }
+        else { const src = on ? im : talGray(c.icon, im), is = r * IC.k; const iw = is * im.naturalWidth / im.naturalHeight; ctx.drawImage(src, p.x - iw / 2, p.y - is / 2, iw, is); }
+      };
+      drawIc();
+      if (on && IC.litBoost) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = IC.litBoost; drawIc(); ctx.restore(); } // 點亮的再疊一層，亮一點
       ctx.globalAlpha = 1;
     }
     if (talNextRun(c.id) && TV.k >= 0.55) { // 工單23：局中點的，下一局才生效（工單26：改成格子下緣一個小標籤，不超過格子寬，不疊到別格）
@@ -814,7 +886,7 @@ function talNoisePattern(ctx) {
 function talFogBuild() {
   const S = TV.S * TV.k, t = talState(), LK = talLook();
   const sk = talSandK(performance.now() / 1000);
-  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}|${sk == null ? '' : Math.floor(Math.min(1, sk) * 40)}|${LK.sand.a}|${LK.sand.dark}|${LK.sand.tileK}|${typeof artImg === 'function' && artImg('A115') ? 1 : 0}`;
+  const key = `${t.seen.length}|${t.lit.length}|${TV.k.toFixed(3)}|${TV.W}|${TV.H}|${sk == null ? '' : Math.floor(Math.min(1, sk) * 40)}|${LK.sand.a}|${LK.sand.dark}|${LK.sand.tileK}|${typeof artImg === 'function' && artImg('A115') ? 1 : 0}|${talPcb() ? 'pcb' : 'glass'}`;
   if (talFog.key === key && talFog.cv) return;
   talFog.key = key;
   const lim = TV.S * (TALENT_BOARD.maxR + 1.5) * TV.k, hw = lim + TV.W, hh = lim + TV.H; // 拖到最邊也蓋得到
@@ -826,7 +898,8 @@ function talFogBuild() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.globalCompositeOperation = 'source-over';
   g.clearRect(0, 0, cv.width, cv.height);
-  g.globalAlpha = LK.sand.a; g.fillStyle = talSandPattern(g, S * LK.sand.tileK * fk); g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1;
+  if (talPcb()) { g.globalAlpha = LK.pcb.fogA; g.fillStyle = LK.pcb.fog; g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1; } // 工單54：B 款蓋著的地方用暗墨綠（跟電路板同色系），不用黃沙
+  else { g.globalAlpha = LK.sand.a; g.fillStyle = talSandPattern(g, S * LK.sand.tileK * fk); g.fillRect(0, 0, cv.width, cv.height); g.globalAlpha = 1; }
   g.globalCompositeOperation = 'destination-out';
   const hole = S * 1.9 * fk; // 工單28：格子排得比較密，洞小一點（不要把旁邊蓋著的也挖開）
   const src = talSand && TALENT_BOARD.byId.get(talSand.from);
@@ -877,7 +950,7 @@ function drawTalFog(ctx0, now, dpr) {
   ctx.strokeStyle = LK.line.off; ctx.globalAlpha = CV.lineA; ctx.lineWidth = Math.max(1, 1.6 * TV.k);
   for (const ln of TALENT_BOARD.lines) {
     if (isSeen(ln.a) && isSeen(ln.b)) continue;
-    const pts = ln.pts.map(talPt);
+    const pts = talLinePts(ln).map(talPt);
     if (pts.every(p => p[0] < -20 || p[0] > W + 20) || pts.every(p => p[1] < -20 || p[1] > H + 20)) continue;
     ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]); ctx.stroke();
   }

@@ -1,7 +1,7 @@
-/* 《金字塔駭客》工單22：編譯系統、色邊、同頻（屬性系統改版）
-   - 數字、名字都在 js/balance.js：COMPILE（色邊機率、主屬性倍率、非色邊純傷害、名字）、SYNC（同頻分階）、FROST_SLOW
-   - 武器本身全部無屬性；點了天賦「編譯系統」後，商店刷出的武器有機率在外框帶一段「色邊」
-   - 屬性遺物貼在同色的色邊上＝主屬性（全額、出特效）；其他貼在旁邊的屬性遺物只加純傷害（工單23，副屬性拿掉）
+/* 《金字塔駭客》工單22：編譯系統、編譯邊、同頻（屬性系統改版）
+   - 數字、名字都在 js/balance.js：COMPILE（編譯邊機率、主屬性倍率、非編譯邊純傷害、名字）、SYNC（同頻分階）、FROST_SLOW
+   - 武器本身全部無屬性；點了天賦「編譯系統」後，商店刷出的武器有機率在外框帶一段「編譯邊」
+   - 屬性遺物貼在同色的編譯邊上＝主屬性（全額、出特效）；其他貼在旁邊的屬性遺物只加純傷害（工單23，副屬性拿掉）
    - 同頻：主屬性一樣的武器，所佔格數加起來分階加傷
    放在 talent.js 後面、game.js 前面載入 */
 'use strict';
@@ -9,7 +9,7 @@
 const EDGE_DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // 上、右、下、左（順時針轉一次＝方向 +1）
 function compileOn() { return tal('compile') > 0; }
 
-/* ---------------- 色邊：資料 ---------------- */
+/* ---------------- 編譯邊：資料 ---------------- */
 // 一件道具（沒轉的形狀）所有朝外的邊：{ cell: 第幾格（ITEMS[id].cells 的順序）, dir }
 function outerEdges(id) {
   const cells = ITEMS[id].cells, set = new Set(cells.map(p => p.join(',')));
@@ -17,10 +17,10 @@ function outerEdges(id) {
   cells.forEach(([x, y], i) => EDGE_DIRS.forEach(([dx, dy], dir) => { if (!set.has(`${x + dx},${y + dy}`)) out.push({ cell: i, dir }); }));
   return out;
 }
-// 五色的機率權重：基本一樣，「X色編譯加速」×2.5；被 CTL 封鎖的屬性不出（那色遺物不會出現，色邊沒用）
+// 五色的機率權重：基本一樣，「X色編譯加速」×2.5；被 CTL 封鎖的屬性不出（那色遺物不會出現，編譯邊沒用）
 function edgeColorW(el) { return tal(`banElem_${el}`) ? 0 : (COMPILE.colorW[el] || 0) * (tal(`edgeBias_${el}`) || 1); }
 function edgeChance(el) { const tot = ELEM_KEYS.reduce((a, k) => a + edgeColorW(k), 0); return tot ? COMPILE.chance * edgeColorW(el) / tot : 0; }
-// 商店刷出武器時抽色邊（沒點編譯系統就沒有）
+// 商店刷出武器時抽編譯邊（沒點編譯系統就沒有）
 function rollEdge(id) {
   if (ITEMS[id].kind !== 'atk' || !compileOn() || Math.random() >= COMPILE.chance) return null;
   const ws = ELEM_KEYS.map(edgeColorW), tot = ws.reduce((a, b) => a + b, 0);
@@ -28,20 +28,20 @@ function rollEdge(id) {
   let r = Math.random() * tot, el = ELEM_KEYS[ELEM_KEYS.length - 1];
   for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r < 0) { el = ELEM_KEYS[i]; break; } }
   const es = outerEdges(id), e = es[Math.floor(Math.random() * es.length)];
-  return { cell: e.cell, dir: e.dir, el: ITEMS[id].born || el }; // 工單33：天生屬性的武器，色邊一定是自己的顏色（只能加強、不能改）
+  return { cell: e.cell, dir: e.dir, el: ITEMS[id].born || el }; // 工單33：天生屬性的武器，編譯邊一定是自己的顏色（只能加強、不能改）
 }
-// 存檔讀回來：檢查色邊合不合法（不合法就當沒有）
+// 存檔讀回來：檢查編譯邊合不合法（不合法就當沒有）
 function cleanEdge(id, e) {
   if (!e || !ITEMS[id] || ITEMS[id].kind !== 'atk' || !ELEMS[e.el]) return null;
   return outerEdges(id).some(o => o.cell === e.cell && o.dir === e.dir) ? { cell: e.cell, dir: e.dir, el: ITEMS[id].born || e.el } : null;
 }
-// 合成：留下來的那件（被疊上去的）有色邊就用它的；沒有才用另一件的
+// 合成：留下來的那件（被疊上去的）有編譯邊就用它的；沒有才用另一件的
 function mergeEdge(keep, other) { if (keep && !keep.edge && other && other.edge) keep.edge = Object.assign({}, other.edge, ITEMS[keep.id].born ? { el: ITEMS[keep.id].born } : {}); }
 // 工單33：天生屬性的強度＝同屬性、同階的屬性遺物 ×BORN.mul（balance.js）
 const ELEM_RELIC = {};
 for (const k of Object.keys(ITEMS)) if (ITEMS[k].buff === 'elem') ELEM_RELIC[ITEMS[k].elemOf] = k;
 function bornVal(el, tier) { const r = ITEMS[ELEM_RELIC[el]]; return r ? r.val[Math.max(0, Math.min(r.val.length, tier) - 1)] * BORN.mul : 0; }
-// 色邊轉向後在道具裡的位置（相對道具左上角）和朝向（跟 rotCells 同一個轉法）
+// 編譯邊轉向後在道具裡的位置（相對道具左上角）和朝向（跟 rotCells 同一個轉法）
 function edgeLocal(it) {
   const e = it.edge;
   if (!e) return null;
@@ -52,7 +52,7 @@ function edgeLocal(it) {
   const [x, y] = c[e.cell];
   return { x: x - mx, y: y - my, dir: (e.dir + rot) % 4, el: e.el };
 }
-// 遺物 b 有沒有貼在武器 w 的色邊上（色邊外面那一格是 b 的）
+// 遺物 b 有沒有貼在武器 w 的編譯邊上（編譯邊外面那一格是 b 的）
 function onEdge(w, b) {
   const L = edgeLocal(w);
   if (!L) return false;
@@ -61,10 +61,10 @@ function onEdge(w, b) {
 }
 
 /* ---------------- 主屬性（工單23 定案） ---------------- */
-// 一把武器只有一個主屬性：同色屬性遺物貼在它的色邊上、色邊亮起來才算（全額，出特效、算同頻／弱點抗性、吃屬性天賦）
-// 其他貼在旁邊的屬性遺物（不在色邊上、或顏色不對）：只加純傷害 COMPILE.flatDmg（沒有特效）
-// 工單33：天生屬性的武器主屬性就是它（不用色邊）；同色編譯（遺物貼在它的色邊上）＝加強，數字跟一般編譯一樣；
-//   別的屬性貼在它的色邊上＝加不上去（blocked，畫面提示「這把是〇屬性，只能加強」），只算純傷害
+// 一把武器只有一個主屬性：同色屬性遺物貼在它的編譯邊上、編譯邊亮起來才算（全額，出特效、算同頻／弱點抗性、吃屬性天賦）
+// 其他貼在旁邊的屬性遺物（不在編譯邊上、或顏色不對）：只加純傷害 COMPILE.flatDmg（沒有特效）
+// 工單33：天生屬性的武器主屬性就是它（不用編譯邊）；同色編譯（遺物貼在它的編譯邊上）＝加強，數字跟一般編譯一樣；
+//   別的屬性貼在它的編譯邊上＝加不上去（blocked，畫面提示「這把是〇屬性，只能加強」），只算純傷害
 function weaponElems(w, lk) {
   const born = ITEMS[w.id].born || null;
   const out = { elem: {}, relicElem: {}, prim: born, born, edgeLit: false, flat: 0, flatN: 0, blocked: null };
@@ -113,7 +113,7 @@ function syncMul(prim) {
   return t ? 1 + syncRates()[t - 1] : 1;
 }
 
-/* ---------------- 監看：色邊亮起來、同頻升階 ---------------- */
+/* ---------------- 監看：編譯邊亮起來、同頻升階 ---------------- */
 function compileWatch(dt) {
   if (!G) return;
   const info = syncInfo(), lit = new Set(Object.keys(info.lit).map(Number));
@@ -126,7 +126,7 @@ function compileWatch(dt) {
     }
   }
   G.edgeLitSet = lit;
-  // 工單33：別的屬性貼到天生屬性武器的色邊上：加不上去，提示一次
+  // 工單33：別的屬性貼到天生屬性武器的編譯邊上：加不上去，提示一次
   const bk = new Set();
   for (const [uid, el] of Object.entries(info.blocked || {})) {
     const k = `${uid}:${el}`; bk.add(k);
@@ -146,12 +146,12 @@ function compileWatch(dt) {
   if (G.syncPops) { for (const p of G.syncPops) p.t -= dt; G.syncPops = G.syncPops.filter(p => p.t > 0); }
 }
 
-/* ---------------- 畫：色邊 ---------------- */
-// drawItem 會叫：道具有色邊就在外框那一段畫一條。暗＝沒貼對色（只是裝飾）；亮＝主屬性
+/* ---------------- 畫：編譯邊 ---------------- */
+// drawItem 會叫：道具有編譯邊就在外框那一段畫一條。暗＝沒貼對色（只是裝飾）；亮＝主屬性
 function drawEdgeSeg(ctx, it, x, y, u, lit) {
   const L = edgeLocal(it);
   if (!L) return;
-  // 工單24：色邊＝一格的一整邊（角到角，約 92% 長），平滑實線約 5px，外面一圈同色光（照調整台）
+  // 工單24：編譯邊＝一格的一整邊（角到角，約 92% 長），平滑實線約 5px，外面一圈同色光（照調整台）
   const col = ELEMS[L.el].color, lw = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeW : 5, ins = Math.max(2.5, u * 0.05), e0 = u * 0.04, e1 = u * 0.96;
   const cx = x + L.x * u, cy = y + L.y * u;
   const seg = [
@@ -167,7 +167,7 @@ function drawEdgeSeg(ctx, it, x, y, u, lit) {
   else { ctx.globalAlpha *= 0.55; ctx.stroke(); } // 沒貼同色遺物：一樣的線，暗一點、不發光（工單22 規則：只是裝飾）
   ctx.restore();
 }
-// 背包上：色邊第一次亮起來的小火花（整局第一次更大、多一圈光、跳「主屬性！」）
+// 背包上：編譯邊第一次亮起來的小火花（整局第一次更大、多一圈光、跳「主屬性！」）
 function drawEdgeFx(c, gx, gy, cell) {
   for (const f of G.edgeFx || []) {
     const it = G.items.find(i => i.uid === f.uid);
@@ -227,7 +227,7 @@ function renderSync() {
   let h = `<button class="sync-head" type="button">${nm.sync}${syncOpen ? ' ▴' : ''}</button>`;
   if (!syncOpen) h += (act.length ? act : []).map(chip).join('') || '<div class="sync-none">—</div>';
   else {
-    h += `<div class="sync-panel"><div class="sync-say">${nm.main}一樣的武器，格數加起來（1 格武器算 1、4 格算 4；沒亮色邊的不算）。${SYNC.tiers.join('／')} 格進 1／2／3 階</div>`;
+    h += `<div class="sync-panel"><div class="sync-say">${nm.main}一樣的武器，格數加起來（1 格武器算 1、4 格算 4；沒亮編譯邊的不算）。${SYNC.tiers.join('／')} 格進 1／2／3 階</div>`;
     h += rows.map(r => {
       const pips = SYNC.tiers.map((_, i) => `<i class="${i < r.t ? 'on' : ''}"></i>`).join('');
       const now = r.t ? `現在 +${Math.round(r.cur * 100)}%` : '還沒有';

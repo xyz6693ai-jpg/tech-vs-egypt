@@ -65,7 +65,7 @@ const CHEAT_LABEL = {
   'SHOP_TIER07.t4.from': '4 階從第幾波', 'SHOP_TIER07.t4.cap': '4 階上限', 'SHOP_TIER07.t4.noLuck': '4 階沒點 LUCK 時 ×', 'SHOP_TIER07.t5.from': '5 階從第幾波', 'SHOP_TIER07.t5.cap': '5 階上限',
   'SELL_REFUND.base': '賣出回收：開局', 'SELL_REFUND.max': '賣出回收：最多', 'HELL.startGold': '冥界開局算力',
   'HOTKEYS.c.cd': 'Ctrl+C 冷卻秒', 'HOTKEYS.c.min': 'Ctrl+C 冷卻最少幾秒', 'HOTKEYS.z.cd': 'Ctrl+Z 冷卻秒', 'HOTKEYS.z.back': 'Ctrl+Z 倒回幾秒', 'HOTKEYS.b.cd': 'Backspace 冷卻秒', 'HOTKEYS.b.back': 'Backspace 拉回幾秒的路',
-  'COMPILE.chance': '色邊：武器帶色邊機率', 'COMPILE.boostMul': '色邊：編譯加速 ×', 'COMPILE.mainMul': '主屬性倍率', 'COMPILE.flatDmg.0': '非色邊屬性遺物傷害 1 階 +', 'COMPILE.flatDmg.1': '非色邊 2 階 +', 'COMPILE.flatDmg.2': '非色邊 3 階 +', 'COMPILE.flatDmg.3': '非色邊 4 階 +', 'COMPILE.flatDmg.4': '非色邊 5 階 +',
+  'COMPILE.chance': '編譯邊：武器帶編譯邊機率', 'COMPILE.boostMul': '編譯邊：編譯加速 ×', 'COMPILE.mainMul': '主屬性倍率', 'COMPILE.flatDmg.0': '非編譯邊屬性遺物傷害 1 階 +', 'COMPILE.flatDmg.1': '非編譯邊 2 階 +', 'COMPILE.flatDmg.2': '非編譯邊 3 階 +', 'COMPILE.flatDmg.3': '非編譯邊 4 階 +', 'COMPILE.flatDmg.4': '非編譯邊 5 階 +',
   'SYNC.tiers.0': '同頻 1 階格數', 'SYNC.tiers.1': '同頻 2 階格數', 'SYNC.tiers.2': '同頻 3 階格數', 'SYNC.main.0': '同頻 1 階主線 +', 'SYNC.main.1': '同頻 2 階主線 +', 'SYNC.main.2': '同頻 3 階主線 +', 'SYNC.hell.0': '同頻 1 階冥界 +', 'SYNC.hell.1': '同頻 2 階冥界 +', 'SYNC.hell.2': '同頻 3 階冥界 +',
   'BORN.mul': '天生屬性強度（×同階屬性遺物）', 'FROST_SLOW.pct': '冷凍砲減速 %', 'FROST_SLOW.time': '冷凍砲減速秒數',
   'TALENT_RULES.litStart': '天賦點亮上限：開局', 'TALENT_RULES.litPerBoss': '每首殺一王 +', 'TALENT_RULES.litMax': '天賦點亮上限：最多',

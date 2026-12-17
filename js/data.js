@@ -13,7 +13,7 @@ function tierVals(base, mult = TIER_MULT) {
 // kind: 'atk' 攻擊（科技武器，青色外框）／ 'buf' 加強（被駭的古埃及遺物，金色外框）
 // shape: 形狀（X 是一格），價錢是一階的價錢
 // range: 'melee' 近戰／ 'ranged' 遠程（工單33：不再管距離，整個戰場都打得到；只給怪的技能看，例如俯衝減近戰傷害）；area: 'single' 單體／ 'area' 範圍
-// 工單33：born＝天生屬性（迫擊砲火、冷凍砲冰、特斯拉雷、蜂群毒、聲波塔詛咒），換屬性只改這一個字；沒寫的 5 把沒屬性，靠編譯（色邊）加
+// 工單33：born＝天生屬性（迫擊砲火、冷凍砲冰、特斯拉雷、蜂群毒、聲波塔詛咒），換屬性只改這一個字；沒寫的 5 把沒屬性，靠編譯（編譯邊）加
 //   born 也是商店機率用的「系」（CTL 專精池看它）；工單22 的 fam 拿掉
 // from: 第幾波開始會在商店出現（新道具第 6 波後慢慢變多）
 const ITEMS = {
@@ -107,23 +107,23 @@ const ITEMS = {
   // ---- 工單05 屬性遺物：貼在哪台武器旁邊，那台就帶上這個屬性，屬性越疊越強 ----
   ra: {
     kind: 'buf', name: '拉神之焰', short: '拉神', buff: 'elem', shape: ['X'], price: 6, color: '#c2410c', elemOf: 'fire', from: 6,
-    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在紅色色邊上：武器帶火，打到的怪燒 3 秒；貼在別的地方只加傷害',
+    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在武器的火編譯邊上：武器帶火，打到的怪燒 3 秒（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   khonsu: {
     kind: 'buf', name: '孔蘇冰鏡', short: '孔蘇', buff: 'elem', shape: ['X'], price: 6, color: '#1e7fa8', elemOf: 'ice', from: 6,
-    val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '貼在藍色色邊上：武器帶冰，怪變慢、有機會冰凍；貼在別的地方只加傷害',
+    val: [0.15, 0.35, 0.75, 1.6, 3.5], note: '貼在武器的冰編譯邊上：武器帶冰，怪變慢、有機會冰凍（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   cobra: {
     kind: 'buf', name: '眼鏡蛇冠', short: '眼鏡蛇', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#3f8a1f', elemOf: 'poison', from: 6,
-    val: [0.06, 0.14, 0.3, 0.66, 1.45], note: '貼在綠色色邊上：武器帶毒，一層一層疊上去；貼在別的地方只加傷害',
+    val: [0.06, 0.14, 0.3, 0.66, 1.45], note: '貼在武器的毒編譯邊上：武器帶毒，一層一層疊上去（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   set: {
     kind: 'buf', name: '賽特雷杖', short: '賽特', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#a88a00', elemOf: 'bolt', from: 6,
-    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在黃色色邊上：武器帶雷，電跳到旁邊幾隻；貼在別的地方只加傷害',
+    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在武器的雷編譯邊上：武器帶雷，電跳到旁邊幾隻（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   curse: {
     kind: 'buf', name: '法老詛咒', short: '詛咒', buff: 'elem', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
-    val: [0.14, 0.34, 0.72, 1.45, 2.90], note: '貼在紫色色邊上：武器帶詛咒，怪受到的傷害變多；貼在別的地方只加傷害', // 平衡單05
+    val: [0.14, 0.34, 0.72, 1.45, 2.90], note: '貼在武器的詛咒編譯邊上：武器帶詛咒，怪受到的傷害變多（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害', // 平衡單05
   },
 };
 // 形狀 → 格子；順便算出寬高（沒轉的時候）
@@ -175,7 +175,7 @@ const ELEMS = {
 const ELEM_KEYS = Object.keys(ELEMS);
 
 /* ---- 工單39：屬性字上色（決定總表 12/16）----
-   遊戲裡寫到「火、冰、毒、雷、詛咒」的字，一律用那個屬性的顏色（ELEMS 的 color，跟色邊、攻擊特效同一組）。
+   遊戲裡寫到「火、冰、毒、雷、詛咒」的字，一律用那個屬性的顏色（ELEMS 的 color，跟編譯邊、攻擊特效同一組）。
    共用方法，新文字不用另外寫：
    - 網頁上的字：elemAutoColor(根元素) 會一直看著那一塊，有新字出現就自動上色（遊戲一開就看著整個畫面）
    - 畫布上的字：elemFillText(c, 字, x, y, 原本顏色) 代替 fillText（王招框、戰場上跳的字都改用這個）
@@ -333,7 +333,7 @@ const NEW_MON_LIKE = { m_jackal: 'jackal', m_scarab: 'scarab', m_mummy: 'mummy',
   A135: 'scarab', A136: 'jackal', A137: 'mummy', A138: 'mummy', A139: 'scarab', A140: 'mummy', A141: 'mummy', A142: 'jackal', A143: 'jackal', A167: 'jackal', A168: 'jackal' }; // 工單49
 for (let c = 1; c <= 12; c++) {
   const C = CHAPTERS[c];
-  MONSTERS[`boss${c}`] = { name: `${C.name}（首領）`, short: '首領', hp: MB.boss.hp, spd: MB.boss.spd, atk: C.bossAtk, hit: MB.boss.hit, gold: MB.boss.gold, size: 34, color: '#1c1a24', boss: true, ch: c };
+  MONSTERS[`boss${c}`] = { name: `${bossFull(c)}（首領）`, short: '首領', hp: MB.boss.hp, spd: MB.boss.spd, atk: C.bossAtk, hit: MB.boss.hit, gold: MB.boss.gold, size: 34, color: '#1c1a24', boss: true, ch: c };
   if (C.newMon) {
     const like = MONSTERS[NEW_MON_LIKE[C.newArt]];
     // 新怪的算力、晶片表上沒寫：先照胡狼、木乃伊（1 算力、1 晶片），問總控

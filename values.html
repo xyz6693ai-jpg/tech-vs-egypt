@@ -126,7 +126,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     ['暫存區（2 排 × 7 格、照形狀擺；開幾直排＝天賦 reservePack 格數 ÷ 2，I09 開左邊 2×2，工單41）', `${RESERVE.rows}×${RESERVE.cols} 格`, 'RESERVE'],
     ['武器上限（開局／最多）', `${FORMULA.weaponCap}／${Math.min(FORMULA.weaponCapMax, FORMULA.weaponCap + kc['武器上限格'].length)}`, 'FORMULA.weaponCap＋WCAP 格數（上限 weaponCapMax）'],
     ['商店鎖定次數（開局／最多）', `${SHOP_LOCK.start}／${SHOP_LOCK.max}`, 'SHOP_LOCK'],
-    ['三選一獎勵種類', Object.keys(REWARDS).length, 'js/data.js → REWARDS'],
+    ['補丁獎勵種類', Object.keys(REWARDS).length, 'js/data.js → REWARDS'],
     ['屬性特別選項', Object.keys(ELEM_PICKS).length, 'js/data.js → ELEM_PICKS'],
     ['屬性', ELEM_KEYS.length, 'js/data.js → ELEMS'],
     ['七日登入天數（晶片天＋大獎）', `${LOGIN_CHIPS.length}＋1`, 'LOGIN_CHIPS、LOGIN_DAY7'],
@@ -190,19 +190,19 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     sec('遺物（加強類）', 'js/data.js → ITEMS、itemPrice()', ['名稱', '屬性', '佔幾格', '加什麼', ...tierCols.map(c => `價錢${c}`), '哪格天賦解鎖（工單43）'], BUF_IDS.map(id => { const d = ITEMS[id]; return [d.name, EN[itemElem(d)], shapeCells(d.shape).length, d.buff, ...tiers.map(t => itemPrice(id, t)), unlockBy(id)]; }), { num: [2, 4, 5, 6, 7, 8] }),
     sec('安卡吸血（工單47）', 'js/balance.js → ANKH_LEECH；js/game.js → ankhLeech()；回血小十字 fxlib/general/heal.js', ['項目', '值'], [['怎麼回', '安卡旁邊連著的武器，打出的傷害 × 吸血比例＝主角回血（燒、毒、電跳等這把武器造成的傷害都算）；連越多把、武器越強回越多'], ...ANKH_LEECH.pct.map((v, i) => [`${i + 1} 階吸多少`, pct(v)]), ['每秒最多回', `最大血量的 ${pct(ANKH_LEECH.capPerSec)}（開局 20 血＝每秒 ${Math.round(ECON.startLife * ANKH_LEECH.capPerSec * 100) / 100}；跟天賦「殺一隻回血」分開算）`], ['跳字', `每 ${ANKH_LEECH.show} 秒把回的血加起來跳一次（青色 +數字＋小十字，工單48 從金色改青色）`], ['以前（工單47 之前）', '旁邊武器每殺一隻回 0.25／0.6／1.3／2.8／6 血']]),
     sec('道具的規則數字', 'js/data.js → TIER_MULT、TIER_MAX、CRIT_MULT；balance.js → FORMULA、TIER_PRICE、SELL_REFUND', ['項目', '值'], [['每升一階數值 ×', TIER_MULT], ['最高階', TIER_MAX], ['暴擊傷害倍數', CRIT_MULT], ['階級價錢倍數 1～5 階（平衡單07）', TIER_PRICE.join('／')], ['賣出回收（工單43：SELL 格改成備用背包，賣價固定）', pct(SELL_REFUND.base)], ['商店機率（工單43）', '已解鎖的道具同機率；還沒解鎖的權重 0、機率面板不列'], ['價錢倍數', FORMULA.priceMul], ['攻擊距離（工單33 拿掉）', '沒有：所有武器整個戰場都打得到'], ['天生屬性強度（BORN.mul，×同屬性同階遺物）', BORN.mul]], { num: [1] }),
-    sec('編譯系統、色邊（工單22；工單23 照平衡單11 定案）', 'js/balance.js → COMPILE、FROST_SLOW；天賦 CMP1、ICE03／POI03／CUR03／FIR03／BLT03', ['項目', '值'], [
+    sec('編譯系統、編譯邊（工單22；工單23 照平衡單11 定案）', 'js/balance.js → COMPILE、FROST_SLOW；天賦 CMP1、ICE03／POI03／CUR03／FIR03／BLT03', ['項目', '值'], [
       ['解鎖', `天賦「${COMPILE.names.talent}」（CMP1，第 2 圈，40 晶片）；沒點：武器沒有${COMPILE.names.edge}。屬性遺物要點天賦解鎖才進商店（工單43）`],
       [`武器帶${COMPILE.names.edge}機率`, `${pct(COMPILE.chance)}（商店刷出武器時抽；一把最多一段，在隨機一個朝外的邊）`],
       ['五色權重', ELEM_KEYS.map(e => `${COMPILE.names.color[e]} ${COMPILE.colorW[e]}`).join('、') + '（被 CTL 封鎖的屬性不出）'],
       ...ELEM_KEYS.map(e => [`「${COMPILE.names.boost[e]}」`, `${COMPILE.names.color[e]}色權重 ×${COMPILE.boostMul}（只點一色：那色佔 ${pct(COMPILE.boostMul / (COMPILE.boostMul + 4))}）`]),
       [COMPILE.names.main, `同色屬性遺物貼在${COMPILE.names.edge}上、${COMPILE.names.edge}亮：效果 ×${COMPILE.mainMul}（全額）；只有${COMPILE.names.main}出特效、吃屬性天賦、弱點／抗性、${COMPILE.names.sync}。一把武器只有一個${COMPILE.names.main}`],
-      ['沒貼在色邊上的屬性遺物', `只加純傷害（沒有特效）：1～5 階 ${COMPILE.flatDmg.map(v => `+${pct(v)}`).join('／')}（太陽圓盤的一半）`],
+      ['沒貼在編譯邊上的屬性遺物', `只加純傷害（沒有特效）：1～5 階 ${COMPILE.flatDmg.map(v => `+${pct(v)}`).join('／')}（太陽圓盤的一半）`],
       ['合成', `留下來的那件（被疊上去的）有${COMPILE.names.edge}就用它的；沒有才拿另一件的`],
       ['機械狗', '沒有火了；撲咬讓怪停一下照舊'],
       ['冷凍砲', `沒有冰了；打到的怪變慢 ${pct(FROST_SLOW.pct)}、${FROST_SLOW.time} 秒（不算冰屬性，不吃冰天賦；跟冰的寒霜取比較慢的）`],
     ]),
     sec('同頻（工單22 取代共鳴；工單23 照平衡單11 定案）', 'js/balance.js → SYNC', ['階', '要幾格', '主線 +', '冥界 +'], SYNC.tiers.map((n, i) => [`${i + 1} 階`, n, pct(SYNC.main[i]), pct(SYNC.hell[i])]), { num: [1] }),
-    sec('同頻怎麼算', '', ['項目', '值'], [['格數', `${COMPILE.names.main}一樣的武器，所佔格數加起來（1 格武器算 1、4 格算 4）；沒亮色邊的武器不算；暫放區不算`], ['加在哪', '那幾把武器的傷害'], ['舊的共鳴', '拿掉（RESONANCE 留在 balance.js 但不用了）']]),
+    sec('同頻怎麼算', '', ['項目', '值'], [['格數', `${COMPILE.names.main}一樣的武器，所佔格數加起來（1 格武器算 1、4 格算 4）；沒亮編譯邊的武器不算；暫放區不算`], ['加在哪', '那幾把武器的傷害'], ['舊的共鳴', '拿掉（RESONANCE 留在 balance.js 但不用了）']]),
     sec('聖甲蟲（多拿算力）', 'js/balance.js → BEETLE_GOLD', ['階', '每殺一隻多拿'], BEETLE_GOLD.map((v, i) => [`${i + 1} 階`, v]), { num: [1] }),
   ]);
 
@@ -210,9 +210,9 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   const resTxt = r => Object.entries(r || {}).map(([e, v]) => `${EN[e]}${pct(v)}`).join('、') || '—';
   page('怪物和王', [
     sec('一般怪（第 1 波的底數，之後照波數成長）', 'js/data.js → MONSTERS；balance.js → FORMULA.monBase、NEW_MON', ['名稱', '血', '攻擊', '幾秒打一次', '走速', '算力', '晶片', '護甲', '弱點', '抗性', '技能'], [...normal, ...summons].map(k => { const m = MONSTERS[k]; return [m.name + (m.summon ? '（召喚）' : ''), m.hp, m.atk, m.hit, m.spd, m.gold, m.shard, m.armor ? pct(m.armor) : '—', m.weak ? EN[m.weak] : '看章節', m.nmon ? resTxt(m.resist) : '看章節', m.say || '—']; }), { num: [1, 2, 3, 4, 5, 6], wrap: [10] }),
-    sec('王（每章一隻）', 'js/balance.js → CHAPTERS、FORMULA.bossFirst、BOSS_SKILL', ['章', '王', '場景', '弱點', '抗性', '攻擊', '首次血量 ×', '招式'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, C = CHAPTERS[c]; return [c, C.name, C.scene, EN[C.weak], resTxt(C.resist), C.bossAtk, FORMULA.bossFirst[c], BOSS_SKILL[c] ? BOSS_SKILL[c].skill : '普通攻擊']; }), { num: [0, 5, 6] }),
+    sec('王（每章一隻）', 'js/balance.js → CHAPTERS、FORMULA.bossFirst、BOSS_SKILL', ['章', '王', '場景', '弱點', '抗性', '攻擊', '首次血量 ×', '招式'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, C = CHAPTERS[c]; return [c, bossFull(c), C.scene, EN[C.weak], resTxt(C.resist), C.bossAtk, FORMULA.bossFirst[c], BOSS_SKILL[c] ? BOSS_SKILL[c].skill : '普通攻擊']; }), { num: [0, 5, 6] }),
     sec('王技能（工單20，決定總表＋平衡單09）', 'js/balance.js → BOSS_SKILL', ['章', '招式', '每幾秒', '蓄力幾秒', '說明', '預兆', '預告台詞', '開場白', '其他數字'], Object.entries(BOSS_SKILL).map(([c, S]) => [c, S.skill, Array.isArray(S.every) ? S.every.join('→') : S.every || (S.p2 && S.p2.every) || (S.format && `第三段 ${S.format.every}`) || '血一半時', S.charge || (S.p2 && S.p2.charge) || (S.format && S.format.charge) || '—', S.say, S.omen, S.tease, S.open, JSON.stringify(Object.fromEntries(Object.entries(S).filter(([k]) => !['skill', 'kind', 'say', 'omen', 'tease', 'open', 'every', 'charge'].includes(k))))]), { num: [0], wrap: [4, 5, 8] }),
-    sec('王招（工單36～38，王招定案規格；做進遊戲的王不再放上面的舊招式）', 'js/balance.js → BOSS_QTE（每隻一筆）、BOSS_QTE_RULE（共用）', ['章', '王', '招名', '操作', '限時（秒）', '懲罰', '規則', '提示', '其他數字'], Object.entries(BOSS_QTE).map(([c, Q]) => [c, CHAPTERS[c].name, Q.name, Q.op, Q.limit, Q.fail, Q.rule, Q.say, JSON.stringify(Object.fromEntries(Object.entries(Q).filter(([k]) => !['name', 'op', 'limit', 'say', 'fail', 'rule'].includes(k))))]), { num: [0, 4], wrap: [5, 6, 7, 8] }),
+    sec('王招（工單36～38，王招定案規格；做進遊戲的王不再放上面的舊招式）', 'js/balance.js → BOSS_QTE（每隻一筆）、BOSS_QTE_RULE（共用）', ['章', '王', '招名', '操作', '限時（秒）', '懲罰', '規則', '提示', '其他數字'], Object.entries(BOSS_QTE).map(([c, Q]) => [c, bossFull(c), Q.name, Q.op, Q.limit, Q.fail, Q.rule, Q.say, JSON.stringify(Object.fromEntries(Object.entries(Q).filter(([k]) => !['name', 'op', 'limit', 'say', 'fail', 'rule'].includes(k))))]), { num: [0, 4], wrap: [5, 6, 7, 8] }),
     sec('王招共用規則（工單36）', 'js/balance.js → BOSS_QTE_RULE', ['項目', '數字', '說明'], [
       ['hpAt', BOSS_QTE_RULE.hpAt.map(v => v * 100 + '%').join('／'), '王血掉到這幾個比例一定放一招'],
       ['gap', BOSS_QTE_RULE.gap.join('～') + ' 秒', '中間隨機再放一招（從上一招結束算）'],
@@ -252,7 +252,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
     sec('商店每格出幾階（沒點天賦）', 'js/data.js → tierOdds()；balance.js → SHOP_TIER07（平衡單07）', ['波', ...tierCols], ws.map(w => [w, ...tierOdds(w).map(pct)]), { num: [0, 1, 2, 3, 4, 5] }),
     sec('商店每格出幾階（LUCK 四格全點）', 'js/data.js → tierOdds(w, 1)；天賦 LUCK1～4 tierLuck', ['波', ...tierCols], ws.map(w => [w, ...tierOdds(w, 1).map(pct)]), { num: [0, 1, 2, 3, 4, 5] }),
     sec('商店每格是哪一件（第 1／10／30 波）', 'js/data.js → itemOdds()', ['道具', '第1波', '第10波', '第30波'], IDS.map(id => [ITEMS[id].name, ...[1, 10, 30].map(w => pct(itemOdds(id, w)))]), { num: [1, 2, 3] }),
-    sec('三選一', 'js/data.js → ELEM_PICK_CHANCE、ELEM_PICK_HAVE、pickAfter()', ['項目', '值'], [['換成屬性特別選項的機率', pct(ELEM_PICK_CHANCE)], ['背包有這屬性時被抽到 ×', ELEM_PICK_HAVE], ['哪幾波打完有三選一（1～30 波）', Array.from({ length: 30 }, (_, i) => i + 1).filter(w => pickAfter(w)).join('、')]]),
+    sec('補丁（原三選一）', 'js/data.js → ELEM_PICK_CHANCE、ELEM_PICK_HAVE、pickAfter()', ['項目', '值'], [['換成屬性特別選項的機率', pct(ELEM_PICK_CHANCE)], ['背包有這屬性時被抽到 ×', ELEM_PICK_HAVE], ['哪幾波打完有三選一（1～30 波）', Array.from({ length: 30 }, (_, i) => i + 1).filter(w => pickAfter(w)).join('、')]]),
     sec('出怪比例（每章第 4 波）', 'js/data.js → waveMix()', ['章', '比例'], Array.from({ length: CHAPTER_N }, (_, i) => { const c = i + 1, m = waveMix(c * CHAPTER_WAVES - 1); return [c, Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, p]) => `${MONSTERS[k].name} ${pct(p)}`).join('、')]; }), { num: [0] }),
   ]);
 

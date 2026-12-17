@@ -117,7 +117,7 @@ const testMode = (() => {
     const scr = typeof SCREENS !== 'undefined' ? SCREENS.find(k => { const e = document.getElementById(k); return e && !e.classList.contains('hidden'); }) : null;
     const nm = { homeScreen: '主畫面', talentScreen: '天賦盤', startScreen: '選章節', setScreen: '設定' };
     const w = G.wave || 1, ch = Math.ceil(w / CHAPTER_WAVES), wi = ((w - 1) % CHAPTER_WAVES) + 1;
-    const ph = { shop: '商店', fight: '戰鬥中', pick: '三選一', lost: '輸了', clear: '通關' }[G.phase] || G.phase;
+    const ph = { shop: '商店', fight: '戰鬥中', pick: '補丁', lost: '輸了', clear: '通關' }[G.phase] || G.phase;
     return `${scr ? nm[scr] + '（背景那局：' : ''}第 ${ch} 章 第 ${wi} 波（全部第 ${w} 波）・${ph}${scr ? '）' : ''}`;
   }
   function nowText() { const d = new Date(); return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; }

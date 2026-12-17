@@ -56,6 +56,8 @@
         ctx.globalAlpha = Math.max(0, a); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
         ctx.fillStyle = `rgba(0,0,0,${I.bandA})`; ctx.fillRect(0, y, W, I.band);
         ctx.font = `900 ${I.nameSize}px 'PHK Title', -apple-system, "PingFang TC", sans-serif`;
+        const nw = ctx.measureText(name).width; // 工單54 N1：稱號＋名字太長就縮字，不超出畫面
+        if (nw > W - 24) ctx.font = `900 ${Math.floor(I.nameSize * (W - 24) / nw)}px 'PHK Title', -apple-system, "PingFang TC", sans-serif`;
         ctx.lineWidth = 6; ctx.strokeStyle = '#000'; ctx.strokeText(name, W / 2, y + I.band * 0.57); ctx.fillStyle = I.nameCol; ctx.fillText(name, W / 2, y + I.band * 0.57);
         if (sub) { ctx.font = `800 ${I.subSize}px -apple-system, "PingFang TC", sans-serif`; ctx.lineWidth = 4; ctx.strokeText(sub, W / 2, y + I.band * 0.86); ctx.fillStyle = I.subCol; ctx.fillText(sub, W / 2, y + I.band * 0.86); }
       }

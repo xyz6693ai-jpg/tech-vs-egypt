@@ -531,7 +531,7 @@ function packChains(c, r) {
 function drawPackBossFx(c, gx, gy, cell) {
   const t = G.time;
   const box = it => ({ x: gx + it.x * cell, y: gy + it.y * cell, w: it.w * cell, h: it.h * cell });
-  // 工單22：同頻（取代共鳴光框）：主屬性有進階的武器，外框內側一圈該色的光（外框留給色邊）
+  // 工單22：同頻（取代共鳴光框）：主屬性有進階的武器，外框內側一圈該色的光（外框留給編譯邊）
   const si = syncInfo();
   for (const it of G.items) {
     const el = si.prim[it.uid];
@@ -594,7 +594,7 @@ function bossPreviewCheck() {
   if (!S) return;
   BK('bpImg').src = `img/${C.art}.png?v=${ART_V}`;
   BK('bpHead').textContent = `下一波：第 ${c} 章的王`;
-  BK('bpName').textContent = C.name;
+  BK('bpName').textContent = bossFull(c); // 工單54 N1：稱號＋名字
   BK('bpTease').textContent = `「${S.tease}」`;
   const res = Object.keys(C.resist || {});
   BK('bpWeak').innerHTML = `弱點 <b style="color:${ELEMS[C.weak].color}">${ELEMS[C.weak].name}</b>${res.length ? `　抗性 ${res.map(k => `<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>`).join('、')}` : ''}`;

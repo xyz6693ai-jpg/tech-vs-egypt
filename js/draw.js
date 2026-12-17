@@ -453,7 +453,7 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
       shapePath(ctx, cells, x, y, u, u * 0.2, u * 0.12);
       ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
     }
-    // 工單24：拿掉工單18 的「整格屬性淡底色」（改由電路板／壁畫底、色邊亮不亮表示）
+    // 工單24：拿掉工單18 的「整格屬性淡底色」（改由電路板／壁畫底、編譯邊亮不亮表示）
     if (opts.artK && opts.artK !== 1) { // 工單26：塔格子蓄力縮一點、開火彈大一下
       const cx = x + w * u / 2, cy = y + h * u / 2; ctx.save(); ctx.translate(cx, cy); ctx.scale(opts.artK, opts.artK); ctx.translate(-cx, -cy);
       drawItemArt(ctx, item, x, y, u, true); ctx.restore();
@@ -513,9 +513,9 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     ctx.fillText(txt, bx, by);
     ctx.restore();
   }
-  // 工單22：色邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
+  // 工單22：編譯邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
   if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(ctx, item, x, y, u, !!opts.edgeLit);
-  // 工單24：拿掉右上角屬性小圓點；拖遺物時的提示改在格子裡面亮（上面 drawCellHot），不動外框（外框留給色邊）
+  // 工單24：拿掉右上角屬性小圓點；拖遺物時的提示改在格子裡面亮（上面 drawCellHot），不動外框（外框留給編譯邊）
   if (opts.hot && !fcv) {
     const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
     ctx.save(); shapePath(ctx, cells, x, y, u, pad + 2, 8); ctx.fillStyle = opts.hot;

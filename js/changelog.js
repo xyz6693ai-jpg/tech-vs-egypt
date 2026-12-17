@@ -2,6 +2,11 @@
    [日期, 哪張工單／平衡單, 哪個數字, 從, 改成] */
 'use strict';
 const CHANGELOG = [
+  ['12/17', '工單54', '遊戲版本號（js/version.js）', 'v0.53', 'v0.54'],
+  ['12/17', '工單54', '天賦路線 12 色（talentlib/talents.js color、js/talent.js TALENT_COLOR，外觀不是平衡）', '舊色（留在 talentlib/styles.js glass）', '基礎 #ffffff／背包 #3f7bff／商店 #c98a3a／暴擊與合成 #ff5ccf／破解王 #ff2a4a／機率操控 #00f0b0／武器改造 #9aa8bc／冰 #4fd8ff／毒 #6aff3a／詛咒 #b057ff／火 #ff6a1a／雷 #ffe81a／核心 #ffd34d'],
+  ['12/17', '工單54', '天賦盤款式 FXLIB.talent.P.style（fxlib/game/talent.js，外觀不是平衡）', 'glass（沙底玻璃）', 'pcbB（綠色舊電路板）'],
+  ['12/17', '工單54', '天賦格圖示 FXLIB.talent.P.icon fill／k／offA／reachA', '0.97／1.28／0.25／0.6', '1.12／1.5／0.42／0.8（＋點亮疊光 litBoost 0.3）'],
+  ['12/17', '工單54', 'CHAPTERS 加 title（王的稱號，js/balance.js）；第 7 章 name', '（沒有）；太陽神拉', '墓穴之主…主系統；拉（顯示「太陽神 拉」）'],
   ['12/17', '工單53', '遊戲版本號（js/version.js）', '20261217d', 'v0.53（跟工單號走）'],
   ['12/17', '工單53', 'N11 噬魂蟲巢走路（MONSTERS N11 stay，js/balance.js）', '一路走到門口咬基地', '走進來停在防火牆右邊 190±20 不動，只孵小蟲'],
   ['12/17', '工單53', 'MON_SKILL.hatch.max 蟲巢最多孵幾次', '2', '3（不走路了，補一次孵化；血量不動）'],

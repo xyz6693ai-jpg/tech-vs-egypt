@@ -2,21 +2,22 @@
  * 位置＝排版資料 pos ×1.5（遊戲的格子比預覽大，放大才不會疊）；連線＝edges（直線），雷＋冰組合 C05 的兩條＝arcs（繞最外圈的弧，已取點）
  * 效果數字和價錢不在這裡：照數字規矩留在 js/balance.js 的 TALENT_ROWS／WEAPON_MOD（TALENT_ROWS 的「連到哪幾格」也照這份 edges 重寫過）
  */
+/* 工單54 T2：路線顏色拉開成 12 色（董事長 12/17 定）；舊顏色留在 talentlib/styles.js 的 glass 款 */
 window.TALENT_DATA = {"game":"金字塔駭客","ringCost":[0,10,40,160,640,5120,20480],
 "routes":[
-{"id": "core", "name": "核心", "color": "#f3ead7", "icon": "ti_atk", "dir": null},
-{"id": "hub", "name": "基礎", "color": "#cfc6e6", "icon": "ti_atk", "dir": null},
-{"id": "pack", "name": "背包", "color": "#9fb4ff", "icon": "ti_pack", "dir": null},
-{"id": "shop", "name": "商店", "color": "#ffc46b", "icon": "ti_shop", "dir": null},
-{"id": "pow", "name": "暴擊與合成", "color": "#ffd9f0", "icon": "ti_crit", "dir": null},
-{"id": "weap", "name": "武器改造", "color": "#d8c39a", "icon": "ti_atk", "dir": null},
-{"id": "weak", "name": "破解王", "color": "#ff8a9a", "icon": "ti_boss", "dir": null},
-{"id": "ctl", "name": "機率操控", "color": "#e8eef5", "icon": "ti_lock", "dir": null},
-{"id": "ice", "name": "冰", "color": "#7fd8ff", "icon": "ti_ice1", "dir": null},
-{"id": "poison", "name": "毒", "color": "#7dff5a", "icon": "ti_poison1", "dir": null},
-{"id": "curse", "name": "詛咒", "color": "#c06bff", "icon": "ti_curse1", "dir": null},
-{"id": "fire", "name": "火", "color": "#ff7a2e", "icon": "ti_fire1", "dir": null},
-{"id": "bolt", "name": "雷", "color": "#ffe94d", "icon": "ti_bolt1", "dir": null},
+{"id": "core", "name": "核心", "color": "#ffd34d", "icon": "ti_atk", "dir": null},
+{"id": "hub", "name": "基礎", "color": "#ffffff", "icon": "ti_atk", "dir": null},
+{"id": "pack", "name": "背包", "color": "#3f7bff", "icon": "ti_pack", "dir": null},
+{"id": "shop", "name": "商店", "color": "#c98a3a", "icon": "ti_shop", "dir": null},
+{"id": "pow", "name": "暴擊與合成", "color": "#ff5ccf", "icon": "ti_crit", "dir": null},
+{"id": "weap", "name": "武器改造", "color": "#9aa8bc", "icon": "ti_atk", "dir": null},
+{"id": "weak", "name": "破解王", "color": "#ff2a4a", "icon": "ti_boss", "dir": null},
+{"id": "ctl", "name": "機率操控", "color": "#00f0b0", "icon": "ti_lock", "dir": null},
+{"id": "ice", "name": "冰", "color": "#4fd8ff", "icon": "ti_ice1", "dir": null},
+{"id": "poison", "name": "毒", "color": "#6aff3a", "icon": "ti_poison1", "dir": null},
+{"id": "curse", "name": "詛咒", "color": "#b057ff", "icon": "ti_curse1", "dir": null},
+{"id": "fire", "name": "火", "color": "#ff6a1a", "icon": "ti_fire1", "dir": null},
+{"id": "bolt", "name": "雷", "color": "#ffe81a", "icon": "ti_bolt1", "dir": null},
 {"id": "combo", "name": "組合", "color": "#ffffff", "icon": "ti_combo", "dir": null}],
 "cells":{
 "T000":{"route": "core", "big": 1},

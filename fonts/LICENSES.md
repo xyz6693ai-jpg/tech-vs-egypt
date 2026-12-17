@@ -9,4 +9,5 @@
 | phk_num.woff2 | 數字（算力、晶片、傷害數字） | Russo One（只有數字和幾個符號） | Copyright (c) 2011-2012 Jovanny Lemonad, Reserved Font Name "Russo" | OFL 1.1 |
 
 標題字只切了遊戲標題會出現的字（js 裡 CHAPTERS 的王名、按鈕字、頁面標題）。之後標題加新字要重新切一次，不然那個字會變回系統字。
+工單54：加了 29 個字（「補丁」、王的稱號，例如墓穴之主、尼羅河鱷神）；原字型取自 npm 套件 @expo-google-fonts/chiron-goround-tc 的 ChironGoRoundTC_900Black.ttf，名字表沿用舊檔。舊檔在 archive/fonts/phk_title_v053.woff2。
 說明文字（天賦卡、設定、教學）照用系統字，比較好讀。
