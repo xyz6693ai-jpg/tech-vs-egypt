@@ -683,7 +683,7 @@ function buy(i) {
     G.gold -= cost;
     it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot);
     if (o.edge) it.edge = Object.assign({}, o.edge);
-    G.items.push(it);
+    G.items.push(it); edgeArm(); // 工單58：玩家放上去那一下，編譯邊對上才爆
   }
   G.shop[i] = null;
   if (G.locks) G.locks[i] = false;
@@ -756,6 +756,7 @@ function rotateItem(it) {
   if (!spot) { toast('空間不夠轉'); return false; }
   it.x = spot.x; it.y = spot.y;
   setRot(it, nr);
+  edgeArm(); // 工單58：轉向也是玩家放的
   it.flash = Math.max(it.flash, 0.6);
   G.selected = it.uid;
   showItemTip(it);
@@ -831,6 +832,7 @@ function tryMerge(src, dst) {
   dst.flash = FXLIB.tierup.P.start;
   mergeFx(dst);
   mergeEdge(dst, src); // 工單22：留下來的（被疊上去的）有編譯邊用它的，沒有才拿拖過來那件的
+  edgeDisarm(); // 工單58：合成後重算不爆
   takeOut(src);
   G.selected = dst.uid;
   toast(`合成！${ITEMS[dst.id].name} ${tierTxt(dst.tier)}`);
@@ -2043,7 +2045,7 @@ function satSpot(w, p) {
   const a = G.time - q.t0;
   const BIG = 1.6; // 飛下來時放大一點，看得出是 A98-1
   const size = p.size * BIG;
-  const art = a < SWEEP_T.hold ? 'A98-1' : 'A98';
+  const art = a < SWEEP_T.hold ? 'A98-1' : fieldArtName(w.id, w.tier); // 工單58：飛回去時用自己那階的圖
   const b = wBox({ size, maxW: p.maxW * BIG }, art);
   // 低處：砲口對齊路的中間
   const lowY = (LANE_T + LANE_B) / 2 - b.h * (ART_PT.sweepMuzzle[1] - 0.5);
@@ -2413,7 +2415,7 @@ function coinDrop(bonus) {
   let left = bonus;
   const coins = [];
   for (let i = 0; i < n; i++) {
-    const el = document.createElement('img'); el.className = 'coin-drop'; el.src = 'img/ti_gold.png'; el.alt = '';
+    const el = document.createElement('img'); el.className = 'coin-drop'; el.src = 'img/A102.png'; el.alt = ''; // 工單58：掉地上的幣改 A102 資料方塊
     el.style.width = el.style.height = F.size + 'px';
     st.appendChild(el);
     const share = i === n - 1 ? left : Math.round(bonus / n); left -= share;
@@ -3508,7 +3510,8 @@ function drawPackGrid(c, cols, rows, gx, gy) {
       c.font = `800 ${Math.round(CELL * 0.27)}px sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       const icS = CELL * 0.26, pw = c.measureText(String(price)).width, tx = px + CELL / 2 + icS / 2; // 工單56 B6：數字前面放算力圖示
-      { const gi = artImg('ti_gold'); if (gi) c.drawImage(gi, tx - pw / 2 - icS - 1, py + CELL * 0.8 - icS / 2, icS, icS); }
+      { const gi = artImg('A102'); // 工單58：商店價錢的算力圖示改 A102
+      if (gi) c.drawImage(gi, tx - pw / 2 - icS - 1, py + CELL * 0.8 - icS / 2, icS, icS); }
       c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)'; c.strokeText(price, tx, py + CELL * 0.8);
       c.fillStyle = G.gold >= price ? '#ffd34d' : '#ff6b6b';
       c.fillText(price, tx, py + CELL * 0.8);
@@ -3910,6 +3913,7 @@ function endPackDrag() {
     const tgt = dropTarget();
     const rc = resCellAt({ x: d.px, y: d.py });
     drag = null;
+    edgeArm(); // 工單58：玩家剛放上去那一下，編譯邊對上才爆（合成會在 tryMerge 取消）
     if (rc) { // 工單41：放進暫存區（照形狀擺在手指的位置；擺不下就找最近、可以轉的空位）
       const twin = resItemAt(rc.x, rc.y), t = resDropCell(d.px, d.py, d.offX, d.offY);
       if (twin && twin !== d.it && twin.id === d.it.id && twin.tier === d.it.tier) tryMerge(d.it, twin);
@@ -4356,7 +4360,7 @@ function buyPlace(i, it, tgt, toRes) {
       let p = autoFit(it, tgt); // 工單52 A1：原方向放不下、轉了放得下就自動轉
       if (!p) return '放不下';
       if (p.rot !== it.rot) toast('自動轉向放進去了');
-      G.gold -= cost; setRot(it, p.rot); it.x = p.x; it.y = p.y; G.items.push(it); G.selected = it.uid; it.flash = 1;
+      G.gold -= cost; setRot(it, p.rot); it.x = p.x; it.y = p.y; G.items.push(it); G.selected = it.uid; it.flash = 1; edgeArm(); // 工單58
     }
   }
   G.shop[i] = null;

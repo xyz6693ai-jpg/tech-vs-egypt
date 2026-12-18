@@ -117,11 +117,14 @@ function syncMul(prim) {
 function compileWatch(dt) {
   if (!G) return;
   const info = syncInfo(), lit = new Set(Object.keys(info.lit).map(Number));
+  if (G.edgeArmT > 0) G.edgeArmT -= dt;
   if (G.edgeLitSet) {
     for (const uid of lit) if (!G.edgeLitSet.has(uid)) {
+      if (!(G.edgeArmT > 0)) continue; // 工單58：只有玩家剛放上去那一下爆；讀檔、合成、自動排列後重算都不爆
       const w = G.items.find(i => i.uid === uid);
       const big = !G.edgeFirst; G.edgeFirst = true;
-      (G.edgeFx = G.edgeFx || []).push({ uid, t: big ? 1.6 : 0.7, max: big ? 1.6 : 0.7, big, el: w.edge.el, seed: Math.random() * 10 });
+      const max = Math.max(big ? 1.6 : 0, EDGE_HIT.icon);
+      (G.edgeFx = G.edgeFx || []).push({ uid, t: max, max, big, el: w.edge.el, seed: Math.random() * 10 });
       if (big) toast(ITEMS[w.id].born ? `${COMPILE.names.edge}亮了！${ITEMS[w.id].name}的${ELEMS[w.edge.el].name}屬性加強了` : `${COMPILE.names.edge}亮了！${ITEMS[w.id].name}變成${ELEMS[w.edge.el].name}屬性（${COMPILE.names.main}，效果全額）`);
     }
   }
@@ -183,8 +186,53 @@ function drawEdgeArrow(ctx, it, ox, oy, u, k = 1) {
   ctx.shadowBlur = 0; ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.stroke();
   ctx.restore();
 }
-// 背包上：編譯邊第一次亮起來的小火花（整局第一次更大、多一圈光、跳「主屬性！」）
+/* 工單58：編譯邊對上反饋 B 款（董事長 12/18 在試看頁選 B；試看頁 artifact 61cVnchN3LJhLgph56mATq）
+   玩家剛把屬性遺物貼上、對上武器同色編譯邊那一刻：接縫爆一圈火花（屬性色夾亮黃）、武器整個閃屬性色、浮出屬性小圖示；
+   之後只要還對著：武器外框一直帶屬性色、角落留屬性小圖示（拿開遺物就恢復）。時間、大小都在這裡 */
+const EDGE_HIT = {
+  arm: 0.5,       // 玩家放下／買進／轉向後幾秒內新亮的編譯邊才爆（合成、讀檔、自動排列不爆）
+  burst: 0.75,    // 接縫火花圈散開淡掉幾秒
+  dots: 18,       // 火花顆數（單數顆屬性色、雙數顆亮黃）
+  spark: '#ffd34d', // 夾的亮黃
+  r0: 0.15, r1: 1.0, dotR: 3, // 火花圈從幾格半徑散到幾格、每顆多大（點）
+  flash: 0.45,    // 武器整個閃屬性色幾秒淡掉
+  flashA: 0.7,    // 閃的最亮透明度
+  icon: 1.0,      // 浮出的屬性小圖示幾秒
+  iconS: 0.62, iconRise: 0.45, // 圖示多大（格）、往上浮幾格
+  keepW: 2.5, keepGlow: 7, // 之後外框：粗細、發光
+  keepIcon: 0.3,  // 之後角落小圖示多大（格）
+};
+function edgeArm() { if (G) G.edgeArmT = EDGE_HIT.arm; }
+function edgeDisarm() { if (G) G.edgeArmT = 0; }
+function elemIconImg(el) { return typeof artImg === 'function' ? artImg(`ic_${el}`) : null; }
+function drawElemIcon(c, el, x, y, s) { // 中心 x,y、邊長 s
+  const im = elemIconImg(el);
+  if (im) { c.drawImage(im, x - s / 2, y - s / 2, s, s); return; }
+  c.beginPath(); c.arc(x, y, s * 0.3, 0, Math.PI * 2); c.fillStyle = ELEMS[el].color; c.fill();
+}
+// 對著的時候一直畫：外框屬性色＋角落小圖示（畫在道具上面、火花下面）
+function drawEdgeKeep(c, gx, gy, cell) {
+  const si = syncInfo();
+  for (const it of G.items) {
+    if (!si.lit[it.uid] || !it.edge) continue;
+    if (typeof drag !== 'undefined' && drag && drag.moved && drag.it === it) continue;
+    const el = it.edge.el, col = ELEMS[el].color, x = gx + it.x * cell, y = gy + it.y * cell;
+    c.save();
+    shapePath(c, it.cells, x, y, cell, 1.5, cell * 0.22);
+    c.lineWidth = EDGE_HIT.keepW; c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = EDGE_HIT.keepGlow; c.stroke();
+    c.restore();
+    // 角落小圖示：最下面一排最左邊那格的左下角（左上角是★階數）
+    let bl = it.cells[0];
+    for (const p of it.cells) if (p[1] > bl[1] || (p[1] === bl[1] && p[0] < bl[0])) bl = p;
+    const s = cell * EDGE_HIT.keepIcon;
+    c.save(); c.shadowColor = 'rgba(0,0,0,.8)'; c.shadowBlur = 3;
+    drawElemIcon(c, el, x + bl[0] * cell + s * 0.5 + 4, y + (bl[1] + 1) * cell - s * 0.5 - 4, s);
+    c.restore();
+  }
+}
+// 背包上：剛對上那一下（整局第一次另外多一圈光、跳「主屬性！」）
 function drawEdgeFx(c, gx, gy, cell) {
+  drawEdgeKeep(c, gx, gy, cell);
   for (const f of G.edgeFx || []) {
     const it = G.items.find(i => i.uid === f.uid);
     if (!it) continue;
@@ -192,22 +240,41 @@ function drawEdgeFx(c, gx, gy, cell) {
     if (!L) continue;
     const [dx, dy] = EDGE_DIRS[L.dir];
     const mx = gx + (it.x + L.x + 0.5 + dx * 0.5) * cell, my = gy + (it.y + L.y + 0.5 + dy * 0.5) * cell;
-    const p = 1 - f.t / f.max, col = ELEMS[f.el].color, n = f.big ? 16 : 8, R = (f.big ? 46 : 22) * (0.3 + p);
-    c.save();
-    c.globalAlpha = Math.min(1, f.t / f.max * 2);
-    c.strokeStyle = col; c.lineCap = 'round'; c.lineWidth = f.big ? 2.5 : 1.8; c.shadowColor = col; c.shadowBlur = 8;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + f.seed, r0 = R * 0.45, r1 = R * (0.8 + 0.3 * Math.sin(i * 7.1 + f.seed));
-      c.beginPath(); c.moveTo(mx + Math.cos(a) * r0, my + Math.sin(a) * r0); c.lineTo(mx + Math.cos(a) * r1, my + Math.sin(a) * r1); c.stroke();
+    const age = f.max - f.t, col = ELEMS[f.el].color, x = gx + it.x * cell, y = gy + it.y * cell;
+    // 武器整個閃一下屬性色
+    if (age < EDGE_HIT.flash) {
+      c.save(); c.globalAlpha = EDGE_HIT.flashA * (1 - age / EDGE_HIT.flash);
+      shapePath(c, it.cells, x, y, cell, 3, 10); c.fillStyle = col; c.fill(); c.restore();
+    }
+    // 接縫爆一圈火花
+    if (age < EDGE_HIT.burst) {
+      const q = age / EDGE_HIT.burst, r = cell * (EDGE_HIT.r0 + (EDGE_HIT.r1 - EDGE_HIT.r0) * (1 - (1 - q) * (1 - q)));
+      c.save(); c.globalAlpha = 1 - q; c.shadowBlur = 6;
+      for (let i = 0; i < EDGE_HIT.dots; i++) {
+        const a = (i / EDGE_HIT.dots) * Math.PI * 2 + f.seed, rr = r * (0.85 + 0.2 * Math.sin(i * 7.1 + f.seed));
+        c.fillStyle = c.shadowColor = i % 2 ? EDGE_HIT.spark : col;
+        c.beginPath(); c.arc(mx + Math.cos(a) * rr, my + Math.sin(a) * rr, EDGE_HIT.dotR * (1 - q * 0.4), 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+    }
+    // 武器格上浮出屬性小圖示
+    if (age < EDGE_HIT.icon) {
+      const q = age / EDGE_HIT.icon, s = cell * EDGE_HIT.iconS;
+      c.save(); c.globalAlpha = q < 0.7 ? 1 : (1 - q) / 0.3; c.shadowColor = col; c.shadowBlur = 10;
+      drawElemIcon(c, f.el, x + it.w * cell / 2, y + it.h * cell / 2 - q * cell * EDGE_HIT.iconRise, s * (0.8 + 0.2 * Math.min(1, q * 4)));
+      c.restore();
     }
     if (f.big) {
-      c.globalAlpha *= 0.6; c.lineWidth = 3; c.beginPath(); c.arc(mx, my, R * 1.1, 0, Math.PI * 2); c.stroke();
+      const p = age / f.max;
+      c.save(); c.globalAlpha = Math.min(1, f.t / f.max * 2);
+      c.strokeStyle = col; c.shadowColor = col; c.shadowBlur = 8; c.lineWidth = 3;
+      c.globalAlpha *= 0.6; c.beginPath(); c.arc(mx, my, 46 * (0.3 + p) * 1.1, 0, Math.PI * 2); c.stroke();
       c.globalAlpha = Math.min(1, f.t / f.max * 2); c.shadowBlur = 0;
       c.font = '900 14px -apple-system, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      const ty = Math.max(gy + 10, my - 18 - p * 16);
-      c.lineWidth = 3.5; c.strokeStyle = '#000'; c.strokeText(`${COMPILE.names.main}！`, mx, ty); c.fillStyle = col; c.fillText(`${COMPILE.names.main}！`, mx, ty);
+      const tx = x + it.w * cell / 2, ty = Math.max(gy + 10, y - 8 - p * 10); // 工單58：字移到武器正上方（原本在接縫上，會壓到遺物的★階級）
+      c.lineWidth = 3.5; c.strokeStyle = '#000'; c.strokeText(`${COMPILE.names.main}！`, tx, ty); c.fillStyle = col; c.fillText(`${COMPILE.names.main}！`, tx, ty);
+      c.restore();
     }
-    c.restore();
   }
   // 同頻升階：那幾把武器上跳「同頻」
   for (const p of G.syncPops || []) {

@@ -141,7 +141,7 @@ canvas { display: block; }
 .stat.shard i { font-size: 15px; }
 .stat.shard b { color: #9fe8ff; }
 .life i { color: #ff4d6a; }
-.coin { width: 20px; height: 20px; background: url(../img/ti_gold.png?v=20261217a) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
+.coin { width: 20px; height: 20px; background: url(../img/A102.png?v=20261218a) center / contain no-repeat; display: inline-block; vertical-align: -4px; }
 /* 正式圖示（A01、A34、A35 切出來的） */
 img.ic { height: 1.25em; width: auto; vertical-align: -0.28em; pointer-events: none; }
 .stat img.ic { height: 22px; vertical-align: -5px; margin-right: 2px; }
@@ -198,7 +198,7 @@ body.layout-on .layout-toggle { opacity: 1; background: #ffd34d; color: #000; }
 .card.poor .price { color: #ff6b6b; }
 #btnReroll { padding: 0; }
 .price { color: #ffd34d; font-weight: 800; }
-.price::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 2px; background: url(../img/ti_gold.png?v=20261217a) center / contain no-repeat; vertical-align: -2px; } /* 工單56 B6：算力圖示換 ti_gold */
+.price::before { content: ""; display: inline-block; width: 15px; height: 15px; margin-right: 2px; background: url(../img/A102.png?v=20261218a) center / contain no-repeat; vertical-align: -2px; } /* 工單56 B6：算力圖示換 ti_gold；工單58：改 A102 資料方塊 */
 body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 #pField { overflow: hidden; }
 .card.k-atk { border-color: #45e6ff; box-shadow: 0 0 8px rgba(69,230,255,.35); }

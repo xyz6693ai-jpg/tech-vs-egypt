@@ -12,8 +12,8 @@ const ART = {
 // 每個道具用哪張圖
 // 工單13：無人機、迫擊砲用 A05 剪出來的單圖；機械狗 A94、雷射 A95、特斯拉 A96、蜂群 A97、衛星 A98（檔名就是素材編號）
 const ITEM_ART = {
-  drone: 'A05a-01', dog: 'A94-01', laser: 'A152-01', tesla: 'A96', mortar: 'A05e-01',
-  swarm: 'A154-01', frost: 'it_frost', sonic: 'A08-01', drill: 'A153-01', sat: 'A98', // 工單27：聲波塔 A08；工單49：雷射 A152 機械蜘蛛、鑽頭 A153 機械蠕蟲、蜂群 A154 毒蜂發射機櫃（1～5 階，見 TIER_ART）
+  drone: 'A05a-01', dog: 'A94-01', laser: 'A152-01', tesla: 'A96-01', mortar: 'A05e-01',
+  swarm: 'A154-01', frost: 'A07-01', sonic: 'A08-01', drill: 'A153-01', sat: 'A98-01', // 工單58：迫擊砲 A05e、特斯拉 A96、冷凍砲 A07、衛星 A98 換 1～5 階新圖； 工單27：聲波塔 A08；工單49：雷射 A152 機械蜘蛛、鑽頭 A153 機械蠕蟲、蜂群 A154 毒蜂發射機櫃（1～5 階，見 TIER_ART）
   sun: 'it_sun', jar: 'it_jar', eye: 'it_eye', ankh: 'it_ankh', beetle: 'it_beetle',
   mask: 'it_mask', papyrus: 'it_papyrus', obelisk: 'it_obelisk',
   ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
@@ -68,6 +68,9 @@ for (let c = 1; c <= 12; c++) {
 
 // 工單17：新小怪 N01～N12 的圖（臉朝左）；小蟲借甲蟲的圖
 for (const [k, n] of Object.entries(NEW_MON)) { MONSTER_ART[k] = n.art || k; MONSTER_FIT[k] = n.fit; }
+// 工單58：基本小怪胡狼戰士、舊 N09 黃金飛鷹換成美術單08 的 A167、A168（臉朝左；大小照工單49 調好的 NEW_ART_FIT）
+MONSTER_ART.jackal = 'A167'; MONSTER_FIT.jackal = NEW_ART_FIT.A167;
+MONSTER_ART.N09 = 'A168'; MONSTER_FIT.N09 = NEW_ART_FIT.A168;
 for (const [k, n] of Object.entries(MON_RANGED)) if (n && n.art) { MONSTER_ART[k] = n.art; MONSTER_FIT[k] = NEW_ART_FIT[n.art]; } // 工單46：遠程怪借美術單05 的圖
 /* 工單35：下方控制台皮膚（美術單06）。一款一筆：底圖＋4 個顏色＋圖上三塊區域的位置（佔底圖寬高的比例 x1, y1, x2, y2）
    格子和按鈕都是程式畫在底圖上面（不用圖上的）；以後 A149～A151 照這個格式加一筆、把 CONSOLE_SKIN 換成那一款就好（換皮膚的介面還沒做） */
@@ -115,7 +118,7 @@ const TAL_NEW_ICON_LIST = ['atk', 'rate', 'life', 'gold', 'shard', 'pick', 'shop
   artLoad('A114-cell', 'A114-cell.webp'); artLoad('A132-cell', 'A132.webp'); // 工單24 武器格電路板、遺物格壁畫（工單27：壁畫換成正式的 A132，原本暫代的 A122 裁圖搬到 archive/img）
   artLoad('A114', 'A114.webp'); artLoad('A115', 'A115.webp'); artLoad('A116', 'A116.webp'); artLoad('A117', 'A117.webp'); artLoad('A118', 'A118.webp'); // 工單28 天賦盤：玻璃基板底圖、細沙、沙粒、沙塵團、沙浪邊緣
   artLoad('A131', 'A131.webp'); // 工單25 天賦盤格框：晶片針腳框 B 款（轉 90 度變尖頭朝上，跟盤上的六角格一樣）
-  for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life',
+  for (const n of ['frame_atk', 'frame_buf', 'base', 'cell_locked', 'ic_shard', 'ic_gold', 'ic_life', 'A102', // A102：工單58 算力小圖示
     'ic_fire', 'ic_ice', 'ic_poison', 'ic_bolt', 'ic_curse',
     // 天賦樹用的（A01、A35 切出來的）
     'ic_weapon', 'ic_shop', 'b_pharaoh2', 'ic_lock', 'ic_pack', 'ic_blocks', 'ic_hourglass', 'ic_gear', 'ic_moneybag', 'ic_jackal',
