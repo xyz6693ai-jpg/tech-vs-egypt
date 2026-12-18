@@ -223,9 +223,11 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
       ['demo', BOSS_QTE_RULE.demo + ' 秒', '第一次遇到：手指示範'],
       ['bonus／bonusT', '+' + BOSS_QTE_RULE.bonus * 100 + '%／' + BOSS_QTE_RULE.bonusT + ' 秒', '破解成功：全部武器傷害加成'],
     ], { wrap: [2] }),
-    sec('戰鬥規則（工單60）', 'js/balance.js → FIGHT60', ['項目', '數字', '說明'], [
+    sec('戰鬥規則（工單60、61）', 'js/balance.js → FIGHT60', ['項目', '數字', '說明'], [
       ['bossAfter', FIGHT60.bossAfter.join('～') + ' 隻', '王關：王排在前幾隻小怪後面出場（出場就播登場特寫）'],
       ['hitLine', Math.round(FIGHT60.hitLine * 100) + '%', '怪要走到戰場寬度的這個位置（紅線）才能被打'],
+      ['outSpd', '×' + FIGHT60.outSpd, '工單61：怪在紅線右邊（還打不到）那段走幾倍快'],
+      ['inSpd', '×' + FIGHT60.inSpd, '工單61：過了紅線之後走幾倍快（補回能被打的秒數）'],
       ['kbImmune', FIGHT60.kbImmune + ' 秒', '被擊退後幾秒內不會再被擊退（傷害照算）'],
       ['hiveRise', FIGHT60.hiveRise + ' 秒', '噬魂蟲巢從沙裡升起的動畫（之後完全不動）'],
     ], { wrap: [2] }),

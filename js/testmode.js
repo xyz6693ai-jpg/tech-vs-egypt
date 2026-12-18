@@ -348,6 +348,7 @@ const testMode = (() => {
   // 直接打完這一波：用 simWave 快速算完輸贏和獎勵（不畫圖）
   function skipWave() {
     if (typeof G === 'undefined' || !G || G.phase !== 'fight') { say('戰鬥中才能跳過'); return; }
+    if (typeof testBakSave === 'function' && testBakSave()) say('正式存檔先備份好了（測試面板最上面可以還原）'); // 工單61 C1
     const w = G.wave;
     G.intro = null; G.hitStop = 0;
     const r = simWave(900);

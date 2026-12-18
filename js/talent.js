@@ -34,6 +34,7 @@ function talNewIcon(c) {
 const TAL_SECTOR = { ICE: { el: 'ice', a: 240 }, POI: { el: 'poison', a: 300 }, CUR: { el: 'curse', a: 0 }, FIR: { el: 'fire', a: 60 }, BLT: { el: 'bolt', a: 120 } };
 // 工單28：新加的格子照路線決定顏色、圖示那一類
 const TALENT_COLOR_ROUTE_SECTOR = { fire: 'fire', ice: 'ice', poison: 'poison', bolt: 'bolt', curse: 'curse', weak: 'weak', key: 'weak', ctl: 'ctl' };
+const TAL_SPREAD = { minGap: 1.75, iters: 80, step: 0.6 }; // 工單61 F4：沒連線的兩格中心最少隔多遠（盤面單位；有線相連最近的是 1.2、一般 1.8）
 const TALENT_BOARD = (() => {
   const cells = [], byId = new Map();
   for (const line of TALENT_ROWS.trim().split('\n')) {
@@ -104,7 +105,26 @@ const TALENT_BOARD = (() => {
   const straight = !!(D && D.layout && D.layout.edges); // 工單50：第二版漏斗網＝直線（照預覽），雷＋冰組合兩條是繞外圈的弧（arcs 已取點）
   if (!straight && typeof TALENTLIB !== 'undefined' && (!bends || cells.some(c => c.manual))) bends = TALENTLIB.routeEdges(libCells, pos).bends;
   let maxR = 0;
-  for (const c of cells) { const p = pos[c.id] || [0, 0]; c.px = p[0]; c.py = p[1]; maxR = Math.max(maxR, Math.hypot(c.px, c.py)); }
+  for (const c of cells) { const p = pos[c.id] || [0, 0]; c.px = p[0]; c.py = p[1]; }
+  { // 工單61 F4：沒有線相連的兩格離太近（看起來像連著）→ 互相推開到 TAL_SPREAD.minGap 以上；有線相連的不管。起點、繞弧線的兩端不動
+    const fixed = new Set(['T000']); if (straight && D.layout.arcs) for (const k of Object.keys(D.layout.arcs)) for (const id of k.split('|')) fixed.add(id);
+    const linked = (a, b) => a.nb.includes(b.id), G2 = TAL_SPREAD.minGap;
+    for (let it = 0; it < TAL_SPREAD.iters; it++) {
+      let moved = false;
+      for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+        const a = cells[i], b = cells[j]; if (linked(a, b)) continue;
+        let dx = b.px - a.px, dy = b.py - a.py, d = Math.hypot(dx, dy); if (d >= G2) continue;
+        if (d < 1e-6) { dx = 1; dy = 0; d = 1; }
+        const fa = fixed.has(a.id), fb = fixed.has(b.id); if (fa && fb) continue;
+        const push = (G2 - d) * 0.5 * TAL_SPREAD.step, ux = dx / d, uy = dy / d;
+        if (!fa) { a.px -= ux * push * (fb ? 2 : 1); a.py -= uy * push * (fb ? 2 : 1); }
+        if (!fb) { b.px += ux * push * (fa ? 2 : 1); b.py += uy * push * (fa ? 2 : 1); }
+        moved = true;
+      }
+      if (!moved) break;
+    }
+  }
+  for (const c of cells) maxR = Math.max(maxR, Math.hypot(c.px, c.py));
   // 每條線的走法（PCB 走線：一段直的＋一段 45 度斜的；點列是盤面座標）
   const lines = [];
   for (const c of cells) for (const n of c.nb) {

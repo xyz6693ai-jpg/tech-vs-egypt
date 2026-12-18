@@ -23,7 +23,7 @@
   FXLIB.sonic = { P: { glow: '#45e6ff', w: 3, wGrow: 5, blur: 12, spread: 1.1, inner: 0.8 } };
   FXLIB.drill = { P: { hot: '#ff5ad1', hotAt: 0.6, w: 3, wHeat: 4, blur: 12, tip: 4, tipHeat: 5 } };
   FXLIB.frost = { P: { r: 4.5, glow: '#bbffff', blur: 8 } };
-  FXLIB.swarm = { P: { h: 13 } };
+  FXLIB.swarm = { P: { h: 17, trail: 7, trailCol: '#7dff5a', trailW: 3.2 } }; // 工單61 F6：小蜂 13→17 點，後面拖一小段毒綠光（記幾個點、粗細）
   FXLIB.dog = { P: { col: '#ff9a3c', glow: '#ff6a00', w: 3, blur: 10, gap: 6 } };
   // 背包格子（以前在 js/draw.js 的 CELL_LOOK；工單24 董事長調整台存的數字）
   FXLIB.pack = { P: {

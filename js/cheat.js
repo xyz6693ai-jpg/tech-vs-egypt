@@ -187,6 +187,30 @@ function cheatGo(ch, wi) {
   return w;
 }
 
+// 工單61 C1：保護正式存檔：第一次按任何會改存檔的鈕之前，整個正式存檔（天賦、晶片、這一局、最近的每局紀錄）先備份一份；
+// 面板最上面「回到正式存檔」一鍵還原。備份存在的期間打的局，紀錄標「測試」。跟測試面板一樣只在測試模式出現（上架版 on 改 false 也會整個關掉）
+const TEST_BAK = { on: true, key: 'phk-test-bak', acts: ['gold', 'gold+', 'shards', 'shards+', 'wave', 'ch', 'talAll', 'talNone', 'talOpen', 'talInf', 'talReset', 'build', 'go', 'boss', 'skip', 'drones', 'hell', 'hellOff', 'pack', 'res'] };
+function testBakHas() { try { return TEST_BAK.on && !!localStorage.getItem(TEST_BAK.key); } catch (e) { return false; } }
+function testBakSave() {
+  if (!TEST_BAK.on || testBakHas()) return false;
+  try {
+    if (typeof saveMeta === 'function') saveMeta();
+    if (typeof saveGame === 'function') saveGame();
+    const g = k => localStorage.getItem(k);
+    localStorage.setItem(TEST_BAK.key, JSON.stringify({ at: Date.now(), meta: g(META_KEY), save: g(SAVE_KEY), runlog: g(RUNLOG_KEY), cheatBak: g(CHEAT_BAK), cap: CHEAT.cap }));
+    return true;
+  } catch (e) { return false; }
+}
+function testBakRestore() {
+  let b = null;
+  try { b = JSON.parse(localStorage.getItem(TEST_BAK.key)); } catch (e) { b = null; }
+  if (!b) return false;
+  const put = (k, v) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); };
+  put(META_KEY, b.meta); put(SAVE_KEY, b.save); put(RUNLOG_KEY, b.runlog); put(CHEAT_BAK, b.cheatBak);
+  CHEAT.cap = b.cap || null;
+  localStorage.removeItem(TEST_BAK.key);
+  return true;
+}
 // 面板（遊戲都載完才做）
 function cheatMount() {
   if (!document.body.classList.contains('test-on') || document.getElementById('cheatBtn')) return; // 測試模式開著才做（關掉時 .test-only 會藏起來）
@@ -233,6 +257,7 @@ function cheatOpen() {
   for (const p of CHEAT.ALL) buckets[cheatGroupOf(p)].push(p);
   let html = `<div class="ch-head"><button type="button" class="back-btn" id="chClose" aria-label="關閉">‹</button><b>測試作弊面板</b><span class="ch-note">只在測試模式</span></div>
   <div class="ch-body">
+  ${TEST_BAK.on ? `<div class="ch-bak${testBakHas() ? ' on' : ''}"><button type="button" data-a="bakBack" ${testBakHas() ? '' : 'disabled'}>回到正式存檔</button><small>${testBakHas() ? `正式存檔已備份（${new Date(JSON.parse(localStorage.getItem(TEST_BAK.key)).at).toLocaleString('zh-TW', { hour12: false })}）；現在打的局紀錄標「測試」` : '還沒動過存檔；第一次按會改存檔的鈕之前會自動備份'}</small></div>` : ''}
   <details class="ch-grp" open><summary>馬上生效</summary>
     <div class="ch-act"><span>算力</span><input type="number" id="chGold" value="${runOn ? Math.floor(G.gold) : 0}" ${runOn ? '' : 'disabled'}><button type="button" data-a="gold">設定</button><button type="button" data-a="gold+">+1000</button></div>
     <div class="ch-act"><span>資料晶片</span><input type="number" id="chShards" value="${Math.floor(META.shards)}"><button type="button" data-a="shards">設定</button><button type="button" data-a="shards+">+10000</button></div>
@@ -282,6 +307,8 @@ function cheatOpen() {
     const a = ev.target.dataset.a;
     if (ev.target.id === 'chClose') { ov.remove(); document.body.classList.remove('cheat-open'); return; }
     if (!a) return;
+    if (a === 'bakBack') { if (testBakRestore()) { say('回到正式存檔了，重新載入…'); setTimeout(() => location.reload(), 300); } return; }
+    if (TEST_BAK.acts.includes(a) && testBakSave()) { say('正式存檔先備份好了（面板最上面可以還原）'); const bk = ov.querySelector('.ch-bak'); if (bk) { bk.classList.add('on'); bk.querySelector('button').disabled = false; bk.querySelector('small').textContent = '正式存檔已備份；現在打的局紀錄標「測試」'; } }
     const live = typeof G !== 'undefined' && G && G.phase !== 'lost' && G.phase !== 'clear';
     if (a === 'gold' && live) { G.gold = Math.max(0, val('chGold')); renderUI(); say('算力改好了'); }
     if (a === 'gold+' && live) { G.gold += 1000; document.getElementById('chGold').value = Math.floor(G.gold); renderUI(); }
