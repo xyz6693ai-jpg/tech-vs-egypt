@@ -2,13 +2,13 @@
    開法：網址加 ?test=1（?test=0 關掉）、首頁右下角版本號連點 5 下（再點 5 下關），或設定後台「測試模式：開」
    工單32：畫面上一顆半透明、可以拖的「回報」圓鈕：點一下 → 暫停、截圖鋪滿 → 紅筆畫圈＋打字 → 分享（合成一張圖）
    測試模式打開時「測試加速」也一起開；左上角顯示每秒畫面數（30 以下變紅）；戰鬥中右下有「跳過」鈕 */
-const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos2', taps: 5, tapGap: 0.8, fpsLow: 30 };
+const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos3', taps: 5, tapGap: 0.8, fpsLow: 30 };
 const testMode = (() => {
   const q = new URLSearchParams(location.search).get('test');
   try { if (q === '1') localStorage.setItem(TEST_MODE.key, '1'); if (q === '0') localStorage.removeItem(TEST_MODE.key); } catch (e) { /* 無 */ }
   let on = false;
   try { on = localStorage.getItem(TEST_MODE.key) === '1'; } catch (e) { /* 無 */ }
-  let btn = null;
+  let btn = null, place = () => {};
   const pad = n => String(n).padStart(2, '0');
   function stamp() {
     const d = new Date();
@@ -64,8 +64,30 @@ const testMode = (() => {
   }
   function cloneStage(st, W, H) {
     const clone = st.cloneNode(true);
-    clone.style.cssText = `position:relative;left:0;top:0;transform:none;width:${W}px;height:${H}px;`;
+    clone.style.cssText = `${st.style.cssText};position:relative;left:0;top:0;transform:none;width:${W}px;height:${H}px;`; // 工單57 C1：保留 #stage 行內的 --sk-* 顏色變數（不然右邊按鈕底色不見、看起來淡掉）
     return clone;
+  }
+  // 有底圖的零件（控制台金屬框）：用 Image 載入後直接畫在對的位置（背景是 100% 100% 撐滿）
+  const imgCache = new Map();
+  function loadImg(url) {
+    if (imgCache.has(url)) return imgCache.get(url);
+    const pr = new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+    imgCache.set(url, pr); return pr;
+  }
+  async function drawBgParts(g, st, sr, sk) {
+    const done = [];
+    for (const el of st.querySelectorAll('.console-bg')) {
+      if (!el.id || !el.offsetParent) continue;
+      const m = (el.style.backgroundImage || getComputedStyle(el).backgroundImage || '').match(/url\((['"]?)([^'")]+)\1\)/);
+      if (!m) continue;
+      const im = await loadImg(new URL(m[2], location.href).href);
+      if (!im) continue;
+      try { if (im.decode) await im.decode(); } catch (e) { /* 無 */ }
+      const r = el.getBoundingClientRect();
+      g.drawImage(im, (r.left - sr.left) / sk, (r.top - sr.top) / sk, r.width / sk, r.height / sk);
+      done.push(el.id);
+    }
+    return done;
   }
   function drawCanvasAt(g, c, sr, sk) {
     if (!c || !c.width || !c.offsetParent || getComputedStyle(c).visibility === 'hidden') return;
@@ -85,10 +107,16 @@ const testMode = (() => {
     const sr = st.getBoundingClientRect(), sk = sr.width / W || 1;
     g.fillStyle = '#120f1a'; g.fillRect(0, 0, W, H);
     const kids = [...st.children], cut = kids.indexOf(document.getElementById('pPack'));
+    try { // 畫面底色（#stage 的漸層）
+      const Z = cloneStage(st, W, H); [...Z.children].forEach(el => { el.style.visibility = 'hidden'; });
+      g.drawImage(await svgLayer(Z, W, H), 0, 0, W, H);
+    } catch (e) { /* 無 */ }
+    // 工單57 C1：控制台金屬框底圖直接畫上去（放在 SVG 裡 iPhone Safari 常畫不出來：下半一塊黑）
+    const bgDone = await drawBgParts(g, st, sr, sk);
     try {
       // ① 底層：#pPack（含）以前的零件，canvas 先拿掉
-      const A = cloneStage(st, W, H);
-      [...A.children].forEach((el, i) => { if (i > cut) el.style.visibility = 'hidden'; });
+      const A = cloneStage(st, W, H); A.style.background = 'transparent';
+      [...A.children].forEach((el, i) => { if (i > cut) el.style.visibility = 'hidden'; if (bgDone.includes(el.id)) el.style.backgroundImage = 'none'; });
       A.querySelectorAll('canvas').forEach(c => { c.style.visibility = 'hidden'; });
       g.drawImage(await svgLayer(A, W, H), 0, 0, W, H);
     } catch (e) { /* 底層畫不出來：只剩底色，canvas 照樣直接畫 */ }
@@ -140,7 +168,7 @@ const testMode = (() => {
       <div class="rep-pic"><div class="rep-wrap"><img alt=""><canvas></canvas></div></div>
       <div class="rep-info">v${info.ver}｜${info.where}｜${info.time}</div>
       <textarea rows="3" placeholder="哪裡怪？打字，或按鍵盤上的麥克風直接講"></textarea>
-      <div class="rep-foot"><button type="button" data-r="back">回遊戲</button><button type="button" data-r="share" class="rep-share">分享</button></div>`;
+      <div class="rep-foot"><button type="button" data-r="back">回遊戲</button><button type="button" data-r="save" class="rep-save">存圖</button><button type="button" data-r="share" class="rep-share">分享</button></div>`;
     document.body.appendChild(el);
     document.body.classList.add('rep-open');
     const wrap = el.querySelector('.rep-wrap'), pic = el.querySelector('.rep-pic'), cv = el.querySelector('canvas'), ta = el.querySelector('textarea');
@@ -223,12 +251,13 @@ const testMode = (() => {
       if (r === 'undo') { strokes.pop(); paint(); }
       if (r === 'clear') { strokes.length = 0; paint(); }
       if (r === 'back') close();
-      if (r === 'share') {
+      if (r === 'save') { const name = `report_${stamp().slice(5)}.png`; save(fileOf(merged(), name), name); say('已存圖'); } // 工單57 C2：存圖照舊
+      if (r === 'share') { // 工單57 C2：叫出手機系統分享選單（圖＋文字一起帶，可以直接選 Claude App 或 LINE）；不支援就照舊存圖
         const name = `report_${stamp().slice(5)}.png`;
         const file = fileOf(merged(), name);
-        const text = ta.value.trim();
+        const text = ta.value.trim(), head = `金字塔駭客回報 v${info.ver}｜${info.where}｜${info.time}`;
         if (navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-          navigator.share({ files: [file], title: '金字塔駭客回報', text: text ? `金字塔駭客回報：${text}` : '金字塔駭客回報' })
+          navigator.share({ files: [file], title: '金字塔駭客回報', text: text ? `${head}\n${text}` : head })
             .then(() => say('分享出去了'))
             .catch(e => { if (e && e.name === 'AbortError') return; save(file, name); say('分享選單打不開，改成下載圖片'); });
         } else { save(file, name); say('這台不能分享，已下載圖片'); }
@@ -243,17 +272,27 @@ const testMode = (() => {
     if (btn || !on) return;
     btn = document.createElement('button');
     btn.type = 'button'; btn.id = 'testBtn'; btn.className = 'test-btn'; btn.textContent = '回報'; btn.setAttribute('aria-label', '測試：回報問題');
-    let pos = { x: innerWidth - 102, y: innerHeight - 50 }; // 工單20：預設放右下角（原本左上會蓋到天賦「第1頁」和進度條）
-    try { pos = Object.assign(pos, JSON.parse(localStorage.getItem(TEST_MODE.posKey)) || {}); } catch (e) { /* 無 */ }
-    const place = () => { btn.style.left = `${Math.max(0, Math.min(innerWidth - 48, pos.x))}px`; btn.style.top = `${Math.max(0, Math.min(innerHeight - 48, pos.y))}px`; };
-    place();
+    // 工單57 A1：位置改存畫面比例（rx、ry），畫面大小變了也不會跑出去；主畫面固定在右上角排版鈕旁邊（不壓「繼續」）
+    let pos = { rx: (innerWidth - 102) / innerWidth, ry: (innerHeight - 50) / innerHeight }; // 工單20：預設放右下角
+    try { const sv = JSON.parse(localStorage.getItem(TEST_MODE.posKey)); if (sv && sv.rx != null) pos = sv; } catch (e) { /* 無 */ }
+    const px = () => ({ x: pos.rx * innerWidth, y: pos.ry * innerHeight });
+    place = () => {
+      if (!btn) return;
+      const home = document.getElementById('homeScreen'), st = document.getElementById('stage');
+      if (home && !home.classList.contains('hidden') && st && !drag) {
+        const r = st.getBoundingClientRect(), k = typeof stageK !== 'undefined' ? stageK : 1;
+        btn.style.left = `${r.left + 248 * k}px`; btn.style.top = `${r.top + 4 * k}px`; return;
+      }
+      const p = px(); btn.style.left = `${Math.max(0, Math.min(innerWidth - 48, p.x))}px`; btn.style.top = `${Math.max(0, Math.min(innerHeight - 48, p.y))}px`;
+    };
     let drag = null;
-    btn.addEventListener('pointerdown', ev => { ev.stopPropagation(); drag = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, x: pos.x, y: pos.y, moved: false }; try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* 無 */ } });
+    place();
+    btn.addEventListener('pointerdown', ev => { ev.stopPropagation(); const p0 = btn.getBoundingClientRect(); drag = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, x: p0.left, y: p0.top, moved: false }; try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* 無 */ } });
     btn.addEventListener('pointermove', ev => {
       if (!drag || drag.id !== ev.pointerId) return;
       const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
       if (!drag.moved && Math.hypot(dx, dy) < 8) return;
-      drag.moved = true; pos.x = drag.x + dx; pos.y = drag.y + dy; place();
+      drag.moved = true; pos = { rx: (drag.x + dx) / innerWidth, ry: (drag.y + dy) / innerHeight }; place();
     });
     btn.addEventListener('pointerup', ev => {
       if (!drag) return;
@@ -322,5 +361,5 @@ const testMode = (() => {
   const sb = document.getElementById('btnSettings');
   if (sb) sb.addEventListener('click', renderSeg);
   mount(); if (on) fastOn(); renderSeg(); bodyFlag();
-  return { get on() { return on; }, set, shot, stamp, openReport, skipWave, get rep() { return rep; } };
+  return { get on() { return on; }, set, shot, stamp, openReport, skipWave, place: () => place(), get rep() { return rep; } };
 })();

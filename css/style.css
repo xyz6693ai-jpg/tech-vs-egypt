@@ -943,3 +943,59 @@ body.qte-red .side-flow { background-image: linear-gradient(180deg, transparent 
 .mc-stat { font-size: 16px; color: #fff; margin: 2px 0; }
 .mc-stat b { font-size: 17px; }
 .mc-els1 { font-size: 15px; }
+
+/* 工單57 A1／A2：主畫面改成固定座標排（畫面 390×732 等比縮放；不再用上下 flex 擠，標題寬度不再跟著手機視窗寬 vw 變） */
+#homeScreen.overlay.home { display: block; padding: 0; }
+#homeScreen.hidden { display: none !important; }
+.overlay.home .home-title.has-art { position: absolute; left: 0; right: 0; top: 18px; margin: 0; text-align: center; }
+.overlay.home .home-title.has-art img { width: 290px; max-width: none; }
+.overlay.home .home-tiles { position: absolute; right: 10px; top: 190px; display: flex; flex-direction: column; gap: 8px; margin: 0; z-index: 3; }
+/* A3：半透明深色底＋細金邊、字放大，讓金字塔透出來 */
+.overlay.home .home-tiles .tile { width: 128px; height: 50px; flex-direction: row; gap: 8px; border-radius: 12px; background: rgba(10,8,20,.45); border: 1px solid rgba(255,215,106,.75); box-shadow: 0 0 10px rgba(0,0,0,.35); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+.overlay.home .home-tiles .tile .ti { font-size: 22px; }
+.overlay.home .home-tiles .tile .ti img.ic { height: 26px; }
+.overlay.home .home-tiles .tile b { font-size: 21px; color: #ffe9a8; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.overlay.home .home-side { left: 10px; top: 190px; gap: 8px; }
+.overlay.home .home-side .settings-btn { position: static; opacity: 1; z-index: auto; }
+.overlay.home .home-side .settings-btn span { font-size: 22px; color: #ffd76a; }
+/* 最下面：左「天賦」、右「繼續 第N波」（沒有進度時是「開始」）同高並排 */
+#homeScreen .home-main, #homeScreen #btnUpg { position: absolute; bottom: 16px; width: 176px; height: 64px; margin: 0; border-radius: 16px; font-size: 26px; padding: 0 6px; z-index: 3; }
+#homeScreen #btnUpg { left: 12px; font-size: 24px; }
+.overlay.home .home-main { right: 12px; white-space: nowrap; }
+.overlay.home #btnContinue small { font-size: 16px; }
+.overlay.home .endless-btn { position: absolute; right: 10px; top: 306px; width: 128px; height: 48px; margin: 0; padding: 0 4px; font-size: 14px; line-height: 1.15; border-radius: 12px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.overlay.home .endless-btn small { font-size: 13px; }
+/* A4：金字塔入口一閃一閃，點入口＝新的一局 */
+.home-door { position: absolute; left: 186px; top: 500px; width: 54px; height: 100px; padding: 0; background: transparent; box-shadow: none; border-radius: 6px; z-index: 2; }
+.home-door .door-glow { position: absolute; left: 8px; top: 8px; width: 38px; height: 64px; border-radius: 4px 4px 2px 2px; background: radial-gradient(ellipse at 50% 60%, rgba(120,255,170,.75), rgba(60,230,140,.25) 55%, rgba(60,230,140,0) 75%); box-shadow: 0 0 18px rgba(80,255,160,.55); mix-blend-mode: screen; animation: doorPulse 1.6s ease-in-out infinite; pointer-events: none; }
+.home-door small { position: absolute; left: 50%; top: 76px; transform: translateX(-50%); font-size: 14px; font-weight: 800; color: #b9ffd6; white-space: nowrap; text-shadow: 0 0 4px #000, 0 0 6px #000, 0 0 10px rgba(80,255,160,.8); letter-spacing: .04em; }
+@keyframes doorPulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.home-door:active { transform: none; filter: brightness(1.4); }
+/* A5：動態畫布（疊在背景圖上、按鈕下面） */
+.home-fx { position: absolute; left: 0; top: 0; width: 390px; height: 732px; pointer-events: none; z-index: 1; }
+.overlay.home.glitch { animation: homeShake .16s steps(3) 1; }
+@keyframes homeShake { 0% { transform: translate(0, 0); } 33% { transform: translate(-3px, 1px); } 66% { transform: translate(3px, -1px); } 100% { transform: translate(0, 0); } }
+/* 測試模式：回報、工具鈕在主畫面搬到右上角排版鈕旁邊（不壓「繼續」） */
+.overlay.home .ver-tag { z-index: 4; }
+/* 工單57 A6：排版工具對齊線 */
+.slay-guide { position: absolute; z-index: 18; pointer-events: none; background: #ff4fd8; box-shadow: 0 0 4px rgba(255,79,216,.9); }
+.slay-gv { top: 0; bottom: 0; width: 1px; }
+.slay-gh { left: 0; right: 0; height: 1px; }
+/* 工單57 B1～B4：天賦頁下排「重灌天賦／Ctrl+Z／系統狀態」，圖例可以收起 */
+.tal-reset { z-index: 3; padding: 0 12px; font-size: 17px; }
+.tal-reset small { display: block; font-size: 13px; opacity: 1; color: #d9cff0; margin-top: 2px; white-space: nowrap; }
+.tal-reset small img.ic { height: 14px; vertical-align: -2px; }
+.tal-undo { position: absolute; left: 50%; bottom: 12px; transform: translateX(-30%); height: 52px; min-width: 78px; padding: 0 10px; border-radius: 14px; z-index: 3; background: linear-gradient(#244a5a, #16303c); border: 1.5px solid #35e0e8; color: #c9f6ff; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; }
+.tal-undo b { font-family: 'PHK Num', ui-monospace, monospace; font-size: 17px; letter-spacing: .02em; }
+.tal-undo small { font-size: 13px; font-weight: 700; }
+.tal-undo.off { opacity: .4; }
+.tal-undo:active { transform: translateX(-30%) translateY(1px); }
+.tal-sum-btn { padding: 0 12px; font-size: 17px; }
+.tal-legend { pointer-events: auto; padding-right: 22px; cursor: pointer; }
+.tal-legend .lg-x { position: absolute; right: 4px; top: 3px; font-size: 15px; line-height: 1; color: #ffe7a0; }
+.tal-legend-ic { position: absolute; left: 8px; top: 110px; z-index: 6; height: 32px; padding: 0 10px; border-radius: 10px; font-size: 14px; font-weight: 800; background: rgba(6,14,26,.85); border: 1px solid rgba(255,215,106,.55); color: #ffe7a0; display: flex; align-items: center; gap: 6px; }
+.tal-legend-ic i { width: 14px; height: 14px; border-radius: 3px; background: conic-gradient(#ff7a2e 0 25%, #7fd8ff 0 50%, #7dff9a 0 75%, #c98bff 0); }
+#payWhat, #adWhat { white-space: pre-line; } /* 工單57 B5：第二行寫說明 */
+/* 工單57 D2：刷新鈕上的「天賦解鎖」看得清楚（原本灰色半透明） */
+#btnReroll small, #stage.skin-on #btnReroll small { opacity: 1; color: #10223d; font-weight: 900; }
+#stage.skin-on #btnReroll:disabled small { color: #0a1626; }

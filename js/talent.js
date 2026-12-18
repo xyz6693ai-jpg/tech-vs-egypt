@@ -166,6 +166,10 @@ function talFull() { return talCount() >= talCap(); }
 function isUlt(id) { return ULT_TALENTS.includes(id); }
 // 工單18 紅點：晶片夠、點得到、還沒點過（點一下看過就消失；晶片不夠也不顯示）
 const TAL_SHOW_PRICE = false;
+// 工單57 B6：可以點的格子提示（呼吸：每 TAL_HINT.T 秒一亮一暗）
+const TAL_HINT = { T: 1.6, lo: 0.3, hi: 1, glowA: 0.55, poor: 0.55, off: 0.22, miniR: 3.2 };
+function talCanBuy(c) { return canReach(c.id) && !talFull() && META.shards >= c.cost; }
+function talBreath(now) { return 0.5 - 0.5 * Math.cos(now * Math.PI * 2 / TAL_HINT.T); }
 function talDot(id) {
   const c = TALENT_BOARD.byId.get(id);
   return !!c && canReach(id) && !talFull() && META.shards >= c.cost && !(META.dotSeen || []).includes(id);
@@ -226,6 +230,23 @@ function resetTalents() {
   saveMeta();
   return back;
 }
+// 工單57 B2：Ctrl+Z 退一格——只能退這次進天賦頁剛點的格子（晶片全退、揭開的格子蓋回去），可以一直退到進來時的樣子；離開天賦頁就算定了
+const talUndo = [];
+function talUndoReset() { talUndo.length = 0; }
+function talUndoOne() {
+  const u = talUndo.pop();
+  if (!u) { toast('這次進來還沒點新的格子'); return; }
+  const t = talState(), i = t.lit.lastIndexOf(u.id);
+  if (i < 0) { talUndoOne(); return; }
+  t.lit.splice(i, 1);
+  t.seen = u.seen;
+  META.unlocked = u.unlocked;
+  META.shards += u.cost;
+  saveMeta();
+  TV.sel = u.id; TV.glow = null; talSand = null;
+  toast(`↩ ${TALENT_BOARD.byId.get(u.id).def.name} 退回，${iconHTML('ic_shard', '💎')} +${u.cost}`);
+  renderTalents();
+}
 // 工單42（平衡單12 #6）：洗點價錢。前 3 次免費，第 4 次起 500、1000…最多 5000；主線通關後最多 2500（奇點編譯洗盤價），也能用洗盤券
 function washPrice() {
   const n = META.washN || 0;
@@ -236,8 +257,9 @@ function washPrice() {
 function washTicket() { return !!META.mainClear && washPrice() > 0 && (META.tickets || 0) > 0; }
 function washLabel() {
   const p = washPrice(), left = TAL_WASH.free - (META.washN || 0);
-  if (p <= 0) return `免費洗點（剩 ${left} 次）`;
-  return washTicket() ? '洗點　🎟 洗盤券' : `洗點　${iconHTML('ic_shard', '💎')} ${p}`;
+  // 工單57 B1：「免費洗點」改名「重灌天賦」，小字寫免費剩幾次；用完寫要幾晶片
+  if (p <= 0) return `重灌天賦<small>免費剩 ${left} 次</small>`;
+  return washTicket() ? '重灌天賦<small>🎟 用 1 張洗盤券</small>' : `重灌天賦<small>${iconHTML('ic_shard', '💎')} ${p} 晶片</small>`;
 }
 // 洗點（玩家按的）：退回晶片、扣洗點費、算次數；作弊面板的一鍵洗點直接用 resetTalents（不收費、不算次數）
 function washTalents() {
@@ -293,6 +315,7 @@ function talPageAdMark() {
 function talPageSwitch(i) {
   const P = talPages();
   if (i === P.cur) return;
+  talUndo.length = 0; // 換配置就不能退了
   P.pages[P.cur] = META.talent;
   META.talent = P.pages[i] || freshTalent();
   P.cur = i;
@@ -301,12 +324,14 @@ function talPageSwitch(i) {
   saveMeta();
   renderTalents();
 }
+const TAL_PAGE_SAY = '可以多存一套天賦配點，隨時切換';
 function talPageFix() { const P = talPages(); if (!talPageOpen(P.cur)) talPageSwitch(0); }
 function talPageTap(i) {
   if (i === 1 && META.pg2Seen !== todayStr()) { META.pg2Seen = todayStr(); saveMeta(); renderTalPages(); } // 工單52 D3：紅點點過一次就消失
   if (talPageOpen(i)) { talPageSwitch(i); return; }
-  if (i === 1) showAd('天賦第 2 頁（今天可以用）', () => { talPageAdMark(); saveMeta(); talPageSwitch(1); });
-  else showPay(`天賦第 ${i + 1} 頁（永久）`, TAL_PAGES.price, () => { talPages().owned[i] = true; saveMeta(); talPageSwitch(i); });
+  if (i === 1 && typeof adFree === 'function' && adFree()) toast(TAL_PAGE_SAY); // 工單57 B5：跳一句說明（有視窗的寫在視窗裡）
+  if (i === 1) showAd(`天賦配置 2（今天可以用）\n${TAL_PAGE_SAY}`, () => { talPageAdMark(); saveMeta(); talPageSwitch(1); });
+  else showPay(`天賦配置 ${i + 1}（永久）\n${TAL_PAGE_SAY}`, TAL_PAGES.price, () => { talPages().owned[i] = true; saveMeta(); talPageSwitch(i); });
 }
 function renderTalPages() {
   const box = talEl('talPages');
@@ -315,12 +340,12 @@ function renderTalPages() {
   let h = '';
   for (let i = 0; i < TAL_PAGES.count; i++) {
     const open = talPageOpen(i);
-    const tag = open ? '' : i === 1 ? (META.noAds ? ' 🔒' : ' 📺') : ' 購買';
+    const tag = open ? '' : i === 1 ? (META.noAds ? ' 🔒' : ' 📺') : ' 🔒'; // 工單57 B5：電視＝看廣告、鎖＝購買
     const dot = i === 1 && !open && !META.noAds && META.pg2Seen !== todayStr() ? '<i class="rdot"></i>' : ''; // 工單18：第 2 頁今天還沒看廣告開；工單52 D3：點過一次今天就不再亮
-    h += `<button type="button" data-p="${i}" class="${i === P.cur ? 'on' : ''}${open ? '' : ' shut'}">第${i + 1}頁${tag}${dot}</button>`;
+    h += `<button type="button" data-p="${i}" class="${i === P.cur ? 'on' : ''}${open ? '' : ' shut'}">配置 ${i + 1}${tag}${dot}</button>`;
   }
   const perm = P.adCount >= TAL_PAGES.adNeed;
-  h += `<span class="tp-note">${perm ? '第2頁已永久開' : `已累積 ${P.adCount}/${TAL_PAGES.adNeed}`}</span>`;
+  h += `<span class="tp-note">${perm ? '配置 2 已永久開' : `已累積 ${P.adCount}/${TAL_PAGES.adNeed}`}</span>`;
   box.innerHTML = h;
 }
 
@@ -382,12 +407,15 @@ function talSetup() {
     if (!id) return;
     const c = TALENT_BOARD.byId.get(id);
     if (canReach(id) && talFull()) { toast('上限已滿'); return; }
+    const snap = { id, cost: c.cost, seen: talState().seen.slice(), unlocked: metaUnlocked().slice() }; // 工單57 B2：Ctrl+Z 用
     if (lightTalent(id)) {
+      talUndo.push(snap);
       toast(`${iconHTML(c.icon, '★')} ${c.def.name} 點亮！${runTalLit() ? '下一局生效' : ''}`); // 工單23
       TV.glow = { id, from: c.nb.find(n => n !== id && isLit(n)) || null, t: performance.now() }; // 工單19 通電 C：從旁邊已點亮的格劈過來
       renderTalents();
     } else if (canReach(id) && META.shards < c.cost) toast('資料晶片不夠');
   });
+  talEl('btnTalUndo').addEventListener('click', talUndoOne); // 工單57 B2
   talEl('btnTalSum').addEventListener('click', () => { talEl('talSumBody').innerHTML = talSumHTML(); talEl('talSum').classList.remove('hidden'); }); // 工單52 D1
   talEl('talSum').addEventListener('click', ev => { if (ev.target.id === 'talSum' || ev.target.closest('#talSumClose')) talEl('talSum').classList.add('hidden'); });
   talEl('talPages').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) talPageTap(Number(b.dataset.p)); });
@@ -395,12 +423,12 @@ function talSetup() {
     if (talentSpent() <= 0) { toast('還沒有點亮任何天賦'); return; }
     const p = washPrice(), tk = washTicket();
     if (!tk && p > 0 && META.shards + talentSpent() < p) { toast('資料晶片不夠'); return; }
-    const cost = p <= 0 ? `這是第 ${(META.washN || 0) + 1} 次，前 ${TAL_WASH.free} 次免費。` : tk ? '這次用掉 1 張洗盤券。' : `這次洗點要 ${p} 晶片。`;
-    askBox({ title: p <= 0 ? '免費洗點？' : '洗點？', text: `點亮的天賦全部退回資料晶片（已揭開的格子還看得到）。${cost}`, ok: '洗點' }, () => {
+    const cost = p <= 0 ? `這是第 ${(META.washN || 0) + 1} 次，前 ${TAL_WASH.free} 次免費。` : tk ? '這次用掉 1 張洗盤券。' : `這次重灌要 ${p} 晶片。`;
+    askBox({ title: '重灌天賦？', text: `點亮的天賦全部退回資料晶片（已揭開的格子還看得到）。${cost}`, ok: '重灌' }, () => {
       const r = washTalents();
       if (!r) { toast('資料晶片不夠'); return; }
-      TV.sel = null;
-      toast(`${iconHTML('ic_shard', '💎')} 退回 ${r.back}${r.p ? `，洗點費 −${r.p}` : r.tk ? '，用掉 1 張洗盤券' : ''}`);
+      TV.sel = null; talUndo.length = 0;
+      toast(`${iconHTML('ic_shard', '💎')} 退回 ${r.back}${r.p ? `，重灌費 −${r.p}` : r.tk ? '，用掉 1 張洗盤券' : ''}`);
       renderTalents();
     });
   });
@@ -808,8 +836,11 @@ function drawTalents() {
       const rr = r * TAL_RING.k;
       ctx.save(); ctx.lineJoin = 'round';
       if (on) { ctx.globalAlpha = 0.35; ctx.strokeStyle = col; ctx.lineWidth = TAL_RING.glowW * TV.k; talHexPath(ctx, p.x, p.y, rr); ctx.stroke(); } // 假的發光：寬一點、半透明再描一次（不用 shadowBlur，手機比較順）
-      ctx.globalAlpha = on ? 1 : reach ? 0.8 : 0.5;
-      ctx.strokeStyle = col; ctx.lineWidth = (on ? TAL_RING.onW : TAL_RING.offW) * TV.k; talHexPath(ctx, p.x, p.y, rr); ctx.stroke();
+      // 工單57 B6：連得到、晶片夠 → 外框路線顏色一亮一暗呼吸（再加紅點）；連得到但晶片不夠 → 半亮不動；連不到 → 暗
+      const can = !on && talCanBuy(c), br = can ? talBreath(now) : 0;
+      if (can) { ctx.globalAlpha = TAL_HINT.glowA * br; ctx.strokeStyle = col; ctx.lineWidth = TAL_RING.glowW * 1.4 * TV.k; talHexPath(ctx, p.x, p.y, rr); ctx.stroke(); }
+      ctx.globalAlpha = on ? 1 : can ? TAL_HINT.lo + (TAL_HINT.hi - TAL_HINT.lo) * br : reach && !talFull() ? TAL_HINT.poor : TAL_HINT.off;
+      ctx.strokeStyle = col; ctx.lineWidth = (on || can ? TAL_RING.onW : TAL_RING.offW) * TV.k; talHexPath(ctx, p.x, p.y, rr); ctx.stroke();
       ctx.restore();
     }
     if (c.sector === 'combo' && c.combo) talHalfHex(ctx, p.x, p.y, r + 5 * TV.k, TALENT_COLOR[c.combo[0]], TALENT_COLOR[c.combo[1]], 2 * TV.k, on ? 1 : 0.6); // 工單28：組合格雙色框
@@ -1062,6 +1093,7 @@ function renderTalents() {
   talEl('talCount').textContent = `點亮 ${talCount()} / 上限 ${talCap()}`;
   talEl('talCount').classList.toggle('full', talFull());
   talEl('btnTalReset').innerHTML = washLabel(); // 工單42
+  talEl('btnTalUndo').classList.toggle('off', !talUndo.length); // 工單57 B2
   const r = talCv.getBoundingClientRect(), sc = r.width / TV.W || 1;
   TV.H = Math.max(300, Math.round(r.height / sc)) || 560;
   renderTalCard();
@@ -1069,16 +1101,29 @@ function renderTalents() {
   drawTalents();
   talMiniSetup();
 }
+const TAL_LEGEND_KEY = 'phk-tal-legend';
+function talLegendOpen() { try { return localStorage.getItem(TAL_LEGEND_KEY) !== '0'; } catch (e) { return true; } }
 // 工單28：角落小圖例（顏色＝哪一類）；同一個顏色的路線併成一條
 function renderTalLegend() {
   let box = talEl('talLegend');
   if (!box) { box = document.createElement('div'); box.id = 'talLegend'; box.className = 'tal-legend'; talEl('talentScreen').appendChild(box); }
-  box.classList.toggle('hidden', !talLook().legend);
+  // 工單57 B4：點一下縮成小鈕「顏色」，再點打開；記住上次選的（跟小地圖同一套：存在這台手機）
+  let ic = talEl('talLegendShow');
+  if (!ic) {
+    ic = document.createElement('button'); ic.type = 'button'; ic.id = 'talLegendShow'; ic.className = 'tal-legend-ic'; ic.innerHTML = '<i></i>顏色';
+    talEl('talentScreen').appendChild(ic);
+    const set = v => { try { localStorage.setItem(TAL_LEGEND_KEY, v ? '1' : '0'); } catch (e) { /* 無 */ } renderTalLegend(); };
+    ic.addEventListener('click', () => set(true));
+    box.addEventListener('click', () => set(false));
+  }
+  const show = talLook().legend, open = talLegendOpen();
+  box.classList.toggle('hidden', !show || !open);
+  ic.classList.toggle('hidden', !show || open);
   if (box.dataset.done) return;
   const by = new Map();
   for (const r of TALENT_BOARD.routes) { if (r.id === 'core') continue; if (r.id === 'combo') { by.set('combo', '<i class="lg-combo"></i>組合'); continue; } const k = r.color.toLowerCase(); by.set(k, (by.get(k) ? by.get(k) + '／' : `<i style="background:${r.color}"></i>`) + r.name); }
   // 淡灰紫那一條太長：寫成「內圈／按鍵」
-  box.innerHTML = [...by.values()].map(h => `<span>${h.replace(/<\/i>基礎／經濟／背包／商店／編譯／按鍵/, '</i>內圈／按鍵')}</span>`).join('');
+  box.innerHTML = [...by.values()].map(h => `<span>${h.replace(/<\/i>基礎／經濟／背包／商店／編譯／按鍵/, '</i>內圈／按鍵')}</span>`).join('') + '<b class="lg-x" aria-label="收起">－</b>';
   box.dataset.done = '1';
 }
 let talAnim = 0;
@@ -1161,10 +1206,12 @@ function talMiniDraw() {
     ctx.globalAlpha = on ? 0.95 : TAL_MINI.dim * 0.8; ctx.strokeStyle = talLineCol(ln); ctx.lineWidth = on ? 1.3 : 0.7;
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
   }
+  const br = talBreath(performance.now() / 1000);
   for (const c of TALENT_BOARD.cells) { // 點：點亮的亮、大一點
-    const on = lit.has(c.id), [x, y] = P(c);
-    ctx.globalAlpha = on ? 1 : TAL_MINI.dim; ctx.fillStyle = c.route === 'core' ? '#ffd34d' : talCellColor(c);
-    ctx.beginPath(); ctx.arc(x, y, on ? 2.5 : 1.7, 0, Math.PI * 2); ctx.fill();
+    const on = lit.has(c.id), [x, y] = P(c), can = !on && talCanBuy(c);
+    ctx.globalAlpha = on ? 1 : can ? 0.35 + 0.65 * br : TAL_MINI.dim; ctx.fillStyle = c.route === 'core' ? '#ffd34d' : talCellColor(c);
+    ctx.beginPath(); ctx.arc(x, y, on ? 2.5 : can ? TAL_HINT.miniR : 1.7, 0, Math.PI * 2); ctx.fill();
+    if (can) { ctx.globalAlpha = br; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, TAL_HINT.miniR + 1.6, 0, Math.PI * 2); ctx.stroke(); } // 工單57 B6：小地圖上可點的格子也一閃
   }
   // 框：大盤現在看到的範圍（螢幕四角換回盤面座標）
   const k = TV.S * TV.k, u0 = (-TV.W / 2 - TV.x) / k, u1 = (TV.W / 2 - TV.x) / k, v0 = (-TV.H / 2 - TV.y) / k, v1 = (TV.H / 2 - TV.y) / k;

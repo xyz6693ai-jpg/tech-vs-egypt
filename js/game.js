@@ -3187,7 +3187,7 @@ function nextWaveHTML() {
     const hp = monHp(k, w), atk = monAtk(k, w), spd = d.spd * spdScale(w);
     h += `<div class="nw-row" data-mon="${k}">${im}<div class="nw-txt"><span class="nw-name"><b>${d.name.replace('（首領）', '')}</b> ×${cnt[k]}<i class="nw-more">›</i></span>`
       + `<span>血 <b>${fmtNum(hp)}</b>　${monStays(d) ? '<b>不會攻擊基地</b>　速度 <b>不移動</b>' : `攻擊 <b>${Math.round(atk * 10) / 10}</b>　速度 <b>${monSpeedWord(spd)}</b>`}</span>` // 工單56 D1
-      + (d.boss && BOSS_QTE[d.ch || ch] ? `<span class="nw-sk">怎麼破解：${BOSS_QTE[d.ch || ch].say}</span><span class="nw-sk"><span class="fail-tag">失敗</span>${bossFailShort(BOSS_QTE[d.ch || ch])}</span>` : `<span class="nw-sk">技能：${monSkillLine(d)}</span>`) // 工單56 C6
+      + (d.boss && BOSS_QTE[d.ch || ch] ? `<span class="nw-sk">怎麼破解：${BOSS_QTE[d.ch || ch].say}</span>` : `<span class="nw-sk">技能：${monSkillLine(d)}</span>`) // 工單56 C6
       + `<span>怕 ${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>　抗 ${rl.length ? rl.join(' ') : '沒有'}</span></div></div>`;
   }
   h += '<div class="nw-hint">點一隻看完整怪物卡</div>';
@@ -4904,7 +4904,7 @@ function showScreen(id) {
     $('loseScreen').classList.add('hidden');
   }
   if (id === 'homeScreen') renderHome();
-  if (id === 'talentScreen') renderTalents();
+  if (id === 'talentScreen') { talUndoReset(); renderTalents(); } // 工單57 B2：每次進天賦頁，Ctrl+Z 從這裡算起
   if (id === 'startScreen') renderStart();
   if (id === 'setScreen') renderSettings();
 }
@@ -4919,10 +4919,7 @@ function renderHome() {
   const cont = hasRun();
   $('btnContinue').classList.toggle('hidden', !cont);
   $('contWave').textContent = cont ? `第${G.wave}波` : '';
-  $('btnStart').textContent = cont ? '新的一局' : '▶ 開始';
-  $('btnStart').classList.toggle('go', !cont);
-  $('btnStart').classList.toggle('home-main', !cont);
-  $('btnStart').classList.toggle('home-sub', cont);
+  $('btnStart').classList.toggle('hidden', cont); // 工單57 A2／A4：有進度時右下是「繼續」，新的一局改點金字塔入口
   $('btnNoAds').classList.toggle('hidden', !!META.noAds);
   if (!META.mainClear && (META.bossNew || []).includes(CHAPTER_N)) { META.mainClear = true; saveMeta(); } // 舊存檔：以前打倒過第 12 章的王，算已通關
   $('btnEndless').classList.toggle('hidden', !endlessOn());
@@ -4966,7 +4963,7 @@ function beginRun(w) {
 }
 function startPressed() {
   const go = () => { if (startChoices().length > 1) showScreen('startScreen'); else beginRun(1); };
-  if (hasRun()) askBox({ title: '開新的一局？', text: '現在這一局會放棄，不能再繼續。', ok: '開新的一局', danger: true }, go);
+  if (hasRun()) askBox({ title: '開新的一局？', text: '會蓋掉現在的進度，確定嗎？', ok: '開新的一局', danger: true }, go); // 工單57 A4
   else go();
 }
 function renderStart() {
@@ -4994,6 +4991,7 @@ function renderSettings() {
   for (const b of $('segSaver').children) b.classList.toggle('on', (b.dataset.v === '1') === !!SETTINGS.saver); // 工單34
 }
 $('btnStart').addEventListener('click', startPressed);
+$('btnDoor').addEventListener('click', startPressed); // 工單57 A4：點金字塔入口＝新的一局
 $('btnContinue').addEventListener('click', resume);
 $('btnUpg').addEventListener('click', () => { showScreen('talentScreen'); talDotHomeSeen(); renderDots(); }); // 工單52 D3
 $('btnSettings').addEventListener('click', () => { $('nickInput').value = nickName(); showScreen('setScreen'); });
@@ -5181,14 +5179,13 @@ function monCardBossHTML(o, d, v) {
   const ch = MONSTERS[o.type].ch || (o.m && o.m.ch) || bossChapter(G.wave), QS = BOSS_QTE[ch];
   const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
   let h = `<div class="mc-head">${im}<div><b>${d.name.replace('（首領）', '')}</b><span class="mc-boss">首領</span></div></div>`;
-  // 決定總表 12/18：卡上三行：怎麼破解／失敗會怎樣（紅色「失敗」小標籤）／數值（血、攻、速），其他收進「更多」
-  if (QS) h += `<div class="mc-solve">怎麼破解：<b>${QS.say}</b></div><div class="mc-fail"><span class="fail-tag">失敗</span>${bossFailShort(QS)}</div>`;
+  // 工單57 D1（決定總表 12/18 取代條）：外面只寫「怎麼破解」一句＋血／攻／速＋怕／抗；招式中、沒解完、限時、Ctrl+C 都在點王招名稱開的詳細卡
+  if (QS) h += `<div class="mc-solve">怎麼破解：<b>${QS.say}</b></div>`;
   h += `<div class="mc-stat">血 <b>${fmtNum(v.hp)}</b>${v.hp < v.maxHp ? ` / ${fmtNum(v.maxHp)}` : ''}　攻 <b>${Math.round(v.atk * 10) / 10}</b>　速 <b>${monSpeedWord(v.spd)}</b></div><div class="mc-bar"><i style="width:${Math.round(v.pct * 100)}%"></i></div>`;
   h += `<div class="mc-row mc-els1">${monElLine(v.wk, v.res)}</div>`;
   if (QS) h += `<button type="button" class="mc-skill" data-skill="${ch}">王招「${QS.name}」<i>更多 ›</i></button>`;
   return h;
 }
-function bossFailShort(QS) { return QS.fail.split(/[（(]/)[0]; } // 括號裡的細節放詳細卡
 function bossSkillHTML(ch) { // 工單56 C6：王招詳細卡
   const QS = BOSS_QTE[ch], R = BOSS_QTE_RULE;
   return `<div class="mc-head"><div><b>王招「${QS.name}」</b><span class="mc-boss">${CHAPTERS[ch] ? bossFull(ch) : ''}</span></div></div>`

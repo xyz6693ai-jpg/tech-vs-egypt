@@ -600,7 +600,7 @@ function bossPreviewCheck() {
   BK('bpWeak').innerHTML = `弱點 <b style="color:${ELEMS[C.weak].color}">${ELEMS[C.weak].name}</b>${res.length ? `　抗性 ${res.map(k => `<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>`).join('、')}` : ''}`;
   const QS = BOSS_QTE[c]; // 工單36：有王招的章：寫王招
   // 工單56 C6：預告框外面只寫一句怎麼破解；招名點了展開詳細（放招時、沒破解、限時、Ctrl+C）
-  BK('bpSkill').innerHTML = QS ? `<span class="bp-solve">怎麼破解：<b>${QS.say}</b></span><span class="mc-fail"><span class="fail-tag">失敗</span>${bossFailShort(QS)}</span><button type="button" class="mc-skill" id="bpSkillBtn">王招「${QS.name}」<i>更多 ›</i></button>` : `<b>${S.skill}</b>：${S.say}`;
+  BK('bpSkill').innerHTML = QS ? `<span class="bp-solve">怎麼破解：<b>${QS.say}</b></span><button type="button" class="mc-skill" id="bpSkillBtn">王招「${QS.name}」<i>更多 ›</i></button>` : `<b>${S.skill}</b>：${S.say}`;
   if (QS) BK('bpSkillBtn').onclick = ev => { ev.stopPropagation(); BK('bpSkill').innerHTML = bossSkillHTML(c).replace(/<button[^]*$/, ''); };
   BK('bossPreview').classList.remove('hidden');
   bpDiscRun(c);
