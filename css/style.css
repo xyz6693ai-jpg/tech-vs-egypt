@@ -1161,3 +1161,7 @@ html, body { background: #07060b; }
 .stat.wcap b { font-size: 18px; }
 .speed-btn { font-size: 15px; font-weight: 900; }
 #stage #btnMerge, #stage.skin-on #btnMerge { font-size: 19px; letter-spacing: -.5px; white-space: nowrap; }
+
+/* 工單62 小修②：提示泡泡放在東西右邊（箭頭朝左） */
+.hint-bubble.side-l::after { left: -7px; top: 50%; bottom: auto; margin-left: 0; margin-top: -6px; border: 6px solid transparent; border-left: 0; border-right: 6px solid #ffd66b; }
+#stage #btnOdds { width: 26px; height: 26px; }

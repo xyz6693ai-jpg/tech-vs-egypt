@@ -1165,7 +1165,7 @@ function bossQteDraw() {
   }
   if (Q) {
     const R = QR(), K = QTE_KIT[Q.ch];
-    if (Q.phase === 'scan' && G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.scan(c, b.x, b.y, b.r, Q.e / R.scan, Q.e); }
+    if (Q.phase === 'scan' && G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); if (FXLIB.hackScan) FXLIB.hackScan.draw(c, b.x, b.y, b.r, Q.e / R.scan, Q.e, F.txt, F.rr); else F.scan(c, b.x, b.y, b.r, Q.e / R.scan, Q.e); } // 工單62 B1：掃描鎖定框改用特效庫「駭客・掃描鎖定」（ele:16）
     if (Q.phase !== 'scan') {
       c.save(); c.fillStyle = QTE_HINT.dim; c.fillRect(0, 0, STAGE_W, STAGE_H); c.restore(); // 工單56 C1：王招一出來整個畫面（戰場、背包、按鈕）變暗，只有要操作的東西亮（取代工單53 F4 的背包變灰）
       qAffectMarks(c, g); // 工單56 C6：受影響的武器：停火＝灰、減半＝紅框
@@ -1189,7 +1189,7 @@ function bossQteDraw() {
   }
   if (E) {
     if (E.kind === 'won') F.success(c, g.o.x + g.o.w / 2, g.o.y + g.o.h / 2, E.e);
-    if (E.kind === 'cut' && G.monsters.includes(E.m)) { const b = qBossPt(E.m); F.error(c, b.x, b.top - 34, E.e); }
+    if (E.kind === 'cut' && G.monsters.includes(E.m)) { const b = qBossPt(E.m); if (FXLIB.hackError) { if (!E.hx) E.hx = FXLIB.hackError.start(Math.random()); FXLIB.hackError.draw(c, E.hx, b.x, b.y, b.r / 0.42, E.e, F.txt); } else F.error(c, b.x, b.top - 34, E.e); } // 工單62 B2：打斷成功改跳「駭客・錯誤彈窗」（ele:17）
     if (E.kind === 'lost' && E.e < 1.6) { c.save(); c.globalAlpha = Math.min(1, (1.6 - E.e) * 3); F.bar(c, 8, Math.max(4, g.top - 70), STAGE_W - 16, '✕', '破解失敗', `{敗:${E.msg}}`, 0, 1, '#ffb295', t, '#ffd0c4'); c.restore(); } // 工單40：失敗那句紅色、數字黃色
   }
   if (G.qteBonus > 0) {

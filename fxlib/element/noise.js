@@ -1,7 +1,8 @@
-// 特效庫｜屬性｜屬性受擊（美術單04、工單27）：被屬性打到「閃一下」＋身上有狀態時「纏著」
+// 特效庫｜屬性｜屬性受擊的引擎（美術單04、工單27、工單62）：被屬性打到「閃一下」＋身上有狀態時「纏著」
 // 10 款：閃一下・火/冰/毒/雷/詛咒、纏著・火/冰/毒/雷/詛咒（雷是瞬間的，遊戲只用閃一下）
-// 畫法整段從特效庫工具 tools/fx-library.html（fx-library 分支）的「屬性受擊」搬過來，沒改；
-// 每一款的數值（PICKS）是董事長在特效庫打 ★ 存在雲端的那一版（12/12 讀回來的）。
+// 工單62：每一款搬成自己的檔案 fxlib/element/<屬性>/hit.js（閃一下）、cont.js（纏著），
+//   數字放各檔的 P（董事長 12/18 調好的 noise:0～9）；這個檔只留共用的畫法（字、粒子、冰塊、毒池、雷、詛咒）和播放控制。
+//   10 個檔要先載入，再載這個檔。畫法從特效庫工具 tools/fx-library.html（fx-library 分支）的「屬性受擊」搬過來。
 // 遊戲怎麼用（js/art.js、js/game.js）：
 //   被屬性打到：FXLIB.noise.hit(m, 'fire'|'ice'|'poison'|'bolt'|'curse') → true＝這次用雜訊閃（不再閃白）
 //   每幀開頭：FXLIB.noise.tick()
@@ -28,13 +29,16 @@
     minK: 0.3,      // 最少減到幾成
     stackK: 0.15,   // 疊層：每多一層，字大小、數量、速度 +15%
     stackMax: 2,    // 疊層最多放大到幾倍
+    lvK: 0.15,      // 工單62：舊的「屬性特效分級」：每升一級，字大小、數量、速度再 +15%（跟疊層一起算，最多 stackMax 倍）
+    scale: 1.3,     // 工單62：整套「閃一下」「纏著」照怪的大小再放大幾倍（怪的身體不變大）
+    glowK: 1.3,     // 工單62：字後面那團光的亮度（實際＝原本 × glowK ÷ scale²；放大 scale 倍後光的面積變 scale² 倍，疊在一起會變一團白，所以除回去一點）
+    glyphMin: 13,   // 工單62：程式碼小字最小幾 px（手機上的大小；董事長 12/18 23:29：太小看不出是字）
     tint: {         // 身上有狀態時整隻上一層淡色（顏色、濃度）
       fire: ['#ff6a2a', 0.2], ice: ['#7fd8ff', 0.3], frozen: ['#bfe8ff', 0.42],
       poison: ['#7dff5a', 0.22], curse: ['#b45cff', 0.22],
     },
   };
-  // 董事長 ★ 的那一版（noise:0～9）
-  const PICKS = {"0":{"ts":1,"sw":1,"ox":0.03,"oy":-0.14,"nz":1.7,"k":1,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"fire"},"1":{"ts":1,"sw":1,"ox":0,"oy":-0.12,"nz":1.7,"k":1,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"ice"},"2":{"ts":1,"sw":1,"ox":0,"oy":-0.12,"nz":1.7,"k":1,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"poison"},"3":{"ts":1,"sw":1,"ox":0,"oy":-0.12,"nz":1.7,"k":1,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"thunder"},"4":{"ts":1,"sw":1,"ox":0,"oy":-0.12,"nz":1.7,"k":1,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"curse"},"5":{"ts":1.04,"sw":1.63,"ox":0.021,"oy":0.139,"nz":1.7,"k":1.32,"s":0.88,"n":3.55,"b":1.33,"lw":0.64,"gs":1.01,"fl":0,"tr":1.44,"sk":1,"core":0,"st":0,"col":"fire"},"6":{"ts":1,"sw":1,"ox":0,"oy":-0.12,"nz":1.7,"k":1,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"ice"},"7":{"ts":1,"sw":1.8,"ox":0.05,"oy":-0.15,"nz":1.7,"k":0.95,"s":0.65,"n":1.7,"b":1,"lw":1,"gs":1,"fl":0.2,"tr":1,"sk":1,"core":1,"st":0,"col":"poison"},"8":{"ts":1,"sw":1.4,"ox":0,"oy":-0.1,"nz":1.7,"k":1.4,"s":1,"n":1,"b":1,"lw":1,"gs":1,"fl":0,"tr":1,"sk":1,"core":0,"st":0,"col":"thunder"},"9":{"ts":1,"sw":1,"ox":0,"oy":-0.12,"nz":1.7,"k":1.1,"s":1.55,"n":1.8,"b":1,"lw":2.5,"gs":0.75,"fl":0.55,"tr":2.55,"sk":1,"core":0,"st":0,"col":"curse"}};
+  // 工單62：董事長調好的數字（noise:0～9）搬到各自的檔案（fxlib/element/<屬性>/hit.js、cont.js 的 P）
   const IDX = { fire: 0, ice: 1, poison: 2, bolt: 3, curse: 4 };
 
   /* ---------- 以下原樣搬自 tools/fx-library.html ---------- */
@@ -135,7 +139,7 @@ function stepP(dt){
     ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(-w*.32,-L*.7,w*.08,L*.45);
     if(gr>.95){ctx.globalCompositeOperation='lighter';const d=p.s*.22*(1+.3*Math.sin(p.l*20));ctx.drawImage(gtex('#ffffff'),-d/2,-L-d/2,d,d);}
     ctx.globalCompositeOperation='source-over';ctx.fillStyle='rgba(230,248,255,.5)';ctx.beginPath();ctx.ellipse(0,0,w*.9,w*.25,0,0,7);ctx.fill();ctx.restore();break;}
-   case 'glyph':{const z=s*(E.ts||1);const col=p.cols?p.cols[Math.min(p.cols.length-1,f*p.cols.length|0)]:p.c;if(!p.dark&&R()<.06*(E.nz||1))p.t=gch();if(p.dark&&R()<.05){p.x+=rnd(-3,3)*E.k;}let aa=ctx.globalAlpha;if(R()<.08*(E.nz||1))aa*=.3;ctx.globalAlpha=aa;const gc=ctx.globalCompositeOperation;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=aa*.55;const d=z*2.3*(E.gs||1);ctx.drawImage(gtex(col),x-d/2,y-d/2,d,d);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=aa;ctx.font='900 '+(z|0)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';if(p.dark){ctx.lineWidth=Math.max(1.5,z*.12);ctx.strokeStyle=col;ctx.strokeText(p.t,x,y);ctx.fillStyle='#16041f';}else ctx.fillStyle=f<.12?'#ffffff':col;ctx.fillText(p.t,x,y);ctx.globalCompositeOperation=gc;break;}
+   case 'glyph':{const z0=s*(E.ts||1),z=Math.max(P.glyphMin,z0);const col=p.cols?p.cols[Math.min(p.cols.length-1,f*p.cols.length|0)]:p.c;if(!p.dark&&R()<.06*(E.nz||1))p.t=gch();if(p.dark&&R()<.05){p.x+=rnd(-3,3)*E.k;}let aa=ctx.globalAlpha;if(R()<.08*(E.nz||1))aa*=.3;ctx.globalAlpha=aa;const gc=ctx.globalCompositeOperation;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=aa*.55*P.glowK/(P.scale*P.scale);const d=z0*2.3*(E.gs||1);ctx.drawImage(gtex(col),x-d/2,y-d/2,d,d);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=aa;ctx.font='900 '+(z|0)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';if(p.dark){ctx.lineWidth=Math.max(1.5,z*.12);ctx.strokeStyle=col;ctx.strokeText(p.t,x,y);ctx.fillStyle='#16041f';}else ctx.fillStyle=f<.12?'#ffffff':col;ctx.fillText(p.t,x,y);ctx.globalCompositeOperation=gc;break;}
    case 'bub':ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,s,0,7);ctx.stroke();ctx.globalAlpha*=.25;ctx.fill();ctx.globalAlpha*=3;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x-s*.35,y-s*.35,s*.22,0,7);ctx.fill();break;
    case 'drop':ctx.beginPath();ctx.moveTo(x,y-s*1.6);ctx.quadraticCurveTo(x+s,y,x,y+s*.9);ctx.quadraticCurveTo(x-s,y,x,y-s*1.6);ctx.fill();break;
   }}
@@ -170,24 +174,21 @@ function nzBody(T,I,kind,sec,tintA,alphaK){T.hide=true;const G=E.nz,[c1,c2]=ncol
    if(R()<.5*I){ctx.save();ctx.globalCompositeOperation='lighter';ctx.fillStyle=c1;ctx.globalAlpha=cl(.4*I*E.b);ctx.fillRect(E.cx-S*.48,E.cy+rnd(-.4,.4)*S,S*.96,2+R()*3*G);ctx.restore();}}});}
 function iceInit(){const cr=[];for(let i=0;i<3;i++)cr.push({x:(-.22+i*.22)*S+rnd(-8,8),y:(i%2?.12:-.12)*S+rnd(-8,8),j:R(),br:.5+R()*.12});E.data.cr=cr;E.data.dots=[];for(let i=0;i<18;i++)E.data.dots.push({x:rnd(-.36,.36)*S,y:rnd(-.36,.36)*S,j:R()});E.data.sh=false;}
 function iceDraw(sec,keep){const d=E.data,[c1,c2]=ncol(),G=E.nz;if(!d.cr)return;const brk=d.cr[0].br;if(sec>brk&&!d.sh&&!E.freeze){d.sh=true;d.cr.forEach(q=>{for(let k=0;k<N(7*G);k++){const a=rnd(0,2*PI),v=rnd(80,200)*E.k;add(gly({x:q.x,y:q.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,g:420,s:rnd(8,13)*E.k,m:rnd(.4,.7),cols:['#ffffff',c2,c1]}));}flash(q.x,q.y,16*E.k,.18,'#ffffff');});for(let k=0;k<N(6);k++)add({sh:'flake',x:rnd(-.3,.3)*S,y:rnd(-.3,.3)*S,vy:rnd(-30,30),vx:rnd(-50,50),vr:3,s:rnd(3,6)*E.k,m:.6,c:'#fff'});}
- E.over.push(()=>{const gr=eo(sec/.14);ctx.save();ctx.font='900 '+(10*E.k*(E.ts||1)|0)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
+ E.over.push(()=>{const gr=eo(sec/.14);ctx.save();ctx.font='900 '+(Math.max(P.glyphMin,10*E.k*(E.ts||1))|0)+'px monospace';ctx.textAlign='center';ctx.textBaseline='middle';
   d.cr.forEach(q=>{if(sec>q.br)return;ctx.save();ctx.translate(E.cx+q.x,E.cy+q.y);ctx.rotate(q.j*1.2);const a=cl(gr);for(let k=0;k<6;k++){ctx.save();ctx.rotate(k*PI/3);for(let r=1;r<=3;r++){const yy=-r*8*E.k*gr;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=cl(a*.55*E.b);const dd=14*E.k;ctx.drawImage(gtex(c1),-dd/2,yy-dd/2,dd,dd);ctx.globalCompositeOperation='source-over';ctx.globalAlpha=cl(a*E.b);ctx.fillStyle=r==3?'#ffffff':(r==2?c2:c1);ctx.fillText(GL[(k*3+r+(q.j*20|0))%GL.length],0,yy);}ctx.fillStyle=c1;ctx.fillText('/',5*E.k,-14*E.k*gr);ctx.restore();}ctx.globalAlpha=cl(a*E.b);ctx.fillStyle='#ffffff';ctx.fillText('*',0,0);ctx.restore();});
   if(sec<brk+.1){d.dots.forEach(q=>{const r=(1.2+1.6*Math.abs(Math.sin(sec*7+q.j*9)))*E.k;ctx.globalCompositeOperation='lighter';ctx.globalAlpha=cl(.85*gr*E.b);const dd=r*7;ctx.drawImage(gtex(c1),E.cx+q.x-dd/2,E.cy+q.y-dd/2,dd,dd);ctx.fillStyle='#ffffff';ctx.fillRect(E.cx+q.x-r*2.2,E.cy+q.y-.5,r*4.4,1);ctx.fillRect(E.cx+q.x-.5,E.cy+q.y-r*2.2,1,r*4.4);});}
   ctx.restore();});}
-function puddle(sec,dur){const [c1,c2]=ncol();if(sec<.35)return;E.over.push(()=>{const a=cl((sec-.35)/.2)*cl((dur-sec)/.35);ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=cl(.35*a*E.b);ctx.fillStyle=c1;ctx.beginPath();ctx.ellipse(E.cx,E.cy+S*.45,S*.28*E.k*(E.sw||1),S*.05*E.k,0,0,7);ctx.fill();ctx.globalAlpha=cl(a*E.b);ctx.font='900 '+(9*E.k*(E.ts||1)|0)+'px monospace';ctx.textAlign='center';for(let i=0;i<9;i++){const x=E.cx+(i-4)*S*.055*E.k*(E.sw||1),y=E.cy+S*.45+((i*37)%5-2)*1.5;ctx.fillStyle=i%3?c1:c2;ctx.fillText(GL[(i*5+(sec*10|0))%GL.length],x,y);}ctx.restore();});}
+function puddle(sec,dur){const [c1,c2]=ncol();if(sec<.35)return;E.over.push(()=>{const a=cl((sec-.35)/.2)*cl((dur-sec)/.35);ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=cl(.35*a*E.b);ctx.fillStyle=c1;ctx.beginPath();ctx.ellipse(E.cx,E.cy+S*.45,S*.28*E.k*(E.sw||1),S*.05*E.k,0,0,7);ctx.fill();ctx.globalAlpha=cl(a*E.b);ctx.font='900 '+(Math.max(P.glyphMin,9*E.k*(E.ts||1))|0)+'px monospace';ctx.textAlign='center';for(let i=0;i<9;i++){const x=E.cx+(i-4)*S*.055*E.k*(E.sw||1),y=E.cy+S*.45+((i*37)%5-2)*1.5;ctx.fillStyle=i%3?c1:c2;ctx.fillText(GL[(i*5+(sec*10|0))%GL.length],x,y);}ctx.restore();});}
 function darkVeil(T,a){if(a<=0)return;E.under.push(()=>{ctx.save();ctx.globalCompositeOperation='source-over';drawSpr(E.sk,0,0,{tint:'#2a0638',tA:1,a:cl(a)*E.b});ctx.restore();});}
-  const LIST = [
- {n:'閃一下・火',c:'fire',d:.9,i:()=>{const G=E.nz;for(let i=0;i<N(14*G);i++)add(gly({x:rnd(-.3,.3)*S,y:rnd(-.15,.3)*S,vy:-rnd(90,190)*E.k,vx:rnd(-25,25),sway:rnd(10,30),sf:rnd(3,6),sd:rnd(0,6),s:rnd(10,19)*E.k,m:rnd(.45,.85),del:rnd(0,.12),cols:['#ffffff','#ffd27a',NC.fire[0],NC.fire[0]]}));for(let i=0;i<N(8);i++)add({x:rnd(-.25,.25)*S,y:rnd(0,.3)*S,vy:-rnd(80,160)*E.k,vx:rnd(-30,30),s:rnd(1.5,3)*E.k,m:rnd(.3,.6),cols:['#ffffff','#ffd27a','#ff4a2e']});},f:(t,T)=>{const sec=t*.9;nzBody(T,Ihit(sec),'火',sec);}},
- {n:'閃一下・冰',c:'ice',d:1.15,i:()=>{iceInit();},f:(t,T)=>{const sec=t*1.15;nzBody(T,Ihit(sec)*.6,'冰',sec,sec<.75?.45*cl((.75-sec)/.2):0);iceDraw(sec,false);}},
- {n:'閃一下・毒',c:'poison',d:1.4,i:()=>{const G=E.nz;for(let i=0;i<N(11*G);i++)add(gly({x:rnd(-.25,.25)*S,y:rnd(-.38,-.18)*S,vy:rnd(0,30),g:rnd(300,420)*E.k,floor:S*.44,s:rnd(10,16)*E.k,m:rnd(1,1.3),del:rnd(0,.25),ft:.3,cols:['#ffffff',NC.poison[1],NC.poison[0],NC.poison[0]]}));},f:(t,T)=>{const sec=t*1.4;nzBody(T,Ihit(sec),'毒',sec);puddle(sec,1.4);}},
- {n:'閃一下・雷',c:'thunder',d:.75,i:()=>{const G=E.nz;for(let i=0;i<N(12*G);i++)add(gly({jump:1,x:rnd(-.32,.32)*S,y:rnd(-.3,.35)*S,s:rnd(10,18)*E.k,m:rnd(.25,.45),del:rnd(0,.08),cols:['#ffffff',NC.thunder[1],NC.thunder[0]]}));},f:(t,T)=>{const sec=t*.75,I=Ihit(sec);nzBody(T,I,'雷',sec);if(I>.3&&!E.freeze)E.over.push(()=>{for(let k=0;k<2;k++){const x=rnd(-.3,.3)*S,y=rnd(-.3,.3)*S;glowLine(bolt(x,y,x+rnd(-40,40),y+rnd(-30,30),4,6*E.k),1.6*E.k,NC.thunder[0],I);}});}},
- {n:'閃一下・詛咒',c:'curse',d:1.4,i:()=>{curseRise(N(9*E.nz/1.7*1.5),.25);},f:(t,T)=>{const sec=t*1.4,I=Ihit(sec);nzBody(T,I,'詛咒',sec,0,1-.25*cl(1-sec/1.2));darkVeil(T,.35*cl(1-(sec-.3)/1.1));}},
- {n:'纏著・火',c:'fire',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.75,'火',sec);if(!E.freeze&&R()<26*G*dt*E.n){const n=1+(R()<.5);for(let j=0;j<n;j++)add(gly({x:rnd(-.25,.25)*S,y:rnd(-.1,.3)*S,vy:-rnd(70,150)*E.k,vx:rnd(-20,20),sway:rnd(10,25),sf:rnd(3,6),sd:rnd(0,6),s:rnd(9,17)*E.k,m:rnd(.6,1.1),cols:['#ffffff','#ffd27a',NC.fire[0],NC.fire[0]]}));}}},
- {n:'纏著・冰',c:'ice',d:3,cont:1,i:()=>{iceInit();},f:(t,T)=>{const sec=t*3,dt=kdt(sec),cyc=sec%1.5;if(cyc<dt*1.5&&!E.freeze&&sec>.1)iceInit();nzBody(T,kGl(dt)*.45,'冰',sec,.38);iceDraw(cyc,true);}},
- {n:'纏著・毒',c:'poison',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.7,'毒',sec);if(!E.freeze&&R()<14*G*dt*E.n)add(gly({x:rnd(-.25,.25)*S,y:rnd(-.38,-.18)*S,vy:10,g:rnd(220,300)*E.k,floor:S*.44,s:rnd(9,15)*E.k,m:rnd(1.3,1.7),ft:.3,cols:['#ffffff',NC.poison[1],NC.poison[0],NC.poison[0]]}));}},
- {n:'纏著・雷',c:'thunder',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz,I=kGl(dt);nzBody(T,I,'雷',sec);if(!E.freeze&&R()<18*G*dt*E.n)add(gly({jump:1,x:rnd(-.32,.32)*S,y:rnd(-.3,.35)*S,s:rnd(10,17)*E.k,m:.35,cols:['#ffffff',NC.thunder[1],NC.thunder[0]]}));if(I>.3)E.over.push(()=>{const x=rnd(-.3,.3)*S,y=rnd(-.3,.3)*S;glowLine(bolt(x,y,x+rnd(-40,40),y+rnd(-30,30),4,6*E.k),1.5*E.k,NC.thunder[0],.9);});}},
- {n:'纏著・詛咒',c:'curse',d:3,cont:1,f:(t,T)=>{const sec=t*3,dt=kdt(sec),G=E.nz;nzBody(T,kGl(dt)*.8,'詛咒',sec,0,.78+.14*Math.sin(sec*3));darkVeil(T,.28+.08*Math.sin(sec*2.2));if(!E.freeze&&R()<8*G*dt*E.n)curseRise(1,0);}},
-  ];
+  // 工單62：10 款各自一個檔（fxlib/element/<屬性>/hit.js「閃一下」、cont.js「纏著」），這裡照 idx 收進來
+  const LIST = [], PICKS = {};
+  const TOOL = { add, gly, rnd, NC, nzBody, kdt, kGl, iceInit, iceDraw, Ihit, puddle, glowLine, bolt, curseRise, darkVeil, cl, flash, R: () => R(), N: x => N(x), PI };
+  Object.defineProperty(TOOL, 'E', { get: () => E }); Object.defineProperty(TOOL, 'S', { get: () => S });
+  function ensure() {
+    if (LIST.length) return;
+    const R0 = FXLIB.elemFx || {};
+    for (const key in R0) { const e = R0[key]; PICKS[e.idx] = e.P || {}; LIST[e.idx] = { n: e.n, c: e.c, d: e.d, cont: e.cont, i: e.i ? () => e.i(TOOL) : null, f: (t, T) => e.f(TOOL, t, T) }; }
+  }
   /* ---------- 搬過來的到這裡 ---------- */
 
   // 怪的圖做成正方形（跟特效庫一樣，圖置中），每種圖、每種大小只做一次
@@ -207,6 +208,7 @@ function darkVeil(T,a){if(a<=0)return;E.under.push(()=>{ctx.save();ctx.globalCom
   }
   // 一個正在播的特效
   function mk(idx, cont) {
+    ensure();
     const ef = LIST[idx], C = Object.assign({ ts: 1, sw: 1, ox: 0, oy: -0.12, nz: 1.7, k: 1, s: 1, n: 1, b: 1, lw: 1, gs: 1, fl: 0, tr: 1, sk: 1, core: 0, st: 0, col: ef.c }, PICKS[idx] || {});
     return { idx, ef, C, cont, t: 0, done: false, end: false, lt: null, st: 1, E: { P: [], data: {}, cx: 0, cy: 0, sk: 'm', under: [], over: [] } };
   }
@@ -214,9 +216,9 @@ function darkVeil(T,a){if(a<=0)return;E.under.push(()=>{ctx.save();ctx.globalCom
     const C = run.C, e = run.E, sf = run.st || 1;
     const lite = run.cont && (run.idx === 6 || run.idx === 9) ? P.light : 1; // 冰、詛咒纏著淡一點
     e.ts = (C.ts == null ? 1 : C.ts) * sf; e.sw = C.sw == null ? 1 : C.sw; e.ox = C.ox || 0; e.oy = C.oy || 0; e.nz = C.nz == null ? 1.7 : C.nz;
-    e.lay = C.lay || {}; e.k = C.k * z.kk; e.n = C.n * P.nK * lite * sf; e.b = C.b * lite; e.lw = C.lw; e.gs = C.gs; e.fl = C.fl; e.tr = C.tr;
+    e.lay = C.lay || {}; e.k = C.k * z.kk * P.scale; e.n = C.n * P.nK * lite * sf; e.b = C.b * lite; e.lw = C.lw; e.gs = C.gs; e.fl = C.fl; e.tr = C.tr;
     e.core = C.core; e.col = C.col; e.st = 0; e.hc = COL[C.col][1]; e.sp = C.s * sf; e.freeze = false;
-    E = e; S = z.S; ctx = z.ctx;
+    E = e; S = z.S * P.scale; ctx = z.ctx;
   }
   let contUsed = 0;
   // 工單27 自動減量：LOAD＝現在用幾成（1＝全開）；看場上怪的數量和實際幀數
@@ -225,7 +227,7 @@ function darkVeil(T,a){if(a<=0)return;E.under.push(()=>{ctx.save();ctx.globalCom
   function nHit() { let n = 0; for (const r of LIVE) if (!r.cont && !r.done) n++; return n; }
   const LIVE = new Set();
   FXLIB.noise = {
-    P, PICKS, LIST,
+    P, PICKS, LIST, TOOL, ensure,
     // 每畫一幀戰場呼叫一次（重算這一幀還能幾隻播纏著；nMon＝場上幾隻怪，給自動減量用）
     tick(nMon) {
       contUsed = 0;
@@ -261,7 +263,7 @@ function darkVeil(T,a){if(a<=0)return;E.under.push(()=>{ctx.save();ctx.globalCom
       for (const k in want) {
         let r = z.cont[k];
         if (!r || r.end) { if (r) LIVE.delete(r); r = z.cont[k] = mk(IDX[k] + 5, true); r.fresh = true; LIVE.add(r); }
-        r.st = Math.min(P.stackMax, 1 + P.stackK * Math.max(0, ((stacks && stacks[k]) || 1) - 1));
+        r.st = Math.min(P.stackMax, 1 + P.stackK * Math.max(0, ((stacks && stacks[k]) || 1) - 1) + P.lvK * Math.max(0, ((stacks && stacks.lv && stacks.lv[k]) || 1) - 1));
       }
       // 跑一幀
       const runs = [];
@@ -290,7 +292,7 @@ function darkVeil(T,a){if(a<=0)return;E.under.push(()=>{ctx.save();ctx.globalCom
     body(c, z, im, dw, dh) {
       if (!z || !z.owner || !z.spr) return false;
       const r = z.owner;
-      setE(z, r); ctx = c; SPR.m = z.spr; E.cx = 0; E.cy = -dh / 2;
+      setE(z, r); S = z.S; ctx = c; SPR.m = z.spr; E.cx = 0; E.cy = -dh / 2; // 身體照怪原本大小
       E.under.forEach(f => f());
       return true;
     },

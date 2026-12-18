@@ -298,7 +298,7 @@ function drawMonsterArt(ctx, m, x, y, t) {
   const lvOf = k => (typeof fxLv === 'function' ? fxLv(k, m.seed) : 0); // 工單10：屬性特效第幾級
   // 工單27：屬性特效改用特效庫「屬性受擊」（fxlib/element/noise.js，美術單04 董事長 ★ 那 10 款），舊的屬性光圈不畫了
   const NZ = typeof FXLIB !== 'undefined' && FXLIB.noise && FXLIB.noise.P.on ? FXLIB.noise : null;
-  const nz = NZ ? NZ.prep(ctx, m, st, t, im, b.dw, b.dh, { poison: m.poison ? m.poison.length : 1 }) : null;
+  const nz = NZ ? NZ.prep(ctx, m, st, t, im, b.dw, b.dh, { poison: m.poison ? m.poison.length : 1, lv: { fire: lvOf('fire'), ice: lvOf('ice'), poison: lvOf('poison'), curse: lvOf('curse') } }) : null;
   if (!NZ) for (const k of st) fxStatusBack(ctx, k, FX.STATUS_STYLE[k], bx, t, m.seed, lvOf(k));
   // 腳下影子
   ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)';

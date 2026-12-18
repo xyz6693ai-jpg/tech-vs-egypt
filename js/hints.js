@@ -49,8 +49,9 @@ function hintTick() {
       const fr = fieldCanvas.getBoundingClientRect(), k = fr.width / FIELD_W, hh = dpsHud.hit;
       hintNow = { key: h.key, el: null, t0: performance.now(), canvas: true };
       hintNow.bubble = hintBubble(h.text, { left: fr.left + hh.x0 * k, top: fr.top + hh.y0 * k, width: (hh.x1 - hh.x0) * k, height: (hh.y1 - hh.y0) * k, bottom: fr.top + hh.y1 * k });
-      hintNow.bubble.classList.add('below'); // 秒傷在畫面最上面：泡泡放下面
-      const r2 = hintNow.bubble; r2.style.top = `${toStage(0, fr.top + hh.y1 * k).y + 8}px`;
+      // 工單62 小修②：放在秒傷數字右邊（原本放下面會蓋住主角血量），箭頭朝左
+      const r2 = hintNow.bubble, p1 = toStage(fr.left + hh.x1 * k, fr.top + (hh.y0 + hh.y1) / 2 * k);
+      r2.classList.add('side-l'); r2.style.left = `${p1.x + 10}px`; r2.style.top = `${p1.y - r2.offsetHeight / 2}px`;
       hintSeen(h.key); return;
     }
     const el = [...document.querySelectorAll(h.sel)].find(hintVisible);

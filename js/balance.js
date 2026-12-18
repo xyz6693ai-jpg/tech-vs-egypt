@@ -120,7 +120,7 @@ FIR06|4|火/主幹|延燒不息|燃燒持續時間 +1.0 秒|7500|FIR03/BLT05/FIR
 FIR07|5|火/燃燒支|野火蔓延|燃燒會傳給旁邊半徑 55 內 1 隻還沒燒的怪|14000|FIR04/FIR08|burnSpread:1;burnSpreadRadius:55
 FIR08|5|火/燃燒支|高溫灼燒|燃燒每秒傷害 +22%|14000|FIR07/FIR09|burnDmg:0.22
 FIR09|6|火/燃燒支|烈焰擴散|野火多傳 1 隻、傳染範圍 +30%|25000|FIR08/FIR10|burnSpread:1;burnSpreadArea:0.3
-FIR10|6|火/燃燒支|太陽火浪|解鎖火特效3級：每 4 秒向前推出一道全寬火浪（射程 320），對整排怪造成 1.4× 全隊火DPS 傷害並重新點燃 3 秒|25000|FIR09/C03|fireLv3:1;fireWave:1;fireWaveCd:4;fireWaveMul:1.4;fireWaveRange:320
+FIR10|6|火/燃燒支|太陽火浪|解鎖火特效3級：每 4 秒向前推出一道全寬火浪（往前推過大半個戰場），對整排怪造成 1.4× 全隊火DPS 傷害並重新點燃 3 秒|25000|FIR09/C03|fireLv3:1;fireWave:1;fireWaveCd:4;fireWaveMul:1.4;fireWaveRange:320
 FIR11|5|火/爆炎支|焚屍爆炎|解鎖火特效2級：燃燒中的怪死掉時爆炸（半徑 45），對周圍造成 2× 燃燒秒傷|14000|FIR04/FIR12|fireLv2:1;burnBoom:2;burnBoomRadius:45
 FIR12|5|火/爆炎支|爆炎擴大|焚爆範圍 +30%|14000|FIR11/FIR13|burnBoomArea:0.3
 FIR13|6|火/爆炎支|白藍高溫|焚爆傷害額外 +30%、火屬性傷害 +10%|25000|FIR12/FIR14|burnBoomDmg:0.3;fireDmg:0.1

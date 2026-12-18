@@ -82,7 +82,7 @@
 </div>
 <div class="modal hidden" id="modal"><div class="box" id="mbox"></div></div>
 
-<script>VLOAD(['fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js']);</script>
+<script>VLOAD(['fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/fire/hit.js', 'fxlib/element/ice/hit.js', 'fxlib/element/poison/hit.js', 'fxlib/element/bolt/hit.js', 'fxlib/element/curse/hit.js', 'fxlib/element/fire/cont.js', 'fxlib/element/ice/cont.js', 'fxlib/element/poison/cont.js', 'fxlib/element/bolt/cont.js', 'fxlib/element/curse/cont.js', 'fxlib/element/hack/scan.js', 'fxlib/element/hack/error.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js']);</script>
 <script>
 'use strict';
 /* =========================================================================
@@ -364,7 +364,7 @@ const CARDS = {
       ctl: [sel('crit', '暴擊數字', [[1, '1 款'], [2, '2 款（現在）'], [3, '3 款']]), sel('freeze', '冰凍', [[1, '1 款'], [2, '2 款（現在）']])], skip: ['walk', 'merge'] },
     { mod: 'dmg', name: '一般傷害數字', note: '顏色跟屬性走：火紅、冰藍、毒綠、雷黃、詛咒紫、沒屬性白', file: 'fxlib/game/look.js',
       ctl: [['colors.none', '沒屬性', 'color'], ['stroke', '黑邊粗細', 0, 8, 0.5], ['popK', '跳一下多大', 0, 6, 0.1]], adv: [['colors.fire', '火', 'color'], ['colors.ice', '冰', 'color'], ['colors.poison', '毒', 'color'], ['colors.bolt', '雷', 'color'], ['colors.curse', '詛咒', 'color'], ['res', '打到抗性（灰）', 'color']], skip: ['critSizeK', 'strokeCol'] },
-    { mod: 'noise', name: '屬性受擊（雜訊閃，美術單04）', note: '屬性打到閃一下；燒、毒整套纏著，冰、詛咒淡一點，身上淡淡上色；雷只有閃一下。每款的值是董事長在特效庫 ★ 的那一版。上面按「火／冰／毒／雷／詛咒」試', file: 'fxlib/element/noise.js',
+    { mod: 'noise', name: '屬性受擊（雜訊閃，美術單04）', note: '屬性打到閃一下；燒、毒整套纏著，冰、詛咒淡一點，身上淡淡上色；雷只有閃一下。每款一個檔（fxlib/element/<屬性>/hit.js、cont.js），數字是董事長 12/18 調好的那一版；整套照怪大小 ×1.3，小字最小 13px。上面按「火／冰／毒／雷／詛咒」試', file: 'fxlib/element/noise.js',
       ctl: [['on', '開', 'bool'], ['maxCont', '最多幾隻纏著', 0, 30, 1], ['maxHit', '最多幾隻閃一下', 0, 30, 1], ['auto', '自動減量', 'bool'], ['manyN', '超過幾隻怪開始減', 4, 40, 1], ['fps', '低於幾幀開始減', 20, 60, 1], ['light', '冰、詛咒纏著淡幾成', 0.1, 1, 0.05], ['stackK', '每多一層放大', 0, 0.5, 0.01]], only: ['on', 'hitOn', 'contOn', 'refS', 'kMin', 'nK', 'light', 'maxCont', 'maxHit', 'again', 'auto', 'manyN', 'fps', 'minK', 'stackK', 'stackMax'], act: 'nzfire' },
     { mod: 'mskill', name: '怪物技能特效', note: '石像護盾泡泡、詛咒光環、胡狼衝刺線、放技能的圈', file: 'fxlib/game/look.js',
       ctl: [['shieldA', '護盾多濃', 0, 0.6, 0.01], ['ringK', '技能圈擴多大', 0, 3, 0.05], ['dashN', '衝刺線幾條', 0, 8, 1]] },

@@ -89,8 +89,8 @@
       case 'console': return { x: 0, y: G0.conY, w: G0.W, h: G0.H - G0.conY };
       case 'pack': { const m = G0.m; return { x: OX + CN.frameX + CN.pad - m.b.l * m.s, y: G0.frameYS + CN.pad - m.b.t * m.s, w: PACK_W, h: PACK_H, s: m.s }; }
       case 'lockleft': return { x: x0, y: G0.rowY, w: 80, h: CN.rowH };
-      case 'reroll': return { x: x0 + 86, y: G0.rowY, w: bw - 86, h: CN.rowH };
-      case 'odds': return { x: OX + 390 - CN.edge - 26, y: G0.bandY - 10, w: 24, h: 24 };
+      case 'reroll': return { x: x0 + 86, y: G0.rowY, w: bw - 86 - 32, h: CN.rowH }; // 工單62：右邊讓 32 給「?」
+      case 'odds': return { x: x0 + bw - 27, y: G0.rowY + (CN.rowH - 26) / 2, w: 26, h: 26 }; // 工單62 小修①：「?」從商店第 5 張卡右上角搬到刷新鈕右邊
       case 'wcap': return { x: OX + CN.frameX + 4, y: G0.frameYS - 25, w: 128, h: 24 }; // 工單59 B3：背包金框左上
       case 'hotkeys': { const kb = keyBox(G0); return { x: kb.x, y: kb.y, w: kb.w, h: kb.kh * 3 + kb.gap * 2 }; }
     }

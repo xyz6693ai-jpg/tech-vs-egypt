@@ -860,6 +860,8 @@ function tickElemLv(dt) {
   if (elemLvT <= 0) { elemLvT = 0.5; calcElemLv(); }
 }
 // 合成升階特效（工單09）：背包上畫閃光＋光圈；合到 5 階整個畫面亮一下
+// 工單62 C1：合成特效用哪個屬性色：天生屬性 → 編譯邊的屬性 → 屬性遺物；都沒有＝null（青／金）
+function itemFxElem(it) { const d = ITEMS[it.id]; return d.born || (it.edge && it.edge.el) || (d.buff === 'elem' ? d.elemOf : null) || null; }
 function mergeFx(it) {
   if (!G.mergeFx) G.mergeFx = [];
   const t = fxMergeTime(it.tier, FX.MERGE_STYLE);
@@ -3796,7 +3798,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
   // 合成升階特效（畫在道具上面）
   if (G.mergeFx) for (const e of G.mergeFx) {
     const it = G.items.find(i => i.uid === e.uid);
-    if (it) { c.save(); if (it.cells.length < it.w * it.h) { shapePath(c, it.cells, gx + it.x * CELL, gy + it.y * CELL, CELL, -10, 14); c.clip(); } fxDrawMerge(c, Object.assign({ x: gx + it.x * CELL, y: gy + it.y * CELL, w: it.w * CELL, h: it.h * CELL }, e)); c.restore(); } // 工單61 F5：非方形的照形狀（外面留一點給光）
+    if (it) { c.save(); if (it.cells.length < it.w * it.h) { shapePath(c, it.cells, gx + it.x * CELL, gy + it.y * CELL, CELL, -10, 14); c.clip(); } fxDrawMerge(c, Object.assign({ x: gx + it.x * CELL, y: gy + it.y * CELL, w: it.w * CELL, h: it.h * CELL, el: itemFxElem(it) }, e)); c.restore(); } // 工單61 F5：非方形的照形狀（外面留一點給光）
   }
   // 加成線（遺物 → 武器）：細細的半透明黃線，光點沿著線慢慢流向被加成的武器；遺物發揮作用時線亮一下
   for (const [b, a] of lk) {
@@ -5052,11 +5054,20 @@ function placeAdReroll() {
   const show = G && G.phase === 'shop' && !G.paused && G.freeReroll < ADS.freeRerollPerWave && !r.classList.contains('hidden') && r.offsetParent;
   b.classList.toggle('hidden', !show);
   b.disabled = !!(G && G.phase === 'shop' && allLocked());
-  if (!show) { r.style.paddingRight = ''; return; }
+  if (!show) { r.style.paddingRight = ''; fitReroll(r); return; }
   const st = $('stage').getBoundingClientRect(), rr = r.getBoundingClientRect(), k = st.width / $('stage').offsetWidth || 1;
   const bw = Math.min(118, rr.width / k * 0.4), bh = Math.min(34, rr.height / k - 8); // 放在刷新按鈕裡面的右邊
   r.style.paddingRight = `${bw + 12}px`; // 工單17：免費刷新蓋在右邊，「刷新／天賦解鎖」字移到左邊那塊，不會被蓋住
-  b.style.width = `${bw}px`; b.style.height = `${bh}px`; b.style.left = `${(rr.right - st.left) / k - bw - 6}px`; b.style.top = `${(rr.top - st.top) / k + (rr.height / k - bh) / 2}px`;
+  b.style.width = `${bw}px`; b.style.height = `${bh}px`; b.style.left = `${(rr.right - st.left) / k - bw - 6}px`; b.style.top = `${(rr.top - st.top) / k + (rr.height / k - bh) / 2}px`;  fitReroll(r);
+}
+// 工單62：「?」搬到刷新鈕右邊後刷新鈕變窄：字（刷新、價錢、天賦解鎖）一起等比例縮到放得下（最小 0.7 倍）
+function fitReroll(r) {
+  const kids = [...r.querySelectorAll('small, .price')];
+  r.style.fontSize = ''; kids.forEach(e => { e.style.fontSize = ''; });
+  if (!r.offsetParent) return;
+  const base = [parseFloat(getComputedStyle(r).fontSize), ...kids.map(e => parseFloat(getComputedStyle(e).fontSize))];
+  const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); return a.right > b.right - parseFloat(getComputedStyle(r).paddingRight) + 1 || r.scrollWidth > r.clientWidth + 1; };
+  for (let q = 0.95; over() && q >= 0.7; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { e.style.fontSize = base[i + 1] * q + 'px'; }); }
 }
 // 去除廣告：一次買斷
 $('btnNoAds').addEventListener('click', () => showPay('去除廣告（一次買斷）', NO_ADS_PRICE, () => { META.noAds = true; saveMeta(); toast('已去除廣告，獎勵直接給'); renderHome(); }));
