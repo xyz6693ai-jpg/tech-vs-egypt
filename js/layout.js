@@ -2,77 +2,99 @@
 'use strict';
 
 (function () {
-  const KEY = 'phk-layout-v2';
-  // 正式版面（董事長輸出的參數貼回來後，改這裡）。w、h 是零件本身的大小（不存，只看這裡）
-  const BASE = {
-    wave:   { x: 44, y: 7, w: 86, h: 30 }, // 工單18：左上角讓給返回鍵；工單56 B4：地點名兩行，寬一點
-    life:   { x: 130, y: 7, w: 54, h: 30 },
-    gold:   { x: 184, y: 7, w: 70, h: 30 },
-    shards: { x: 258, y: 7, w: 62, h: 30 },
-    odds:   { x: 349, y: 597, w: 24, h: 24 }, // 工單16：圓形金色小問號，掛在商店右上角（最右邊那張卡的右上角）
-    wcap:   { x: 322, y: 7, w: 64, h: 30 },  // 工單14 追加：武器數量／上限
-    field:  { x: 0, y: 44, w: 390, h: 210 },
-    speed:  { x: 306, y: 52, w: 76, h: 36 },
-    dmg:    { x: 306, y: 92, w: 76, h: 28 },   // 工單20：輸出統計按鈕（商店、戰鬥中都在）
-    hotkeys: { x: 98, y: 92, w: 204, h: 44 }, // 工單20：三個按鍵（只在戰鬥中出現）
-    sync:   { x: 4, y: 48, w: 46, h: 22 },    // 工單22：同頻欄（戰場左上，收起來一色一顆小圖示往下排）
-    pack:   { x: 0, y: 254, w: 390, h: PACK_H }, // 工單39：背包畫布高一點（上面多一排暫放）
-    rotate: { x: 10, y: 538, w: 64, h: 46 },
-    sell:   { x: 80, y: 538, w: 64, h: 46 },
-    merge:  { x: 150, y: 538, w: 76, h: 46 },
-    tidy:   { x: 232, y: 538, w: 64, h: 46 },  // 工單17：整理背包（整理完變「復原」，可以還原一次）
-    go:     { x: 302, y: 538, w: 78, h: 46 },
-    reroll: { x: 100, y: 682, w: 276, h: 42 },
-    lockleft: { x: 14, y: 682, w: 80, h: 42 }, // 工單17：商店鎖定還剩幾次（刷新按鈕左邊）
-    console: { x: 0, y: 254, w: 390, h: 478 }, // 工單35：下方控制台底圖（皮膚，看 art.js CONSOLE_SKINS），鋪滿下半部
+  const KEY = 'phk-layout-v3'; // 工單59：版面整個重排（鋪滿手機），舊的排版存檔不用了
+  // 工單59 A1～A4：整支手機鋪滿。內容照 390 寬排在中間（OX＝左右多出來的一半）；ST／SB＝上下安全區（瀏海、底部橫條）
+  // 控制台從戰場下面一路鋪到畫面最底；鎖定／刷新那排貼著控制台底邊；背包等比例放大到剛好塞滿金框的寬
+  const CN = {
+    top: 46,          // 控制台頂條（A148 上緣切下來，金字塔在中間）
+    edge: 17,         // 左右銀邊
+    frameX: 15, frameW: 283, pad: 3, // 金框（背包在裡面，左右各留 3）
+    sideX: 301, sideW: 70, btnGap: 7, btnMax: 52, // 右側按鈕欄
+    bandGap: 8, bandH: 70, cardCut: 2, // 商店卡片那塊
+    rowGap: 6, rowH: 36, rowPad: 4,   // 鎖定／刷新那排
+    botMin: 8,        // 底下沒有安全區時，最底至少留多少
+    keyGap: 7,        // 打仗時四顆鍵的間隔
   };
-  // 工單35：有控制台皮膚時，按鈕、商店照底圖上的位置排：右側一直排（旋轉、出售、AI合成、整理、開戰），商店卡片在下方那塊，刷新／鎖定在最下面
-  const SHOP_ROW = { dy: -10, h: 34, cardCut: 10 }; // 工單36：鎖定刷新那排（離商店區底多少、多高）、商店卡片少多高
-  const SK = typeof consoleSkin === 'function' ? consoleSkin() : null;
-  const CON = BASE.console;
-  const area = f => ({ x: CON.x + f[0] * CON.w, y: CON.y + f[1] * CON.h, w: (f[2] - f[0]) * CON.w, h: (f[3] - f[1]) * CON.h });
-  let KEYS = null; // 工單39：打仗時 Ctrl+C／Ctrl+Z／Backspace／統計 四顆鍵放在右側按鈕區（跟旋轉、出售同一塊）
-  if (SK) {
-    const S = area(SK.side), pad = 4, gap = 7, bh = 40;
-    const bx = S.x + pad, bw = S.w - pad * 2;
-    ['rotate', 'sell', 'merge', 'tidy'].forEach((k, i) => { BASE[k] = { x: bx, y: S.y + pad + i * (bh + gap), w: bw, h: bh }; });
-    const gy = S.y + pad + 4 * (bh + gap);
-    BASE.go = { x: bx, y: gy, w: bw, h: S.y + S.h - pad - gy };
-    const kg = 7, kh = (S.h - pad * 2 - kg * 3) / 4;
-    KEYS = { x: bx, y: S.y + pad, w: bw, kh, gap: kg };
-    const B = area(SK.bottom), by = B.y + B.h + SHOP_ROW.dy; // 工單36：鎖定／刷新那排往上移，不壓到主機圖下面那條青色框線（商店卡片矮一點讓位）
-    BASE.lockleft = { x: B.x, y: by, w: 80, h: SHOP_ROW.h };
-    BASE.reroll = { x: B.x + 86, y: by, w: B.w - 86, h: SHOP_ROW.h };
-    BASE.odds = { x: B.x + B.w - 26, y: B.y - 8, w: 24, h: 24 };
+  const BASE = {
+    wave:   { x: 46, y: 4, w: 112, h: 36 }, // 工單59 B1：武器標籤搬走，頂欄字放大
+    life:   { x: 160, y: 7, w: 62, h: 30 },
+    gold:   { x: 224, y: 7, w: 80, h: 30 },
+    shards: { x: 306, y: 7, w: 80, h: 30 },
+    speed:  { x: 306, y: 52, w: 76, h: 36 },
+    dmg:    { x: 306, y: 92, w: 76, h: 28 },
+    sync:   { x: 4, y: 48, w: 46, h: 22 },
+  };
+  const TOP_PARTS = ['wave', 'life', 'gold', 'shards', 'speed', 'dmg', 'sync'];
+  const mix = (a, b, k) => a + (b - a) * k;
+  const pb = () => (window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390, t: 0, b: 280 });
+  const shift = () => (window.PHK && PHK.packResShift ? PHK.packResShift() : 0);
+  // 底下要留多高（安全區＋一點）
+  const botH = () => Math.max(SAFE.b, CN.botMin) + 4;
+  // 背包縮放、金框多高（只看背包大小，不看畫面）
+  function packMetrics() {
+    const b = pb(), sh = shift();
+    const s = (CN.frameW - CN.pad * 2) / (b.r - b.l);
+    const shopH = (b.b - b.t) * s, mainH = (b.b - b.t - sh) * s;
+    const colH = 4 * (40 + CN.btnGap) + 50 + CN.pad * 2; // 右側五顆鍵最少要這麼高
+    const frameS = Math.max(shopH + CN.pad * 2, colH);
+    const frameF = Math.max(mainH + CN.pad * 2, 4 * 40 + 3 * CN.keyGap + CN.pad * 2);
+    return { b, sh, s, shopH, mainH, frameS, frameF, sig: [b.l, b.r, b.t, b.b, sh].map(v => Math.round(v)).join(',') };
   }
-  // 商店卡片：預設照商店有幾格平均排一列
+  // 商店時控制台多高（不含最底的安全區）
+  function conShopH(m) { return CN.top + m.frameS + CN.bandGap + CN.bandH + CN.rowGap + CN.rowH + CN.rowPad; }
+  function needH() { const m = packMetrics(); return 44 + FIELD_H0 + conShopH(m) + CN.botMin + 4; }
+  let GEO = null;
+  function geo() {
+    const m = packMetrics(), W = STAGE_W, H = STAGE_H, OX = STAGE_OX, ST = SAFE.t;
+    const bot = botH();
+    const conY = Math.max(ST + 44 + FIELD_H0, H - bot - conShopH(m));
+    const conYF = Math.max(conY, H - bot - CN.top - m.frameF - CN.rowPad);
+    FIELD_EXTRA = conY - (ST + 44) - FIELD_H0;
+    FIELD_GROW_NOW = conYF - conY;
+    FIELD_HMAX = FIELD_H0 + FIELD_EXTRA + FIELD_GROW_NOW;
+    const frameYS = conY + CN.top, frameYF = conYF + CN.top;
+    const bandY = frameYS + m.frameS + CN.bandGap;
+    const rowY = H - bot - CN.rowPad - CN.rowH;
+    GEO = { m, W, H, OX, ST, bot, conY, conYF, frameYS, frameYF, bandY, rowY, sig: m.sig };
+    return GEO;
+  }
+  // 右側按鈕欄（商店）：旋轉、出售、AI合成、整理、開戰
+  function sideBtns(G0) {
+    const avail = G0.m.frameS - CN.pad * 2, bh = Math.min(CN.btnMax, (avail - 4 * CN.btnGap) / 5.4);
+    const goH = Math.min(avail - 4 * (bh + CN.btnGap), bh * 1.7);
+    const tot = 4 * (bh + CN.btnGap) + goH, y0 = G0.frameYS + CN.pad + (avail - tot) / 2;
+    const x = G0.OX + CN.sideX + 3, w = CN.sideW - 6, out = {};
+    ['rotate', 'sell', 'merge', 'tidy'].forEach((k, i) => { out[k] = { x, y: y0 + i * (bh + CN.btnGap), w, h: bh }; });
+    out.go = { x, y: y0 + 4 * (bh + CN.btnGap), w, h: goH };
+    return out;
+  }
+  function keyBox(G0) { // 打仗時四顆鍵（Ctrl+C／Ctrl+Z／Backspace／統計）在右側欄
+    const avail = G0.m.frameF - CN.pad * 2, kh = (avail - 3 * CN.keyGap) / 4;
+    return { x: G0.OX + CN.sideX + 3, y: G0.frameYF + CN.pad, w: CN.sideW - 6, kh, gap: CN.keyGap };
+  }
   function cardBase(i) {
-    const n = (window.PHK && PHK.G && PHK.G.slots) || 3;
-    if (SK) { const B = area(SK.bottom), pad = 4, gap = 6, w = (B.w - pad * 2 - gap * (n - 1)) / n; return { x: B.x + pad + i * (w + gap), y: B.y + pad, w, h: B.h - pad * 2 - SHOP_ROW.cardCut }; }
-    const gap = 8, w = (362 - gap * (n - 1)) / n;
-    return { x: 14 + i * (w + gap), y: 592, w, h: 84 };
-  }
-  // 工單35：背包縮放後放進控制台的格子區正中間（格子不能壓到外框）；box＝可以放的範圍
-  // 工單52 A2：left＝靠左貼齊（不置中）、top＝靠上（往上吃掉空白）
-  function packFit(box, left, top, grow) {
-    const b = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390, t: 0, b: 280 };
-    const s = Math.min(grow ? 9 : 1, box.w / (b.r - b.l), box.h / (b.b - b.t));
-    if (grow && PHK.setPackExtra) PHK.setPackExtra(box.w / s - (b.r - b.l), box.h / s - (b.b - b.t)); // 工單53 B1：另一邊空的用電路板填滿金框
-    const fx = left ? 0 : (box.w - (b.r - b.l) * s) / 2, fy = top ? 0 : (box.h - (b.b - b.t) * s) / 2;
-    return { x: box.x + fx - b.l * s, y: box.y + fy - b.t * s, s, w: PACK_W, h: PACK_H };
-  }
-  // 工單52 A2：背包區（暫存 2×7＋主背包）放大到填滿：左邊貼齊畫面、往上吃到控制台頂條下面、往右到按鈕欄、往下到商店卡上面
-  // 工單53 B1：背包嵌在控制台金屬框裡面（A148 金色內框，量出來的比例：左 20、上 52、右 296、下 333，控制台 390×478）
-  const PACK_IN = [20 / 390, 52 / 478, 296 / 390, 333 / 478];
-  function packGridBox() {
-    const x = CON.x + CON.w * PACK_IN[0], y = CON.y + CON.h * PACK_IN[1];
-    return { x, y, w: CON.x + CON.w * PACK_IN[2] - x, h: CON.y + CON.h * PACK_IN[3] - y };
+    const n = (window.PHK && PHK.G && PHK.G.slots) || 3, G0 = GEO;
+    const x0 = G0.OX + CN.edge + 4, bw = 390 - (CN.edge + 4) * 2, gap = 6, w = (bw - gap * (n - 1)) / n;
+    return { x: x0 + i * (w + gap), y: G0.bandY + 3, w, h: CN.bandH - 6 - CN.cardCut };
   }
   function base(k) {
+    const G0 = GEO || geo(), OX = G0.OX, ST = G0.ST;
     if (k.startsWith('card')) return cardBase(Number(k.slice(4)));
-    if (k === 'pack' && SK) return packFit(packGridBox(), true, true, true);
-    if (k === 'hotkeys' && KEYS) return { x: KEYS.x, y: KEYS.y, w: KEYS.w, h: KEYS.kh * 3 + KEYS.gap * 2 }; // 工單53 F5：三顆鍵的原位＝右側按鈕欄（不是戰場上方）
-    return BASE[k];
+    if (BASE[k]) { const b = BASE[k]; return { x: b.x + OX, y: b.y + ST, w: b.w, h: b.h }; }
+    const sb = sideBtns(G0);
+    if (sb[k]) return sb[k];
+    const x0 = OX + CN.edge + 4, bw = 390 - (CN.edge + 4) * 2;
+    switch (k) {
+      case 'field': return { x: OX, y: ST + 44, w: 390, h: FIELD_H0 + FIELD_EXTRA };
+      case 'console': return { x: 0, y: G0.conY, w: G0.W, h: G0.H - G0.conY };
+      case 'pack': { const m = G0.m; return { x: OX + CN.frameX + CN.pad - m.b.l * m.s, y: G0.frameYS + CN.pad - m.b.t * m.s, w: PACK_W, h: PACK_H, s: m.s }; }
+      case 'lockleft': return { x: x0, y: G0.rowY, w: 80, h: CN.rowH };
+      case 'reroll': return { x: x0 + 86, y: G0.rowY, w: bw - 86, h: CN.rowH };
+      case 'odds': return { x: OX + 390 - CN.edge - 26, y: G0.bandY - 10, w: 24, h: 24 };
+      case 'wcap': return { x: OX + CN.frameX + 4, y: G0.frameYS - 25, w: 128, h: 24 }; // 工單59 B3：背包金框左上
+      case 'hotkeys': { const kb = keyBox(G0); return { x: kb.x, y: kb.y, w: kb.w, h: kb.kh * 3 + kb.gap * 2 }; }
+    }
+    return { x: 0, y: 0, w: 10, h: 10 };
   }
 
   const parts = {};
@@ -96,36 +118,92 @@
     return { x: o ? o.x : b.x, y: o ? o.y : b.y, s: o ? o.s : b.s || 1, w: b.w, h: b.h };
   }
 
-  // 戰鬥中（fk 從 0 到 1）：戰場往下長高、背包往下移；商店卡片、刷新、旋轉／出售／AI合成／開戰往下滑出去
-  const GROW = FIELD_GROW; // 工單52 B1：150（開戰時戰場長高、控制台往下縮）
-  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft'].includes(k);
-  // 工單25（pick6 戰鬥時版面 B）：打仗時背包縮小靠左（只能看）；Ctrl+C／Ctrl+Z／Backspace／統計四顆大按鍵直排在右邊（右手單手好按）
-  // 買東西時背包回正常大小、按鍵收起來（統計回到右上角）
-  const FIGHT_B = { packL: 6, packW: 248, keyX: 262, keyY: 454, keyW: 122, keyH: 54, gap: 8 };
-  const mix = (a, b, k) => a + (b - a) * k;
+  // ---- 控制台底圖（工單59：程式畫，跟著畫面大小伸縮；頂條、銀邊、底條從 A148 切） ----
+  const conCv = document.createElement('canvas');
+  conCv.className = 'con-cv';
+  if (parts.console) parts.console.appendChild(conCv);
+  const SKF = typeof consoleSkin === 'function' ? consoleSkin() : null;
+  const skImg = new Image();
+  let conKey = '';
+  if (SKF) { skImg.onload = () => { conKey = ''; apply(); }; skImg.src = `img/${SKF.file}?v=${typeof ART_V !== 'undefined' ? ART_V : ''}`; }
+  function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+  // 橫向三段：左角、中間那塊（置中）、右角；中間空的用旁邊一條拉長補
+  function band3(c, im, sy, sh, dy, dh, W, l, m0, m1) {
+    const k = 0.5, lw = l * k, mw = (m1 - m0) * k, rw = (780 - m1) * k, mx = (W - mw) / 2;
+    c.drawImage(im, 0, sy, l, sh, 0, dy, lw, dh);
+    c.drawImage(im, 780 - (780 - m1), sy, 780 - m1, sh, W - rw, dy, rw, dh);
+    if (mx > lw) c.drawImage(im, l - 8, sy, 8, sh, lw - 0.5, dy, mx - lw + 1, dh);
+    if (W - rw > mx + mw) c.drawImage(im, m1, sy, 8, sh, mx + mw - 0.5, dy, W - rw - mx - mw + 1, dh);
+    c.drawImage(im, m0, sy, m1 - m0, sh, mx, dy, mw, dh);
+  }
+  function drawConsole(fk, conY) {
+    const G0 = GEO, w = G0.W, h = G0.H - conY;
+    const dpr = Math.min(3, (window.devicePixelRatio || 1) * (typeof stageK !== 'undefined' ? stageK : 1));
+    const fh = mix(G0.m.frameS, G0.m.frameF, fk), bandA = Math.max(0, 1 - fk * 1.6);
+    const key = [w, h, fh, bandA, dpr, skImg.complete && skImg.naturalWidth].map(v => Math.round(Number(v) * 10)).join(',');
+    if (key === conKey) return;
+    conKey = key;
+    conCv.width = Math.round(w * dpr); conCv.height = Math.round(h * dpr);
+    conCv.style.width = `${w}px`; conCv.style.height = `${h}px`;
+    const c = conCv.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, w, h);
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1b2a44'); g.addColorStop(1, '#111b2e');
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    const im = skImg.complete && skImg.naturalWidth ? skImg : null, OX = G0.OX, E = CN.edge;
+    const bb = G0.bot;
+    if (im) {
+      // 左右銀邊（A148 左右邊緣，直向拉長）
+      c.drawImage(im, 0, 110, 36, 740, 0, CN.top - 4, 18, Math.max(1, h - CN.top - bb + 6));
+      c.drawImage(im, 744, 110, 36, 740, w - 18, CN.top - 4, 18, Math.max(1, h - CN.top - bb + 6));
+      band3(c, im, 0, 92, 0, CN.top, w, 300, 300, 480); // 頂條（金字塔在中間）
+      if (bb >= 22) band3(c, im, 872, 103, h - bb, bb, w, 230, 230, 550); // 底條（有安全區時，有通風口那塊）
+      else band3(c, im, 940, 35, h - bb, bb, w, 230, 230, 550);
+    }
+    // 金框（背包）
+    const fx = OX + CN.frameX, fy = CN.top;
+    rr(c, fx, fy, CN.frameW, fh, 9); c.fillStyle = '#0f1c30'; c.fill();
+    c.lineWidth = 3.5; c.strokeStyle = 'rgba(0,0,0,.55)'; c.stroke();
+    c.lineWidth = 2; c.strokeStyle = SKF ? SKF.cellEdge : '#F8BE33'; c.stroke();
+    // 右側按鈕欄底
+    rr(c, OX + CN.sideX, fy, CN.sideW, fh, 7); c.fillStyle = '#1f2e4a'; c.fill();
+    c.lineWidth = 1; c.strokeStyle = 'rgba(74,240,255,.22)'; c.stroke();
+    // 商店卡片那塊
+    if (bandA > 0) {
+      c.globalAlpha = bandA;
+      const by = G0.bandY - conY;
+      rr(c, OX + E + 2, by, 390 - (E + 2) * 2, CN.bandH, 8); c.fillStyle = '#1a2944'; c.fill();
+      c.lineWidth = 1; c.strokeStyle = 'rgba(74,240,255,.18)'; c.stroke();
+      c.globalAlpha = 1;
+    }
+  }
+
+  // 戰鬥中（fk 從 0 到 1）：控制台往下縮到只包住背包＋四顆鍵，多出來的高度給戰場；商店卡片、刷新、旋轉／出售／AI合成／開戰原地淡掉
+  const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft', 'wcap'].includes(k);
+  let applying = false;
   function apply() {
-    const fk = (layoutOn() ? 0 : window.PHK_FK) || 0;
+    if (!GEO || applying) return;
+    if (packMetrics().sig !== GEO.sig && typeof fitStage === 'function') { applying = true; try { fitStage(); } finally { applying = false; } return; } // 背包大小變了（暫存區解鎖、列數）→ 整個重算
+    const fk = (layoutOn() ? 0 : window.PHK_FK) || 0, G0 = GEO, m = G0.m;
     document.body.classList.toggle('fight-b', fk > 0.5 && !layoutOn());
+    if (PHK.setPackExtra) PHK.setPackExtra(0, fk > 0.5 ? 0 : Math.max(0, (m.frameS - CN.pad * 2 - m.shopH) / m.s)); // 金框比背包高時，電路板往下延伸填滿
+    const conY = mix(G0.conY, G0.conYF, fk);
+    drawConsole(fk, conY);
+    const kb = keyBox(G0);
     for (const [k, el] of Object.entries(parts)) {
       const p = pos(k);
       let x = p.x, y = p.y, w = p.w, h = p.h, op = '', s = p.s;
+      if (k === 'field') h = FIELD_H0 + FIELD_EXTRA + FIELD_GROW_NOW * fk;
+      else if (k === 'console') { y = conY; h = G0.H - conY; }
       if (fk > 0) {
-        const F = FIGHT_B;
-        if (k === 'field') h = p.h + GROW * fk;
-        else if (k === 'console') y = p.y + GROW * fk; // 工單35：控制台跟著背包往下移
-        else if (k === 'pack' && SK) { y = p.y + (GROW - (PHK.packResShift ? PHK.packResShift() : 0) * s) * fk; } // 工單52 B1：跟著控制台往下；暫存區收起來，主背包往上補到暫存區的位置
-        else if (k === 'pack') {
-          y = p.y + GROW * fk;
-          const box = window.PHK && PHK.packBox ? PHK.packBox() : { l: 0, r: 390 };
-          const sb = Math.min(1, F.packW / Math.max(1, box.r - box.l));
-          s = mix(p.s, sb, fk); x = mix(p.x, F.packL - box.l * sb, fk);
-        } else if (k === 'hotkeys' && KEYS) { x = p.x; y = p.y + GROW * fk; w = KEYS.w; h = KEYS.kh * 3 + KEYS.gap * 2; s = 1; }
-        else if (k === 'dmg' && KEYS) { x = mix(p.x, KEYS.x, fk); y = mix(p.y, KEYS.y + GROW + 3 * (KEYS.kh + KEYS.gap), fk); w = mix(p.w, KEYS.w, fk); h = mix(p.h, KEYS.kh, fk); }
-        else if (k === 'hotkeys') { x = F.keyX; y = F.keyY; w = F.keyW; h = F.keyH * 3 + F.gap * 2; s = 1; }
-        else if (k === 'dmg') { x = mix(p.x, F.keyX, fk); y = mix(p.y, F.keyY + 3 * (F.keyH + F.gap), fk); w = mix(p.w, F.keyW, fk); h = mix(p.h, F.keyH, fk); }
-        else if (HIDE_IN_FIGHT(k)) { if (!SK) y = p.y + 230 * fk; op = String(Math.max(0, 1 - fk * 1.6)); } // 工單39：有控制台皮膚時原地淡掉，不往下滑
+        if (k === 'pack') {
+          const yF = G0.frameYF + CN.pad + (m.frameF - CN.pad * 2 - m.mainH) / 2 - (m.b.t + m.sh) * m.s; // 戰鬥中背包在框裡置中
+          y = mix(p.y, yF + (p.y - base('pack').y), fk);
+        } else if (k === 'hotkeys') { x = kb.x; y = kb.y; w = kb.w; h = kb.kh * 3 + kb.gap * 2; s = 1; }
+        else if (k === 'dmg') { x = mix(p.x, kb.x, fk); y = mix(p.y, kb.y + 3 * (kb.kh + kb.gap), fk); w = mix(p.w, kb.w, fk); h = mix(p.h, kb.kh, fk); }
+        else if (HIDE_IN_FIGHT(k)) op = String(Math.max(0, 1 - fk * 1.6));
       }
-      if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6)); // 工單20：三個按鍵只在戰鬥中
+      if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6));
       el.style.left = `${x}px`;
       el.style.top = `${y}px`;
       el.style.width = `${w}px`;
@@ -264,8 +342,7 @@
   stageEl.addEventListener('pointerup', up);
   stageEl.addEventListener('pointercancel', up);
 
-  if (SK && typeof applyConsoleSkin === 'function') applyConsoleSkin(parts.console);
-  apply();
-  window.PHK_LAYOUT = { setOn, exit, exportText, apply, get L() { return L; } };
-  if (window.G || (window.PHK && PHK.G)) renderUI(); // 卡片寬度定了之後重畫一次
+  if (SKF && typeof applyConsoleSkin === 'function') { applyConsoleSkin(null); }
+  window.PHK_LAYOUT = { setOn, exit, exportText, apply, geo, needH, CN, get GEO() { return GEO; }, get L() { return L; } };
+  fitStage(); // 工單59：版面要的高度定了，整個畫面重新算一次（鋪滿手機）
 })();

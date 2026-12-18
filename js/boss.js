@@ -741,9 +741,13 @@ function dmgRecord(src, amount, el) {
   if (!G.dmgRun) G.dmgRun = { el: {} };
   if (!G.dmgMeta) G.dmgMeta = {};
   const key = src && src.uid != null ? src.uid : 'other';
-  const e = el || (src && src.uid != null && ITEMS[src.id] && ITEMS[src.id].kind === 'atk' && G.phase === 'fight' && G.statCache ? wstats(src).main : null) || 'none';
-  if (src && src.uid != null) { const mt = G.dmgMeta[key] || (G.dmgMeta[key] = { els: {} }); mt.id = src.id; mt.tier = src.tier; mt.els[e] = (mt.els[e] || 0) + amount; }
-  for (const D of [G.dmgWave, G.dmgRun]) { D[key] = (D[key] || 0) + amount; D.el[e] = (D.el[e] || 0) + amount; }
+  const atk = src && src.uid != null && ITEMS[src.id] && ITEMS[src.id].kind === 'atk';
+  const st = atk && G.phase === 'fight' && G.statCache ? wstats(src) : null;
+  const e = el || (st ? st.main : null) || 'none';
+  // 工單59 C8：無屬性武器貼了屬性遺物（沒對上編譯邊也算）：這把打出去的傷害算那個屬性的；貼了好幾種就平分
+  const parts = e === 'none' && st && st.relEls && st.relEls.length ? st.relEls.map(k => [k, amount / st.relEls.length]) : [[e, amount]];
+  if (src && src.uid != null) { const mt = G.dmgMeta[key] || (G.dmgMeta[key] = { els: {} }); mt.id = src.id; mt.tier = src.tier; for (const [k, v] of parts) mt.els[k] = (mt.els[k] || 0) + v; }
+  for (const D of [G.dmgWave, G.dmgRun]) { D[key] = (D[key] || 0) + amount; for (const [k, v] of parts) D.el[k] = (D.el[k] || 0) + v; }
 }
 function dmgWaveEnd() { G.dmgLast = G.dmgWave || { el: {} }; G.dmgWave = { el: {} }; }
 function dmgRows(D) {
@@ -755,7 +759,7 @@ function dmgRows(D) {
     const it = meta ? G.items.find(i => String(i.uid) === String(k)) : null;
     const id = meta ? meta.id : null;
     const els = (meta && meta.els) || {}, mainEl = Object.keys(els).sort((a, b) => els[b] - els[a])[0]; // 長條顏色＝這件打出去最多的屬性
-    rows.push({ k, v, name: id ? `${ITEMS[id].name}${(it || meta).tier > 1 ? ` ${(it || meta).tier}階` : ''}${it ? '' : '（已賣）'}` : '天賦、其他', el: mainEl && mainEl !== 'none' ? mainEl : null, id, tier: it ? it.tier : meta ? meta.tier : 1 });
+    rows.push({ k, v, name: id ? `${ITEMS[id].name}${(it || meta).tier > 1 ? ` ${(it || meta).tier}階` : ''}${it ? '' : '（已賣）'}` : '天賦、其他', el: mainEl && mainEl !== 'none' ? mainEl : null, els, id, tier: it ? it.tier : meta ? meta.tier : 1 });
   }
   rows.sort((a, b) => b.v - a.v);
   return rows;
@@ -765,8 +769,13 @@ function dmgHtml(D, max = 10) {
   if (!tot) return '<div class="dmg-empty">還沒有數字（打一波就有）</div>';
   const top = rows[0].v;
   let h = rows.slice(0, max).map((r, i) => {
+    // 工單59 C8：名字跟長條都用屬性色；好幾種屬性就照各自打出去的傷害分段
     const col = r.el ? ELEMS[r.el].color : '#c8d0dc';
-    return `<div class="dmg-row"><span class="dmg-rank">${i + 1}</span><span class="dmg-name">${r.name}</span><span class="dmg-bar"><i style="width:${(r.v / top * 100).toFixed(1)}%;background:${col}"></i></span><span class="dmg-num">${fmtNum(Math.round(r.v))}</span><span class="dmg-pct">${Math.round(r.v / tot * 100)}%</span></div>`;
+    const es = Object.entries(r.els || {}).filter(([, v]) => v > 0), et = es.reduce((a, [, v]) => a + v, 0);
+    const bar = es.length > 1 && et > 0
+      ? `<i class="dmg-seg" style="width:${(r.v / top * 100).toFixed(1)}%">${es.sort((a, b) => b[1] - a[1]).map(([k, v]) => `<b style="width:${(v / et * 100).toFixed(2)}%;background:${k === 'none' ? '#8a93a3' : ELEMS[k].color}"></b>`).join('')}</i>`
+      : `<i style="width:${(r.v / top * 100).toFixed(1)}%;background:${col}"></i>`;
+    return `<div class="dmg-row"><span class="dmg-rank">${i + 1}</span><span class="dmg-name"${r.el ? ` style="color:${col}"` : ''}>${r.name}</span><span class="dmg-bar">${bar}</span><span class="dmg-num">${fmtNum(Math.round(r.v))}</span><span class="dmg-pct">${Math.round(r.v / tot * 100)}%</span></div>`;
   }).join('');
   if (rows.length > max) h += `<div class="dmg-more">還有 ${rows.length - max} 件</div>`;
   return h + elemBarHtml(D);

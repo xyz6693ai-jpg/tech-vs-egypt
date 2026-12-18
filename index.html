@@ -15,6 +15,7 @@
 </head>
 <body>
   <div id="stage">
+    <canvas id="bleedCv" class="bleed-cv" aria-hidden="true"></canvas><!-- 工單59 A1：背景鋪滿整個畫面（狀態列後面、左右） -->
     <!-- 每個零件都是一個 .part，排版模式可以單獨拖、縮放 -->
     <div class="part" data-part="field" id="pField"><canvas id="fieldCanvas"></canvas></div>
     <canvas id="fxTop"></canvas>
@@ -201,9 +202,7 @@
     <div id="unlockScreen" class="overlay unlock hidden">
       <div class="ad-box unlock-box">
         <div class="unlock-kind" id="unlockKind">新武器解鎖！</div>
-        <canvas id="unlockArt" class="unlock-art"></canvas>
-        <div class="unlock-name" id="unlockName"></div>
-        <div class="unlock-text" id="unlockText"></div>
+        <div class="tt-top unlock-top"><div class="tt-l"><div class="unlock-name" id="unlockName"></div><div class="unlock-text" id="unlockText"></div></div><canvas id="unlockArt" class="tt-shape unlock-art"></canvas></div><!-- 工單59 C1：字在左、圖＋佔格在右 -->
         <button id="unlockOk" type="button" class="go">好</button>
       </div>
     </div>

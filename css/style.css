@@ -484,7 +484,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 #talFog { position: absolute; left: 0; top: 104px; width: 390px; height: 628px; pointer-events: none; }
 
 /* 工單18：測試作弊面板 */
-.cheat-btn { position: fixed; z-index: 999; right: 8px; bottom: 6px; /* 工單20：從左上搬到右下角，不蓋天賦分頁和進度條 */ width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.35); box-shadow: none; opacity: .55; }
+.cheat-btn { position: fixed; z-index: 999; touch-action: none; right: 8px; bottom: calc(env(safe-area-inset-bottom) + 6px); /* 工單20：從左上搬到右下角，不蓋天賦分頁和進度條 */ width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.12); border: 1.5px solid rgba(255,255,255,.35); box-shadow: none; opacity: .55; }
 .cheat-screen { position: absolute; inset: 0; z-index: 95; background: rgba(14,11,22,.97); display: flex; flex-direction: column; color: #eee; font-size: 14px; }
 .ch-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,.12); }
 .ch-head b { font-size: 18px; color: #ffd76a; }
@@ -999,3 +999,62 @@ body.qte-red .side-flow { background-image: linear-gradient(180deg, transparent 
 /* 工單57 D2：刷新鈕上的「天賦解鎖」看得清楚（原本灰色半透明） */
 #btnReroll small, #stage.skin-on #btnReroll small { opacity: 1; color: #10223d; font-weight: 900; }
 #stage.skin-on #btnReroll:disabled small { color: #0a1626; }
+
+/* 工單59 A1：鋪滿整支手機。背景延伸畫在最底層（#bleedCv），控制台底圖改程式畫（.con-cv） */
+html, body { background: #07060b; }
+#stage .bleed-cv { position: absolute; left: 0; top: 0; pointer-events: none; }
+#pConsole { background: none !important; }
+#pConsole .con-cv { position: absolute; left: 0; top: 0; pointer-events: none; }
+/* 工單59 A1：背景鋪到瀏海後面、最底下；按鈕和字留在安全區裡（--st 上、--sb 下，fitStage 設） */
+#stage > .overlay:not(.home):not(.talent) { box-sizing: border-box; padding-top: var(--st, 0px); padding-bottom: var(--sb, 0px); }
+.overlay.home { padding-top: calc(var(--st, 0px) + 26px); padding-bottom: calc(var(--sb, 0px) + 52px); }
+.overlay.home .ver-tag { top: calc(var(--st, 0px) + 4px); }
+.game-back { top: calc(var(--st, 0px) + 4px); }
+.overlay.talent .sub-head { top: calc(var(--st, 0px) + 10px); }
+.tal-pages { top: calc(var(--st, 0px) + 62px); }
+#talCanvas { top: calc(var(--st, 0px) + 104px); width: var(--sw, 390px); height: calc(var(--sh, 732px) - var(--st, 0px) - 104px); }
+.tal-zoom { top: calc(var(--st, 0px) + 112px); }
+.tal-mini, .tal-mini-ic { top: calc(var(--st, 0px) + 210px); }
+.tal-reset, .tal-undo, .tal-sum-btn { bottom: calc(var(--sb, 0px) + 12px); }
+.tal-card { bottom: calc(var(--sb, 0px) + 74px); }
+.ver-tag { bottom: var(--sb, 0px); }
+/* 工單59 B1：頂欄字放大（地點、幾之幾、全部第 N 波 ≥13、血、算力、晶片） */
+#sWave { font-size: 16px; line-height: 1.1; }
+#sWave .wv-sc { font-size: 16px; }
+#sWave .wv-n { font-size: 15px; font-weight: 900; }
+#sWave .wv-all { font-size: 13px; }
+[data-part="life"], [data-part="gold"], [data-part="shards"] { font-size: 21px; }
+[data-part="life"] img.ic, [data-part="gold"] img.ic, [data-part="shards"] img.ic { height: 25px; }
+.stat.life.long b { font-size: 17px; }
+/* 工單59 B3：武器數量搬到背包金框左上：圖示＋大字；滿了變紅；滿了還拿武器就閃 */
+.stat.wcap { justify-content: flex-start; gap: 4px; padding: 0 8px 0 5px; border-radius: 8px 8px 0 0; background: rgba(10,20,36,.92); border: 1.5px solid rgba(248,190,51,.7); border-bottom: 0; color: #cfe9ff; font-size: 15px; font-weight: 900; }
+.stat.wcap img.ic { height: 18px; margin: 0; vertical-align: 0; }
+.stat.wcap b { color: #fff; font-size: 16px; }
+.stat.wcap.full { border-color: #ff5a5a; color: #ffb0a8; }
+.stat.wcap.full b { color: #ff5a5a; }
+@keyframes wcapFlash { 0%, 100% { transform: scale(1); background: rgba(10,20,36,.92); } 20%, 60% { transform: scale(1.12); background: rgba(160,20,20,.95); } 40%, 80% { transform: scale(1); background: rgba(90,10,10,.95); } }
+.stat.wcap.flash { animation: wcapFlash .9s ease-out; }
+/* 工單59 C1：說明卡：字在左，右邊道具圖＋佔格形狀（淡格線、跟背包一樣大） */
+.tt-top { display: flex; align-items: flex-start; gap: 8px; }
+.tt-top .tt-l { flex: 1 1 auto; min-width: 0; }
+.tt-top .tt-shape { flex: 0 0 auto; margin-top: 2px; filter: drop-shadow(0 0 6px rgba(0,0,0,.6)); }
+.unlock-top { text-align: left; margin-top: 6px; }
+.unlock-top .unlock-art { margin: 4px 0 0; filter: drop-shadow(0 0 10px rgba(255,220,120,.55)); }
+.unlock-top .unlock-name { text-align: left; }
+/* 工單59 C3：商店卡的屬性色框改成照道具形狀畫在圖上（拿掉整張卡的方框） */
+.card.born { box-shadow: none; }
+/* 工單59 C4：卡片左邊的小標（血量／速度／攻擊／技能／弱點／抗性／單發／攻速／範圍…）：淡金、粗、大一點 */
+.mc-row > span:first-child, .mon-card .mc-row > span:first-child, .tip .tt-row > span:first-child, .tt-row > span:first-child, .ip-row > span:first-child { flex: 0 0 46px; color: #f3dc9a; font-weight: 900; font-size: 1.06em; letter-spacing: .02em; }
+.mc-k { color: #f3dc9a; font-weight: 900; }
+.mon-card { top: calc(var(--st, 0px) + 46px); }
+/* 工單59 C6：還沒解鎖的收成一行 */
+.odds-lockline { display: flex; align-items: center; gap: 6px; width: 100%; margin: 10px 0 4px; padding: 8px 12px; border-radius: 10px; background: #161827; border: 1px dashed rgba(255,255,255,.25); color: #c9c3d6; font-size: 15px; font-weight: 800; text-align: left; }
+.odds-lockline.hidden { display: none; }
+.odds-lockline img.ic { height: 16px; }
+.odds-lockline i { margin-left: auto; font-style: normal; color: #ffd34d; }
+.odds-locked { margin-top: 6px; }
+/* 工單59 C8：輸出統計長條：好幾種屬性分段 */
+.dmg-bar i.dmg-seg { display: flex; background: none; overflow: hidden; }
+.dmg-bar i.dmg-seg b { display: block; height: 100%; }
+#startScreen .sub-head { margin-top: 0; margin-bottom: 8px; } /* 工單59 A1：選章節的返回鍵整顆露出來 */
+.mc-elline { font-size: 15px; margin: 6px 0 4px; line-height: 1.6; } .mc-elline img.ic, .nw-txt img.ic { height: 16px; vertical-align: -3px; }

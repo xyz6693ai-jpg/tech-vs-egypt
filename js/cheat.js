@@ -192,7 +192,27 @@ function cheatMount() {
   if (!document.body.classList.contains('test-on') || document.getElementById('cheatBtn')) return; // 測試模式開著才做（關掉時 .test-only 會藏起來）
   const btn = document.createElement('button');
   btn.type = 'button'; btn.id = 'cheatBtn'; btn.className = 'cheat-btn test-only'; btn.textContent = '🛠'; btn.setAttribute('aria-label', '測試作弊面板');
-  btn.addEventListener('click', ev => { ev.stopPropagation(); cheatOpen(); });
+  // 工單59 A2：跟「回報」一樣浮在最上層、可以拖、記住位置（存畫面比例），不佔版面
+  const KEY = 'phk-cheat-pos1';
+  let pos = null, drag = null;
+  try { const sv = JSON.parse(localStorage.getItem(KEY)); if (sv && sv.rx != null) pos = sv; } catch (e) { /* 無 */ }
+  const place = () => { if (!pos) return; btn.style.left = `${Math.max(0, Math.min(innerWidth - 40, pos.rx * innerWidth))}px`; btn.style.top = `${Math.max(0, Math.min(innerHeight - 40, pos.ry * innerHeight))}px`; btn.style.right = 'auto'; btn.style.bottom = 'auto'; };
+  place();
+  btn.addEventListener('pointerdown', ev => { ev.stopPropagation(); const r = btn.getBoundingClientRect(); drag = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, x: r.left, y: r.top, moved: false }; try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* 無 */ } });
+  btn.addEventListener('pointermove', ev => {
+    if (!drag || drag.id !== ev.pointerId) return;
+    const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 8) return;
+    drag.moved = true; pos = { rx: (drag.x + dx) / innerWidth, ry: (drag.y + dy) / innerHeight }; place();
+  });
+  btn.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const moved = drag.moved; drag = null;
+    if (moved) { try { localStorage.setItem(KEY, JSON.stringify(pos)); } catch (e) { /* 無 */ } return; }
+    cheatOpen();
+  });
+  btn.addEventListener('click', ev => ev.stopPropagation());
+  addEventListener('resize', place);
   document.body.appendChild(btn);
 }
 function cheatOpen() {

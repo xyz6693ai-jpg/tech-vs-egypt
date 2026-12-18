@@ -1146,9 +1146,6 @@ function fxProgressDraw(g, wave) {
     g.fillStyle = '#fff'; g.beginPath(); const ax = x(w), ay = y + h / 2 + 1; g.moveTo(ax, ay); g.lineTo(ax - 5, ay + 7); g.lineTo(ax + 5, ay + 7); g.closePath(); g.fill();
   }
   fxLockIcon(g, R + 18, y, 11, endless || (typeof META !== 'undefined' && META && META.mainClear));
-  const txt = typeof waveName === 'function' ? `${waveName(wave)}　全部第 ${wave} 波` : (endless ? `無盡冥界 第 ${wave - N} 波` : `第 ${wave} 波／共 ${N} 波`); // 工單56 B4
-  g.font = '900 12px -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.lineWidth = 3; g.strokeStyle = '#000'; g.strokeText(txt, (L + R) / 2, y + 17);
-  g.fillStyle = '#fff'; g.fillText(txt, (L + R) / 2, y + 17);
+  // 工單59 B2：條下面那行「地點 幾之幾 全部第 N 波」拿掉（頂欄已經有）
   g.restore();
 }
