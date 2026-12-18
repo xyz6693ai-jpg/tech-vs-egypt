@@ -597,11 +597,15 @@ function bossPreviewCheck() {
   BK('bpName').textContent = bossFull(c); // 工單54 N1：稱號＋名字
   BK('bpTease').textContent = `「${S.tease}」`;
   const res = Object.keys(C.resist || {});
-  BK('bpWeak').innerHTML = `弱點 <b style="color:${ELEMS[C.weak].color}">${ELEMS[C.weak].name}</b>${res.length ? `　抗性 ${res.map(k => `<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>`).join('、')}` : ''}`;
-  const QS = BOSS_QTE[c]; // 工單36：有王招的章：寫王招
-  // 工單56 C6：預告框外面只寫一句怎麼破解；招名點了展開詳細（放招時、沒破解、限時、Ctrl+C）
-  BK('bpSkill').innerHTML = QS ? `<span class="bp-solve">怎麼破解：<b>${QS.say}</b></span><button type="button" class="mc-skill" id="bpSkillBtn">王招「${QS.name}」<i>更多 ›</i></button>` : `<b>${S.skill}</b>：${S.say}`;
-  if (QS) BK('bpSkillBtn').onclick = ev => { ev.stopPropagation(); BK('bpSkill').innerHTML = bossSkillHTML(c).replace(/<button[^]*$/, ''); };
+  // 工單60 A5：預告框用同一張王卡（怎麼破解＋血／攻／速＋弱點／抗性＋王招名）；點王招名換成技能說明，再點「回王卡」回來
+  BK('bpWeak').innerHTML = '';
+  const QS = BOSS_QTE[c];
+  const card = () => { BK('bpSkill').innerHTML = QS ? bossCardBody(c, bossCardVals(c)) : `<b>${S.skill}</b>：${S.say}`; };
+  card();
+  BK('bpSkill').onclick = ev => {
+    const b = ev.target.closest && ev.target.closest('.mc-skill'); if (!b) return; ev.stopPropagation();
+    if (b.dataset.back) card(); else BK('bpSkill').innerHTML = bossSkillHTML(c);
+  };
   BK('bossPreview').classList.remove('hidden');
   bpDiscRun(c);
 }

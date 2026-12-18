@@ -9,7 +9,7 @@
 // 不靠遊戲的任何東西，數字都在 P
 (function () {
   const P = {
-    glow: { a: 1, pulse: 0.25, hz: 3.2, k: 1.12, blur: 14 }, // 工單36：屬性光＝沿召喚物輪廓往外發光（亮度、一明一暗多少、多快、往外放大多少、模糊）；遊戲畫在 js/fx.js fxDrawWeapon（p.auraCol）
+    glow: { a: 1, pulse: 0.25, hz: 3.2, k: 1.12, blur: 14 }, // 工單60 D1：k 不用了（光跟本體一樣大，只靠 blur 往外暈）。工單36：屬性光＝沿召喚物輪廓往外發光（亮度、一明一暗多少、多快、往外放大多少、模糊）；遊戲畫在 js/fx.js fxDrawWeapon（p.auraCol）
     aura: { r: 1.0, a: 0.8, pulse: 0.25, hz: 3.2, ring: 0.7, add: true }, // 光暈半徑（×召喚物大小）、亮度、一明一暗多少、多快
     parts: { n: 7, size: 1.4 }, // 每隻幾顆粒子
     link: { a: 0.26, w: 1.3, dash: 5, gap: 6, flow: 26, dot: 2.2, dotHz: 0.9, col: '#7ff4ff' }, // 訊號線：亮度、粗細、虛線、往外流多快、訊號點

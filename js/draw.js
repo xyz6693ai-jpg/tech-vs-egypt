@@ -534,6 +534,13 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
 
 // 怪物
 function drawMonster(ctx, m, t) {
+  if (m.riseT > 0 && !m._rising) { // 工單60 B4：噬魂蟲巢從沙裡升起：地面以下切掉、整隻從底下往上推（先快後慢）
+    const b = monsterBox(m), u = 1 - m.riseT / (m.riseMax || 1), e = 1 - Math.pow(1 - u, 3);
+    ctx.save(); ctx.beginPath(); ctx.rect(-60, -200, FIELD_W + 120, b.bottom + 200 + 1); ctx.clip();
+    ctx.translate(Math.sin(t * 40) * (1 - e) * 1.5, (1 - e) * b.dh * 0.95);
+    m._rising = true; drawMonster(ctx, m, t); m._rising = false; ctx.restore();
+    return;
+  }
   if (typeof drawMonsterArt === 'function' && drawMonsterArt(ctx, m, m.x, m.y + (m.qyv || 0), t)) return; // 正式圖＋動作（工單27：排隊的上下錯開一點）
   const def = MONSTERS[m.type];
   const s = def.size;

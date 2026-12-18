@@ -501,7 +501,7 @@ function weaponStats(w, lk = links(), tier = w.tier, bonus = G.bonus) {
   s.chain = d.chain ? d.chain[tier - 1] : 1;
   s.area = Math.min(BAL.areaCap, 1 + s.areaUp); // 範圍倍數（法老面具）
   s.radius = d.radius ? d.radius[tier - 1] * s.area : 0;
-  s.rangeX = FIELD_W; // 工單33：拿掉攻擊距離，怪一走進畫面所有武器都打得到（面具只管爆炸、光束範圍）
+  s.rangeX = hitX(); // 工單60 B1：怪要走到戰場寬度 77%（FIGHT60.hitLine）才打得到（工單33 原本整個畫面都打得到）
   return s;
 }
 // 武器屬於哪一系（CTL 專精池看它）：工單33 起＝天生屬性（迫擊砲火、冷凍砲冰、特斯拉雷、蜂群毒、聲波塔詛咒），其他是通用武器（null）
@@ -784,7 +784,7 @@ function autoMerge() {
     for (const a of G.items) {
       if (a.tier >= maxTier()) continue;
       const b = G.items.find(c => c !== a && c.id === a.id && c.tier === a.tier);
-      if (b) { a.tier++; a.flash = FXLIB.tierup.P.start; mergeFx(a); mergeEdge(a, b); G.items = G.items.filter(i => i !== b); n++; found = true; break; }
+      if (b) { a.tier++; a.flash = FXLIB.tierup.P.start; mergeFx(a); mergeEdge(a, b, false); G.items = G.items.filter(i => i !== b); n++; found = true; break; }
     }
   }
   G.selected = null;
@@ -862,16 +862,20 @@ function planWave() {
     for (const [k, p] of Object.entries(mix)) { if (r < p) { type = k; break; } r -= p; }
     q.push(type);
   }
-  if (isBossWave(w)) q.splice(Math.floor(q.length / 2), 0, `boss${bossChapter(w)}`);
+  if (isBossWave(w)) { const A = FIGHT60.bossAfter; q.splice(Math.min(q.length, A[0] + Math.floor(Math.random() * (A[1] - A[0] + 1))), 0, `boss${bossChapter(w)}`); } // 工單60 A1：王排在前 2～3 隻小怪後面（以前插在正中間，打到一半才出來）
   G.next = { wave: w, queue: q };
 }
 function startWave() {
   if (G.phase !== 'shop') return;
+  if (G.edgePick) { showEdgePick(); toast('先點一條編譯邊留下，才能開打'); return; } // 工單60 C3
   if (window.PHK_LAYOUT && PHK_LAYOUT.exit) PHK_LAYOUT.exit(); // 工單53 F5：排版模式開著就先退出
   if (!G.items.some(i => ITEMS[i.id].kind === 'atk')) { toast('背包裡要有武器'); return; }
   G.rewindSnap = saveData(); // 工單15 廣告回溯：記住開打前的樣子
   tutDone();
   G.phase = 'fight';
+  // 工單60 A2：王相關的暫存狀態每波開打都清乾淨（死掉→回到開打前重打時，不留上一場的王招、登場特寫、血條）
+  if (G.qte && typeof qteAbort === 'function') qteAbort();
+  G.qte = null; G.qteEnd = null; G.qteBonus = 0; G.intro = null; G.bossM = null; G.hitStop = 0;
   G.statCache = new Map();
   G.waveStartLife = G.life;
   G.waveT = 0;
@@ -937,7 +941,22 @@ function spawn(type, at = null) {
     flash: 0, attacking: false, seed: Math.random() * 10, lungeT: 0, shakeT: 0, zapT: 0,
     stopX: STOP_X + d.size + rand(0, 26), sj: Math.random(), // 工單27：停的位置改成每幀照防火牆算（stopAt）
   });
-  if (d.boss) bossInit(G.monsters[G.monsters.length - 1]); // 工單20：王的技能
+  if (d.stay != null && !at) { // 工單60 B4：噬魂蟲巢不走進場，直接在要站的位置從沙裡升起，之後完全不動
+    const hm = G.monsters[G.monsters.length - 1];
+    hm.standX = FXLIB.hero.P.fwX + d.stay + (hm.sj - 0.5) * d.stayJit; hm.x = hm.standX;
+    hm.riseT = hm.riseMax = FIGHT60.hiveRise;
+    sandBurst(hm, 22);
+  }
+  if (d.boss) {
+    const bm = G.monsters[G.monsters.length - 1];
+    if (!at) { // 工單60 A1：登場特寫一出來就播；王排在前面那幾隻小怪後面（不會跑到剛進場的小怪前面）
+      const behind = G.monsters.reduce((mx, o) => o !== bm && o.hp > 0 && !MONSTERS[o.type].stay ? Math.max(mx, o.x + 14) : mx, 0);
+      bm.x = Math.max(FIELD_W - monsterBox(bm).dw * 0.46, behind);
+      const I = FXLIB.boss.P.intro;
+      if (I.on && G.phase === 'fight' && !bm.introDone) { bm.introDone = true; G.intro = { m: bm, e: 0 }; }
+    }
+    bossInit(bm); // 工單20：王的技能
+  }
 }
 
 /* ---------------- 工單46：遠程怪（數字在 balance.js 的 MON_RANGED，子彈特效 fxlib/game/ranged.js） ---------------- */
@@ -994,10 +1013,23 @@ function drawRanged(c) {
 // 空中武器（無人機）先打遠程怪：畫面裡有遠程怪就挑最前面那隻
 function airTarget(list) {
   let f = null;
-  for (const m of list) if (m.hp > 0 && MONSTERS[m.type].ranged && m.x <= FIELD_W - 6 && (!f || m.x < f.x)) f = m;
+  for (const m of list) if (m.hp > 0 && MONSTERS[m.type].ranged && m.x <= hitX() && (!f || m.x < f.x)) f = m;
   return f;
 }
-function aliveTargets(rangeX = FIELD_W) { // 工單33：沒有攻擊距離，畫面裡的怪都打得到
+// 工單60 B2：擊退霸體：被擊退一次（退 1 像素以上才算）後 FIGHT60.kbImmune 秒內不會再被擊退，傷害照吃；所有會擊退的武器都走這裡
+function knockBack(m, px) {
+  if (m.kbUntil > G.time || MONSTERS[m.type].stay != null) return false; // 蟲巢站著完全不動
+  m.x = Math.min(FIELD_W + 10, m.x + px); m.attacking = false;
+  if (px >= 1) m.kbUntil = G.time + FIGHT60.kbImmune;
+  return true;
+}
+function sandBurst(m, n) { // 工單60 B4：蟲巢腳下噴一圈沙粒
+  if (G.particles.length > 380) return;
+  const b = monsterBox(m);
+  for (let i = 0; i < n; i++) { const a = rand(Math.PI * 1.05, Math.PI * 1.95); G.particles.push({ x: m.x + rand(-b.dw * 0.4, b.dw * 0.4), y: b.bottom - 2, vx: Math.cos(a) * rand(30, 90), vy: Math.sin(a) * rand(40, 120), life: rand(0.4, 0.8), color: pick(['#d9b36a', '#c49a52', '#e8cf95', '#a8803f']), floor: b.bottom + 3, dust: rand(3, 6) }); }
+}
+function hitX() { return FIELD_W * FIGHT60.hitLine; } // 工單60 B1：紅線（從左邊算戰場寬度 77%，大約天秤中柱）：怪的中心走過這條線才能被打
+function aliveTargets(rangeX = hitX()) {
   return G.monsters.filter(m => m.hp > 0 && m.x < rangeX).sort((a, b) => a.x - b.x);
 }
 
@@ -1152,6 +1184,7 @@ function stepLeech(dt) {
 // 直接扣血（詛咒會放大）；dot＝燒、毒這種持續傷害（不會擊退、不會再觸發屬性）
 function damage(m, dmg, crit, src, dot = false, color = null) {
   if (m.hp <= 0) return;
+  if (m.x > hitX()) return; // 工單60 B1：還沒走過紅線的怪打不到（爆炸、連鎖、掃射也一樣）
   const ps = m.poison ? m.poison.length : 0;
   if (m.curseT > 0) {
     let v = m.curseP;
@@ -1196,7 +1229,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     if (el && FXLIB.noise && FXLIB.noise.hit(m, el)) m.shakeT = FXLIB.hit.P.shakeDur; // 工單27：屬性攻擊改播「屬性受擊・閃一下」（美術單04）
     else FXLIB.hit.start(m); // 工單24：受擊（閃白＋抖）在特效庫 fxlib/general/hit.js；沒有屬性的攻擊維持閃白
     const kb = def.boss ? 1.5 : Math.min(14, (dmg / m.maxHp) * 26); // 打得越痛退越多；小傷害幾乎不退（避免怪被一直推回去）
-    if (!G.berserk) { m.x = Math.min(FIELD_W + 10, m.x + kb); m.attacking = false; } // 狂暴的怪不會被擊退
+    if (!G.berserk) knockBack(m, kb); // 狂暴的怪不會被擊退
   }
   // 工單18（挑款 3C）：打到弱點變大＋「弱點」＋抖一下；打到抗性變灰、縮小
   const hk = el && m.weak === el ? 'weak' : el && m.res && m.res[el] > 0 ? 'res' : null;
@@ -1764,7 +1797,7 @@ function fire(w) {
       const dg = dogOf(w);
       dg.bites.push({ dmg, crit, s });
       if (tal('wmBite_dog')) for (let i = 1; i < WEAPON_MOD.dog.bites; i++) dg.bites.push({ dmg, crit, s, extra: true }); // 工單50：機械狗：連咬
-      if (!dg.target || dg.target.hp <= 0) dg.target = t;
+      if (!dogLive(dg.target)) dg.target = dogNearest(dg) || t; // 工單60 B3：咬離狗自己最近的那隻
       dg.idle = 0;
       break;
     }
@@ -1827,8 +1860,7 @@ function fire(w) {
         hit(m, dmg, crit, w, s);
         if (G.berserk) continue; // 狂暴的怪不會被震退
         const SP = WEAPON_PASSIVE.sonic, push = SP.push * s.area * (MONSTERS[m.type].boss ? SP.boss : 1); // 工單44：數字在 WEAPON_PASSIVE.sonic
-        m.x = Math.min(FIELD_W + 10, m.x + push);
-        m.attacking = false;
+        if (!knockBack(m, push)) continue; // 工單60 B2：霸體中不退（傷害上面已經吃了）
         if (push > 3 && G.beams.length < 120) G.beams.push({ kind: 'push', x1: m.x, y1: m.y, x2: m.x, y2: m.y, len: push, t: 0.35, max: 0.35, col }); // 工單44：推回去的拖痕
       }
       break;
@@ -1845,7 +1877,7 @@ function fire(w) {
       break;
     }
     case 'sky': { // 全場一起扣血
-      const list = G.monsters.filter(m => m.hp > 0 && m.x <= FIELD_W + 4);
+      const list = G.monsters.filter(m => m.hp > 0 && m.x <= hitX()); // 工單60 B1
       w.skyN = (w.skyN || 0) + 1;
       // 工單13 補做：每打 sweepEvery 次，換成 A98-1 飛下來從左往右橫掃一次（傷害一樣，雷射掃到才扣）
       if (d.sweepEvery && w.skyN % d.sweepEvery === 0 && !G.sweeps.some(q => q.w === w)) {
@@ -1879,6 +1911,12 @@ function dogOf(w) {
   }
   return dg;
 }
+function dogLive(m) { return !!(m && m.hp > 0 && G.monsters.includes(m) && m.x <= hitX()); }
+function dogNearest(dg) { // 工單60 B3：離狗自己最近的怪（紅線內）
+  let best = null, bd = Infinity;
+  for (const m of aliveTargets()) { const d = Math.hypot(m.x - dg.x, monsterBox(m).bottom - dg.fy); if (d < bd) { bd = d; best = m; } }
+  return best;
+}
 function updateDogs(dt) {
   if (!G.dogs) return;
   for (const [uid, dg] of G.dogs) {
@@ -1886,20 +1924,11 @@ function updateDogs(dt) {
     const sp = weaponSpots().get(uid);
     if (!sp || !G.items.includes(w)) { G.dogs.delete(uid); continue; }
     dg.biteT = Math.max(0, dg.biteT - dt);
-    if (dg.bites.length && (!dg.target || dg.target.hp <= 0)) {
-      const s = wstats(w);
-      dg.target = aliveTargets(s.rangeX)[0] || null;
-      if (!dg.target) dg.bites.length = 0; // 沒怪可咬了
-    }
+    // 工單60 B3：咬完不回待命位：這隻死了／走出紅線就跳去離狗最近的下一隻；紅線內沒怪（或波結束）才跑回去
+    if (!dogLive(dg.target)) dg.target = dogNearest(dg);
     let tx, tfy;
-    if (dg.target && dg.bites.length) {
-      const b = monsterBox(dg.target);
-      tx = dg.target.x - b.dw * 0.35 - 6; tfy = b.bottom;
-    } else {
-      dg.idle += dt;
-      if (dg.idle < 0.8 && dg.target && dg.target.hp > 0) { const b = monsterBox(dg.target); tx = dg.target.x - b.dw * 0.35 - 6; tfy = b.bottom; } // 等下一口
-      else { tx = sp.x; tfy = sp.y; dg.target = null; }
-    }
+    if (dg.target) { const b = monsterBox(dg.target); tx = dg.target.x - b.dw * 0.35 - 6; tfy = b.bottom; dg.idle = 0; }
+    else { tx = sp.x; tfy = sp.y; dg.bites.length = 0; }
     const dx = tx - dg.x, dy = tfy - dg.fy, dist = Math.hypot(dx, dy);
     const step = d.run * dt;
     if (dist > step) { dg.x += (dx / dist) * step; dg.fy += (dy / dist) * step; dg.run += dt; dg.dir = dx >= 0 ? 1 : -1; dogDust(dg, sp, dt); }
@@ -2229,7 +2258,7 @@ function update(dt) {
       G.stormT += dt;
       const TS = TALENT_RULE.thunderStorm;
       if (G.stormT >= TS.every) {
-        const list = G.monsters.filter(m => m.hp > 0 && m.x < FIELD_W).sort((a, b) => b.hp - a.hp).slice(0, TS.n);
+        const list = G.monsters.filter(m => m.hp > 0 && m.x < hitX()).sort((a, b) => b.hp - a.hp).slice(0, TS.n); // 工單60 B1
         if (list.length) {
           G.stormT = 0;
           G.screenShake = Math.max(G.screenShake, 0.12);
@@ -2278,8 +2307,9 @@ function update(dt) {
       if (def.ranged) { if (rangedStep(m, dt)) return; continue; } // 工單46：遠程怪站在後面射，不排隊、不被防火牆擋
       if (def.stay != null) { // 工單53 M2：噬魂蟲巢走進來就站住不動，只孵小蟲（不排隊、不咬人）
         if (m.standX == null) m.standX = FXLIB.hero.P.fwX + def.stay + (m.sj - 0.5) * def.stayJit;
-        m.attacking = false; m.qRank = null; m.waiting = m.x <= m.standX;
-        if (m.x > m.standX) m.x = Math.max(m.standX, m.x - m.spd * (m.slowT > 0 ? 0.6 : 1) * dt);
+        m.attacking = false; m.qRank = null; m.waiting = true;
+        if (m.x > m.standX) m.x = Math.max(m.standX, m.x - m.spd * (m.slowT > 0 ? 0.6 : 1) * dt); // 召喚、Backspace 拉到後面的才會走回來
+        if (m.riseT > 0) { m.riseT = Math.max(0, m.riseT - dt); if (Math.random() < dt * 14) sandBurst(m, 2); } // 工單60 B4：升起時一直噴一點沙
         continue;
       }
       const blk = G.allies && G.allies.length ? G.allies.find(a => a.hp > 0 && m.x > a.x - 4 && m.x - a.x < 26 && Math.abs(ly(m) - a.ly) < 30) : null;
@@ -3228,6 +3258,10 @@ function nextWaveHTML() {
     const im = MONSTER_ART[k] ? `<img class="nw-img" src="img/${MONSTER_ART[k]}.png?v=${ART_V}" alt="">` : '';
     // 工單53 M3：拿掉「掉多少算力」；加血量、攻擊（打一下扣多少）、速度、技能一句話；點一行打開這隻怪的完整怪物卡
     const hp = monHp(k, w), atk = monAtk(k, w), spd = d.spd * spdScale(w);
+    if (d.boss && BOSS_QTE[d.ch || ch]) { // 工單60 A5：王那一行＝王卡外面那張
+      h += `<div class="nw-row nw-boss" data-mon="${k}">${im}<div class="nw-txt"><span class="nw-name"><b>${d.name.replace('（首領）', '')}</b><span class="mc-boss">首領</span><i class="nw-more">›</i></span>${bossCardBody(d.ch || ch, bossCardVals(d.ch || ch, w))}</div></div>`;
+      continue;
+    }
     h += `<div class="nw-row" data-mon="${k}">${im}<div class="nw-txt"><span class="nw-name"><b>${d.name.replace('（首領）', '')}</b> ×${cnt[k]}<i class="nw-more">›</i></span>`
       + `<span><span class="mc-k">血量</span> <b>${fmtHp(hp)}</b>　${monStays(d) ? '<b>不會攻擊基地</b>　<span class="mc-k">速度</span> <b>不移動</b>' : `<span class="mc-k">攻擊</span> <b>${Math.round(atk * 10) / 10}</b>　<span class="mc-k">速度</span> <b>${monSpeedWord(spd)}</b>`}</span>` // 工單56 D1；工單59 C5
       + (d.boss && BOSS_QTE[d.ch || ch] ? `<span class="nw-sk">怎麼破解：${BOSS_QTE[d.ch || ch].say}</span>` : `<span class="nw-sk">技能：${monSkillLine(d)}</span>`) // 工單56 C6
@@ -3393,7 +3427,8 @@ function drawLock(c, cx, cy, r, alpha) {
 //  A1 相鄰：會吃到它效果（或給它效果）的相鄰道具輕輕閃
 //  A3 合成：背包、暫存區、商店裡同名同階、可以合成的那件一閃一閃＋「合」字
 //  A4 編譯邊：每條沒亮的編譯邊外面一個小箭頭（從這邊貼）；拿著同色遺物拖時，同色編譯邊一起閃、邊外可以貼的空格蓋透明綠
-const HINT = { green: '61,255,140', a: 0.26, pulse: 0.14, sp: 5, mergeSp: 9 };
+// 工單60 C1：相鄰／合成／可以貼的空格，一律改成沿著道具外框的柔綠光（裡面不填色），約 1.5 秒呼吸一次
+const HINT = { green: '61,255,140', period: 1.5, inset: 2.5, glow: [[11, 0.10], [6, 0.2], [2.2, 0.85]], blur: 10, sp: 1, mergeSp: 1 };
 function hintFocus() {
   if (G.phase === 'lost') return null;
   if (drag && drag.it) return { it: drag.it, moving: !!drag.moved, shop: drag.fromShop != null };
@@ -3402,28 +3437,39 @@ function hintFocus() {
   if (G.phase === 'shop' && G.shopSel != null && G.shop[G.shopSel]) return { it: G.shop[G.shopSel], shop: true };
   return null;
 }
+function hintOutline(cells, ox, oy) { // 這組格子的外框線段（相鄰格之間的線不畫），往內縮一點、轉角接好
+  const has = new Set(cells.map(([x, y]) => x + ',' + y)), H = (x, y) => has.has(x + ',' + y), I = HINT.inset, segs = [];
+  for (const [x, y] of cells) {
+    const L = ox + x * CELL, T = oy + y * CELL, R = L + CELL, B = T + CELL;
+    if (!H(x, y - 1)) segs.push([L + (H(x - 1, y) ? 0 : I), T + I, R - (H(x + 1, y) ? 0 : I), T + I]);
+    if (!H(x, y + 1)) segs.push([L + (H(x - 1, y) ? 0 : I), B - I, R - (H(x + 1, y) ? 0 : I), B - I]);
+    if (!H(x - 1, y)) segs.push([L + I, T + (H(x, y - 1) ? 0 : I), L + I, B - (H(x, y + 1) ? 0 : I)]);
+    if (!H(x + 1, y)) segs.push([R - I, T + (H(x, y - 1) ? 0 : I), R - I, B - (H(x, y + 1) ? 0 : I)]);
+  }
+  return segs;
+}
+function hintPulse() { return 0.5 + 0.5 * Math.sin(performance.now() / 1000 * Math.PI * 2 / HINT.period); }
 function hintFill(c, cells, ox, oy, k, label) {
-  const now = performance.now() / 1000;
-  c.save();
-  c.fillStyle = `rgba(${HINT.green},${HINT.a + HINT.pulse * Math.sin(now * k)})`;
-  c.shadowColor = `rgb(${HINT.green})`; c.shadowBlur = 8;
-  for (const [x, y] of cells) { roundRect(c, ox + x * CELL + 3, oy + y * CELL + 3, CELL - 6, CELL - 6, 7); c.fill(); }
-  if (label) {
-    const [lx, ly] = cells.reduce((m, p) => (p[1] < m[1] || (p[1] === m[1] && p[0] > m[0]) ? p : m), cells[0]); // 右上角那一格
+  const p = 0.55 + 0.45 * hintPulse(), segs = hintOutline(cells, ox, oy);
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  c.beginPath(); for (const [x1, y1, x2, y2] of segs) { c.moveTo(x1, y1); c.lineTo(x2, y2); }
+  for (const [w, a] of HINT.glow) { // 由寬到窄疊：外面淡、貼著外框最亮
+    c.lineWidth = w; c.strokeStyle = `rgba(${HINT.green},${a * p})`;
+    c.shadowColor = `rgba(${HINT.green},${0.8 * p})`; c.shadowBlur = w < 3 ? HINT.blur : 0; c.stroke();
+  }
+  if (label) { // 「合」：深色小圓底＋同一種綠光圈＋綠字
+    const [lx, ly] = cells.reduce((m, q) => (q[1] < m[1] || (q[1] === m[1] && q[0] > m[0]) ? q : m), cells[0]); // 右上角那一格
     const cx = ox + (lx + 1) * CELL - CELL * 0.24, cy = oy + ly * CELL + CELL * 0.24, r = CELL * 0.2;
-    c.shadowBlur = 0; c.globalAlpha = 0.75 + 0.25 * Math.sin(now * k);
-    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = `rgb(${HINT.green})`; c.fill();
-    c.lineWidth = 1.5; c.strokeStyle = 'rgba(0,0,0,.7)'; c.stroke();
-    c.font = `900 ${Math.round(r * 1.25)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#04210f'; c.fillText(label, cx, cy + 1);
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+    c.shadowBlur = 0; c.fillStyle = 'rgba(6,22,14,.82)'; c.fill();
+    c.shadowColor = `rgba(${HINT.green},${p})`; c.shadowBlur = HINT.blur; c.lineWidth = 1.6; c.strokeStyle = `rgba(${HINT.green},${0.9 * p})`; c.stroke();
+    c.shadowBlur = 0; c.font = `900 ${Math.round(r * 1.25)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = `rgb(${HINT.green})`; c.fillText(label, cx, cy + 1);
   }
   c.restore();
 }
 function drawPackHints(c, gx, gy) {
   // A4：沒亮的編譯邊外面一個小箭頭（主背包）
-  if (G.phase === 'shop') {
-    const si = drag && drag.moved ? { lit: {} } : syncInfo();
-    for (const w of G.items) if (w.edge && !si.lit[w.uid] && !(drag && drag.moved && drag.it === w)) drawEdgeArrow(c, w, gx, gy, CELL);
-  }
+  // 工單60 C2：編譯邊外面的小三角形拿掉（邊本身會發光）
   const F = hintFocus();
   shopMergeHint(F);
   if (!F) return;
@@ -3453,8 +3499,7 @@ function drawPackHints(c, gx, gy) {
       if (!w.edge || w.edge.el !== d.elemOf) continue;
       const L = edgeLocal(w);
       if (!L) continue;
-      c.save(); c.globalAlpha = 0.5 + 0.5 * Math.sin(now * 10); drawEdgeSeg(c, w, gx + w.x * CELL, gy + w.y * CELL, CELL, true); c.restore();
-      drawEdgeArrow(c, w, gx, gy, CELL, 1.25);
+      c.save(); c.globalAlpha = 0.75 + 0.25 * Math.sin(now * 8.3); drawEdgeSeg(c, w, gx + w.x * CELL, gy + w.y * CELL, CELL, true); c.restore(); // 工單60 C2：拿著同色遺物＝邊變亮、閃（照試看頁）
       const [dx, dy] = EDGE_DIRS[L.dir], ex = w.x + L.x + dx, ey = w.y + L.y + dy, under = itemAt(ex, ey);
       if (isOpen(ex, ey) && (!under || under === it)) hintFill(c, [[ex, ey]], gx, gy, HINT.mergeSp);
     }
@@ -5225,30 +5270,59 @@ function fmtHp(v) {
 function monWeakTxt(wk) { return `${iconHTML(`ic_${wk}`, ELEMS[wk].name)}<b style="color:${ELEMS[wk].color}">${ELEMS[wk].name}</b>：傷害 <b>+${Math.round((FORMULA.weak - 1) * 100)}%</b>`; }
 function monResTxt(res) { return Object.entries(res).filter(([, v]) => v > 0).map(([k, v]) => `${iconHTML(`ic_${k}`, ELEMS[k].name)}<b style="color:${ELEMS[k].color}">${ELEMS[k].name}</b>：傷害 <b>-${Math.round(v * 100)}%</b>`); }
 function monSay(d) { const s = d.say || ''; return monStays(d) ? s.replace(/^站在原地不走[，,、]?/, '') : s; } // 速度那行已經寫「不移動」，技能不再重複
+// 工單60 B4：技能裡寫到的召喚物名字可以點，點了打開那隻的怪物卡
+const MON_LINK = { 噬魂小蟲: 'bug', 小木乃伊: 'mummy' };
+function monLinks(txt, self) {
+  return String(txt).replace(new RegExp(Object.keys(MON_LINK).join('|'), 'g'), n => MON_LINK[n] === self || !MONSTERS[MON_LINK[n]] ? n : `<a class="mc-link" data-mon="${MON_LINK[n]}">${n}</a>`);
+}
 function monElLine(wk, res) {
   const rl = monResTxt(res);
   return `<span class="mc-k">弱點</span> ${monWeakTxt(wk)}<br><span class="mc-k">抗性</span> ${rl.length ? rl.join('　') : '沒有'}`;
 }
-function monCardBossHTML(o, d, v) {
-  const ch = MONSTERS[o.type].ch || (o.m && o.m.ch) || bossChapter(G.wave), QS = BOSS_QTE[ch];
-  const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
-  let h = `<div class="mc-head">${im}<div><b>${d.name.replace('（首領）', '')}</b><span class="mc-boss">首領</span></div></div>`;
-  // 工單57 D1（決定總表 12/18 取代條）：外面只寫「怎麼破解」一句＋血／攻／速＋怕／抗；招式中、沒解完、限時、Ctrl+C 都在點王招名稱開的詳細卡
+// 工單60 A5：所有王卡共用同一張（戰鬥中點王、下一波彈窗、王關預告框）：外面只放怎麼破解一句＋血／攻／速＋弱點／抗性＋王招名（點開詳細）
+function bossCardVals(ch, w = G.wave) {
+  const k = `boss${ch}`;
+  return { hp: monHp(k, w), maxHp: monHp(k, w), pct: 1, atk: monAtk(k, w), spd: MONSTERS[k].spd * spdScale(w), wk: CHAPTERS[ch].weak, res: chResist(ch) };
+}
+function bossCardBody(ch, v) {
+  const QS = BOSS_QTE[ch];
+  let h = '';
   if (QS) h += `<div class="mc-solve">怎麼破解：<b>${QS.say}</b></div>`;
-  h += `<div class="mc-stat"><span class="mc-k">血量</span> <b>${fmtHp(v.hp)}</b>${v.hp < v.maxHp ? ` / ${fmtHp(v.maxHp)}` : ''}　<span class="mc-k">攻擊</span> <b>${Math.round(v.atk * 10) / 10}</b>　<span class="mc-k">速度</span> <b>${monSpeedWord(v.spd)}</b></div><div class="mc-bar"><i style="width:${Math.round(v.pct * 100)}%"></i></div>`;
+  h += `<div class="mc-stat"><span class="mc-k">血量</span> <b>${fmtHp(v.hp)}</b>${v.hp < v.maxHp ? ` / ${fmtHp(v.maxHp)}` : ''}　<span class="mc-k">攻擊</span> <b>${Math.round(v.atk * 10) / 10}</b>　<span class="mc-k">速度</span> <b>${monSpeedWord(v.spd)}</b></div>`;
+  if (v.bar) h += `<div class="mc-bar"><i style="width:${Math.round(v.pct * 100)}%"></i></div>`;
   h += `<div class="mc-elline">${monElLine(v.wk, v.res)}</div>`; // 工單59 C5
-  if (QS) h += `<button type="button" class="mc-skill" data-skill="${ch}">王招「${QS.name}」<i>更多 ›</i></button>`;
+  if (QS) h += `<button type="button" class="mc-skill" data-skill="${ch}">王招「${QS.name}」<i>技能說明 ›</i></button>`;
   return h;
 }
-function bossSkillHTML(ch) { // 工單56 C6：王招詳細卡
-  const QS = BOSS_QTE[ch], R = BOSS_QTE_RULE;
-  return `<div class="mc-head"><div><b>王招「${QS.name}」</b><span class="mc-boss">${CHAPTERS[ch] ? bossFull(ch) : ''}</span></div></div>`
-    + `<div class="mc-row"><span>放招</span><span>${QS.rule}</span></div>`
-    + `<div class="mc-row"><span>破解</span><span>${QS.say}，限時 <b>${QS.limit}</b> 秒</span></div>`
-    + `<div class="mc-row"><span>沒破</span><span>${QS.fail}</span></div>`
-    + `<div class="mc-row"><span>打斷</span><span>放招前王身上出現掃描框，框縮到最小那一下按 <b>Ctrl+C</b>（前後 ${R.grace} 秒內）就不會放</span></div>`
-    + `<div class="mc-row"><span>背包</span><span><i class="mc-key off"></i>停火的武器變灰　<i class="mc-key half"></i>減半的武器紅框</span></div>`
-    + `<button type="button" class="mc-skill mc-back" data-back="1">‹ 回王卡</button>`;
+function monCardBossHTML(o, d, v) {
+  const ch = MONSTERS[o.type].ch || (o.m && o.m.ch) || bossChapter(G.wave);
+  const im = MONSTER_ART[o.type] ? `<img class="mc-img" src="img/${MONSTER_ART[o.type]}.png?v=${ART_V}" alt="">` : '';
+  return `<div class="mc-head">${im}<div><b>${d.name.replace('（首領）', '')}</b><span class="mc-boss">首領</span></div></div>` + bossCardBody(ch, Object.assign({ bar: true }, v));
+}
+// 工單60 A5：王招詳細卡只有一段「技能說明」：王做什麼 → 怎麼解（含限時）→ 沒解完會怎樣；數字照 BOSS_QTE 表（限時含天賦加的秒數）
+const QTE_DESC = {
+  1: (S, L) => `X 形繃帶封住背包，全部武器停火。沿箭頭把兩條繃帶各一筆劃斷，限時 ${L} 秒。沒解完：時間到繃帶自己鬆開，這段時間全部停火。`,
+  2: (S, L) => `天秤會偏。把天秤上亮著的那個拖上空盤，限時 ${L} 秒；拖錯倒數變快。沒解完：一把武器掉一階 ${qPen(S.pen)} 秒。`,
+  3: (S, L) => `${S.n} 隻聖甲蟲在背包上亂跑，盯上的武器傷害減半。點掉 ${S.n} 隻甲蟲，限時 ${L} 秒。沒解完：還沒點掉的甲蟲把武器滾到別格。`,
+  4: (S, L) => `沙堆埋住幾把武器，被埋的停火。在每堆沙上來回擦乾淨，限時 ${L} 秒。沒解完：沙硬化，那幾把再停火 ${qPen(S.pen)} 秒。`,
+  5: (S, L) => `金鎖鏈纏住你最強的 ${S.n} 把武器往法老那邊拖，拖越遠越弱。連點背包把鎖鏈扯回來，限時 ${L} 秒。沒解完：拖到底的武器被沒收 ${qPen(S.pen)} 秒。`,
+  6: (S, L) => `你最強的那把武器死掉、停火。順著安卡塗金，塗滿 ${Math.round(S.need * 100)}%，限時 ${L} 秒。沒解完：那把武器死 ${qPen(S.pen)} 秒。`,
+  7: (S, L) => `${S.n} 顆太陽烤著 ${S.n} 把武器，被烤的停火。把月亮拖去遮形狀一樣的太陽，限時 ${L} 秒。沒解完：過熱蔓延到旁邊，那幾把停火 ${qPen(S.pen)} 秒。`,
+  8: (S, L) => `${S.n} 根鷹羽插在背包上，有真有假。只點真的（看羽毛的頭），限時 ${L} 秒；點錯扣時間。沒解完：沒點掉的真羽插住武器，亂瞄準 ${qPen(S.pen)} 秒。`,
+  9: (S, L) => `水從背包最下面一排往上淹。長按拉桿 ${S.hold} 秒關水閘，放手會退回去，限時 ${L} 秒。沒解完：被淹的那幾排武器攻速減半 ${qPen(S.pen)} 秒。`,
+  10: (S, L) => `背包上出現象形文字。先點跟真名一樣的，規則改了再點不一樣的，限時 ${L} 秒；點錯扣時間。沒解完：全部武器變成托特抗的屬性 ${qPen(S.pen)} 秒。`,
+  11: (S, L) => `混沌巨蛇盤在背包上。從蛇尾一筆劃到蛇頭，中間不能放手，限時 ${L} 秒。沒解完：最強的那把武器被吞 ${qPen(S.pen)} 秒。`,
+  12: (S, L) => `時鐘指針倒著轉。指針轉進金色區那一下點，要連中 ${S.hits} 次，限時 ${L} 秒；點錯從第 1 次重來。沒解完：王的血倒回 ${qPen(S.back)} 秒前。`,
+};
+function bossSkillDesc(ch) {
+  const QS = BOSS_QTE[ch], L = Math.round((QS.limit + tal('qteTime')) * 10) / 10, f = QTE_DESC[ch];
+  return f ? f(QS, L) : `${QS.rule}。${QS.say}，限時 ${L} 秒。沒解完：${QS.fail}。`;
+}
+function bossSkillHTML(ch, back = true) { // 工單56 C6 → 工單60 A5：王招詳細卡（拿掉王名紅標籤、打斷那行、背包圖例）
+  const QS = BOSS_QTE[ch];
+  return `<div class="mc-head"><div><b>王招「${QS.name}」</b></div></div>`
+    + `<div class="mc-desc"><span class="mc-k">技能說明</span><p>${richHTML(bossSkillDesc(ch))}</p></div>`
+    + (back ? `<button type="button" class="mc-skill mc-back" data-back="1">‹ 回王卡</button>` : '');
 }
 function monSpeedWord(v) { return v < BAL.monSlow ? '慢' : v < BAL.monFast ? '普通' : '快'; }
 function monCardHTML(o) {
@@ -5272,12 +5346,12 @@ function monCardHTML(o) {
   if (d.ranged && !/遠程/.test(d.say || '')) sk.push('遠程（站遠遠的打基地）');
   if (d.evade && !/閃避/.test(d.say || '')) sk.push(`閃避（${Math.round(d.evade * 100)}% 躲掉攻擊）`);
   if (d.armor && !/護甲/.test(d.say || '')) sk.push(`護甲（擋 ${Math.round(d.armor * 100)}% 傷害，燒、毒不擋）`);
-  if (monSay(d)) sk.push(monSay(d));
+  if (monSay(d)) sk.push(monLinks(monSay(d), o.type));
   h += `<div class="mc-row"><span>技能</span><span>${sk.length ? sk.join('<br>') : '沒有'}</span></div>`;
   h += `<div class="mc-row mc-els"><span>弱點</span><span><span class="mc-el yes">${monWeakTxt(wk)}</span></span></div>`; // 工單59 C5
   const rl = monResTxt(res).map(t => `<span class="mc-el no">${t}</span>`);
   h += `<div class="mc-row mc-els"><span>抗性</span><span>${rl.length ? rl.join('<br>') : '沒有'}</span></div>`;
-  if (d.boss) h += `<div class="mc-row"><span>招式</span><span>${d.moves || '普通攻擊'}</span></div>`;
+  if (d.boss) h += `<div class="mc-row"><span>招式</span><span>${monLinks(d.moves || '普通攻擊', o.type)}</span></div>`;
   if (o.m && !live) h += `<div class="mc-dead">已經打倒了</div>`;
   return h;
 }
@@ -5309,10 +5383,12 @@ document.addEventListener('pointerdown', ev => { if (monCardOf && !monCard.conta
 monCard.addEventListener('click', ev => {
   const sk = ev.target.closest && ev.target.closest('.mc-skill');
   if (sk && monCardOf) { // 工單56 C6：點招名 → 詳細卡；點「回王卡」→ 回去
-    if (sk.dataset.back) { monCardOf = monCardOf.prev || monCardOf; monCard.innerHTML = monCardHTML(monCardOf); }
+    if (sk.dataset.back) { monCardOf = monCardOf.prev || monCardOf; monCard.innerHTML = monCardOf.wave ? nextWaveHTML() : monCardHTML(monCardOf); } // 工單60 A5：從下一波彈窗點進來的回下一波
     else { monCardOf = { m: null, type: null, skill: +sk.dataset.skill, prev: monCardOf }; monCard.innerHTML = bossSkillHTML(monCardOf.skill); }
     return;
   }
+  const ln = ev.target.closest && ev.target.closest('.mc-link[data-mon]');
+  if (ln && monCardOf) { monCardOf = { m: null, type: ln.dataset.mon, prev: monCardOf }; monCard.innerHTML = monCardHTML(monCardOf) + `<button type="button" class="mc-skill mc-back" data-back="1">‹ 返回</button>`; return; }
   const row = ev.target.closest && ev.target.closest('.nw-row[data-mon]');
   if (!row || !monCardOf || !monCardOf.wave) return;
   monCardOf = { m: null, type: row.dataset.mon };

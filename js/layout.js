@@ -98,7 +98,7 @@
   }
 
   const parts = {};
-  document.querySelectorAll('.part').forEach(el => { parts[el.dataset.part] = el; });
+  document.querySelectorAll('.part').forEach(el => { if (el.dataset.part !== 'sync') parts[el.dataset.part] = el; }); // 工單60 E2：同頻（舊的同頻小標，已經不用）不列進排版工具；同頻燈固定在控制台頂條上，不能拖
 
   // L 只記玩家動過的零件（沒動過的跟著預設走）
   let L = load();
@@ -157,6 +157,12 @@
       c.drawImage(im, 0, 110, 36, 740, 0, CN.top - 4, 18, Math.max(1, h - CN.top - bb + 6));
       c.drawImage(im, 744, 110, 36, 740, w - 18, CN.top - 4, 18, Math.max(1, h - CN.top - bb + 6));
       band3(c, im, 0, 92, 0, CN.top, w, 300, 300, 480); // 頂條（金字塔在中間）
+      // 工單60 E2：頂條右邊底圖上原本畫的綠黃紅三顆燈，用控制台的底色蓋掉（同頻燈另外疊在同一個位置）
+      if (typeof SYNC_LIGHT !== 'undefined') for (const sx of SYNC_LIGHT.sx) {
+        const cx = w - (780 - sx) * 0.5, cy = SYNC_LIGHT.sy * CN.top / 92, r = SYNC_LIGHT.cover;
+        const gg = c.createRadialGradient(cx, cy, 0, cx, cy, r); gg.addColorStop(0, '#2b3e59'); gg.addColorStop(0.8, '#26384f'); gg.addColorStop(1, 'rgba(38,56,79,0)');
+        c.fillStyle = gg; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+      }
       if (bb >= 22) band3(c, im, 872, 103, h - bb, bb, w, 230, 230, 550); // 底條（有安全區時，有通風口那塊）
       else band3(c, im, 940, 35, h - bb, bb, w, 230, 230, 550);
     }

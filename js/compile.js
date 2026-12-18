@@ -36,7 +36,107 @@ function cleanEdge(id, e) {
   return outerEdges(id).some(o => o.cell === e.cell && o.dir === e.dir) ? { cell: e.cell, dir: e.dir, el: ITEMS[id].born || e.el } : null;
 }
 // 合成：留下來的那件（被疊上去的）有編譯邊就用它的；沒有才用另一件的
-function mergeEdge(keep, other) { if (keep && !keep.edge && other && other.edge) keep.edge = Object.assign({}, other.edge, ITEMS[keep.id].born ? { el: ITEMS[keep.id].born } : {}); }
+// 工單60 C3：合成時兩把都有編譯邊、而且位置或顏色不一樣 → 跳出選邊（背景變暗、武器放大在中間、兩條邊一起閃，點一條留下）
+//  同一邊同顏色、或只有一把有邊：直接合，不問。天生屬性武器兩條都是天生色，只有位置不同才問。選好之前不能開打。
+//  ask=false（AI 自動合成）：照舊留原本那條
+function mergeEdge(keep, other, ask = true) {
+  if (!keep || !other || !other.edge) return;
+  const b = Object.assign({}, other.edge, ITEMS[keep.id].born ? { el: ITEMS[keep.id].born } : {});
+  if (!keep.edge) { keep.edge = b; return; }
+  const a = keep.edge;
+  if (a.cell === b.cell && a.dir === b.dir && a.el === b.el) return;
+  if (!ask || typeof document === 'undefined') return;
+  G.edgePick = { uid: keep.uid, opts: [Object.assign({}, a), b], t0: performance.now() };
+  showEdgePick();
+}
+const EDGE_PICK = { dim: 0.68, zoomT: 0.3, blinkHz: 0.7, maxU: 110, fitW: 0.5, fitH: 0.42, label: 18, title: 24 };
+let edgePickEl = null, edgePickZones = [];
+function showEdgePick() {
+  if (!G.edgePick) return;
+  if (!edgePickEl) {
+    edgePickEl = document.createElement('div'); edgePickEl.id = 'edgePick'; edgePickEl.className = 'overlay edge-pick';
+    edgePickEl.innerHTML = '<canvas></canvas>';
+    $('stage').appendChild(edgePickEl);
+    edgePickEl.addEventListener('pointerdown', ev => {
+      const cv = edgePickEl.firstChild, r = cv.getBoundingClientRect(), k = $('stage').clientWidth / r.width; // 換成舞台座標（點）
+      const px = (ev.clientX - r.left) * k, py = (ev.clientY - r.top) * k;
+      let best = null, bd = 1e9;
+      for (const z of edgePickZones) { const d = segDist(px, py, z.p); if (d < z.pad && d < bd) { bd = d; best = z; } }
+      if (best) edgePickChoose(best.i); else toast('點在發光的那條邊上');
+    });
+  }
+  edgePickEl.classList.remove('hidden');
+  requestAnimationFrame(drawEdgePick);
+}
+function edgePickChoose(i) {
+  const P = G.edgePick; if (!P) return;
+  const w = G.items.find(o => o.uid === P.uid) || (G.reserve || []).find(o => o && o.uid === P.uid);
+  if (w) w.edge = P.opts[i];
+  G.edgePick = null; edgePickZones = [];
+  if (edgePickEl) edgePickEl.classList.add('hidden');
+  toast(`留下${ELEMS[P.opts[i].el].name}${COMPILE.names.edge}`);
+  if (typeof renderUI === 'function') renderUI();
+}
+function segDist(px, py, [x1, y1, x2, y2]) {
+  const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+// 一格某一邊（框裡面）的線段，f0～f1 是沿著那一邊的比例
+function edgePts(L, x, y, u, f0 = 0.05, f1 = 0.95) {
+  const ins = u * EDGE_GLOW.inset, cx = x + L.x * u, cy = y + L.y * u, a = u * f0, b = u * f1;
+  return [[cx + a, cy + ins, cx + b, cy + ins], [cx + u - ins, cy + a, cx + u - ins, cy + b], [cx + a, cy + u - ins, cx + b, cy + u - ins], [cx + ins, cy + a, cx + ins, cy + b]][L.dir];
+}
+function edgeGlowLine(ctx, p, col, k, lw, blur) {
+  const rgb = hexRgb(col), core = rgb.map(v => Math.round(255 * 0.55 + v * 0.45)), F = EDGE_GLOW.fade;
+  const g = ctx.createLinearGradient(p[0], p[1], p[2], p[3]);
+  g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(F, `rgba(${core},${0.95 * k})`); g.addColorStop(1 - F, `rgba(${core},${0.95 * k})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = g; ctx.lineWidth = lw; ctx.shadowColor = `rgba(${rgb},${Math.min(1, 1.2 * k)})`;
+  ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[2], p[3]);
+  ctx.shadowBlur = blur; ctx.stroke(); ctx.shadowBlur = blur * 1.55; ctx.stroke(); ctx.restore();
+}
+function drawEdgePick() {
+  const P = G.edgePick; if (!P || !edgePickEl) return;
+  const w = G.items.find(o => o.uid === P.uid) || (G.reserve || []).find(o => o && o.uid === P.uid);
+  if (!w) { G.edgePick = null; edgePickEl.classList.add('hidden'); return; }
+  const E = EDGE_PICK, cv = edgePickEl.firstChild, st = $('stage'), dpr = Math.min(3, window.devicePixelRatio || 1);
+  const SW = st.clientWidth, SH = st.clientHeight;
+  if (cv.width !== Math.round(SW * dpr)) { cv.width = Math.round(SW * dpr); cv.height = Math.round(SH * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, SW, SH);
+  const T = (performance.now() - P.t0) / 1000, z = Math.min(1, T / E.zoomT), ez = 1 - Math.pow(1 - z, 3);
+  edgePickEl.style.background = `rgba(0,0,0,${E.dim * ez})`;
+  const cells = rotCells(ITEMS[w.id].cells, w.rot || 0), cw = Math.max(...cells.map(q => q[0])) + 1, chh = Math.max(...cells.map(q => q[1])) + 1;
+  const u = Math.min(E.maxU, SW * E.fitW / cw, SH * E.fitH / chh) * (0.6 + 0.4 * ez);
+  const X = (SW - cw * u) / 2, Y = (SH - chh * u) / 2 + SH * 0.04;
+  drawItem(c, Object.assign({}, w, { edge: null, cells }), X, Y, u, {});
+  const Ls = P.opts.map(e => edgeLocal({ id: w.id, rot: w.rot, edge: e })), same = Ls[0].x === Ls[1].x && Ls[0].y === Ls[1].y && Ls[0].dir === Ls[1].dir;
+  const bl = 0.7 + 0.3 * Math.sin(T * Math.PI * 2 * E.blinkHz);
+  edgePickZones = [];
+  let topY = Y; // 最上面的字到哪（標題放在它上面）
+  P.opts.forEach((e, i) => {
+    const L = Ls[i], p = same ? edgePts(L, X, Y, u, i ? 0.53 : 0.05, i ? 0.95 : 0.47) : edgePts(L, X, Y, u), col = ELEMS[e.el].color;
+    edgeGlowLine(c, p, col, 0.35 * bl * ez, Math.max(8, u * 0.16), Math.max(14, u * 0.3)); // 外面一層淡淡的寬光
+    edgeGlowLine(c, p, col, bl * ez, Math.max(3, u * 0.06), Math.max(10, u * 0.2));
+    edgePickZones.push({ i, p, pad: Math.max(26, u * 0.4) });
+    // 字放在那條邊外側；同一邊切兩半時，兩個字往兩邊錯開（左半的字靠右對齊、右半的字靠左對齊）
+    const [dx, dy] = EDGE_DIRS[L.dir], mx = (p[0] + p[2]) / 2, my = (p[1] + p[3]) / 2, gap = u * 0.12 + (dy ? E.label * 0.8 : 8);
+    let lx = mx + dx * gap, ly = my + dy * gap, al = dx > 0 ? 'left' : dx < 0 ? 'right' : 'center';
+    if (same && dy) { al = i ? 'left' : 'right'; lx += i ? -u * 0.08 : u * 0.08; }
+    if (same && dx) ly += (i ? 1 : -1) * 2;
+    const txt = `${ELEMS[e.el].name}${COMPILE.names.edge}`;
+    c.save(); c.globalAlpha = ez; c.font = `900 ${E.label}px sans-serif`; c.textAlign = al; c.textBaseline = 'middle';
+    const tw = c.measureText(txt).width, x0 = al === 'left' ? lx : al === 'right' ? lx - tw : lx - tw / 2;
+    lx += Math.max(0, 6 - x0) - Math.max(0, x0 + tw - (SW - 6)); // 不要出畫面
+    c.lineWidth = 4; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.strokeText(txt, lx, ly); c.fillStyle = col; c.fillText(txt, lx, ly);
+    c.restore();
+    topY = Math.min(topY, ly - E.label * 0.7);
+  });
+  c.save(); c.globalAlpha = ez; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+  const ty = Math.max(E.title, topY - E.title * 2.1);
+  c.font = `900 ${E.title}px sans-serif`; c.lineWidth = 5; c.strokeStyle = '#000'; c.strokeText('點一條留下', SW / 2, ty); c.fillStyle = '#fff'; c.fillText('點一條留下', SW / 2, ty);
+  c.font = '700 14px sans-serif'; c.lineWidth = 3; const sub = '兩把合成只能留一條編譯邊，另一條會消失'; c.strokeText(sub, SW / 2, ty + E.title * 0.95); c.fillStyle = '#d8e2f0'; c.fillText(sub, SW / 2, ty + E.title * 0.95);
+  c.restore();
+  requestAnimationFrame(drawEdgePick);
+}
 // 工單33：天生屬性的強度＝同屬性、同階的屬性遺物 ×BORN.mul（balance.js）
 const ELEM_RELIC = {};
 for (const k of Object.keys(ITEMS)) if (ITEMS[k].buff === 'elem') ELEM_RELIC[ITEMS[k].elemOf] = k;
@@ -151,27 +251,32 @@ function compileWatch(dt) {
 
 /* ---------------- 畫：編譯邊 ---------------- */
 // drawItem 會叫：道具有編譯邊就在外框那一段畫一條。暗＝沒貼對色（只是裝飾）；亮＝主屬性
+// 工單60 C2：改成試看頁 B 款（artifact 8bxowL7yQ3YyB863nGUh38，預設值 粗細 5／亮度 7／光暈 6）：
+//  外框裡面一條細亮芯（白混屬性色）＋兩側柔光暈，中間亮、兩頭淡掉；不再有實色粗條、不再有三角形。
+//  lit＝拿著同色遺物拖過來時（或已經貼上）：光更亮、光暈更大
+const EDGE_GLOW = { w: 5, a: 7, g: 6, ref: 180, wMin: 2.2, blurMin: 8, inset: 0.07, fade: 0.2 };
 function drawEdgeSeg(ctx, it, x, y, u, lit) {
   const L = edgeLocal(it);
   if (!L) return;
-  // 工單24：編譯邊＝一格的一整邊（角到角，約 92% 長）
-  // 工單56 A4：加粗成約 2 倍、屬性色實色＋發光；亮了（貼上同色遺物）光更強、慢慢呼吸
-  const col = ELEMS[L.el].color, lw = (typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeW : 5) * EDGE_BOLD, ins = Math.max(lw / 2 + 1, u * 0.05), e0 = u * 0.06, e1 = u * 0.94;
-  const cx = x + L.x * u, cy = y + L.y * u;
+  const E = EDGE_GLOW, c = ELEMS[L.el].color, sc = u / E.ref;
+  const k = Math.min(1, (lit ? 1 : 0.62) * (0.4 + E.a * 0.12)), wf = 0.4 + E.w * 0.12, gf = 0.4 + E.g * 0.12;
+  const ins = u * E.inset, e0 = u * 0.05, e1 = u * 0.95, cx = x + L.x * u, cy = y + L.y * u;
   const seg = [
     [cx + e0, cy + ins, cx + e1, cy + ins],
     [cx + u - ins, cy + e0, cx + u - ins, cy + e1],
     [cx + e0, cy + u - ins, cx + e1, cy + u - ins],
     [cx + ins, cy + e0, cx + ins, cy + e1],
   ][L.dir];
-  const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000, glow = typeof CELL_LOOK !== 'undefined' ? CELL_LOOK.edgeGlow : 6;
+  // 背包格子只有試看頁的 4 成大：照比例縮會太淡，所以芯最細 2.2 點、光暈最少 8 點，底下再墊一層淡淡的寬光（不是實色條）
+  const lw = Math.max(E.wMin, 5 * wf * sc), blur = Math.max(E.blurMin, (lit ? 26 : 16) * gf * sc * 2);
   ctx.save();
-  ctx.lineCap = 'round'; ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.shadowColor = col;
-  ctx.beginPath(); ctx.moveTo(seg[0], seg[1]); ctx.lineTo(seg[2], seg[3]);
-  if (lit) { ctx.shadowBlur = glow * (2 + 0.6 * Math.sin(now * 3)); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha *= 0.55; ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 0.3; ctx.stroke(); }
-  else { ctx.shadowBlur = glow; ctx.globalAlpha *= 0.9; ctx.stroke(); } // 沒貼同色遺物：實色、淡淡發光（亮了光更強＋中間一條白芯）
+  if (typeof edgeGlowLine === 'function') {
+    edgeGlowLine(ctx, seg, c, k * (lit ? 0.55 : 0.4), lw * 3.2, blur * 1.2);
+    edgeGlowLine(ctx, seg, c, k, lw, blur);
+  }
   ctx.restore();
 }
+function hexRgb(h) { h = String(h).replace('#', ''); if (h.length === 3) h = h.replace(/./g, m => m + m); const n = parseInt(h.slice(0, 6), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
 const EDGE_BOLD = 2; // 工單56 A4：編譯邊粗細＝CELL_LOOK.edgeW 的幾倍
 // 工單56 A4：編譯邊外側一個小箭頭，指向「從這邊貼」（ox,oy＝背包左上角）
 function drawEdgeArrow(ctx, it, ox, oy, u, k = 1) {
@@ -327,7 +432,8 @@ function renderSync() {
 }
 /* ---------------- 工單56 B2：同頻燈（控制台右上角三顆燈，「旋轉」鈕上方） ----------------
    平常三顆白色暗著；同屬性的格子滿 3／6／9 格亮一／二／三顆（亮的顏色＝那個屬性色）。點燈跳小視窗 */
-const SYNC_LIGHT = { on: true, x: [0.7987, 0.8458, 0.8929], y: 0.062, d: 0.032 }; // 燈在控制台底圖 A148 上的位置（佔寬高的比例）、直徑（佔寬）
+// 工單60 E2：燈的位置改成固定在頂條右角（A148 原圖座標 sx／sy，頂條縮一半畫、靠右對齊），不再用控制台寬高的比例（寬手機上會跑掉、露出底圖舊燈）
+const SYNC_LIGHT = { on: true, sx: [624, 660, 696], sy: 61, d: 12.5, cover: 8.5 }; // 原圖上三顆燈中心 x、y（A148 像素）、燈直徑（點）、蓋舊燈的半徑（點）
 // 工單56 B3：控制台兩側青藍發光條：光點沿著流過（商店慢、打仗快），王放招時變紅（CSS：.side-flow）
 const SIDE_FLOW = [[0.0244, 0.2133, 0.3256], [0.0244, 0.5364, 0.6492], [0.9641, 0.2123, 0.3267], [0.9641, 0.5354, 0.6497]]; // 底圖上四段光條：x 中心、y 上、y 下（佔寬高的比例）
 let sideFlowRed = null;
@@ -346,9 +452,19 @@ function renderSideFlow() {
   const red = !!(G && G.qte);
   if (red !== sideFlowRed) { sideFlowRed = red; document.body.classList.toggle('qte-red', red); }
 }
+// 工單60 E1：三顆燈只顯示一種屬性：格子最多的那個；一樣多看現在傷害最高的（那色主屬性武器每秒傷害加起來）
+function syncElemDps() {
+  const out = {}, si = syncInfo(), lk = typeof links === 'function' ? links() : null;
+  for (const w of G.items) { const el = si.prim && si.prim[w.uid]; if (!el || ITEMS[w.id].kind !== 'atk') continue; out[el] = (out[el] || 0) + (weaponDps(w, weaponStats(w, lk)) || 0); }
+  return out;
+}
 function syncBest(rows) {
-  let b = null;
-  for (const r of rows) if (r.have > 0 && (!b || r.t > b.t || (r.t === b.t && r.have > b.have))) b = r;
+  let b = null, dps = null;
+  for (const r of rows) {
+    if (r.have <= 0) continue;
+    if (!b || r.have > b.have) { b = r; continue; }
+    if (r.have === b.have) { dps = dps || syncElemDps(); if ((dps[r.el] || 0) > (dps[b.el] || 0)) b = r; }
+  }
   return b;
 }
 function renderSyncLights(rows) {
@@ -359,7 +475,7 @@ function renderSyncLights(rows) {
     box = document.createElement('div'); box.id = 'syncLights'; box.className = 'sync-lights';
     for (let i = 0; i < 3; i++) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'sync-light'; b.setAttribute('aria-label', '同頻燈');
-      b.style.left = `${SYNC_LIGHT.x[i] * 100}%`; b.style.top = `${SYNC_LIGHT.y * 100}%`; b.style.width = `${SYNC_LIGHT.d * 100}%`;
+      b.style.left = `calc(100% - ${(780 - SYNC_LIGHT.sx[i]) * 0.5}px)`; b.style.top = `${SYNC_LIGHT.sy * 0.5}px`; b.style.width = `${SYNC_LIGHT.d}px`;
       b.addEventListener('click', ev => { ev.stopPropagation(); showSyncPop(b); });
       box.appendChild(b);
     }
@@ -371,7 +487,7 @@ function renderSyncLights(rows) {
 function showSyncPop(btn) {
   const rows = syncRows(), act = rows.filter(r => r.have > 0), nm = COMPILE.names;
   const line = r => `<div class="tt-row"><span style="color:${ELEMS[r.el].color};font-weight:900">${ELEMS[r.el].name}</span><span>現在 ${r.have} 格${r.next != null ? `／下一級要 ${r.next} 格` : '（已滿）'}，${r.t ? `全部武器加傷 ${UP('+' + Math.round(r.cur * 100) + '%')}` : '還沒加傷'}</span></div>`;
-  tipEl.innerHTML = `<b>${nm.sync}燈</b>${act.length ? act.sort((a, b) => b.t - a.t || b.have - a.have).map(line).join('') : '<div class="tt-say">還沒有同屬性的格子</div>'}<div class="tt-say" style="margin-top:6px">同屬性的格子滿 ${SYNC.tiers.join('／')} 格，全部武器加傷</div>`;
+  tipEl.innerHTML = `<b>${nm.sync}燈</b>${rows.slice().sort((a, b) => b.have - a.have).map(line).join('')}<div class="tt-say" style="margin-top:6px">同屬性的格子滿 ${SYNC.tiers.join('／')} 格，全部武器加傷</div>`;
   const r = btn.getBoundingClientRect(), p = toStage(r.left + r.width / 2, r.bottom);
   placeTip(p.x, p.y, true);
 }

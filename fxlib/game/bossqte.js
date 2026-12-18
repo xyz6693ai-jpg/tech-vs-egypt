@@ -131,14 +131,33 @@
     c.restore();
   }
   // 上方提示列
-  function bar(c, x, y, w, op, name, line, left, total, col, t, lineCol = '#d5edf5') {
-    const B = P.bar, h = 50;
+  // 工單60 A4：中間那句放大約 1.5 倍（12.5→19px）、粗黑描邊、亮色；動作字（{動:…}）亮黃、輕輕跳；太長就縮到放得下（最小 15px）
+  P.bar.h = 64; P.bar.lineSize = 19; P.bar.lineMin = 12.5; P.bar.act = '#ffe94a'; P.bar.hop = 1.6;
+  function richLine(c, line, x, y, maxW, base, t) {
+    const B = P.bar, segs = typeof richSegs === 'function' ? richSegs(line) : [{ t: String(line), col: null }];
+    const ACT = typeof RICH_COL !== 'undefined' ? RICH_COL.動 : '#4af0ff';
+    let fs = B.lineSize; const font = f => `900 ${f}px -apple-system, "PingFang TC", "Noto Sans TC", sans-serif`;
+    const width = () => segs.reduce((a, g) => a + c.measureText(g.t).width, 0);
+    c.font = font(fs); while (fs > B.lineMin && width() > maxW) { fs -= 0.5; c.font = font(fs); }
+    c.textAlign = 'left'; c.textBaseline = 'middle'; c.lineJoin = 'round';
+    let cx = x, ai = 0;
+    for (const g of segs) {
+      const act = g.col === ACT, col = act ? B.act : g.col || base;
+      const dy = act ? -Math.abs(Math.sin(t * 5 + ai * 0.7)) * B.hop * 2 : 0; if (act) ai++;
+      c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.95)'; c.strokeText(g.t, cx, y + dy);
+      c.fillStyle = col; c.fillText(g.t, cx, y + dy);
+      cx += c.measureText(g.t).width;
+    }
+  }
+  // 上方提示列
+  function bar(c, x, y, w, op, name, line, left, total, col, t, lineCol = '#ffffff') {
+    const B = P.bar, h = B.h;
     c.save();
     rr(c, x, y, w, h, 10); c.fillStyle = B.bg; c.fill(); c.strokeStyle = B.edge; c.lineWidth = 1.5; c.stroke();
     c.fillStyle = '#51212a'; c.beginPath(); c.arc(x + 27, y + h / 2, 19, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#ff9783'; c.lineWidth = 2; c.stroke();
     txt(c, op, x + 27, y + h / 2 + 1, 24, '#fff2cf', 'center', 0);
     txt(c, name, x + 54, y + 16, 15, col, 'left', 3);
-    txt(c, line, x + 54, y + 35, 12.5, lineCol, 'left', 3, 800);
+    richLine(c, line, x + 54, y + 42, w - 54 - 56, lineCol === '#d5edf5' ? '#ffffff' : lineCol, t);
     const cx = x + w - 27, cy = y + h / 2, f = total > 0 ? Math.max(0, Math.min(1, left / total)) : 0, red = left <= 2;
     c.strokeStyle = 'rgba(255,255,255,.15)'; c.lineWidth = 4; c.beginPath(); c.arc(cx, cy, 18, 0, Math.PI * 2); c.stroke();
     c.strokeStyle = red ? B.red : col; c.beginPath(); c.arc(cx, cy, 18, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); c.stroke();

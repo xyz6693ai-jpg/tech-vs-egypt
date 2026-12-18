@@ -223,6 +223,12 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
       ['demo', BOSS_QTE_RULE.demo + ' 秒', '第一次遇到：手指示範'],
       ['bonus／bonusT', '+' + BOSS_QTE_RULE.bonus * 100 + '%／' + BOSS_QTE_RULE.bonusT + ' 秒', '破解成功：全部武器傷害加成'],
     ], { wrap: [2] }),
+    sec('戰鬥規則（工單60）', 'js/balance.js → FIGHT60', ['項目', '數字', '說明'], [
+      ['bossAfter', FIGHT60.bossAfter.join('～') + ' 隻', '王關：王排在前幾隻小怪後面出場（出場就播登場特寫）'],
+      ['hitLine', Math.round(FIGHT60.hitLine * 100) + '%', '怪要走到戰場寬度的這個位置（紅線）才能被打'],
+      ['kbImmune', FIGHT60.kbImmune + ' 秒', '被擊退後幾秒內不會再被擊退（傷害照算）'],
+      ['hiveRise', FIGHT60.hiveRise + ' 秒', '噬魂蟲巢從沙裡升起的動畫（之後完全不動）'],
+    ], { wrap: [2] }),
     sec('三個按鍵（工單20；升級格工單21／平衡單10）', 'js/balance.js → HOTKEYS、HOTKEY_UPG；升級格在 TALENT_ROWS（Key ctrlcCd／ctrlzCd／bkspCd／ctrlcStun）', ['按鍵', '冷卻秒', '打倒第幾章的王後解鎖', '做什麼', '天賦升級格（格子 第幾圈 少幾秒）', '全點後冷卻'], (() => {
       const upg = k => TAL.filter(t => new RegExp(`(^|;)${k}:`).test(t.key)).map(t => ({ t, v: +t.key.match(new RegExp(`${k}:([0-9.]+)`))[1] }));
       const rows = Object.values(HOTKEYS).map(H => { const u = upg(H.key), sum = u.reduce((a, x) => a + x.v, 0); return [H.name, H.cd, H.unlock || '開局就有', H.back ? `倒回／拉回 ${H.back} 秒` : '第 1～4 章：王招掃描框縮到底按，打斷王招；第 5 章起：打斷王蓄力（剩下的蓄力時間補回王的冷卻）', u.map(x => `${x.t.id}「${x.t.name}」第 ${x.t.ring} 圈 -${x.v} 秒`).join('；') || '（沒有）', Math.max(H.min || HOTKEY_UPG.cdMin, H.cd - sum - (HOTKEY_UPG[H.key] || 0))]; });

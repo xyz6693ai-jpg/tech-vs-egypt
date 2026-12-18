@@ -475,7 +475,7 @@ const TIER_ART = { drone: 'A05a', dog: 'A94', ra: 'A39', cobra: 'A41', sonic: 'A
 const ARMOR_CAP = 0.5;
 const NEW_MON = {
   N05: { name: '金甲聖甲蟲', hp: 20, atk: 1.0, hit: 2.0, spd: 42, gold: 1, shard: 0.9, armor: 0.25, weak: 'fire', resist: { poison: 0.30 }, size: 15, fit: { h: 2.1, foot: 0.85 }, skill: '護甲 25%（燒、毒無視護甲）' },
-  N11: { name: '噬魂蟲巢', hp: 32, atk: 1.0, hit: 2.5, spd: 20, gold: 1.1, shard: 1, armor: 0, weak: 'bolt', resist: { ice: 0.25 }, size: 20, fit: { h: 2.0, foot: 0.8 }, stay: 190, jit: 40, skill: '站在原地不走，每 7 秒孵 2 隻小蟲（最多 3 次）' }, // 工單53 M2：不走路（stay＝停在防火牆右邊幾像素、jit 前後錯開）；不會走到門口咬人，孵化次數 2→3 補回來
+  N11: { name: '噬魂蟲巢', hp: 48, atk: 1.0, hit: 2.5, spd: 20, gold: 1.1, shard: 1, armor: 0, weak: 'bolt', resist: { ice: 0.25 }, size: 20, fit: { h: 2.0, foot: 0.8 }, stay: 190, jit: 40, skill: '每 7 秒孵 2 隻噬魂小蟲（最多 3 次）' }, // 工單60 B4：血 32→48（總控定）、直接從沙裡升起不走；工單53 M2：不走路（stay＝停在防火牆右邊幾像素、jit 前後錯開）；不會走到門口咬人，孵化次數 2→3 補回來
   N07: { name: '沙暴巨蛇', hp: 24, atk: 1.2, hit: 1.8, spd: 48, gold: 1, shard: 1, armor: 0, weak: 'ice', resist: { bolt: 0.50 }, size: 18, fit: { h: 2.6, foot: 0.9 }, skill: '每 8 秒沙暴：最前排武器攻速 -20%' },
   N06: { name: '雷紋胡狼', hp: 18, atk: 1.1, hit: 1.5, spd: 66, gold: 1, shard: 0.9, armor: 0, weak: 'curse', resist: { bolt: 0.50 }, size: 16, fit: { h: 3.0, foot: 1.0 }, skill: '每 6 秒衝刺（最多 2 次，冰住或變慢會打斷）' },
   N10: { name: '詛咒石棺', hp: 36, atk: 1.2, hit: 2.4, spd: 20, gold: 1.1, shard: 1, armor: 0.15, weak: 'curse', resist: { fire: 0.45 }, size: 18, fit: { h: 3.2, foot: 1.0 }, skill: '每 7 秒替旁邊 2 隻怪加 10% 減傷' },
@@ -577,6 +577,15 @@ const BOSS_SKILL = {
  * 做進遊戲的王（有這一筆的章）不再放上面 BOSS_SKILL 的舊招式；還沒做的章照舊
  * 改數字只改這兩張表：BOSS_QTE_RULE（共用）、BOSS_QTE（每隻一筆：招名、操作、限時、懲罰）
  * ===================================================================== */
+/* =====================================================================
+ * 工單60：戰鬥（王出場位置、怪要走到哪才能被打、擊退霸體、噬魂蟲巢）
+ * ===================================================================== */
+const FIGHT60 = {
+  bossAfter: [2, 3],  // 王關：王排在前 2～3 隻小怪後面出場（隨機 2 或 3）
+  hitLine: 0.77,      // 怪要走到戰場寬度的 77%（從左邊算，大約天秤中柱）才能被打；右邊還沒走進來的打不到
+  kbImmune: 1,        // 擊退霸體：被擊退一次後幾秒內不會再被擊退（傷害照吃）
+  hiveRise: 1.5,      // 噬魂蟲巢從沙裡升起的動畫幾秒（只是動畫，血量、孵化照舊）
+};
 const BOSS_QTE_RULE = {
   hpAt: [0.75, 0.5, 0.25], // 王血掉到這幾個比例一定放一招
   gap: [12, 20],           // 中間每 12～20 秒隨機再放一招（從上一招結束算）

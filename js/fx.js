@@ -189,26 +189,19 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
     else drawTurned(ctx, img, x - w * k / 2, top - h * (k - 1) / 2, w * k, h * k, turn);
     ctx.restore();
   };
-  // 工單36：召喚物的屬性光＝沿著自己的輪廓往外發光（不畫圓、不畫腳下圓環、不帶粒子）
-  if (p.auraCol && FXLIB.summon) {
-    const A = FXLIB.summon.P.glow, sil = tinted(art, p.auraCol);
-    if (sil) {
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = A.a * (1 - A.pulse + A.pulse * (0.5 + 0.5 * Math.sin(t * A.hz + p.it.uid)));
-      ctx.shadowColor = p.auraCol; ctx.shadowBlur = A.blur;
-      body(sil, A.k); body(sil, 1 + (A.k - 1) * 0.4);
-      ctx.restore();
-    }
-  }
-  // 高階：身上發光（越高階越亮）
-  if (tier >= 2) {
-    const glow = tinted(art, tierGlow[tier]);
-    if (glow) {
-      ctx.save(); ctx.globalAlpha = (0.08 + 0.07 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid));
-      body(glow, 1.08 + 0.04 * tier);
-      ctx.restore();
-    }
-  }
+  // 工單60 D1：殘影拿掉：光圈跟本體一樣大，只用柔光（shadowBlur）沿輪廓往外暈開，本體畫在上面蓋住裡面；
+  //  屬性光和階級光都有時，只留屬性光
+  const halo = (col, a, blur) => {
+    const sil = tinted(art, col);
+    if (!sil) return;
+    ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = col; ctx.shadowBlur = blur;
+    body(sil, 1); ctx.shadowBlur = blur * 0.45; body(sil, 1);
+    ctx.restore();
+  };
+  if (p.auraCol && FXLIB.summon) { // 工單36：召喚物的屬性光
+    const A = FXLIB.summon.P.glow;
+    halo(p.auraCol, A.a * (1 - A.pulse + A.pulse * (0.5 + 0.5 * Math.sin(t * A.hz + p.it.uid))), A.blur);
+  } else if (tier >= 2) halo(tierGlow[tier], (0.35 + 0.12 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid)), 6 + 2 * tier); // 高階：越高階越亮
   body(im, 1);
   if (sink) ctx.restore();
   if (po || p.flip || p.bite) return; // 機械狗跑、咬：只畫身體（跟以前一樣）
