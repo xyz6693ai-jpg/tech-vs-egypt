@@ -45,7 +45,7 @@ const ITEMS = {
   // ---- 工單05 新武器 ----
   swarm: {
     kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(7), every: 1.0, count: 3, born: 'poison', splash: 'swarm',
+    dmg: tierVals(5.5), every: 1.0, count: 3, born: 'poison', splash: 'swarm', // 工單68（平衡單15）：tierVals(7) → tierVals(5.5)
     style: '分頭毒爆', note: '一次放出 3 架小蜂，各打不同的怪，打到就爆一小圈毒',
   },
   frost: {
@@ -102,7 +102,7 @@ const ITEMS = {
   },
   obelisk: {
     kind: 'buf', name: '方尖碑', short: '方尖碑', buff: 'obelisk', shape: ['X.', 'XX'], price: 6, color: '#b8862f', from: 6,
-    val: [2, 3.2, 5.5, 10, 20], every: 5, note: '旁邊的武器每第 5 發必定暴擊（暴擊倍數看階級）',
+    val: [2.8, 4.2, 5.5, 10, 20], every: 5, note: '旁邊的武器每第 5 發必定暴擊（暴擊倍數看階級）', // 工單68（平衡單15）：val 1～2 階 2/3.2 → 2.8/4.2
   },
   // ---- 工單05 屬性遺物：貼在哪台武器旁邊，那台就帶上這個屬性，屬性越疊越強 ----
   ra: {

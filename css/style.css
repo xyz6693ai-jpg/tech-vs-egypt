@@ -610,9 +610,12 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 body.fight-b .hotkeys { flex-direction: column; gap: 7px; }
 body.fight-b .keycap { flex: 1; border-radius: 10px; padding: 2px 1px 3px; }
 body.fight-b .keycap b { font-size: 13px; letter-spacing: 0; }
-body.fight-b #hk_b b { font-size: 9px; letter-spacing: -.2px; } /* 工單63：右欄縮窄 70→57，Backspace 縮字不被切 */
-body.fight-b .keycap span { font-size: 11px; margin-top: 2px; }
-body.fight-b .keycap small { font-size: 10px; right: 3px; top: 2px; }
+body.fight-b #hk_b b { font-size: 12px; letter-spacing: 0; line-height: 1; } /* 工單68 #2：9px 太小 → 12px，Back／space 分兩行（工單63：右欄 57 寬放不下一行） */
+.bk-br { display: none; }
+body.fight-b .bk-br { display: inline; }
+body.fight-b .keycap span { font-size: 12px; margin-top: 2px; } /* 工單68 #2：11 → 12，375 小手機也有 11 以上 */
+body.fight-b .keycap small { font-size: 12px; right: 3px; top: 2px; } /* 工單68 #2：「第6章解鎖」10 → 12px（375 小手機約 11.4） */
+body.fight-b .keycap.locked small { line-height: 1.05; }
 body.fight-b .dmg-btn { font-size: 15px; border-radius: 10px; }
 .dmg-btn { z-index: 3; padding: 0; font-size: 13px; font-weight: 900; background: rgba(0,0,0,.5); border: 2px solid rgba(255,211,77,.7); color: #ffd34d; border-radius: 10px; }
 .overlay.dmg { z-index: 60; }
@@ -1286,3 +1289,8 @@ body.layout-on #stage .topbar-cv { opacity: .5; }
 .tut-hint .tut-say b.ac { color: #45e6ff; }
 .tut-hint.no-hand .tut-hand { display: none; }
 #btnTutAgain { padding: 0 14px; }
+
+/* 工單68 #6：打仗時「戰鬥中」三個字在右欄（約 49 寬）放不下：縮字、不換行，不超出框 */
+body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-space: nowrap; padding-left: 0 !important; padding-right: 0 !important; }
+/* 工單68 #4：刷新鈕放不下時：「剩幾次／天賦解鎖」保持 12px，改縮左邊的空隙和「刷新」字（字不再縮到 9.6） */
+#btnReroll.stack small { margin-left: 3px !important; }

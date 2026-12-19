@@ -2987,6 +2987,7 @@ function drawDpsHud(c, yMid) {
   c.font = `900 ${H.font + 2}px ${FONT_NUM}`; const nw = c.measureText(txt).width;
   // 工單65：A～B 太寬會壓到「下一波」框：改兩行（上「每秒傷害」、下數字）
   const two = lw + nw + 22 > nextWaveX0 - H.x - 6;
+  if (two) yMid -= 7; // 工單68 #5：兩行時框往上長（下緣跟一行時一樣），不壓到主角血量「20/20」
   const w = two ? Math.max(lw, nw) + 22 : lw + nw + 22, h = two ? 34 : 20, x = H.x, y = yMid - h / 2;
   c.fillStyle = 'rgba(8,14,22,.82)'; c.strokeStyle = 'rgba(255,214,107,.75)'; c.lineWidth = 1.2;
   c.beginPath(); c.roundRect(x, y, w, h, 6); c.fill(); c.stroke();
@@ -4711,7 +4712,7 @@ function renderUI() {
   $('rerollLeft').textContent = rOn ? `${Math.max(0, rerollMax() - G.rerolls)}次` : '天賦解鎖';
   { const n = weaponCount(), cap = weaponCap(); $('sWcap').innerHTML = `<img class="ic" data-v="img/ic_weapon.png" src="img/ic_weapon.png" alt="">武器 <b>${n}／${cap}</b>`; document.querySelector('[data-part="wcap"]').classList.toggle('full', n >= cap); } // 工單59 B3：搬到背包金框左上、加圖示、滿了變紅
   // 商店格數變了（永久升級），通知排版重排卡片
-  if (lastSlots !== G.slots) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); }
+  if (lastSlots !== G.slots || (window.PHK_LAYOUT && PHK_LAYOUT.cardN != null && PHK_LAYOUT.cardN !== G.slots)) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); } // 工單68 #1：排版當下格數跟現在不一樣（七日登入彈窗時排的）也重排，不然 375 寬第 2、3 張卡會被推出右邊
   // 商店卡片：每張是一個獨立零件
   shopHintKey = ''; // 工單56 A3：卡片重畫了，合成提示重新套
   for (let i = 0; i < 5; i++) {
@@ -5264,8 +5265,11 @@ function fitReroll(r) {
   r.style.fontSize = ''; kids.forEach(e => { e.style.fontSize = ''; });
   if (!r.offsetParent) return;
   const base = [parseFloat(getComputedStyle(r).fontSize), ...kids.map(e => parseFloat(getComputedStyle(e).fontSize))];
-  const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); return a.right > b.right - parseFloat(getComputedStyle(r).paddingRight) + 1 || r.scrollWidth > r.clientWidth + 1; };
-  for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { e.style.fontSize = base[i + 1] * q + 'px'; }); } // 工單63：圖示佔掉左邊，最小放寬到 0.6 倍
+  const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); const kk = b.width / (r.offsetWidth || b.width) || 1; return a.right > b.right - parseFloat(getComputedStyle(r).paddingRight) * kk + 1 || r.scrollWidth > r.clientWidth + 1; }; // 工單68 #4：右邊留白要乘畫面縮放（430 大手機原本少算、字被免費刷新蓋到）
+  const minS = 12; // 工單68 #4：「剩幾次／天賦解鎖」小字最小 12（375 小手機約 11.4 像素），其他字照舊縮；縮到底還放不下：小字前面的空隙縮小（class stack），再縮其他字
+  r.classList.remove('stack');
+  for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { e.style.fontSize = (e.tagName === 'SMALL' ? Math.max(minS, base[i + 1] * q) : base[i + 1] * q) + 'px'; }); } // 工單63：圖示佔掉左邊，最小放寬到 0.6 倍
+  if (over()) { r.classList.add('stack'); r.style.fontSize = ''; kids.forEach((e, i) => { e.style.fontSize = e.tagName === 'SMALL' ? minS + 'px' : ''; }); for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { if (e.tagName !== 'SMALL') e.style.fontSize = base[i + 1] * q + 'px'; }); } }
 }
 // 去除廣告：一次買斷
 $('btnNoAds').addEventListener('click', () => showPay('去除廣告（一次買斷）', NO_ADS_PRICE, () => { META.noAds = true; saveMeta(); toast('已去除廣告，獎勵直接給'); renderHome(); }));
@@ -5514,12 +5518,15 @@ function tutTick() {
   requestAnimationFrame(tutTick);
 }
 // 說明字放哪：預設上面；會蓋到要點的地方就換到洞的下面（或上面）
+const TUT_AVOID = '#talentScreen:not(.hidden) #talLegend, #talentScreen:not(.hidden) .tal-legend-ic'; // 工單68 #8：字框也不要蓋到天賦盤的顏色圖例
 function tutSayPlace(say, holes) {
-  const sh = say.offsetHeight || 60, hit = y => holes.some(r => y < r.y + r.h + 46 && y + sh > r.y - 8);
+  const sh = say.offsetHeight || 60, av = [...document.querySelectorAll(TUT_AVOID)].filter(e => e.offsetParent !== null).map(tutStageRect).filter(Boolean);
+  const hit = y => holes.some(r => y < r.y + r.h + 46 && y + sh > r.y - 8) || av.some(r => y < r.y + r.h + 6 && y + sh > r.y - 6);
   let y = 54;
   if (hit(y)) {
-    const lo = Math.max(...holes.map(r => r.y + r.h)) + 56, hiY = Math.min(...holes.map(r => r.y)) - sh - 18;
-    y = lo + sh < STAGE_H - 8 ? lo : Math.max(8, hiY);
+    const cand = [...holes.map(r => r.y + r.h + 56), ...av.map(r => r.y + r.h + 8)].sort((a, b) => a - b).find(c => !hit(c) && c + sh < STAGE_H - 8);
+    const hiY = Math.min(...holes.map(r => r.y)) - sh - 18;
+    y = cand != null ? cand : Math.max(8, hiY);
   }
   if (say.dataset.y !== String(Math.round(y))) { say.dataset.y = String(Math.round(y)); say.style.top = `${y}px`; }
 }

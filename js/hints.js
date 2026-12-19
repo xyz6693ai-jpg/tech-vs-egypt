@@ -3,14 +3,14 @@
 const HINTS = {
   every: 400, show: 3.2, // 幾毫秒找一次；提示留幾秒
   list: [ // 從上往下找，一次只跳一個
+    // 工單67：不鎖，只跳小泡泡（各一次）；工單68 #7：排最前面，比「秒傷」那些舊提示先出
+    { key: 'sell', sel: '#btnSell', text: '拖到這裡可以賣', when: () => G.phase === 'shop' && (hintPackFull() || !!(drag && drag.moved && drag.it && !drag.fromShop && G.items.includes(drag.it))) },
+    { key: 'aimerge', sel: '#btnMerge', text: '一鍵幫你合成', when: () => G.phase === 'shop' && !(drag && drag.it) && hintTwins() },
     { key: 'sync', sel: '#syncLights .sync-light.on', text: '點我看加成'  },
     { key: 'dps', canvas: true, text: '點我看各屬性傷害' },
     { key: 'skill', sel: '.mc-skill:not(.mc-back)', text: '點王招名看怎麼破解' },
     { key: 'mlink', sel: '.mc-link', text: '點名字看這隻怪' },
     { key: 'more', sel: '.tt-more-btn', text: '點這裡看詳細數值' },
-    // 工單67：不鎖，只跳小泡泡（各一次）
-    { key: 'sell', sel: '#btnSell', text: '拖到這裡可以賣', when: () => G.phase === 'shop' && (hintPackFull() || !!(drag && drag.moved && drag.it && !drag.fromShop && G.items.includes(drag.it))) },
-    { key: 'aimerge', sel: '#btnMerge', text: '一鍵幫你合成', when: () => G.phase === 'shop' && !(drag && drag.it) && hintTwins() },
   ],
 };
 let hintNow = null; // { key, el, bubble, t0 }
@@ -24,6 +24,9 @@ function hintVisible(el) {
   const r = el.getBoundingClientRect();
   return r.width > 2 && r.height > 2 && r.bottom > 0 && r.top < innerHeight;
 }
+// 工單68 #3：有彈窗（王卡、道具卡、各種 overlay）蓋著時，泡泡先藏起來、計時暫停；指的東西本身就在那個彈窗裡才照常跳
+const HINT_POP = '.overlay:not(.hidden), #tip:not(.hidden), #monCard:not(.hidden)';
+function hintCovered(el) { return [...document.querySelectorAll(HINT_POP)].some(p => p.offsetParent !== null && !(el && p.contains(el))); }
 function hintClose() {
   if (!hintNow) return;
   if (hintNow.el) hintNow.el.classList.remove('hint-pulse');
@@ -45,7 +48,12 @@ function hintBubble(text, rect) { // rect：畫面座標（client）；泡泡放
 }
 function hintTick() {
   if (typeof META === 'undefined' || !META || document.body.classList.contains('layout-on')) return;
-  if (hintNow) { if (performance.now() - hintNow.t0 > HINTS.show * 1000 || (hintNow.el && !hintVisible(hintNow.el))) hintClose(); return; }
+  if (hintNow) {
+    const cov = hintCovered(hintNow.el);
+    if (hintNow.bubble) hintNow.bubble.style.visibility = cov ? 'hidden' : '';
+    if (cov) { hintNow.t0 += HINTS.every; return; } // 工單68 #3：被彈窗蓋住的時間不算
+    if (performance.now() - hintNow.t0 > HINTS.show * 1000 || (hintNow.el && !hintVisible(hintNow.el))) hintClose(); return;
+  }
   if (typeof testMode !== 'undefined' && testMode.noHints) return;
   if (typeof tutLock !== 'undefined' && tutLock) return; // 工單67：鎖住的教學在跑：不跳泡泡
   if (SCREENS.some(k => !$(k).classList.contains('hidden')) || !$('loginScreen').classList.contains('hidden')) return; // 主畫面、天賦頁、登入獎勵蓋著的時候不跳
@@ -53,7 +61,7 @@ function hintTick() {
   for (const h of HINTS.list) {
     if (seen[h.key]) continue;
     if (h.canvas) { // 主角頭上秒傷（畫在戰場畫布上）
-      if (!(G && G.phase === 'shop' && fieldK < 0.05 && dpsHud.hit && !(G.table && G.table.length)) || !hintVisible(fieldCanvas)) continue;
+      if (!(G && G.phase === 'shop' && fieldK < 0.05 && dpsHud.hit && !(G.table && G.table.length)) || !hintVisible(fieldCanvas) || hintCovered(null)) continue;
       const fr = fieldCanvas.getBoundingClientRect(), k = fr.width / FIELD_W, hh = dpsHud.hit;
       hintNow = { key: h.key, el: null, t0: performance.now(), canvas: true };
       hintNow.bubble = hintBubble(h.text, { left: fr.left + hh.x0 * k, top: fr.top + hh.y0 * k, width: (hh.x1 - hh.x0) * k, height: (hh.y1 - hh.y0) * k, bottom: fr.top + hh.y1 * k });
@@ -68,7 +76,7 @@ function hintTick() {
       hintSeen(h.key); return;
     }
     if (h.when && !h.when()) continue;
-    const el = [...document.querySelectorAll(h.sel)].find(hintVisible);
+    const el = [...document.querySelectorAll(h.sel)].find(e => hintVisible(e) && !hintCovered(e));
     if (!el) continue;
     el.classList.add('hint-pulse');
     hintNow = { key: h.key, el, t0: performance.now(), bubble: hintBubble(h.text, el.getBoundingClientRect()) };

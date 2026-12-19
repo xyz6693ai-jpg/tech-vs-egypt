@@ -73,8 +73,10 @@
     const avail = G0.m.frameF - CN.pad * 2, kh = (avail - 3 * CN.keyGap) / 4;
     return { x: G0.OX + CN.sideX + 3, y: G0.frameYF + CN.pad, w: CN.sideW - 6, kh, gap: CN.keyGap };
   }
+  let cardN = null; // 工單68 #1：卡片最後一次照幾格排的（renderUI 對不上就重排）
   function cardBase(i) {
     const n = (window.PHK && PHK.G && PHK.G.slots) || 3, G0 = GEO;
+    cardN = n;
     const x0 = G0.OX + CN.edge + 4, bw = 390 - (CN.edge + 4) * 2, gap = 6, w = (bw - gap * (n - 1)) / n;
     return { x: x0 + i * (w + gap), y: G0.bandY + 3, w, h: CN.bandH - 6 - CN.cardCut };
   }
@@ -364,6 +366,6 @@
   stageEl.addEventListener('pointercancel', up);
 
   if (SKF && typeof applyConsoleSkin === 'function') { applyConsoleSkin(null); }
-  window.PHK_LAYOUT = { setOn, exit, exportText, apply, geo, needH, CN, get GEO() { return GEO; }, get L() { return L; } };
+  window.PHK_LAYOUT = { setOn, exit, exportText, apply, geo, needH, CN, get GEO() { return GEO; }, get L() { return L; }, get cardN() { return cardN; } };
   fitStage(); // 工單59：版面要的高度定了，整個畫面重新算一次（鋪滿手機）
 })();
