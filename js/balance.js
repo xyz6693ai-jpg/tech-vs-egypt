@@ -56,21 +56,21 @@ I02|1|內圈/基礎|射速強化|所有武器攻擊速度 +15%|10|T000/I01/I03/F
 I03|1|內圈/基礎|基地加固|基地最大血量 +30%|10|T000/I02/I04/BLT02/I08/BLT01|lifePct:0.3
 I04|1|內圈/基礎|裝甲護盾|基地受到怪物傷害 -15%|10|T000/I03/I05/I09/W03b|dmgReduce:0.15
 I05|1|內圈/基礎|開局算力|每局開始多拿 18 點算力|10|T000/I04/I06/W01a/I10|startGold:18
-I06|1|內圈/基礎|資料萃取|晶片掉得更頻繁（多 20%）；永久解鎖遺物「聖甲蟲」|10|T000/I05/PACK1/CMP1/ICE01|shardPct:0.2;unlockItem_beetle:1
+I06|1|內圈/基礎|資料萃取|晶片掉得更頻繁（多 20%）；點亮時商店會賣遺物「聖甲蟲」|10|T000/I05/PACK1/CMP1/ICE01|shardPct:0.2;unlockItem_beetle:1
 PACK1|1|內圈/背包|背包擴充 I|背包多開一整排格子（5×4 → 6×4）|10|T000/I06/I01/ICE02/POI01/POI02|packRow:1
-I07|2|內圈/解鎖|戰術視野|補丁選項從 2 個解鎖為 3 個；永久解鎖遺物「法老面具」|120|I11/I12/I10|pickSlots:1;unlockItem_mask:1
+I07|2|內圈/解鎖|戰術視野|補丁選項從 2 個解鎖為 3 個；點亮時商店會賣遺物「法老面具」|120|I11/I12/I10|pickSlots:1;unlockItem_mask:1
 I08|2|內圈/解鎖|背包擴充 II|背包多開一整排格子（6×4 → 6×5）|120|BLT02/I09/I03/PACK3/WCAP1|packRow:1
 I09|2|內圈/解鎖|備用背包 I|打開暫存區左邊 2×2 共 4 格（開局上鎖；照形狀擺、可以轉；放這裡不上戰場、沒有相鄰加成）|120|I08/W03b/I04/W04a/W05a|reservePack:4
-I10|2|內圈/解鎖|商店刷新 I|解鎖局內商店刷新功能（每波最多 3 次）；永久解鎖遺物「莎草紙卷」|120|W01a/CMP1/I05/I07|rerollUnlock:3;unlockItem_papyrus:1
+I10|2|內圈/解鎖|商店刷新 I|解鎖局內商店刷新功能（每波最多 3 次）；點亮時商店會賣遺物「莎草紙卷」|120|W01a/CMP1/I05/I07|rerollUnlock:3;unlockItem_papyrus:1
 I11|2|內圈/解鎖|商店刷新 II|每波商店刷新上限 +3 次，刷新費 -1 算力|120|W04b/I07/W01a/LOCK1|rerollMax:3;rerollCut:1
 I12|2|內圈/商店|商店擴充 I|局內商店從 ${SHOP_SLOTS.start} 格變 ${SHOP_SLOTS.start + 1} 格|10|I07/I13/CMP1/LUCK1|shopSlot:1
 CMP1|2|內圈/編譯|${COMPILE.names.talent}|解鎖「${COMPILE.names.edge}」：商店刷出的武器有 ${Math.round(COMPILE.chance * 100)}% 機率在外框帶一段${COMPILE.names.edge}（紅、藍、綠、黃、紫）。把同色的屬性遺物貼在${COMPILE.names.edge}上，${COMPILE.names.edge}亮起來，武器變成那個屬性（${COMPILE.names.main}）：打得出燒傷、冰凍、中毒、跳電、詛咒，算弱點抗性、吃屬性天賦。沒貼在${COMPILE.names.edge}上的屬性遺物只加傷害、沒有特效。${COMPILE.names.main}一樣的武器格數加起來，湊到 ${SYNC.tiers.join('／')} 格有「${COMPILE.names.sync}」加傷|120|I10/ICE01/I06/I12/I13|compile:1
-I13|2|內圈/解鎖|暴擊模組|解鎖暴擊系統：基礎暴擊率 +10%、暴傷 ×2.0；永久解鎖遺物「荷魯斯之眼」「方尖碑」|120|I12/I15/CMP1/I14|critUnlock:1;crit:0.1;unlockItem_eye:1;unlockItem_obelisk:1
+I13|2|內圈/解鎖|暴擊模組|解鎖暴擊系統：基礎暴擊率 +10%、暴傷 ×2.0；點亮時商店會賣遺物「荷魯斯之眼」「方尖碑」|120|I12/I15/CMP1/I14|critUnlock:1;crit:0.1;unlockItem_eye:1;unlockItem_obelisk:1
 I14|2|內圈/解鎖|精密瞄準|所有武器暴擊率 +5%、暴擊傷害 +25%|120|I13|crit:0.05;critDmg:0.25
 I15|2|內圈/解鎖|四階合成|解鎖武器與遺物合成上限 3 階 → 4 階|120|I13/ICE05/ICE01/I16|maxTierUp:1
 I16|2|內圈/解鎖|五階傳說|解鎖武器與遺物合成上限 4 階 → 5 階|120|I15|maxTierUp:1
-ICE01|3|冰/主幹|解鎖：冷凍砲|永久解鎖冰屬性武器「冷凍砲」：之後每一局商店都會賣它（工單43）|60|CMP1/ICE02/I06/I15/ICE05|unlockItem_frost:1
-ICE02|3|冰/主幹|解鎖：孔蘇冰鏡|永久解鎖冰屬性遺物「孔蘇冰鏡」：之後每一局商店和補丁都會出它（工單43）|120|ICE01/POI01/PACK1/ICE03|unlockItem_khonsu:1
+ICE01|3|冰/主幹|解鎖：冷凍砲|點亮時商店會賣冰屬性武器「冷凍砲」|60|CMP1/ICE02/I06/I15/ICE05|unlockItem_frost:1
+ICE02|3|冰/主幹|解鎖：孔蘇冰鏡|點亮時商店和補丁會出冰屬性遺物「孔蘇冰鏡」|120|ICE01/POI01/PACK1/ICE03|unlockItem_khonsu:1
 ICE03|3|冰/主幹|${COMPILE.names.boost.ice}|出現冰${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|ICE05/ICE06/ICE02/ICE04|edgeBias_ice:${COMPILE.boostMul}
 ICE04|4|冰/主幹|寒霜強化|強化冰武器自帶寒霜：觸發機率 +10%（基礎15%→25%，每件冰裝另+5%）、減速 25%→35%、時間 1.5→2.0秒、冰屬性傷害 +5%（原第 1 格併過來）|7500|ICE05/ICE03/ICE06/ICE07/ICE11|iceLv1:1;iceProc:0.1;slowUp:0.1;slowTime:0.5;iceDmg:0.05
 ICE05|4|冰/主幹|凜風滲透|寒霜觸發機率 +4%|7500|I15/ICE03/ICE01/ICE04|iceProc:0.04
@@ -83,8 +83,8 @@ ICE11|5|冰/碎冰支|碎冰濺射|解鎖冰特效3級：受冰影響的怪死�
 ICE12|5|冰/碎冰支|冰片飛散|碎冰濺射範圍 +30%、最多多打 2 隻怪（3→5隻）|14000|ICE11/ICE13|shatterArea:0.3;shatterTargets:2
 ICE13|6|冰/碎冰支|鋒利冰稜|碎冰濺射傷害額外 +40%|25000|ICE12/ICE14|shatterDmg:0.4
 ICE14|6|冰/碎冰支|冰爆連鎖|被碎冰打到的怪也會立刻染上寒霜，且冰傷 +10%|25000|ICE13/C01|shatterSlow:1;iceDmg:0.1
-POI01|3|毒/主幹|解鎖：蜂群無人機|永久解鎖毒屬性武器「蜂群無人機」：之後每一局商店都會賣它（工單43）|60|ICE02/POI02/PACK1/ICE06/POI05|unlockItem_swarm:1
-POI02|3|毒/主幹|解鎖：眼鏡蛇冠|永久解鎖毒屬性遺物「眼鏡蛇冠」：之後每一局商店和補丁都會出它（工單43）|120|POI01/CUR01/PACK1/POI03/POI06|unlockItem_cobra:1
+POI01|3|毒/主幹|解鎖：蜂群無人機|點亮時商店會賣毒屬性武器「蜂群無人機」|60|ICE02/POI02/PACK1/ICE06/POI05|unlockItem_swarm:1
+POI02|3|毒/主幹|解鎖：眼鏡蛇冠|點亮時商店和補丁會出毒屬性遺物「眼鏡蛇冠」|120|POI01/CUR01/PACK1/POI03/POI06|unlockItem_cobra:1
 POI03|3|毒/主幹|${COMPILE.names.boost.poison}|出現毒${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|POI05/POI06/POI02/POI04|edgeBias_poison:${COMPILE.boostMul}
 POI04|4|毒/主幹|劇毒疊層強化|強化毒裝備自帶中毒：觸發機率 +10%（基礎15%→25%，每件毒裝另+5%）、疊層上限 2→4 層、毒屬性傷害 +5%（原第 1 格併過來）|7500|POI05/POI03/POI06/POI07/POI11|poisonLv1:1;poisonProc:0.1;poisonStack:2;poisonDmg:0.05
 POI05|4|毒/主幹|滲透毒針|中毒觸發機率 +4%|7500|ICE06/POI03/POI01/POI04|poisonProc:0.04
@@ -97,8 +97,8 @@ POI11|5|毒/毒霧支|毒霧爆散|解鎖毒特效2級：中毒的怪死掉炸�
 POI12|5|毒/毒霧支|瘴氣蔓延|毒霧擴散範圍 +30%（70→91）、多傳 1 隻|14000|POI11/POI13|poisonSpreadArea:0.3;poisonSpread:1
 POI13|6|毒/毒霧支|毒沼殘留|解鎖毒特效3級：毒死的怪在地上留 3 秒毒池（半徑 28），走過的怪持續疊毒|25000|POI12/POI14|poisonLv3:1;poisonPuddle:3;puddleRadius:28
 POI14|6|毒/毒霧支|腐蝕深潭|毒池傷害 +35%、持續時間 +1.5 秒、且毒傷 +10%|25000|POI13/C02|puddleDmg:0.35;puddleTime:1.5;poisonDmg:0.1
-CUR01|3|詛咒/主幹|解鎖：聲波塔|永久解鎖詛咒屬性武器「聲波塔」：之後每一局商店都會賣它（工單43）|60|POI02/CUR02/I01/CUR05|unlockItem_sonic:1
-CUR02|3|詛咒/主幹|解鎖：法老詛咒|永久解鎖詛咒屬性遺物「法老詛咒」：之後每一局商店和補丁都會出它（工單43）|120|CUR01/FIR01/I01/CUR03/CUR06|unlockItem_curse:1
+CUR01|3|詛咒/主幹|解鎖：聲波塔|點亮時商店會賣詛咒屬性武器「聲波塔」|60|POI02/CUR02/I01/CUR05|unlockItem_sonic:1
+CUR02|3|詛咒/主幹|解鎖：法老詛咒|點亮時商店和補丁會出詛咒屬性遺物「法老詛咒」|120|CUR01/FIR01/I01/CUR03/CUR06|unlockItem_curse:1
 CUR03|3|詛咒/主幹|${COMPILE.names.boost.curse}|出現詛咒${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|CUR05/CUR06/CUR02/CUR04|edgeBias_curse:${COMPILE.boostMul}
 CUR04|4|詛咒/主幹|法老咒印強化|強化詛咒裝備自帶咒印：觸發機率 +10%（基礎15%→25%，每件咒裝另+5%）、易傷 +15%→+24%、時間 3→4秒、詛咒傷害 +5%、全武器攻擊 +10%（原第 1 格併過來）|7500|CUR05/CUR03/CUR06/CUR07/CUR11|curseLv1:1;curseProc:0.1;curseVuln:0.09;curseTime:1;curseDmg:0.05;atk:0.1
 CUR05|4|詛咒/主幹|厄運纏身|詛咒觸發機率 +4%|7500|POI06/CUR03/CUR01/CUR04|curseProc:0.04
@@ -111,8 +111,8 @@ CUR11|5|詛咒/木乃伊支|亡靈喚醒|解鎖詛咒特效3級：被詛咒的�
 CUR12|5|詛咒/木乃伊支|死靈契約|小木乃伊喚醒機率 +8%（20%→28%）|14000|CUR11/CUR13|mummyProc:0.08
 CUR13|6|詛咒/木乃伊支|堅韌繃帶|小木乃伊血量 +50%，每 1.5 秒撲咬靠近敵人造成 0.8× 我方平均武器單發傷（詛咒屬）|25000|CUR12/CUR14|mummyHp:0.5;mummyBite:1;mummyBiteCd:1.5;mummyBiteMul:0.8
 CUR14|6|詛咒/木乃伊支|亡靈軍團|小木乃伊同時存在上限 +2 隻（3→5 隻），死掉時爆炸（半徑 50）造成自身最大血量 1.5× 詛咒傷並上咒 3 秒，且詛咒傷 +10%|25000|CUR13/C03|mummyCap:2;mummyBoom:1;mummyBoomRadius:50;mummyBoomHpMul:1.5;curseDmg:0.1
-FIR01|3|火/主幹|解鎖：迫擊砲|永久解鎖火屬性武器「迫擊砲」：之後每一局商店都會賣它（工單43）|60|CUR02/FIR02/I02/FIR05|unlockItem_mortar:1
-FIR02|3|火/主幹|解鎖：拉神之焰|永久解鎖火屬性遺物「拉神之焰」：之後每一局商店和補丁都會出它（工單43）|120|FIR01/BLT01/I02/FIR03/FIR06|unlockItem_ra:1
+FIR01|3|火/主幹|解鎖：迫擊砲|點亮時商店會賣火屬性武器「迫擊砲」|60|CUR02/FIR02/I02/FIR05|unlockItem_mortar:1
+FIR02|3|火/主幹|解鎖：拉神之焰|點亮時商店和補丁會出火屬性遺物「拉神之焰」|120|FIR01/BLT01/I02/FIR03/FIR06|unlockItem_ra:1
 FIR03|3|火/主幹|${COMPILE.names.boost.fire}|出現火${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|FIR05/FIR06/FIR02/FIR04|edgeBias_fire:${COMPILE.boostMul}
 FIR04|4|火/主幹|點燃強化|強化火武器自帶點燃：觸發機率 +10%（基礎15%→25%，每件火裝另+5%）、燃燒時間 2→3 秒、火屬性傷害 +5%（原第 1 格併過來）|7500|FIR05/FIR03/FIR06/FIR07/FIR11|fireLv1:1;fireProc:0.1;burnTime:1;fireDmg:0.05
 FIR05|4|火/主幹|助燃火種|點燃觸發機率 +4%|7500|CUR06/FIR03/FIR01/FIR04|fireProc:0.04
@@ -125,8 +125,8 @@ FIR11|5|火/爆炎支|焚屍爆炎|解鎖火特效2級：燃燒中的怪死掉�
 FIR12|5|火/爆炎支|爆炎擴大|焚爆範圍 +30%|14000|FIR11/FIR13|burnBoomArea:0.3
 FIR13|6|火/爆炎支|白藍高溫|焚爆傷害額外 +30%、火屬性傷害 +10%|25000|FIR12/FIR14|burnBoomDmg:0.3;fireDmg:0.1
 FIR14|6|火/爆炎支|隕石天降|每累積燃燒 15 怪秒砸下一顆隕石（半徑 65），造成 2.5× 全隊火DPS 範圍火傷並附帶點燃 3 秒|25000|FIR13/C04|meteor:1;meteorBurnSecs:15;meteorRadius:65;meteorMul:2.5
-BLT01|3|雷/主幹|解鎖：特斯拉線圈|永久解鎖雷屬性武器「特斯拉線圈」：之後每一局商店都會賣它（工單43）|60|FIR02/BLT02/I03/BLT03/BLT05|unlockItem_tesla:1
-BLT02|3|雷/主幹|解鎖：賽特雷杖|永久解鎖雷屬性遺物「賽特雷杖」：之後每一局商店和補丁都會出它（工單43）|120|I08/BLT01/I03/BLT06|unlockItem_set:1
+BLT01|3|雷/主幹|解鎖：特斯拉線圈|點亮時商店會賣雷屬性武器「特斯拉線圈」|60|FIR02/BLT02/I03/BLT03/BLT05|unlockItem_tesla:1
+BLT02|3|雷/主幹|解鎖：賽特雷杖|點亮時商店和補丁會出雷屬性遺物「賽特雷杖」|120|I08/BLT01/I03/BLT06|unlockItem_set:1
 BLT03|3|雷/主幹|${COMPILE.names.boost.bolt}|出現雷${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|BLT06/BLT05/BLT01/BLT04|edgeBias_bolt:${COMPILE.boostMul}
 BLT04|4|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +10%（基礎15%→25%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻、雷屬性傷害 +5%（原第 1 格併過來）|7500|BLT05/BLT03/BLT06/BLT07/BLT11|boltLv1:1;boltProc:0.1;boltJump:1;boltDmg:0.05
 BLT05|4|雷/主幹|高壓放電|電弧觸發機率 +4%|7500|FIR06/BLT03/BLT01/BLT04|boltProc:0.04
@@ -191,8 +191,8 @@ CTL14|3|機率操控/武器|衛星訂單|「衛星光炮」在商店出現機率
 CTL15|3|機率操控/武器|鑽頭訂單|「電漿鑽頭」在商店出現機率提高為 2.5 倍|1400|CTL14/CTL10/CTL05/CTLX|boostItem_drill:2.5
 CTLX|5|機率操控/大天賦|越級刷新|刷新商店時，每格有 ${Math.round(CTLX_RULE.up * 100)}% 機率直接出高一階（最高 5 階）|14000|CTL10/CTL15/CTL05|shopTierUp:${CTLX_RULE.up}
 WCAP1|2|內圈/武器上限|武器上限 I|背包裡武器總數上限 +1（4→5 把）|120|PACK3/W04a/I08/WCAP2/SELL1|weaponCap:1
-WCAP2|3|內圈/武器上限|武器上限 II|背包裡武器總數上限 +1（5→6 把）；永久解鎖武器「電漿鑽頭」|1400|WCAP1/WCAP3|weaponCap:1;unlockItem_drill:1
-WCAP3|4|內圈/武器上限|武器上限 III|背包裡武器總數上限 +1（6→7 把）；永久解鎖武器「衛星光炮」|7500|WCAP2/WCAP4|weaponCap:1;unlockItem_sat:1
+WCAP2|3|內圈/武器上限|武器上限 II|背包裡武器總數上限 +1（5→6 把）；點亮時商店會賣武器「電漿鑽頭」|1400|WCAP1/WCAP3|weaponCap:1;unlockItem_drill:1
+WCAP3|4|內圈/武器上限|武器上限 III|背包裡武器總數上限 +1（6→7 把）；點亮時商店會賣武器「衛星光炮」|7500|WCAP2/WCAP4|weaponCap:1;unlockItem_sat:1
 WCAP4|5|內圈/武器上限|武器上限 IV|背包裡武器總數上限 +1（7→8 把）|14000|WCAP3|weaponCap:1
 PACK3|3|內圈/背包|背包擴充 III|背包多開一整排格子（6×5 → 7×5）|1400|BLT06/WCAP1/I08/PACK4/CTL11/CTL01|packRow:1
 PACK4|4|內圈/背包|背包擴充 IV|背包多開一整排格子（7×5 → 7×6）|7500|PACK3|packRow:1

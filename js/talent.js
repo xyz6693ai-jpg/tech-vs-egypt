@@ -204,13 +204,15 @@ function talGate(id) { if (id === 'T000') return 0; const g = TAL_GATE_OF.get(id
 function talGateCleared() { return Math.max(0, ...((typeof META !== 'undefined' && META && META.bossNew) || []).filter(c => c >= 1 && c <= CHAPTER_N)); }
 function gateLocked(id) { return !TAL_GATE.off && talGate(id) > talGateCleared() && !(typeof CHEAT !== 'undefined' && CHEAT.capOv); }
 function gateText(id) { const g = talGate(id); return `打倒第 ${g} 章「${bossFull(g)}」才開放`; }
-// 工單43：道具永久解鎖。META.unlocked 記點過的解鎖格給的道具（洗點也不會收回）；舊存檔點過的格子也算
+// 工單69 七：解鎖跟著天賦走（取代工單43「洗點不收回」）：META.unlocked 只算「現在點亮」的解鎖格給的道具；
+// 洗點後沒點亮的，商店就不賣（舊存檔每次讀都照現在點亮的重算，舊的「洗點不收回」清單會自動修正）。局內開局拍快照（G.unlocked），局中洗點下一局才生效
 function itemUnlockIds(c) { return c ? Object.keys(c.def.eff).filter(k => k.startsWith('unlockItem_')).map(k => k.slice(11)) : []; }
 function metaUnlocked() {
   if (typeof META === 'undefined' || !META) return [];
-  if (!Array.isArray(META.unlocked)) META.unlocked = [];
-  for (const id of talState().lit) for (const it of itemUnlockIds(TALENT_BOARD.byId.get(id))) if (!META.unlocked.includes(it)) META.unlocked.push(it);
-  return META.unlocked;
+  const u = [];
+  for (const id of talState().lit) for (const it of itemUnlockIds(TALENT_BOARD.byId.get(id))) if (!u.includes(it)) u.push(it);
+  META.unlocked = u;
+  return u;
 }
 // 點得到：看得到、還沒點、旁邊有已點亮的格子（終極天賦要先主線通關）
 function canReach(id) {
@@ -242,11 +244,11 @@ function talSandHash(i) { const v = Math.sin(i * 127.1 + 311.7) * 43758.5453; re
 function talentSpent() { return talState().lit.reduce((a, id) => a + TALENT_BOARD.byId.get(id).cost, 0); }
 // 免費洗點：全部退回晶片，迷霧保留已揭開的
 function resetTalents() {
-  metaUnlocked(); // 工單43：先把點過的解鎖記下來（洗點不收回道具）
   const t = talState();
   const back = talentSpent();
   META.shards += back;
   t.lit = ['T000'];
+  metaUnlocked(); // 工單69 七：洗點後解鎖跟著收回（下一局商店不賣）
   saveMeta();
   return back;
 }
