@@ -1330,3 +1330,9 @@ body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-s
 /* 工單70 #16：補丁卡字多時卡片往下長（三張一樣高），每秒傷害那行不會超出框 */
 .pick-card { height: auto; min-height: 232px; }
 .pick-pw { overflow-wrap: anywhere; max-width: 100%; }
+
+/* 工單70 #21：王招第一次教學的「我懂了」 */
+#qteGotIt { position: absolute; z-index: 32; transform: translateX(-50%); min-width: 132px; height: 40px; padding: 0 18px; border-radius: 12px;
+  border: 2px solid #4af0ff; background: linear-gradient(#123a52, #0a2233); color: #eaffff; font-size: 17px; font-weight: 900; letter-spacing: 1px;
+  box-shadow: 0 0 12px rgba(74,240,255,.55); animation: qteGotPulse 1.2s ease-in-out infinite; }
+@keyframes qteGotPulse { 0%, 100% { box-shadow: 0 0 6px rgba(74,240,255,.4); } 50% { box-shadow: 0 0 18px rgba(74,240,255,.85); } }

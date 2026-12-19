@@ -49,13 +49,15 @@ const CTLX_RULE = { up: 0.15 };       // 工單50：機率操控大天賦 CTLX�
 const FIRST_CLEAR_CHIPS = [10, 20, 35, 60, 100, 160, 240, 360, 520, 750, 1100, 1500]; // 工單51（平衡單14）：第 1～12 章王第一次打倒給的晶片（原本給「夠點下一圈一格」）
 const SHOP_SLOTS = { start: 1, max: 3 }; // 工單50：商店開局 1 格；「商店擴充 I／II」各 +1，最多 3 格
 
+// 工單70 #24：天賦「緊急護盾」（內圈 I05，換掉「開局算力 +18」）：基地血掉到 at 以下時無敵 t 秒，每波一次
+const E_SHIELD = { at: 0.3, t: 2.5 };
 const TALENT_ROWS = `
 T000|0|核心|駭客核心|天賦盤起點，免費且開局已點亮|0|I01/I02/I03/I04/I05/I06/PACK1|
 I01|1|內圈/基礎|火力超頻|所有武器攻擊力 +15%|10|T000/I02/PACK1/CUR01/CUR02|atk:0.15
 I02|1|內圈/基礎|射速強化|所有武器攻擊速度 +15%|10|T000/I01/I03/FIR01/FIR02|rate:0.15
 I03|1|內圈/基礎|基地加固|基地最大血量 +30%|10|T000/I02/I04/BLT02/I08/BLT01|lifePct:0.3
 I04|1|內圈/基礎|裝甲護盾|基地受到怪物傷害 -15%|10|T000/I03/I05/I09/W03b|dmgReduce:0.15
-I05|1|內圈/基礎|開局算力|每局開始多拿 18 點算力|10|T000/I04/I06/W01a/I10|startGold:18
+I05|1|內圈/基礎|緊急護盾|基地血掉到 ${Math.round(E_SHIELD.at * 100)}% 以下時，無敵 ${E_SHIELD.t} 秒（每波一次）|10|T000/I04/I06/W01a/I10|eShield:1
 I06|1|內圈/基礎|資料萃取|晶片掉得更頻繁（多 20%）；點亮時商店會賣遺物「聖甲蟲」|10|T000/I05/PACK1/CMP1/ICE01|shardPct:0.2;unlockItem_beetle:1
 PACK1|1|內圈/背包|背包擴充 I|背包多開一整排格子（5×4 → 6×4）|10|T000/I06/I01/ICE02/POI01/POI02|packRow:1
 I07|2|內圈/解鎖|戰術視野|補丁選項從 2 個解鎖為 3 個；點亮時商店會賣遺物「法老面具」|120|I11/I12/I10|pickSlots:1;unlockItem_mask:1
@@ -164,7 +166,7 @@ W08b|5|武器改造/機械狗|機械狗：大口咬|機械狗順劈範圍 +${Mat
 W08c|6|武器改造/機械狗|機械狗：連咬|每次撲咬咬 ${WEAPON_MOD.dog.bites} 下|25000|W08b|wmBite_dog:1
 W09a|4|武器改造/機械蜘蛛|機械蜘蛛：聚焦鏡|機械蜘蛛傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|7500|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
 W09b|5|武器改造/機械蜘蛛|機械蜘蛛：快速充能|機械蜘蛛攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|14000|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
-W09c|5|按鍵/Backspace|退格加速 I|Backspace 冷卻 -4 秒（25 → 21 秒）|14000|W06b/W11c|bkspCd:4
+W09c|5|按鍵/Ctrl+Z|倒帶快充|Ctrl+Z 冷卻再 -4 秒|14000|W06b/W11c|ctrlzCd:4
 W10a|6|武器改造/機械蜘蛛|機械蜘蛛：折射|光束打到最後一隻後再折射一次，打向旁邊最近的一隻（同樣傷害，一路上的怪都打到）|25000|W09b|wmRefract_laser:1
 W10b|4|武器改造/鑽頭|鑽頭：硬化鑽頭|鑽頭傷害 +${Math.round(WEAPON_MOD.drill.dmg * 100)}%|7500|W05a/W10c|wmDmg_drill:${WEAPON_MOD.drill.dmg}
 W10c|5|武器改造/鑽頭|鑽頭：鑽得更寬|從地底冒出的範圍 +${Math.round(WEAPON_MOD.drill.pop * 100)}%|14000|W10b/W11a|wmPop_drill:${WEAPON_MOD.drill.pop}
@@ -173,7 +175,7 @@ W11b|4|武器改造/衛星|衛星：校準|衛星傷害 +${Math.round(WEAPON_MOD
 W11c|6|按鍵/Ctrl+Z|倒帶加速 II|Ctrl+Z 冷卻再 -5 秒（35 → 30 秒）|25000|W09c/W12c|ctrlzCd:5
 W12a|5|武器改造/衛星|衛星：快速冷卻|衛星冷卻 -${Math.round(WEAPON_MOD.sat.cd * 100)}%|14000|W11b/W12b|wmCd_sat:${WEAPON_MOD.sat.cd}
 W12b|6|武器改造/衛星|衛星：雙光柱|每 ${WEAPON_MOD.sat.every} 次轟炸，多打一道光柱給血最多的那隻（同樣傷害）|25000|W12a|wmBeam_sat:1
-W12c|6|按鍵/Backspace|退格加速 II|Backspace 冷卻再 -4 秒（21 → 17 秒）|25000|W11c/W07c|bkspCd:4
+W12c|6|按鍵/Ctrl+C|中斷當機 II|Ctrl+C 打斷成功，王再多當機 1 秒|25000|W11c/W07c|ctrlcStun:1
 CTL01|3|機率操控/封鎖|封鎖寒冰池|商店與補丁不再出現冰屬性遺物與特別選項（集中其他屬性）|1400|CTL02/CTL11/PACK3|banElem_ice:1
 CTL02|3|機率操控/封鎖|封鎖劇毒池|商店與補丁不再出現毒屬性遺物與特別選項（集中其他屬性）|1400|CTL01/CTL03/CTL12|banElem_poison:1
 CTL03|3|機率操控/封鎖|封鎖詛咒池|商店與補丁不再出現詛咒遺物與特別選項（集中其他屬性）|1400|CTL02/CTL04/CTL13|banElem_curse:1
@@ -232,8 +234,8 @@ const FORMULA = {
   // 基地
   startLife: 20,
   healCap: 0.02,        // 每秒回血上限：最大血量 2%
-  noShieldWaves: 5,     // 前 5 波關閉緊急護盾
-  shieldShare: 0.5,     // 第 6 波起每波最多扣 50%
+  noShieldWaves: 5,     // （工單70 #24 起不用了：白送的緊急護盾拿掉，改天賦 I05「緊急護盾」，數字在 E_SHIELD）
+  shieldShare: 0.5,     // （同上，不用了）
   pickHeal: 0.5,        // 三選一「基地補強」：補一半的血（不加最大血量）
   // 怪物
   monBase: {
@@ -643,7 +645,7 @@ const BOSS_QTE = {
 const HOTKEYS = {
   c: { name: 'Ctrl+C', say: '中斷：王放招前掃描框縮到底那一下按，打斷王招（舊招式：打斷蓄力）', cd: 15, min: 5, unlock: 0, key: 'ctrlcCd' }, // 工單36：基礎 12→15 秒、最低 5 秒
   z: { name: 'Ctrl+Z', say: '倒帶 10 秒：活著的怪退回 10 秒前的位置、基地血回到 10 秒前（打死的、撿到的都保留）', cd: 40, unlock: 3, back: 10, key: 'ctrlzCd' },
-  b: { name: 'Backspace', say: '把場上的怪往回拖 2 秒的路', cd: 25, unlock: 6, back: 2, key: 'bkspCd' },
+  // 工單70 #23：拿掉 Backspace（原 b: 把場上的怪往回拖 2 秒的路，冷卻 25 秒、第 6 章解鎖）
 };
 const HOTKEY_UPG = { ctrlcCd: 0, ctrlzCd: 0, bkspCd: 0, ctrlcStun: 0, cdMin: 4 }; // 額外加成（作弊面板測試用，平常 0；升級在天賦盤），冷卻最少 4 秒
 

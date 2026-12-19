@@ -1,4 +1,4 @@
-/* 工單20（12/11）：王技能、三個按鍵（Ctrl+C／Ctrl+Z／Backspace）、共鳴、輸出統計
+/* 工單20（12/11）：王技能、按鍵（Ctrl+C／Ctrl+Z；工單70 拿掉 Backspace）、共鳴、輸出統計
    - 數字全部在 js/balance.js：BOSS_SKILL、HOTKEYS、HOTKEY_UPG、RESONANCE
    - 這個檔只放規則和畫面；game.js 在 spawn、damage、update、kill、winWave、lose、畫戰場、畫背包的地方呼叫這裡
    - 一定要放在 game.js 前面載入（這裡只定義函式，真正用到時 game.js 已經載好了） */
@@ -90,9 +90,16 @@ function bossTick(m, dt) {
   if (m.x > FIELD_W - 30) return; // 還沒走進畫面不出招
   m.skCd -= dt;
   if (m.skCd > 0) return;
+  if (G.qte || bossGapLeft() > 0) return; // 工單70 #20：王招進行中、或離上一招不到 8 秒：先排隊
   bossStartCharge(m, mv);
 }
+// 工單70 #20：王的招式（蓄力技能）和王招（要手指操作的）共用一個間隔：任何一招開始、或王招結束後 8 秒內不再放別的招；
+//  血量門檻（75／50／25%）到了也一樣排隊，等間隔過了才放（不會兩招疊在一起）
+const BOSS_GAP = 8;
+function bossGapLeft() { return G.bossActT == null ? 0 : Math.max(0, BOSS_GAP - (G.time - G.bossActT)); }
+function bossActMark() { G.bossActT = G.time; }
 function bossStartCharge(m, mv) {
+  bossActMark(); // 工單70 #20
   m.charge = { kind: mv.kind, t: 0, len: mv.charge, every: mv.every, ctrlC: mv.ctrlC !== false, name: mv.name, dealt: 0 };
   if (mv.kind === 'absorb') m.absorbed = 0;
   if (mv.kind === 'delete' || mv.kind === 'freezeTop') m.charge.target = topWeapon();
@@ -661,7 +668,6 @@ function useHotkey(k) {
     for (const m of bs) if (bossInterrupt(m)) ok = true;
     if (!ok) { if (typeof sfx === 'function') sfx('ctrlcFail'); toast(bs.length ? '這招不能用 Ctrl+C 打斷' : '現在沒有王在蓄力'); return; } // 工單66
   } else if (k === 'z') ok = rewindField();
-  else if (k === 'b') ok = pushBack();
   if (!ok) return;
   G.hk[k] = hotkeyCd(k);
   const el = BK(`hk_${k}`); if (el) { el.classList.remove('press'); void el.offsetWidth; el.classList.add('press'); }
@@ -685,12 +691,12 @@ function rewindField() {
   G.banner = { text: '⟲ Ctrl+Z 倒回 10 秒', t: 1.2, gold: true };
   return true;
 }
-// Backspace：所有怪往回拉 2 秒的路
+// Backspace：所有怪往回拉 2 秒的路（工單70 #23：按鍵拿掉了，程式留著不會被叫到）
 function pushBack() {
   let n = 0;
   for (const m of G.monsters) {
     if (m.hp <= 0) continue;
-    m.x = Math.min(FIELD_W + 10, m.x + m.spd * HOTKEYS.b.back); m.attacking = false; m.waiting = false; n++;
+    m.x = Math.min(FIELD_W + 10, m.x + m.spd * (HOTKEYS.b ? HOTKEYS.b.back : 2)); m.attacking = false; m.waiting = false; n++;
     fxSparks(G.particles, m.x, m.y - 6, 3, ['#9ff6ff', '#fff']);
   }
   if (!n) { toast('場上沒有怪'); return false; }
@@ -700,7 +706,7 @@ function pushBack() {
 // 每格：冷卻、記錄 10 秒內的位置
 function hotkeyTick(dt) {
   if (!G.hk) G.hk = { c: 0, z: 0, b: 0 };
-  for (const k of ['c', 'z', 'b']) if (G.hk[k] > 0) G.hk[k] = Math.max(0, G.hk[k] - dt);
+  for (const k of ['c', 'z']) if (G.hk[k] > 0) G.hk[k] = Math.max(0, G.hk[k] - dt);
   G.histT = (G.histT || 0) + dt;
   if (G.histT >= 0.5) {
     G.histT = 0;
@@ -716,7 +722,7 @@ function hotkeyTick(dt) {
 function renderHotkeys() {
   const box = BK('hotkeys');
   if (!box || !G) return;
-  for (const k of ['c', 'z', 'b']) {
+  for (const k of ['c', 'z']) {
     const el = BK(`hk_${k}`); if (!el) continue;
     const on = hotkeyOn(k), cd = (G.hk && G.hk[k]) || 0;
     el.classList.toggle('locked', !on);
@@ -735,7 +741,7 @@ function renderHotkeys() {
   }
 }
 function initHotkeys() {
-  for (const k of ['c', 'z', 'b']) { const el = BK(`hk_${k}`); if (el) el.addEventListener('click', ev => { ev.stopPropagation(); useHotkey(k); }); }
+  for (const k of ['c', 'z']) { const el = BK(`hk_${k}`); if (el) el.addEventListener('click', ev => { ev.stopPropagation(); useHotkey(k); }); }
   document.addEventListener('keydown', ev => {
     const tg = ev.target && ev.target.tagName;
     if (tg === 'INPUT' || tg === 'TEXTAREA') return;
@@ -743,7 +749,6 @@ function initHotkeys() {
     const key = (ev.key || '').toLowerCase();
     if ((ev.ctrlKey || ev.metaKey) && key === 'c') { ev.preventDefault(); useHotkey('c'); }
     else if ((ev.ctrlKey || ev.metaKey) && key === 'z') { ev.preventDefault(); useHotkey('z'); }
-    else if (key === 'backspace') { ev.preventDefault(); useHotkey('b'); }
   });
 }
 

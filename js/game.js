@@ -953,6 +953,8 @@ function startWave() {
   G.rewindSnap = saveData(); // 工單15 廣告回溯：記住開打前的樣子
   tutDone();
   G.phase = 'fight';
+  G.bossActT = null; // 工單70 #20
+  G.eShieldUsed = false; G.eShieldT = 0; // 工單70 #24：緊急護盾每波一次
   // 工單60 A2：王相關的暫存狀態每波開打都清乾淨（死掉→回到開打前重打時，不留上一場的王招、登場特寫、血條）
   if (G.qte && typeof qteAbort === 'function') qteAbort();
   G.qte = null; G.qteEnd = null; G.qteBonus = 0; G.intro = null; G.bossM = null; G.hitStop = 0;
@@ -1593,11 +1595,11 @@ function hit(m, dmg, crit, w, s, noJump = false) {
   }
 }
 
-// 打基地（受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪 -10%）；第 6 波起一波扣太多會被緊急護盾擋；回傳 true＝基地死了
+// 打基地（受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪 -10%）；有天賦「緊急護盾」：血掉到 30% 以下無敵 2.5 秒（每波一次）；回傳 true＝基地死了
 function hurtBase(m, raw) {
   const atk = Math.round(raw * (1 - tal('dmgReduce')) * (m.curseT > 0 ? 1 - tal('curseWeakenAtk') : 1) * 10) / 10;
-  const cap = Math.ceil(G.maxLife * SHIELD_SHARE);
-  if (!G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= cap) { // 前 5 波沒有緊急護盾
+  // 工單70 #24：拿掉白送的「第 6 波起每波最多扣 50%」；改成天賦「緊急護盾」：血掉到 30% 以下無敵 2.5 秒（每波一次）
+  if (G.eShieldT > 0) {
     G.shield = 0.4;
     fxBaseHit(m, true);
     if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + rand(-8, 8), y: PLAYER_Y - 56, txt: '擋', color: '#8ff4ff', size: 16, t: 0.6 });
@@ -1611,6 +1613,11 @@ function hurtBase(m, raw) {
   if (typeof sfx === 'function') { sfx('hurt'); sfxLife(); } // 工單66：受傷一聲；快沒血響一次警告
   G.texts.push({ x: PLAYER_X + 14 + rand(-6, 6), y: PLAYER_Y + 24 - heroH() + rand(-4, 10), txt: `-${fmtNum(atk)}`, color: '#ff3b52', size: 22, t: 0.9, max: 0.9, pop: 0.14, baseHit: true }); // 工單53 F2：怪打到基地跳紅色扣血數字（大一點、貼在基地上）
   if (G.life <= 0) { lose(); return G.phase !== 'fight'; }
+  if (tal('eShield') && !G.eShieldUsed && G.life < G.maxLife * E_SHIELD.at) { // 工單70 #24：緊急護盾啟動
+    G.eShieldUsed = true; G.eShieldT = E_SHIELD.t;
+    G.banner = { text: '緊急護盾啟動', t: 1.6 };
+    if (typeof sfx === 'function') sfx('ctrlcOk');
+  }
   return false;
 }
 // 工單17：MISS 字（同一隻怪每秒最多一次）
@@ -2332,6 +2339,7 @@ function update(dt) {
     updateFireTalents(dt);
     updateSweeps();
     updateDrones(dt); // 工單25
+    if (G.eShieldT > 0) G.eShieldT = Math.max(0, G.eShieldT - dt); // 工單70 #24
     // 工單44 迫擊砲地上火：圈裡的怪一直燒（燒的時間照火屬性規則）
     if (G.fires && G.fires.length) {
       for (const f of G.fires) { f.t -= dt; within(f.x, f.ly, f.r, o => setBurn(o, f.dps, f.src)); }
@@ -3131,8 +3139,8 @@ function drawField() {
     if (G.phase !== 'fight' && (artImg(baseArtName()) || artImg('base'))) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time); // 買東西時頭上小血條照舊；打仗時改看上方血條
     if (G.phase === 'shop' && fieldK < 0.05) drawDpsHud(c, PLAYER_Y + 24 - heroH() - 10 - 26); // 工單61 A1：買東西時主角頭上每秒傷害總數（打仗時收起）
     drawDpsRank(c); // 工單70 #12b
-    // 緊急護盾（這一波已經扣到上限）
-    if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
+    // 緊急護盾（工單70 #24：天賦觸發後無敵的時候）
+    if (G.phase === 'fight' && G.eShieldT > 0) { // 工單70 #24：天賦「緊急護盾」無敵的 2.5 秒
       c.save();
       c.globalAlpha = 0.35 + 0.25 * Math.sin(G.time * 6) + (G.shield || 0);
       c.strokeStyle = '#8ff4ff'; c.lineWidth = 4; c.shadowColor = '#45e6ff'; c.shadowBlur = 16;
@@ -5775,6 +5783,7 @@ function tutReset() {
   for (const k of ['tut', 'tutRelic', 'tutDeath', 'tutCtrlC']) delete META[k];
   if (META.hintSeen) for (const k of ['sell', 'aimerge']) delete META.hintSeen[k];
   META.tutReplay = 1;
+  META.qteSeen = {}; // 工單70 #21：王招第一次教學也重看
   saveMeta();
 }
 // 機器人、測試用：全部當成教過了

@@ -69,8 +69,8 @@
     out.go = { x, y: y0 + 4 * (bh + CN.btnGap), w, h: goH };
     return out;
   }
-  function keyBox(G0) { // 打仗時四顆鍵（Ctrl+C／Ctrl+Z／Backspace／統計）在右側欄
-    const avail = G0.m.frameF - CN.pad * 2, kh = (avail - 3 * CN.keyGap) / 4;
+  function keyBox(G0) { // 打仗時三顆鍵（Ctrl+C／Ctrl+Z／統計）在右側欄；工單70 #23：拿掉 Backspace，三顆平均放大
+    const avail = G0.m.frameF - CN.pad * 2, kh = (avail - 2 * CN.keyGap) / 3;
     return { x: G0.OX + CN.sideX + 3, y: G0.frameYF + CN.pad, w: CN.sideW - 6, kh, gap: CN.keyGap };
   }
   let cardN = null; // 工單68 #1：卡片最後一次照幾格排的（renderUI 對不上就重排）
@@ -95,7 +95,7 @@
       case 'reroll': return { x: x0 + 86, y: G0.rowY, w: bw - 86 - 32, h: CN.rowH }; // 工單62：右邊讓 32 給「?」
       case 'odds': return { x: x0 + bw - 27, y: G0.rowY + (CN.rowH - 26) / 2, w: 26, h: 26 }; // 工單62 小修①：「?」從商店第 5 張卡右上角搬到刷新鈕右邊
       case 'wcap': return { x: OX + CN.frameX + 4, y: G0.frameYS - 25, w: 128, h: 24 }; // 工單59 B3：背包金框左上
-      case 'hotkeys': { const kb = keyBox(G0); return { x: kb.x, y: kb.y, w: kb.w, h: kb.kh * 3 + kb.gap * 2 }; }
+      case 'hotkeys': { const kb = keyBox(G0); return { x: kb.x, y: kb.y, w: kb.w, h: kb.kh * 2 + kb.gap }; }
     }
     return { x: 0, y: 0, w: 10, h: 10 };
   }
@@ -211,8 +211,8 @@
         if (k === 'pack') {
           const yF = G0.frameYF + CN.pad + (m.frameF - CN.pad * 2 - m.mainH) / 2 - (m.b.t + m.sh) * m.s; // 戰鬥中背包在框裡置中
           y = mix(p.y, yF + (p.y - base('pack').y), fk);
-        } else if (k === 'hotkeys') { x = kb.x; y = kb.y; w = kb.w; h = kb.kh * 3 + kb.gap * 2; s = 1; }
-        else if (k === 'dmg') { x = mix(p.x, kb.x, fk); y = mix(p.y, kb.y + 3 * (kb.kh + kb.gap), fk); w = mix(p.w, kb.w, fk); h = mix(p.h, kb.kh, fk); }
+        } else if (k === 'hotkeys') { x = kb.x; y = kb.y; w = kb.w; h = kb.kh * 2 + kb.gap; s = 1; }
+        else if (k === 'dmg') { x = mix(p.x, kb.x, fk); y = mix(p.y, kb.y + 2 * (kb.kh + kb.gap), fk); w = mix(p.w, kb.w, fk); h = mix(p.h, kb.kh, fk); }
         else if (HIDE_IN_FIGHT(k)) op = String(Math.max(0, 1 - fk * 1.6));
       }
       if (k === 'hotkeys' && !layoutOn()) op = String(Math.min(1, fk * 1.6));

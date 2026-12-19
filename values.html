@@ -119,7 +119,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet', 'sfx']
     ['　└ 王', bosses.length, 'MONSTERS 裡 boss（每章 1 隻，CHAPTERS）'],
     ['王技能（有招式的王）', Object.keys(BOSS_SKILL).length, 'js/balance.js → BOSS_SKILL（工單20，平衡單09）'],
     ['王招（工單36～38，做進遊戲的王）', Object.keys(BOSS_QTE).length, 'js/balance.js → BOSS_QTE、BOSS_QTE_RULE'],
-    ['三個按鍵', Object.keys(HOTKEYS).length, 'js/balance.js → HOTKEYS（Ctrl+C／Ctrl+Z／Backspace）'],
+    ['按鍵', Object.keys(HOTKEYS).length, 'js/balance.js → HOTKEYS（Ctrl+C／Ctrl+Z；工單70 拿掉 Backspace）'],
     ['小怪技能種類', new Set(Object.values(MONSTERS).map(m => m.skill).filter(Boolean)).size, 'js/data.js → NEW_SKILL（數字在 MON_SKILL）'],
     ['資料裡有、但不會出場的怪', unused.length, unused.length ? `MONSTERS 裡 ${unused.join('、')}（舊的同章新怪，出怪表沒排）` : '無'],
     ['章節', CHAPTER_N, 'js/balance.js → CHAPTER_N'],

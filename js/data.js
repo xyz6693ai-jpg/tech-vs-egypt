@@ -353,7 +353,7 @@ for (const [k, n] of Object.entries(MON_RANGED)) {
 }
 const MONSTER_IDS = Object.keys(MONSTERS);
 
-// 緊急護盾：同一波裡最多扣「生命上限的一半」，之後的攻擊被護盾擋下（不會一波就死光）
+// 緊急護盾：工單70 #24 起不用了（白送的「一波最多扣一半」拿掉，改天賦 I05「緊急護盾」，見 js/balance.js E_SHIELD）；留著名字給舊工具讀
 const SHIELD_SHARE = FORMULA.shieldShare; // 工單14：前 5 波關閉緊急護盾（FORMULA.noShieldWaves）
 
 const ECON = {

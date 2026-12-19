@@ -130,6 +130,31 @@ function qTint(im, col) {
   if (!cv) { cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const g = cv.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, cv.width, cv.height); qTintCache.set(key, cv); }
   return cv;
 }
+// 工單70 #22：荷魯斯假羽毛變灰變暗（每張圖做一次存起來）
+const qGreyCache = new Map();
+function qGrey(im) {
+  if (!im || !im.naturalWidth) return null;
+  let cv = qGreyCache.get(im.src);
+  if (!cv) {
+    cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; const g = cv.getContext('2d'); g.drawImage(im, 0, 0);
+    try { const d = g.getImageData(0, 0, cv.width, cv.height), a = d.data; for (let i = 0; i < a.length; i += 4) { const l = a[i] * 0.3 + a[i + 1] * 0.59 + a[i + 2] * 0.11, k = 0.18; a[i] = (a[i] * k + l * (1 - k)) * 0.72; a[i + 1] = (a[i + 1] * k + l * (1 - k)) * 0.72; a[i + 2] = (a[i + 2] * k + l * (1 - k)) * 0.78; } g.putImageData(d, 0, 0); } catch (e) { /* 讀不到像素就照原圖 */ }
+    qGreyCache.set(im.src, cv);
+  }
+  return cv;
+}
+// 畫一根羽毛：真的＝原色金＋金色光暈；假的＝灰暗＋頂端大缺口（深色 V 字）
+function qFeatherArt(c, img, real, x, y, size, rot) {
+  const im = qI(`A162_fea${img}`); if (!im || !im.naturalWidth) return false;
+  const nw = im.naturalWidth, nh = im.naturalHeight, k = Math.min(size / nw, size / nh), dw = nw * k, dh = nh * k;
+  c.save(); c.translate(x, y); c.rotate(rot);
+  if (real) { c.shadowColor = 'rgba(255,214,90,.95)'; c.shadowBlur = 12; c.drawImage(im, -dw / 2, -dh / 2, dw, dh); c.shadowBlur = 0; c.globalCompositeOperation = 'lighter'; c.globalAlpha = 0.18; c.drawImage(qTint(im, '#ffd45a'), -dw / 2, -dh / 2, dw, dh); }
+  else {
+    c.drawImage(qGrey(im) || im, -dw / 2, -dh / 2, dw, dh);
+    const tx = -dw / 2 + dw * 0.8, ty = -dh / 2 + dh * 0.08, nwk = dw * 0.34, nd = dh * 0.17; // 頂端缺口（圖本來的小缺口放大）
+    c.fillStyle = '#0d1522'; c.strokeStyle = '#8a8f99'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(tx - nwk * 0.6, ty - 2); c.lineTo(tx - nwk * 0.1, ty + nd); c.lineTo(tx + nwk * 0.5, ty - 2); c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore(); return true;
+}
 // 把一張橫的圖從 (ax,ay) 拉到 (bx,by)（繃帶、鎖鏈）：長度照兩點距離拉長，粗細 th
 function qStrip(c, im, ax, ay, bx, by, th, pad = 0) {
   if (!im) return false;
@@ -613,11 +638,17 @@ const QTE_KIT = {
       return ws.length ? `奪目：${ws.length} 把武器亂瞄準 ${qPen(S.pen)} 秒（一半打空）` : '鷹羽散了';
     },
     demo(q) { const f = q.fs.find(f => f.real && !f.done) || q.fs[0]; return { x: f.x, y: f.y }; },
+    teachExtra: { h: 104, draw(c, x, y, w) { // 工單70 #22：教學框裡並排一根真、一根假
+      const F = FXLIB.bossqte, cx1 = x + w * 0.3, cx2 = x + w * 0.7, fy = y + 40;
+      c.save(); c.globalAlpha = 0.9; c.fillStyle = 'rgba(255,214,90,.10)'; c.fillRect(cx1 - 62, y, 124, 100); c.fillStyle = 'rgba(255,90,90,.08)'; c.fillRect(cx2 - 62, y, 124, 100); c.restore();
+      qFeatherArt(c, 1, true, cx1, fy, 66, -0.2); qFeatherArt(c, 2, false, cx2, fy, 66, -0.2);
+      F.txt(c, '✓ 點這種', cx1, y + 88, 15, '#ffd45a', 'center', 3); F.txt(c, '✕ 不要點這種', cx2, y + 88, 15, '#ff8a8a', 'center', 3);
+    } },
     draw(c, q, g, t) {
       c.save(); c.fillStyle = 'rgba(6,20,40,.4)'; c.fillRect(g.o.x, g.o.y, g.o.w, g.o.h); c.restore();
       for (const f of q.fs) {
         if (f.done) { if (f.wrong > 0) { f.wrong -= 1 / 60; c.save(); c.globalAlpha = Math.max(0, f.wrong * 2); FXLIB.bossqte.txt(c, '✕', f.x, f.y, 26, QRED, 'center', 3); c.restore(); } continue; }
-        if (!qDrawImg(c, qI(`A162_fea${f.img}`), f.x, f.y, g.cs * 1.05, g.cs * 1.05, (f.rot || 0) - 0.25)) qFeather(c, f.x, f.y, g.cs * 0.95, f.real, f.rot || 0); // 工單49：鷹羽換 A162
+        if (!qFeatherArt(c, f.img, f.real, f.x, f.y, g.cs * 1.05, (f.rot || 0) - 0.25)) qFeather(c, f.x, f.y, g.cs * 0.95, f.real, f.rot || 0); // 工單49：鷹羽換 A162；工單70 #22：真金假灰、假的缺口放大
       }
     },
   },
@@ -997,6 +1028,16 @@ function qPen(v) { return Math.round(v * (1 - (typeof tal === 'function' ? tal('
 function qteTip(t) { if (G.qte) { G.qte.tip = t; G.qte.tipT = 1.1; } }
 const qTip = qteTip;
 function qGood(p) { qSound('tap'); if (G.qte) G.qte.sparks.push({ x: p.x, y: p.y, e: 0 }); }
+// 工單70 #21：每個王招第一次出現：整個戰場停住，教學框（做什麼＋手指示範一直重播＋失敗會怎樣）不會自己消失，按「我懂了」才開始倒數
+const QTE_FIRST_MUL = 1.5;
+function qFirstLim(Q) { return Math.round((Q.lim || Q.S.limit) * QTE_FIRST_MUL * 10) / 10; } // 教學框上先寫第一次的秒數
+const qteGotEl = document.getElementById('qteGotIt');
+function qteGotBtn(pos) {
+  if (!qteGotEl) return;
+  if (!pos) { if (!qteGotEl.classList.contains('hidden')) qteGotEl.classList.add('hidden'); return; }
+  qteGotEl.classList.remove('hidden'); qteGotEl.style.left = `${pos.x}px`; qteGotEl.style.top = `${pos.y}px`;
+}
+if (qteGotEl) qteGotEl.addEventListener('click', ev => { ev.stopPropagation(); if (G && G.qte && G.qte.phase === 'teach') qteActivate(); });
 function qteStart(m) {
   const S = BOSS_QTE[m.ch]; if (!S) return;
   G.qte = { ch: m.ch, m, S, phase: 'scan', e: 0, rate: 1, tip: '', tipT: 0, sparks: [], q: {} };
@@ -1013,6 +1054,8 @@ function qteCast() {
 }
 function qteActivate() {
   const Q = G.qte;
+  if (Q.phase === 'teach') { Q.lim = qFirstLim(Q); Q.left = Q.lim; Q.firstBonus = true; } // 工單70 #21：第一次倒數多給 50%
+  qteGotBtn(null);
   if (!META.qteSeen) META.qteSeen = {};
   if (!META.qteSeen[Q.ch]) { META.qteSeen[Q.ch] = 1; saveMeta(); }
   Q.phase = 'active'; Q.e = 0;
@@ -1035,9 +1078,10 @@ function qteFail() {
   qSound('fail');
   qteFinish(Q);
 }
-function qteAbort() { const Q = G.qte; if (!Q) return; if (Q.phase !== 'scan') QTE_KIT[Q.ch].end(Q.q); G.qte = null; }
+function qteAbort() { qteGotBtn(null); const Q = G.qte; if (!Q) return; if (Q.phase !== 'scan') QTE_KIT[Q.ch].end(Q.q); G.qte = null; }
 function qteFinish(Q) {
   const m = Q.m; G.qte = null;
+  bossActMark(); // 工單70 #20：王招結束後也要隔 8 秒
   m.qteT = qrand(QR().gap[0], QR().gap[1]);
   if (m.qteQ > 0) { m.qteQ--; m.qteT = 1.5; } // 中間有血量門檻被打穿：接著放
   G.qteStat = G.qteStat || { cast: 0, won: 0, lost: 0, cut: 0 };
@@ -1048,7 +1092,7 @@ function bossQteCtrlC() {
   const Q = G.qte; if (!Q || Q.phase !== 'scan') return null;
   const R = QR();
   if (Math.abs(Q.e - R.scan) <= R.grace) {
-    const m = Q.m; G.qte = null;
+    const m = Q.m; G.qte = null; bossActMark(); // 工單70 #20
     m.qteT = qrand(R.gap[0], R.gap[1]); if (m.qteQ > 0) { m.qteQ--; m.qteT = 1.5; }
     G.qteEnd = { kind: 'cut', e: 0, m };
     G.qteStat = G.qteStat || { cast: 0, won: 0, lost: 0, cut: 0 }; G.qteStat.cut++;
@@ -1076,7 +1120,7 @@ function bossQteTick(dt) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
     if (m.qteQ > 0 && m.qteT > 1.5) { m.qteQ--; m.qteT = 0; }
     m.qteT -= dt * speedMul;
-    if (m.qteT <= 0 && !(G.banner && G.banner.boss) && !G.intro) qteStart(m); // 工單37：等「王來了！」大字走完才出招，教學框和大字不疊
+    if (m.qteT <= 0 && !(G.banner && G.banner.boss) && !G.intro && !m.charge && bossGapLeft() <= 0) { qteStart(m); bossActMark(); } // 工單70 #20：王在蓄力、或離上一招不到 8 秒：排隊 // 工單37：等「王來了！」大字走完才出招，教學框和大字不疊
   } else if (m && G.qte) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
   }
@@ -1097,7 +1141,7 @@ function bossQteTick(dt) {
     if (Q.e >= R.alert) { if (!(META.qteSeen && META.qteSeen[Q.ch])) { Q.phase = 'teach'; Q.e = 0; Q.firstEver = !META.qteSeen || !Object.keys(META.qteSeen).length; } else qteActivate(); }
     return Q.e < R.slowT ? R.slowK : 1;
   }
-  if (Q.phase === 'teach') { if (Q.e >= R.demo + 0.5) qteActivate(); return 0; }
+  if (Q.phase === 'teach') return 0; // 工單70 #21：等按「我懂了」
   if (Q.phase === 'active') { Q.left = Math.max(0, Q.left - dt * Q.rate); if (Q.left <= 0) qteFail(); }
   return 1;
 }
@@ -1135,6 +1179,7 @@ function bossQteDraw() {
   const dpr = Math.min(typeof PERF !== 'undefined' ? PERF.dprMax : 3, (window.devicePixelRatio || 1) * (stageK || 1) * 1.5);
   if (dpr !== qteDpr) { qteDpr = dpr; qteCv.width = Math.round(STAGE_W * dpr); qteCv.height = Math.round(STAGE_H * dpr); qteCv.style.width = `${STAGE_W}px`; qteCv.style.height = `${STAGE_H}px`; }
   const c = qteCx, Q = G.qte, E = G.qteEnd, F = QFX();
+  if (!Q || Q.phase !== 'teach' || G.phase !== 'fight') qteGotBtn(null); // 工單70 #21
   qteCv.classList.toggle('on', qteOn());
   const gone = G.items.filter(w => w.offLabel === '沒收' && w.offT > 0), marks = G.phase === 'fight' ? G.items.filter(w => w.qteSlowT > 0 || w.qteElemT > 0) : [];
   if (!Q && !E && !(G.qteBonus > 0) && !gone.length && !marks.length) { // 工單61 D3：沒東西要畫：清一次就把整張藏起來，不再每格清、不用合成
@@ -1168,14 +1213,16 @@ function bossQteDraw() {
       const teach = Q.phase === 'teach', by = Math.max(4, g.top - 70);
       const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
             bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
-      F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach || Q.phase === 'alert' ? (Q.lim || Q.S.limit) : Q.left, Q.lim || Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
+      F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach ? qFirstLim(Q) : Q.phase === 'alert' ? (Q.lim || Q.S.limit) : Q.left, teach ? qFirstLim(Q) : Q.lim || Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
       if (Q.rate > 1) F.txt(c, `倒數 ×${Q.rate.toFixed(1)}`, STAGE_W - 70, by + 76, 12, '#ff9a8a', 'center', 3);
       if (teach) {
         const lines = qteTeach(Q.ch).slice(); if (Q.ch === 1) lines.push(QTE_TEACH_CUT); // 工單60 A5：Ctrl+C 打斷改成第一次打木乃伊王時在教學教一次（王招詳細卡不再寫）；工單40：兩行（做什麼／失敗會怎樣），第一次遇到王招多一行 Ctrl+C
-        const th = 44 + lines.length * (F.P.teach.lineGap || 27), ty = Math.max(46, by - th - 14);
+        const BTN = 52, EX = K.teachExtra ? K.teachExtra.h : 0, th = 44 + lines.length * (F.P.teach.lineGap || 27) + EX + BTN, ty = Math.max(46, by - th - 14); // 工單70 #21：框下面留「我懂了」的位置
         F.teach(c, 16, ty, STAGE_W - 32, th, `${Q.S.name}（${CHAPTERS[Q.ch] ? bossFull(Q.ch) : ''}）`, lines, t);
-        const u = Math.max(0, Math.min(1, (Q.e - 0.2) / (R.demo - 0.4)));
-        if (Q.e < R.demo) { const p = K.demo(Q.q, u, g); F.hand(c, p.x, p.y, Q.e > 0.2); } // 示範一次，手指消失才開始倒數
+        if (EX) K.teachExtra.draw(c, 16, ty + th - BTN - EX, STAGE_W - 32); // 工單70 #22
+        qteGotBtn({ x: STAGE_W / 2, y: ty + th - BTN + 4 });
+        const L = R.demo + 0.6, e = Q.e % L, u = Math.max(0, Math.min(1, (e - 0.2) / (R.demo - 0.4))); // 工單70 #21：手指示範一直重播，直到按「我懂了」
+        if (e < R.demo) { const p = K.demo(Q.q, u, g); F.hand(c, p.x, p.y, e > 0.2); }
       }
       for (const s of Q.sparks) { c.save(); c.globalAlpha = 1 - s.e / 0.5; c.strokeStyle = QMINT; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y, 10 + s.e * 60, 0, Math.PI * 2); c.stroke(); c.restore(); }
     }

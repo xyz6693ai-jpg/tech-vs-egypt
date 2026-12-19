@@ -20,7 +20,7 @@
     <div class="part" data-part="field" id="pField"><canvas id="fieldCanvas"></canvas></div>
     <canvas id="fxTop"></canvas>
     <canvas id="topBarCv" class="topbar-cv" aria-hidden="true"></canvas><!-- 工單63 A1：頂欄底圖 A170-01 -->
-    <canvas id="qteCanvas"></canvas><!-- 工單36：王招（整個畫面一張透明畫布，破解時才接手指） -->
+    <canvas id="qteCanvas"></canvas><button type="button" id="qteGotIt" class="qte-got hidden">我懂了</button><!-- 工單70 #21：王招第一次教學，按了才開始倒數 --><!-- 工單36：王招（整個畫面一張透明畫布，破解時才接手指） -->
     <div class="part console-bg" data-part="console" id="pConsole"></div><!-- 工單35：下方控制台底圖（皮膚） -->
     <div class="part" data-part="pack" id="pPack"><canvas id="packBgCv" aria-hidden="true"></canvas><canvas id="packCanvas"></canvas></div><!-- 工單69：背包格子底圖另外一張（不常變，不用每格重畫） -->
 
@@ -38,7 +38,7 @@
     <div class="part hotkeys" data-part="hotkeys" id="hotkeys">
       <button class="keycap" id="hk_c" type="button"><b>Ctrl+C</b><span>打斷</span><small></small></button>
       <button class="keycap" id="hk_z" type="button"><b>Ctrl+Z</b><span>倒回</span><small></small></button>
-      <button class="keycap wide" id="hk_b" type="button"><b>Back<br class="bk-br">space</b><span>拉回</span><small></small></button>
+      <!-- 工單70 #23：拿掉第三鍵 Backspace（拉回），只留 Ctrl+C、Ctrl+Z -->
     </div>
 
     <button class="part act" data-part="rotate" id="btnRotate" type="button">旋轉</button>
