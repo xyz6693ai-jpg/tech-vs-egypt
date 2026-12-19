@@ -1031,6 +1031,7 @@ function qteFail() {
   QTE_KIT[Q.ch].end(Q.q);
   const msg = QTE_KIT[Q.ch].fail(Q.q);
   G.qteEnd = { kind: 'lost', e: 0, msg, m: Q.m };
+  if (G.why && BOSS_QTE[Q.ch] && BOSS_QTE[Q.ch].pen) G.why.qte += qPen(BOSS_QTE[Q.ch].pen); // 工單69：輸掉原因
   qSound('fail');
   qteFinish(Q);
 }

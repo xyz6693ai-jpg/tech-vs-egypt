@@ -137,7 +137,7 @@ function bossDo(m, c) {
       break;
     }
     case 'shell': m.shellT = S.time; bossText(m, '縮殼！', '#ffd34d'); break;
-    case 'wall': m.wallHp = m.wallMax = Math.round(m.maxHp * S.hpPct); bossText(m, '沙牆！', '#e8c77d'); break;
+    case 'wall': m.wallHp = m.wallMax = Math.round(m.maxHp * S.hpPct); m.wallUp = 0; bossText(m, '沙牆！', '#ffd98a', 22); break; // 工單69：字放大
     case 'pbeam': {
       const P = S.p2;
       bossBeam(m, m.atk * P.beam * atkMul, '#ffcf4d');
@@ -271,8 +271,11 @@ function bossTakeDamage(m, dmg, src, dot, el) {
   if (armor && !dot) dmg = Math.max(1, dmg - BOSS_SKILL[9].armor);
   dmg = Math.max(dot ? 0 : 1, Math.round(dmg));
   if (m.wallHp > 0 && !dot && !BOSS_PIERCE_FIRE.includes(fireKind)) { // 沙牆先吃
-    const a = Math.min(m.wallHp, dmg); m.wallHp -= a; dmg -= a; m.wallHit = 0.15;
-    if (m.wallHp <= 0) { bossText(m, '沙牆破了', '#e8c77d'); fxSparks(G.particles, m.x - 34, m.y - 10, 14, ['#e8c77d', '#d4a95a', '#fff']); }
+    const a = Math.min(m.wallHp, dmg); m.wallHp -= a; dmg -= a;
+    const bw = monsterBox(m), wx = m.x - bw.dw * 0.5 - 34, wy = (bw.top + bw.bottom) / 2;
+    if (!(m.wallHit > 0.05)) fxSparks(G.particles, wx + 4, wy + rand(-14, 14), 3, ['#e8c77d', '#c79a4f']); // 工單69：打到掉沙
+    m.wallHit = 0.15;
+    if (m.wallHp <= 0) { bossText(m, '沙牆破了', '#ffd98a', 18); fxSparks(G.particles, wx + 15, wy - 10, 22, ['#e8c77d', '#d4a95a', '#fff']); fxSparks(G.particles, wx + 15, wy + 14, 18, ['#b8893f', '#8a6430', '#e8c77d']); if (typeof shake === 'function') shake(4); }
   }
   if (m.kShield > 0 && dmg > 0) { // 知識護盾：詛咒 ×2、其他 ×0.35
     const sh = BOSS_SKILL[10].shield, k = el === 'curse' ? sh.curse : sh.other;
@@ -343,13 +346,23 @@ function drawBossOne(c, m) {
     c.beginPath(); c.ellipse(x, (b.top + b.bottom) / 2, b.dw * 0.55, (b.bottom - b.top) * 0.55, 0, 0, Math.PI * 2); c.stroke();
     c.globalAlpha = 1; c.shadowBlur = 0;
   }
-  if (m.wallHp > 0) {
-    const wx = x - b.dw * 0.5 - 16, wh = b.bottom - b.top + 10;
-    const gr = c.createLinearGradient(wx, 0, wx + 14, 0); gr.addColorStop(0, '#b8893f'); gr.addColorStop(1, '#f3dba0');
-    c.fillStyle = gr; c.globalAlpha = m.wallHit > 0 ? 0.7 : 0.92;
-    c.fillRect(wx, b.bottom - wh, 14, wh);
-    c.globalAlpha = 1; c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(wx - 4, b.bottom - wh - 8, 22, 4);
-    c.fillStyle = '#e8c77d'; c.fillRect(wx - 4, b.bottom - wh - 8, 22 * m.wallHp / m.wallMax, 4);
+  if (m.wallHp > 0) { // 工單69：沙牆擋在王前面，升起動畫、受擊抖、血越少裂越多
+    m.wallUp = Math.min(1, (m.wallUp || 0) + 1 / 20);
+    const up = 1 - Math.pow(1 - m.wallUp, 3), ww = 30, fullH = b.bottom - b.top + 22, wh = fullH * up;
+    const wx = x - b.dw * 0.5 - 34 + (m.wallHit > 0 ? Math.sin(t * 90) * 1.5 : 0), wy = b.bottom + 4 - wh;
+    const gr = c.createLinearGradient(wx, 0, wx + ww, 0); gr.addColorStop(0, '#9a6d2e'); gr.addColorStop(0.5, '#e3c27e'); gr.addColorStop(1, '#b8893f');
+    c.fillStyle = gr; c.globalAlpha = 1;
+    c.beginPath(); c.moveTo(wx, b.bottom + 4); c.lineTo(wx, wy + 5); c.lineTo(wx + 5, wy); c.lineTo(wx + ww - 5, wy + 2); c.lineTo(wx + ww, wy + 6); c.lineTo(wx + ww, b.bottom + 4); c.closePath(); c.fill();
+    c.shadowColor = '#ffcf6a'; c.shadowBlur = 8; c.strokeStyle = '#5c3f17'; c.lineWidth = 2; c.stroke(); c.shadowBlur = 0;
+    c.strokeStyle = 'rgba(92,63,23,.55)'; c.lineWidth = 1; c.beginPath(); // 磚縫
+    for (let yy = b.bottom + 4 - 12; yy > wy + 6; yy -= 12) { c.moveTo(wx + 1, yy); c.lineTo(wx + ww - 1, yy); const o = ((b.bottom - yy) / 12 | 0) % 2 ? 10 : 20; c.moveTo(wx + o, yy); c.lineTo(wx + o, yy + 12); }
+    c.stroke();
+    const f = m.wallHp / m.wallMax; // 裂痕
+    if (f < 0.7) { c.strokeStyle = '#2b1c08'; c.lineWidth = 1.6; c.beginPath(); const cy = wy + wh * 0.3; c.moveTo(wx + 4, cy); c.lineTo(wx + 14, cy + 8); c.lineTo(wx + 9, cy + 16); c.lineTo(wx + 20, cy + 24); c.lineTo(wx + 26, cy + 20); c.stroke(); }
+    if (f < 0.4) { c.beginPath(); const cy = wy + wh * 0.6; c.moveTo(wx + ww - 3, cy); c.lineTo(wx + 16, cy + 6); c.lineTo(wx + 21, cy + 13); c.lineTo(wx + 8, cy + 22); c.moveTo(wx + 16, cy + 6); c.lineTo(wx + 4, cy + 3); c.stroke(); }
+    if (m.wallHit > 0) { c.globalAlpha = m.wallHit / 0.15 * 0.5; c.fillStyle = '#fff3d0'; c.fillRect(wx, wy + 4, ww, wh - 4); c.globalAlpha = 1; }
+    c.fillStyle = 'rgba(0,0,0,.65)'; c.fillRect(wx - 3, wy - 10, ww + 6, 5);
+    c.fillStyle = '#ffd98a'; c.fillRect(wx - 2, wy - 9, (ww + 4) * f, 3);
   }
   if (m.kShield > 0) {
     c.globalAlpha = 0.25 + 0.1 * Math.sin(t * 4) + (m.wallHit > 0 ? 0.3 : 0);

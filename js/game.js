@@ -955,6 +955,7 @@ function startWave() {
   G.statCache = new Map();
   G.waveStartLife = G.life;
   G.waveT = 0;
+  G.why = { base: {}, qte: 0, dmg: [] }; // 工單69：輸掉原因（這波誰打基地、王招停火、每秒輸出）
   G.berserk = false;
   G.closestX = FIELD_W;
   G.selected = null;
@@ -1293,7 +1294,8 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     m.shieldHp -= a; dmg -= a; m.shieldHit = 0.15;
     if (dmg <= 0) { if (!dot) m.flash = 0.08; return; }
   }
-  dmgRecord(src, Math.min(dmg, m.hp), el); // 工單20：輸出統計
+  dmgRecord(src, Math.min(dmg, m.hp), el);
+  if (G.why) { const k = Math.floor(G.waveT || 0); G.why.dmg[k] = (G.why.dmg[k] || 0) + Math.min(dmg, m.hp); } // 工單20：輸出統計
   ankhLeech(src, Math.min(dmg, m.hp)); // 工單47：安卡吸血
   m.hitShow = FXLIB.hero.P.hpShow; // 工單27：被打才顯示頭上血條
   m.hp -= dmg;
@@ -1596,6 +1598,7 @@ function hurtBase(m, raw) {
     return false;
   }
   G.life -= atk;
+  if (G.why) G.why.base[m.type] = (G.why.base[m.type] || 0) + atk;
   G.killer = m.type; // 工單23：每局紀錄「被誰打倒」
   G.hurt = FXLIB.base.P.hurtT;
   fxBaseHit(m, false);
@@ -2877,6 +2880,18 @@ function renderShardBreak(pre) {
   $(pre + 'TalShard').innerHTML = shardBreakHTML();
   $(pre + 'Note').innerHTML = `${pre === 'lose' && G.floored ? '第一局保底 10 資料晶片｜' : ''}身上共 ${META.shards} 資料晶片${pre === 'lose' ? '<br>回主畫面點「天賦」變強' : ''}`;  // 工單65 #38：斷在句子中間改成換行
 }
+// 工單69：輸掉的主要原因（一行）：王招失敗停火 ＞ 輸出不夠 ＞ 被哪種怪打穿
+function loseWhy() {
+  const W = G.why; if (!W) return '';
+  if (W.qte > 0) return `王招失敗，停火 ${Math.round(W.qte * 10) / 10} 秒`;
+  const now = Math.floor(G.waveT || 0); let d10 = 0;
+  for (let k = Math.max(0, now - 9); k <= now; k++) d10 += W.dmg[k] || 0;
+  const left = G.monsters.reduce((a, m) => a + Math.max(0, m.hp || 0) + (m.wallHp || 0) + (m.kShield || 0), 0);
+  const span = Math.min(10, Math.max(1, G.waveT || 1)), dps = d10 / span, need = (d10 + left) / span;
+  if (left > 0 && need > dps * 1.25) return `最後 ${Math.round(span)} 秒每秒傷害 ${fmtNum(Math.round(dps))}，需要約 ${fmtNum(Math.round(need))}`;
+  let top = null, v = 0; for (const k in W.base) if (W.base[k] > v) { v = W.base[k]; top = k; }
+  return top && MONSTERS[top] ? `基地被${MONSTERS[top].name}打穿` : '';
+}
 function lose() {
   // 天賦「黃金沙漏」：每局第一次死掉，基地回一半血復活
   if (tal('hourglass') && !G.revived) {
@@ -2903,6 +2918,7 @@ function lose() {
   hideMonCard();
   const record = G.wave > G.startBest && G.startBest > 0;
   $('loseSub').textContent = `撐到 ${waveName(G.wave)}（全部第 ${G.wave} 波）`; // 工單56 B4
+  $('loseWhy').textContent = loseWhy(); // 工單69：主要輸掉原因一行
   renderShardBreak('lose'); // 工單52 E2
   $('loseDmg').innerHTML = runDmgHtml(); // 工單20：整局輸出排行＋屬性比例
   $('loseRecord').classList.toggle('hidden', !record);
