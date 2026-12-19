@@ -79,36 +79,43 @@ const homeFx = (() => {
     G0 = homeBgApply() || homeGeom();
     const W = G0.W, H = G0.H;
     dpr = Math.min(2, (window.devicePixelRatio || 1) * (typeof stageK !== 'undefined' ? stageK : 1));
-    const fxK = Math.min(1.25, dpr); // 星星、光柱、眼睛都是柔光：不用到 2 倍（D3）
+    const fxK = 1; // 工單69 效能：柔光用 1 倍就好（原本 1.25）。星星、光柱、眼睛都是柔光：不用到 2 倍（D3）
     cv.style.width = `${W}px`; cv.style.height = `${H}px`; cv.width = Math.round(W * fxK); cv.height = Math.round(H * fxK); cv.dataset.k = fxK;
     glCv.style.width = `${W}px`; glCv.style.height = `${H}px`; glCv.width = Math.round(W * Math.min(1.5, dpr)); glCv.height = Math.round(H * Math.min(1.5, dpr));
     // 筆電小畫布：螢幕四個角的外框
     const Q = F.lap.q.map(([x, y]) => G0.p(x, y)), xs = Q.map(q => q[0]), ys = Q.map(q => q[1]);
     const bx = Math.floor(Math.min(...xs)) - 2, by = Math.floor(Math.min(...ys)) - 2, bw = Math.ceil(Math.max(...xs)) - bx + 4, bh = Math.ceil(Math.max(...ys)) - by + 4;
     Object.assign(lapCv.style, { left: `${bx}px`, top: `${by}px`, width: `${bw}px`, height: `${bh}px` });
-    lapCv.width = Math.round(bw * dpr); lapCv.height = Math.round(bh * dpr); lapCv.box = { bx, by, Q };
+    lapCv.width = Math.round(bw * Math.min(1.5, dpr)); lapCv.height = Math.round(bh * Math.min(1.5, dpr)); lapCv.box = { bx, by, Q }; lapCv.scrBg = null;
     lapTxt.width = 256; lapTxt.height = 160;
     // 流光的小畫布：只蓋電路那一段
     const C = F.circuit, [, cy0] = G0.p(0, C.y0), [, cy1] = G0.p(0, C.y1);
     low.width = Math.max(1, Math.round(W * C.lowK)); low.height = Math.max(1, Math.round((cy1 - cy0) * C.lowK)); low.y0 = cy0; low.h = cy1 - cy0;
-    if (mask) { maskLow = document.createElement('canvas'); maskLow.width = low.width; maskLow.height = low.height; const mg = maskLow.getContext('2d'); mg.drawImage(mask, G0.bgX * C.lowK, (G0.bgY - cy0) * C.lowK, G0.bgW * C.lowK, G0.bgH * C.lowK); }
+    circCache = []; if (mask) { maskLow = document.createElement('canvas'); maskLow.width = low.width; maskLow.height = low.height; const mg = maskLow.getContext('2d'); mg.drawImage(mask, G0.bgX * C.lowK, (G0.bgY - cy0) * C.lowK, G0.bgW * C.lowK, G0.bgH * C.lowK); }
     const sr = 4.7 * G0.k * 2; starSpr.width = starSpr.height = Math.max(4, Math.ceil(sr * 2 * fxK));
     const sg = starSpr.getContext('2d'), rg = sg.createRadialGradient(starSpr.width / 2, starSpr.height / 2, 0, starSpr.width / 2, starSpr.height / 2, starSpr.width / 2);
     rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); sg.fillStyle = rg; sg.fillRect(0, 0, starSpr.width, starSpr.height);
   }
+  // 工單69 效能：流光是一圈一圈往外跑、每隔 gap 就重複，所以先把 CIRC_N 個相位各畫一張存起來，之後每格只貼一張
+  const CIRC_N = 32; let circCache = [];
+  function circFrame(i) {
+    if (circCache[i]) return circCache[i];
+    const C = F.circuit, k = C.lowK, [ax, ay] = G0.p(F.apex.x, F.apex.y), gap = C.gap * G0.k, band = C.band * G0.k;
+    const c = document.createElement('canvas'); c.width = low.width; c.height = low.height; const cg = c.getContext('2d');
+    cg.setTransform(k, 0, 0, k, 0, -low.y0 * k);
+    for (let r = (i / CIRC_N) * gap; r < 700 * G0.k; r += gap) {
+      const gr = cg.createRadialGradient(ax, ay, Math.max(0, r - band), ax, ay, r + band);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,255,${C.a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      cg.fillStyle = gr; cg.fillRect(0, low.y0, G0.W, low.h);
+    }
+    cg.setTransform(1, 0, 0, 1, 0, 0); cg.globalCompositeOperation = 'destination-in'; cg.drawImage(maskLow, 0, 0);
+    return (circCache[i] = c);
+  }
   function drawCircuit() {
     if (!maskLow) return;
-    const C = F.circuit, k = C.lowK, [ax, ay] = G0.p(F.apex.x, F.apex.y), sc = G0.k / 0.5944; // 0.5944：工單57 調的時候圖的縮放
-    lowG.globalCompositeOperation = 'source-over'; lowG.clearRect(0, 0, low.width, low.height);
-    lowG.setTransform(k, 0, 0, k, 0, -low.y0 * k);
-    const R0 = (t * C.speed * sc * 0.5944) % (C.gap * G0.k), band = C.band * G0.k, gap = C.gap * G0.k;
-    for (let r = R0; r < 700 * G0.k; r += gap) {
-      const gr = lowG.createRadialGradient(ax, ay, Math.max(0, r - band), ax, ay, r + band);
-      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, `rgba(255,255,255,${C.a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      lowG.fillStyle = gr; lowG.fillRect(0, low.y0, G0.W, low.h);
-    }
-    lowG.setTransform(1, 0, 0, 1, 0, 0); lowG.globalCompositeOperation = 'destination-in'; lowG.drawImage(maskLow, 0, 0);
-    g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(low, 0, low.y0, G0.W, low.h); g.restore();
+    const C = F.circuit, sc = G0.k / 0.5944, gap = C.gap * G0.k; // 0.5944：工單57 調的時候圖的縮放
+    const R0 = (t * C.speed * sc * 0.5944) % gap, i = Math.floor(R0 / gap * CIRC_N) % CIRC_N;
+    g.save(); g.globalCompositeOperation = 'lighter'; g.drawImage(circFrame(i), 0, low.y0, G0.W, low.h); g.restore();
   }
   function drawBeam() {
     const B = F.beam, k = 0.45 + 0.35 * Math.sin(t * 5.3) * Math.sin(t * 2.1 + 1) + (Math.random() < 0.04 ? 0.3 : 0);
@@ -147,6 +154,20 @@ const homeFx = (() => {
     g.restore();
   }
   // D1：筆電程式碼：先在長方形小畫布上寫字，再一條一條（每條 2 像素高）照螢幕四個角的斜面貼上去；疊加發光、不畫底色、只在螢幕裡
+  const lapLines = new Map();
+  function lapLine(txt, rowH) {
+    const key = txt + '|' + rowH;
+    let o = lapLines.get(key);
+    if (o) return o;
+    const c = document.createElement('canvas'), x = c.getContext('2d'), font = `700 ${rowH * 0.72}px ui-monospace, Menlo, Consolas, monospace`, pad = 10;
+    x.font = font; const cw = []; for (let i = 0; i <= txt.length; i++) cw.push(Math.ceil(x.measureText(txt.slice(0, i)).width));
+    c.width = cw[txt.length] + pad * 2; c.height = Math.ceil(rowH + pad * 2);
+    x.font = font; x.textBaseline = 'middle'; x.shadowColor = 'rgba(80,255,160,.9)'; x.shadowBlur = 6; x.fillStyle = `${F.lap.glow}${F.lap.a})`; x.fillText(txt, pad, c.height / 2);
+    o = { cv: c, pad, cw };
+    if (lapLines.size > 60) lapLines.clear();
+    lapLines.set(key, o);
+    return o;
+  }
   function drawLaptop() {
     const L = F.lap, TW = lapTxt.width, TH = lapTxt.height, rows = L.rows, rowH = TH / rows;
     lapTg.setTransform(1, 0, 0, 1, 0, 0); lapTg.clearRect(0, 0, TW, TH);
@@ -154,19 +175,23 @@ const homeFx = (() => {
     lapTg.font = `700 ${rowH * 0.72}px ui-monospace, Menlo, Consolas, monospace`; lapTg.textBaseline = 'middle';
     for (let i = 0; i < rows + 1; i++) {
       const n = first + i, y = (i - off + 0.5) * rowH, txt = lines[n % lines.length], isLast = i === rows - 1;
-      const show = isLast ? txt.slice(0, Math.floor(off * txt.length) + 1) : txt;
       const a = L.a * (i === 0 ? 1 - off : 1);
-      lapTg.shadowColor = 'rgba(80,255,160,.9)'; lapTg.shadowBlur = 6;
-      lapTg.fillStyle = `${L.glow}${a})`; lapTg.fillText(show, 8, y);
+      // 工單69 效能：每行字連發光先畫好存起來（shadowBlur 每格畫 7 行很吃），打字中的最後一行用裁切顯示前幾個字
+      const sp = lapLine(txt, rowH), shown = isLast ? Math.floor(off * txt.length) + 1 : txt.length;
+      const cw = shown >= txt.length ? sp.cv.width : Math.min(sp.cv.width, sp.pad + sp.cw[shown]);
+      lapTg.globalAlpha = a / L.a; lapTg.drawImage(sp.cv, 0, 0, cw, sp.cv.height, 8 - sp.pad, y - sp.cv.height / 2, cw, sp.cv.height); lapTg.globalAlpha = 1;
       if (n % 5 === 0 && i < rows - 1) lines[n % lines.length] = CODE[(Math.random() * CODE.length) | 0];
     }
-    const box = lapCv.box, Q = box.Q.map(([x, y]) => [(x - box.bx) * dpr, (y - box.by) * dpr]);
+    const box = lapCv.box, Q = box.Q.map(([x, y]) => [(x - box.bx) * lapCv.width / (+lapCv.style.width.replace("px", "")), (y - box.by) * lapCv.width / (+lapCv.style.width.replace("px", ""))]);
     lg.setTransform(1, 0, 0, 1, 0, 0); lg.clearRect(0, 0, lapCv.width, lapCv.height);
     lg.save();
     lg.beginPath(); lg.moveTo(...Q[0]); Q.slice(1).forEach(q => lg.lineTo(...q)); lg.closePath(); lg.clip(); // 只在螢幕範圍
+    // 工單69 四.3：先鋪一塊深綠螢幕蓋住背景圖上原本印的字（原圖不改），再畫捲動的程式碼
+    if (!lapCv.scrBg) { const gr = lg.createLinearGradient(Q[0][0], Q[0][1], Q[2][0], Q[2][1]); gr.addColorStop(0, '#062b17'); gr.addColorStop(1, '#021409'); lapCv.scrBg = gr; }
+    lg.fillStyle = lapCv.scrBg; lg.fill();
     lg.globalCompositeOperation = 'lighter';
     const lerp = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-    const S = 2, maxV = L.rowsK;
+    const S = 12, maxV = L.rowsK; // 工單69 效能：一條 12 像素（原本 2）：每條各自照斜面貼，看不出折角，少畫六分之五次
     for (let sy = 0; sy < TH * maxV; sy += S) {
       const v0 = sy / TH, v1 = (sy + S) / TH;
       const l0 = lerp(Q[0], Q[3], v0), r0 = lerp(Q[1], Q[2], v0), l1 = lerp(Q[0], Q[3], v1);
@@ -177,6 +202,7 @@ const homeFx = (() => {
     lg.restore();
   }
   // D2：小故障像被駭：紅／青分離錯位、幾條橫向切片左右亂跳、一閃的掃描線雜訊、標題「駭」字閃一下；只畫在最上層小故障畫布（不整頁重畫）
+  let glTitle = null;
   function drawGlitch() {
     if (t < glitchAt) { if (glitchOn) { gg.setTransform(1, 0, 0, 1, 0, 0); gg.clearRect(0, 0, glCv.width, glCv.height); glitchOn = false; } return; }
     const u = (t - glitchAt) / glitchLen;
@@ -208,9 +234,14 @@ const homeFx = (() => {
       const x = (r.left - sr.left) / k, y = (r.top - sr.top) / k, w = r.width / k, h = r.height / k;
       const cx0 = 0.6, cx1 = 0.8, nx = tEl.naturalWidth, ny = tEl.naturalHeight; // 「駭」大約在標題寬的 60%～80%
       const sx = nx * cx0, sw = nx * (cx1 - cx0), dx = x + w * cx0, dw = w * (cx1 - cx0), j = (ph % 2 ? 1 : -1) * 3;
+      // 工單69 效能：變色濾鏡很吃（慢手機每格都套一次），改成第一次做好兩張變色小圖存起來
+      if (!glTitle || glTitle.src !== tEl.src) {
+        const mk = f => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(sw)); c.height = Math.max(1, Math.round(ny * 0.5)); const x = c.getContext('2d'); x.filter = f; x.drawImage(tEl, sx, ny * 0.25, sw, ny * 0.5, 0, 0, c.width, c.height); return c; };
+        glTitle = { src: tEl.src, a: mk('hue-rotate(-60deg) saturate(3)'), b: mk('hue-rotate(120deg) saturate(3)') };
+      }
       gg.save(); gg.globalCompositeOperation = 'lighter';
-      gg.globalAlpha = 0.85; gg.filter = 'hue-rotate(-60deg) saturate(3)'; gg.drawImage(tEl, sx, ny * 0.25, sw, ny * 0.5, dx + j, y + h * 0.25, dw, h * 0.5);
-      gg.filter = 'hue-rotate(120deg) saturate(3)'; gg.drawImage(tEl, sx, ny * 0.25, sw, ny * 0.5, dx - j, y + h * 0.25 + 1, dw, h * 0.5);
+      gg.globalAlpha = 0.85; gg.drawImage(glTitle.a, dx + j, y + h * 0.25, dw, h * 0.5);
+      gg.drawImage(glTitle.b, dx - j, y + h * 0.25 + 1, dw, h * 0.5);
       gg.restore();
     }
   }
@@ -224,7 +255,8 @@ const homeFx = (() => {
     const fk = +cv.dataset.k || 1;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
     g.setTransform(fk, 0, 0, fk, 0, 0);
-    drawStars(); drawCircuit(); drawBeam(); drawEyes(); drawLaptop(); drawGlitch();
+    const off = F.off || {}; // 測試用：F.off.stars＝1 就不畫星星（量效能用）
+    if (!off.stars) drawStars(); if (!off.circuit) drawCircuit(); if (!off.beam) drawBeam(); if (!off.eyes) drawEyes(); if (!off.lap && frames % 2 === 0) drawLaptop(); // 工單69 效能：筆電字一秒更新 15 次就夠順 if (!off.glitch) drawGlitch();
   }
   function start() { if (raf) return; size(); last = 0; raf = requestAnimationFrame(frame); }
   function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; }

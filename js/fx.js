@@ -150,6 +150,26 @@ function drawTurned(ctx, img, bx, by, bw, bh, rot) {
   if (!rot) { ctx.drawImage(img, bx, by, bw, bh); return; }
   ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate(rot); ctx.drawImage(img, -bh / 2, -bw / 2, bh, bw); ctx.restore();
 }
+// 工單69 效能：武器柔光圖快取（圖、顏色、模糊、畫出來的大小、解析度一樣就共用）
+const fxGlowCache = new Map();
+function fxGlowSprite(art, col, blur, iw, ih, ctx) {
+  const k = Math.min(3, Math.abs(ctx.getTransform().a) || 1);
+  const qw = Math.max(4, Math.round(iw / 2) * 2), qh = Math.max(4, Math.round(ih / 2) * 2), qb = Math.round(blur * 2) / 2;
+  const key = `${art}|${col}|${qb}|${qw}|${qh}|${k}`;
+  let o = fxGlowCache.get(key);
+  if (o) return o;
+  const sil = tinted(art, col);
+  if (!sil) return null;
+  const pad = Math.ceil(qb * 2) + 2, cv = document.createElement('canvas');
+  cv.width = Math.ceil((qw + pad * 2) * k); cv.height = Math.ceil((qh + pad * 2) * k);
+  const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0);
+  g.shadowColor = col; g.shadowBlur = qb; g.drawImage(sil, pad, pad, qw, qh); // 跟原本一樣：shadowBlur 是螢幕點數（不跟著放大）
+  g.shadowBlur = qb * 0.45; g.drawImage(sil, pad, pad, qw, qh);
+  if (fxGlowCache.size > 160) fxGlowCache.clear();
+  o = { cv, pad: pad * Math.max(iw / qw, ih / qh) };
+  fxGlowCache.set(key, o);
+  return o;
+}
 function fxDrawWeapon(ctx, p, t, born, kick) {
   const art = p.art || (typeof fieldArtName === 'function' ? fieldArtName(p.it.id, p.it.tier) : ITEM_ART[p.it.id]); // p.art：衛星橫掃時換成 A98-1
   const im = artImg(art);
@@ -179,30 +199,32 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   // 工單36：身體的位置、轉向、動作算一次；光和身體用同一個（之前光畫在原地，狗跑、無人機歪的時候後面多一層殘影）
   const tier = p.it.tier || 1;
   const po = p.it.id === 'dog' && (p.flip || p.bite || p.run) && FXLIB.summon ? FXLIB.summon.dogPose(p.run, p.bite ? 1 - p.bite / 0.22 : null, t, p.it.uid) : null;
-  const body = (img, k) => { // k＝放大多少（光往外一點）；腳底／中心不動
+  const body = (img, k, pd = 0) => { // k＝放大多少（光往外一點）；腳底／中心不動；pd＝圖四周多留的邊（工單69：預先畫好的柔光圖）
     ctx.save();
-    if (po) { ctx.translate(x, y + po.dy); if (p.flip) ctx.scale(-1, 1); ctx.translate(po.dx, 0); ctx.rotate(po.rot); ctx.scale(po.sx, 2 - po.sx); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
-    else if (p.flip || p.bite) { ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); if (p.bite) ctx.rotate(-0.25 * Math.sin((p.bite / 0.22) * Math.PI)); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
-    else if (p.it.id === 'dog') { const br = Math.sin(t * 2.2 + p.it.uid) * 0.03; ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); } // 工單19 待機 A：機械狗小小呼吸
-    else if (sw) { ctx.translate(x, y + sw.dy); ctx.rotate(sw.rot); ctx.drawImage(img, -w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
-    else if (p.tilt) { ctx.translate(x, top + h / 2); ctx.rotate(p.tilt); drawTurned(ctx, img, -w * k / 2, -h * k / 2, w * k, h * k, turn); } // 工單25：無人機飛的時候機身歪一點
-    else drawTurned(ctx, img, x - w * k / 2, top - h * (k - 1) / 2, w * k, h * k, turn);
+    const di = (X, Y, W, H) => ctx.drawImage(img, X - pd, Y - pd, W + pd * 2, H + pd * 2);
+    if (po) { ctx.translate(x, y + po.dy); if (p.flip) ctx.scale(-1, 1); ctx.translate(po.dx, 0); ctx.rotate(po.rot); ctx.scale(po.sx, 2 - po.sx); di(-w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
+    else if (p.flip || p.bite) { ctx.translate(x, y); if (p.flip) ctx.scale(-1, 1); if (p.bite) ctx.rotate(-0.25 * Math.sin((p.bite / 0.22) * Math.PI)); di(-w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
+    else if (p.it.id === 'dog') { const br = Math.sin(t * 2.2 + p.it.uid) * 0.03; ctx.translate(x, y); ctx.scale(1 + br * 0.4, 1 + br); di(-w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); } // 工單19 待機 A：機械狗小小呼吸
+    else if (sw) { ctx.translate(x, y + sw.dy); ctx.rotate(sw.rot); di(-w * k / 2, top - y - h * (k - 1) / 2, w * k, h * k); }
+    else if (p.tilt) { ctx.translate(x, top + h / 2); ctx.rotate(p.tilt); drawTurned(ctx, img, -w * k / 2 - pd, -h * k / 2 - pd, w * k + pd * 2, h * k + pd * 2, turn); } // 工單25：無人機飛的時候機身歪一點
+    else drawTurned(ctx, img, x - w * k / 2 - pd, top - h * (k - 1) / 2 - pd, w * k + pd * 2, h * k + pd * 2, turn);
     ctx.restore();
   };
   // 工單60 D1：殘影拿掉：光圈跟本體一樣大，只用柔光（shadowBlur）沿輪廓往外暈開，本體畫在上面蓋住裡面；
   //  屬性光和階級光都有時，只留屬性光
+  // 工單69 效能：柔光（兩次 shadowBlur）每格重算很吃手機，改成同一個圖、顏色、大小只畫一次存起來，之後直接貼（看起來一樣）
   const halo = (col, a, blur) => {
-    const sil = tinted(art, col);
-    if (!sil) return;
-    ctx.save(); ctx.globalAlpha = a; ctx.shadowColor = col; ctx.shadowBlur = blur;
-    body(sil, 1); ctx.shadowBlur = blur * 0.45; body(sil, 1);
+    const gs = fxGlowSprite(art, col, blur, turn ? h : w, turn ? w : h, ctx);
+    if (!gs) return;
+    ctx.save(); ctx.globalAlpha = a;
+    body(gs.cv, 1, gs.pad);
     ctx.restore();
   };
   if (p.auraCol && FXLIB.summon) { // 工單36：召喚物的屬性光
     const A = FXLIB.summon.P.glow;
     halo(p.auraCol, A.a * (1 - A.pulse + A.pulse * (0.5 + 0.5 * Math.sin(t * A.hz + p.it.uid))), A.blur);
   } else if (tier >= 2) halo(tierGlow[tier], (0.35 + 0.12 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid)), 6 + 2 * tier); // 高階：越高階越亮
-  body(im, 1);
+  body(scaledImg(im, turn ? h : w, turn ? w : h, ctx), 1); // 工單69：縮好的圖
   if (sink) ctx.restore();
   if (po || p.flip || p.bite) return; // 機械狗跑、咬：只畫身體（跟以前一樣）
   if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧

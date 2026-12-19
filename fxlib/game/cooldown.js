@@ -39,7 +39,8 @@
     if (clip) clip(ctx); else { ctx.beginPath(); ctx.rect(b.x, b.y, b.w, b.h); }
     ctx.fill(); ctx.restore();
   }
-  function draw(ctx, style, b, p, col, t, clip, q = P) {
+  // gray（工單69 效能，可不給）：{ cv, x, y, w, h } 這件道具先灰好、壓暗好的圖：灰轉彩直接貼這張（不用每格做 saturation 混色，手機很吃）
+  function draw(ctx, style, b, p, col, t, clip, q = P, gray = null) {
     const { x, y, w, h } = b;
     ctx.save();
     if (clip) { clip(ctx); ctx.clip(); }
@@ -71,8 +72,12 @@
       if (p < 1) {
         const cx = x + w / 2, cy = y + h / 2, R = Math.hypot(w, h), a = -Math.PI / 2 + p * TAU;
         ctx.save(); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a, Math.PI * 1.5); ctx.closePath(); ctx.clip();
-        ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = q.gray.sat; ctx.fillStyle = '#808080'; ctx.fillRect(x, y, w, h);
-        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = `rgba(0,0,0,${q.gray.dark})`; ctx.fillRect(x, y, w, h); ctx.restore();
+        if (gray && gray.cv) ctx.drawImage(gray.cv, gray.x, gray.y, gray.w, gray.h);
+        else {
+          ctx.globalCompositeOperation = 'saturation'; ctx.globalAlpha = q.gray.sat; ctx.fillStyle = '#808080'; ctx.fillRect(x, y, w, h);
+          ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = `rgba(0,0,0,${q.gray.dark})`; ctx.fillRect(x, y, w, h);
+        }
+        ctx.restore();
         if (q.gray.hand > 0) { ctx.strokeStyle = `rgba(255,255,255,${q.gray.hand})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.stroke(); }
       }
     }

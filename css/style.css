@@ -1294,3 +1294,13 @@ body.layout-on #stage .topbar-cv { opacity: .5; }
 body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-space: nowrap; padding-left: 0 !important; padding-right: 0 !important; }
 /* 工單68 #4：刷新鈕放不下時：「剩幾次／天賦解鎖」保持 12px，改縮左邊的空隙和「刷新」字（字不再縮到 9.6） */
 #btnReroll.stack small { margin-left: 3px !important; }
+/* 工單69 效能：背包格子底圖放在道具下面另一張畫布（只有格子變了才重畫） */
+#packBgCv { position: absolute; left: 0; top: 0; pointer-events: none; }
+#packCanvas { position: relative; }
+
+/* 工單69 二：畫面自動檢查（tools/uicheck.js）抓到 375 小手機上不到 11px 的字，放大到 11px 以上 */
+.overlay.home .ver-tag { font-size: 12px; }
+.set-ver { font-size: 12px; }
+.tal-legend { font-size: 12px; }
+#btnTalReset.cap-btn small { font-size: 12px; }
+#lockLeft.cap-btn span:first-child, #lockLeft.cap-btn span:last-child { font-size: 12px; }

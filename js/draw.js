@@ -332,7 +332,9 @@ function drawCellBack(ctx, item, def, cells, x, y, u, w, h, opts) {
       const L = opts.edgeLit && typeof edgeLocal === 'function' ? edgeLocal(item) : null;
       const lit = L ? litPcb(ELEMS[L.el].color) : null;
       if (lit) {
+        if (opts.__litOnly) { ctx.clearRect(x, y, w * u, h * u); pat(lit, s); ctx.restore(); return; } // 工單69：只要屬性電路板（存起來給「亮一下」那層用）
         pat(lit, s);
+        if (opts.__noPulse) { ctx.restore(); return; } // 工單69：存起來的底圖不含會閃的那層（閃的那層每格另外貼）
         const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
         const b = CELL_LOOK.litBright * (1 - Math.cos((now / CELL_LOOK.litSp) * Math.PI * 2)) / 2; // 亮度 1→1.6→1
         if (b > 0.01) { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= b; pat(lit, s); }
@@ -426,6 +428,96 @@ function drawCellHot(ctx, cells, x, y, u, w, h, col, k) {
   ctx.restore();
 }
 
+// 工單69 效能：背包道具每格都重畫底圖、外框、編譯邊、★章（裡面有好幾個 clip 和 shadowBlur），手機很吃。
+//  改成這幾層各畫一次存起來（道具、階級、轉向、編譯邊、亮不亮、格子大小一樣就共用），每格只貼圖；
+//  會動的（亮著的電路板閃、階級內光呼吸、蓄力縮放、開火閃）照舊每格畫。看起來跟原本一樣。
+const ITEM_LAYER = { on: true, max: 120 };
+const itemLayerCache = new Map();
+function itemLayerSprite(key, W, H, M, k, paint) {
+  let cv = itemLayerCache.get(key);
+  if (cv) return cv;
+  cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.ceil((W + M * 2) * k)); cv.height = Math.max(1, Math.ceil((H + M * 2) * k));
+  const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, M * k, M * k);
+  paint(g);
+  if (itemLayerCache.size > ITEM_LAYER.max) itemLayerCache.clear();
+  itemLayerCache.set(key, cv);
+  return cv;
+}
+function drawItemLayered(ctx, item, def, cells, x, y, u, w, h, fcv, opts) {
+  const k = Math.abs(ctx.getTransform().a) || 1, W = w * u, H = h * u, pad = 3;
+  const M0 = 3, M1 = Math.ceil(Math.min(u * 0.4, 18)); // 底和框只要留一點邊；編譯邊有光暈，多留一點
+  const lit = !!opts.edgeLit, eg = item.edge ? `${item.edge.cell},${item.edge.dir},${item.edge.el}` : '';
+  const base = `${item.id}|${item.tier}|${item.rot || 0}|${Math.round(u * 100)}|${k}`;
+  const blit = (cv, M) => ctx.drawImage(cv, x - M, y - M, W + M * 2, H + M * 2);
+  // 1. 格子底（電路板／壁畫），不含會閃的
+  blit(itemLayerSprite(`u|${base}|${eg}|${lit}`, W, H, M0, k, g => drawCellBack(g, item, def, cells, 0, 0, u, w, h, { edgeLit: lit, __noPulse: true })), M0);
+  if (lit && def.kind === 'atk') { // 亮著的編譯邊：屬性電路板 1→1.6→1 閃（跟 drawCellBack 一樣的算法）
+    const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    const b = CELL_LOOK.litBright * (1 - Math.cos((now / CELL_LOOK.litSp) * Math.PI * 2)) / 2;
+    if (b > 0.01) {
+      const lc = itemLayerSprite(`l|${base}|${eg}`, W, H, M0, k, g => drawCellBack(g, item, def, cells, 0, 0, u, w, h, { edgeLit: true, __litOnly: true }));
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha *= b; blit(lc, M0); ctx.restore();
+    }
+  }
+  drawTierGlow(ctx, item, cells, x, y, u, w, h); // 會呼吸，照舊每格畫
+  const frameL = g => { // 框＋細外框（階級色）＋屬性遺物內圈
+    g.drawImage(fcv, 0, 0, W, H);
+    shapePath(g, cells, 0, 0, u, 1.5, u * 0.22);
+    g.lineWidth = 2; g.strokeStyle = TIER_HUE[item.tier] || FRAME[def.kind]; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1;
+    if (def.elemOf) { shapePath(g, cells, 0, 0, u, u * 0.2, u * 0.12); g.lineWidth = 1.5; g.strokeStyle = ELEMS[def.elemOf].color; g.globalAlpha = 0.8; g.stroke(); g.globalAlpha = 1; }
+  };
+  const edgeL = g => { // 編譯邊＋★章
+    if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(g, item, 0, 0, u, lit);
+    if (!opts.noTier) drawTierBadge(g, item, cells, 0, 0, u, pad);
+  };
+  const still = (!opts.artK || opts.artK === 1) && !opts.flash;
+  if (still) { // 沒在蓄力、沒在閃：框＋圖＋編譯邊＋★章 一張貼完
+    blit(itemLayerSprite(`a|${base}|${eg}|${lit}|${opts.noTier ? 1 : 0}`, W, H, M1, k, g => { frameL(g); drawItemArt(g, item, 0, 0, u, true); edgeL(g); }), M1);
+  } else {
+    blit(itemLayerSprite(`f|${base}`, W, H, M0, k, frameL), M0);
+    if (opts.artK && opts.artK !== 1) { // 蓄力時圖縮一點、開火彈大一下（圖本身已經存好）
+      const cx = x + W / 2, cy = y + H / 2; ctx.save(); ctx.translate(cx, cy); ctx.scale(opts.artK, opts.artK); ctx.translate(-cx, -cy);
+      drawItemArt(ctx, item, x, y, u, true); ctx.restore();
+    } else drawItemArt(ctx, item, x, y, u, true);
+    if (opts.flash) FXLIB.tierup.overlay(ctx, x, y, W, H, opts.flash, g => shapePath(g, cells, x, y, u, pad, 10));
+    blit(itemLayerSprite(`e|${base}|${eg}|${lit}|${opts.noTier ? 1 : 0}`, W, H, M1, k, edgeL), M1);
+  }
+  if (opts.selected) { shapePath(ctx, cells, x, y, u, 1, 11); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+}
+// 工單69 效能：冷卻「灰轉彩」用的灰圖：整件道具畫一次 → 去色（跟原本 saturation 一樣）→ 壓暗，存起來
+function itemGray(ctx, item, x, y, u, lit, q) {
+  if (!ITEM_LAYER.on || !ctx.getTransform || ctx.getTransform().b || ctx.getTransform().c) return null;
+  const k = Math.abs(ctx.getTransform().a) || 1, w = item.w, h = item.h, W = w * u, H = h * u, M = 2;
+  const eg = item.edge ? `${item.edge.cell},${item.edge.dir},${item.edge.el}` : '';
+  const key = `g|${item.id}|${item.tier}|${item.rot || 0}|${Math.round(u * 100)}|${k}|${eg}|${lit}|${q.sat}|${q.dark}`;
+  const cv = itemLayerSprite(key, W, H, M, k, g => {
+    drawItem(g, item, 0, 0, u, { edgeLit: lit, noTier: true });
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); const cw = g.canvas.width, ch = g.canvas.height;
+    const t = document.createElement('canvas'); t.width = cw; t.height = ch; const tg = t.getContext('2d'); tg.drawImage(g.canvas, 0, 0); // 原圖留一份當形狀
+    g.globalCompositeOperation = 'saturation'; g.globalAlpha = q.sat; g.fillStyle = '#808080'; g.fillRect(0, 0, cw, ch);
+    g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = `rgba(0,0,0,${q.dark})`; g.fillRect(0, 0, cw, ch);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(t, 0, 0); // 只留道具有畫的地方（跟原本只灰格子裡面一樣）
+    g.restore();
+  });
+  return { cv, x: x - M, y: y - M, w: W + M * 2, h: H + M * 2 };
+}
+function drawTierBadge(ctx, item, cells, x, y, u, pad) {
+  let tl = cells[0];
+  for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
+  const fs = Math.max(10, Math.min(15, u * 0.3));
+  const bx = x + tl[0] * u + pad, by = y + tl[1] * u + pad;
+  const txt = '★' + item.tier;
+  ctx.save();
+  ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(txt).width, bw = tw + fs * 0.5, bh = fs * 1.2;
+  roundRectPath(ctx, bx, by, bw, bh, bh * 0.4);
+  ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 3; ctx.fillStyle = TIER_HUE[item.tier] || CELL_LOOK.starColor; ctx.fill();
+  ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke();
+  ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, bx + fs * 0.25, by + bh / 2 + 0.5);
+  ctx.fillStyle = '#fff'; ctx.fillText(txt, bx + fs * 0.25, by + bh / 2 + 0.5);
+  ctx.restore();
+}
 // 畫一個道具：x,y 是左上角，u 是一格多大；item 有 id、tier，轉過的有 rot
 function drawItem(ctx, item, x, y, u, opts = {}) {
   const def = ITEMS[item.id];
@@ -438,6 +530,11 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   // 正式美術圖：框用 A04 拼、道具圖放裡面；圖還沒載好就先用下面的色塊
   const dpr = Math.min(3, ctx.getTransform ? Math.abs(ctx.getTransform().a) || 1 : 2);
   const fcv = typeof frameCanvas === 'function' && artImg(ITEM_ART[item.id]) ? frameCanvas(def.kind, cells, u, Math.round(dpr * 2) / 2, true) : null;
+  if (fcv && ITEM_LAYER.on && !opts.glow && !opts.hot && opts.alpha == null && !opts.dim && !opts.noLayer && ctx.getTransform && !ctx.getTransform().b && !ctx.getTransform().c) {
+    drawItemLayered(ctx, item, def, cells, x, y, u, w, h, fcv, opts);
+    ctx.restore();
+    return;
+  }
   if (fcv) {
     if (opts.glow) { // 連線發光：外面一圈光
       ctx.save(); ctx.shadowColor = opts.glow; ctx.shadowBlur = 16;
@@ -503,22 +600,7 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   // 工單24：改成金色字 #ffd257＋細黑邊＋淡黑影，拿掉深色小底
   // 工單22：編譯邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
   if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(ctx, item, x, y, u, !!opts.edgeLit);
-  if (!opts.noTier) { // （畫在編譯邊上面，不被粗邊蓋住） // 工單56 A2：★數字放大，底色照階級（1 白灰／2 綠／3 藍／4 紫／5 金）
-    let tl = cells[0];
-    for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
-    const fs = Math.max(10, Math.min(15, u * 0.3));
-    const bx = x + tl[0] * u + pad, by = y + tl[1] * u + pad;
-    const txt = '★' + item.tier;
-    ctx.save();
-    ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    const tw = ctx.measureText(txt).width, bw = tw + fs * 0.5, bh = fs * 1.2;
-    roundRectPath(ctx, bx, by, bw, bh, bh * 0.4);
-    ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 3; ctx.fillStyle = TIER_HUE[item.tier] || CELL_LOOK.starColor; ctx.fill();
-    ctx.shadowBlur = 0; ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.stroke();
-    ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, bx + fs * 0.25, by + bh / 2 + 0.5);
-    ctx.fillStyle = '#fff'; ctx.fillText(txt, bx + fs * 0.25, by + bh / 2 + 0.5);
-    ctx.restore();
-  }
+  if (!opts.noTier) drawTierBadge(ctx, item, cells, x, y, u, pad); // （畫在編譯邊上面，不被粗邊蓋住） // 工單56 A2：★數字放大，底色照階級（1 白灰／2 綠／3 藍／4 紫／5 金）
   // 工單24：拿掉右上角屬性小圓點；拖遺物時的提示改在格子裡面亮（上面 drawCellHot），不動外框（外框留給編譯邊）
   if (opts.hot && !fcv) {
     const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;

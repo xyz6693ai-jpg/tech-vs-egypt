@@ -22,7 +22,7 @@
     <canvas id="topBarCv" class="topbar-cv" aria-hidden="true"></canvas><!-- 工單63 A1：頂欄底圖 A170-01 -->
     <canvas id="qteCanvas"></canvas><!-- 工單36：王招（整個畫面一張透明畫布，破解時才接手指） -->
     <div class="part console-bg" data-part="console" id="pConsole"></div><!-- 工單35：下方控制台底圖（皮膚） -->
-    <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
+    <div class="part" data-part="pack" id="pPack"><canvas id="packBgCv" aria-hidden="true"></canvas><canvas id="packCanvas"></canvas></div><!-- 工單69：背包格子底圖另外一張（不常變，不用每格重畫） -->
 
     <div class="part stat" data-part="wave"><span id="sWave">第1波</span></div>
     <div class="part stat life" data-part="life"><img class="ic" data-v="img/ic_life.png" alt="♥"><b id="sLife">30</b></div>

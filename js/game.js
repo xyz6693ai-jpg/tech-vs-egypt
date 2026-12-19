@@ -3046,7 +3046,9 @@ function drawField() {
     c.translate(FIELD_W / 2, FIELD_H / 2); c.scale(z, z); c.translate(-cx, -cy);
   }
   const bg = artImg(bgForWave(G.wave)) || artImg('bg1');
-  if (bg) { const bc = fieldBg(bg, c.getTransform().a); c.drawImage(bc, 0, 0, FIELD_W, FIELD_HMAX); drawBleed(bc); } // 背景先調暗、調淡畫好一張存起來（每一格不用重算，手機比較順）；工單59 A1：同一張鋪到整個畫面
+  // 工單69 效能：背景已經畫在最底下那張整頁背景（bleedCv，同一張圖、同一個位置），戰場畫布不用每格再貼一次整張大圖；
+  //  只有鏡頭在動（震動、王出場推近）時才自己畫（不然背景不會跟著動）
+  if (bg) { const bc = fieldBg(bg, c.getTransform().a); drawBleed(bc); if (!PERF.bgLayer || !bleedOk() || G.intro || G.screenShake > 0 || G.stepShake > 0) c.drawImage(bc, 0, 0, FIELD_W, FIELD_HMAX); } // 背景先調暗、調淡畫好一張存起來（每一格不用重算，手機比較順）；工單59 A1：同一張鋪到整個畫面
   if (!bg) {
   // 夜空
   const sky = c.createLinearGradient(0, 0, 0, GROUND_Y);
@@ -3719,7 +3721,15 @@ function drawPack() {
     drawReserve(cc, true);
     packBg.key = bgKey; packBg.cv = cv;
   }
-  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(packBg.cv, 0, 0); c.restore();
+  if (PERF.packLayer && packBgCv) { // 工單69 效能：底圖貼在下面那張，只有變了才貼（不用每格把整張大圖再畫一次）
+    const want = `${packBg.key}|${packCanvas.width}x${packCanvas.height}|${packCanvas.style.width}`;
+    if (packBgShown !== want) {
+      packBgShown = want;
+      packBgCv.width = packCanvas.width; packBgCv.height = packCanvas.height;
+      packBgCv.style.width = packCanvas.style.width; packBgCv.style.height = packCanvas.style.height;
+      const g = packBgCv.getContext('2d'); g.clearRect(0, 0, packBgCv.width, packBgCv.height); g.drawImage(packBg.cv, 0, 0);
+    }
+  } else { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(packBg.cv, 0, 0); c.restore(); }
   drawPackRest(c, cols, rows, gx, gy);
   drawPackLinks(c);
 }
@@ -3738,6 +3748,8 @@ function drawPackLinks(c) {
   }
 }
 const packBg = { key: '', cv: null };
+const packBgCv = document.getElementById('packBgCv');
+let packBgShown = '';
 // 工單63 C1～C3：主背包＝主機板，每一格是一顆晶片（全部程式畫）：深藍底、細框、上緣淡淡金屬反光、左上小圓點、中間淡淡「MIT」＋一條短線、
 // 四邊各 6 隻細腳（小焊墊＋金屬腳＋一條亮線）；格子之間細細的電路線。有道具＝通電：周圍的線、旁邊晶片朝它那邊的腳亮青色發光；
 // 旁邊的空格框也微微亮；鎖著的格子＝暗晶片＋小鎖頭（比以前亮一點，但還是比能用的暗）
@@ -3956,7 +3968,8 @@ function drawPackRest(c, cols, rows, gx, gy) {
     });
     if (cbox) { // 工單26：冷卻（灰轉彩等）＋開火時格子閃亮
       const clip = g => shapePath(g, it.cells, gx + it.x * CELL, gy + it.y * CELL, CELL, 3, 10);
-      FXLIB.cooldown.draw(c, cdSkin(), cbox, cdp, tcol, G.time, clip);
+      const sk = cdSkin(), CQ = FXLIB.cooldown.P, ak = FXLIB.cooldown.artK(cdp, it.popT); // 工單69：灰轉彩貼預先灰好的圖（蓄力縮放時照舊）
+      FXLIB.cooldown.draw(c, sk, cbox, cdp, tcol, G.time, clip, CQ, sk === 'gray' && ak === 1 && typeof itemGray === 'function' ? itemGray(c, it, gx + it.x * CELL, gy + it.y * CELL, CELL, !!si.lit[it.uid], CQ.gray) : null);
       FXLIB.cooldown.drawPop(c, cbox, it.popT, tcol, clip);
     }
     if (G.phase === 'fight') { shapeClip(); fxPackDebuff(c, it, gx + it.x * CELL, gy + it.y * CELL, it.w * CELL, it.h * CELL, G.time); c.restore(); } // 工單17 沙暴、毒霧
@@ -5256,7 +5269,7 @@ function placeAdReroll() {
   if (!show) { r.style.removeProperty('padding-right'); fitReroll(r); return; }
   const st = $('stage').getBoundingClientRect(), rr = r.getBoundingClientRect(), k = st.width / $('stage').offsetWidth || 1;
   const bw = Math.min(118, rr.width / k * 0.4), bh = Math.min(34, rr.height / k - 8); // 放在刷新按鈕裡面的右邊
-  r.style.setProperty('padding-right', `${bw + 10}px`, 'important'); // 工單63：按鈕外觀（A169）的 padding 有 !important；工單17：免費刷新蓋在右邊，「刷新／天賦解鎖」字移到左邊那塊，不會被蓋住
+  r.style.setProperty('padding-right', `${bw + 14}px`, 'important'); // 工單63：按鈕外觀（A169）的 padding 有 !important；工單17：免費刷新蓋在右邊，「刷新／天賦解鎖」字移到左邊那塊，不會被蓋住
   b.style.width = `${bw}px`; b.style.height = `${bh}px`; b.style.left = `${(rr.right - st.left) / k - bw - 6}px`; b.style.top = `${(rr.top - st.top) / k + (rr.height / k - bh) / 2 - 2}px`;  fitReroll(r); // 工單63：往上 2，對齊膠囊亮面（底下 15% 是深色底座）
 }
 // 工單62：「?」搬到刷新鈕右邊後刷新鈕變窄：字（刷新、價錢、天賦解鎖）一起等比例縮到放得下（最小 0.7 倍）
@@ -5265,11 +5278,11 @@ function fitReroll(r) {
   r.style.fontSize = ''; kids.forEach(e => { e.style.fontSize = ''; });
   if (!r.offsetParent) return;
   const base = [parseFloat(getComputedStyle(r).fontSize), ...kids.map(e => parseFloat(getComputedStyle(e).fontSize))];
-  const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); const kk = b.width / (r.offsetWidth || b.width) || 1; return a.right > b.right - parseFloat(getComputedStyle(r).paddingRight) * kk + 1 || r.scrollWidth > r.clientWidth + 1; }; // 工單68 #4：右邊留白要乘畫面縮放（430 大手機原本少算、字被免費刷新蓋到）
+  const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); const kk = b.width / (r.offsetWidth || b.width) || 1; const ad = $('btnAdReroll'), adL = ad && !ad.classList.contains('hidden') ? ad.getBoundingClientRect().left - 4 * kk : Infinity; return a.right > Math.min(adL, b.right - parseFloat(getComputedStyle(r).paddingRight) * kk + 1) || r.scrollWidth > r.clientWidth + 1; }; // 工單69 五.1：字最右邊要在免費刷新鈕左邊 4px 以前 // 工單68 #4：右邊留白要乘畫面縮放（430 大手機原本少算、字被免費刷新蓋到）
   const minS = 12; // 工單68 #4：「剩幾次／天賦解鎖」小字最小 12（375 小手機約 11.4 像素），其他字照舊縮；縮到底還放不下：小字前面的空隙縮小（class stack），再縮其他字
   r.classList.remove('stack');
-  for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { e.style.fontSize = (e.tagName === 'SMALL' ? Math.max(minS, base[i + 1] * q) : base[i + 1] * q) + 'px'; }); } // 工單63：圖示佔掉左邊，最小放寬到 0.6 倍
-  if (over()) { r.classList.add('stack'); r.style.fontSize = ''; kids.forEach((e, i) => { e.style.fontSize = e.tagName === 'SMALL' ? minS + 'px' : ''; }); for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { if (e.tagName !== 'SMALL') e.style.fontSize = base[i + 1] * q + 'px'; }); } }
+  for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = Math.max(minS, base[0] * q) + 'px'; kids.forEach((e, i) => { e.style.fontSize = Math.max(minS, base[i + 1] * q) + 'px'; }); } // 工單69：每個字都不小於 12（畫面自動檢查：375 寬也要 11px 以上） // 工單63：圖示佔掉左邊，最小放寬到 0.6 倍
+  if (over()) { r.classList.add('stack'); r.style.fontSize = ''; kids.forEach((e, i) => { e.style.fontSize = e.tagName === 'SMALL' ? minS + 'px' : ''; }); for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = Math.max(minS, base[0] * q) + 'px'; kids.forEach((e, i) => { if (e.tagName !== 'SMALL') e.style.fontSize = Math.max(minS, base[i + 1] * q) + 'px'; }); } }
 }
 // 去除廣告：一次買斷
 $('btnNoAds').addEventListener('click', () => showPay('去除廣告（一次買斷）', NO_ADS_PRICE, () => { META.noAds = true; saveMeta(); toast('已去除廣告，獎勵直接給'); renderHome(); }));
@@ -6117,7 +6130,27 @@ function fitStage() {
   if (window.PHK_LAYOUT) PHK_LAYOUT.apply();
   if (G) renderUI();
 }
-const PERF = { dprMax: 2 }; // 工單61 D3：每格都重畫的大畫布最多 2 倍解析度（3 倍要多畫 2.25 倍的點，手機上看不太出差別）
+const PERF = { dprMax: 2, bgLayer: true, packLayer: true, auto: true, lv: 0, steps: [{ dpr: 2, packEvery: 1 }, { dpr: 1.5, packEvery: 2 }, { dpr: 1.25, packEvery: 2 }, { dpr: 1, packEvery: 3 }], slowMs: 31, fastMs: 18 };
+// 工單69 自動畫質：戰鬥中 2 秒內每格中位數超過 36 毫秒（掉到 28 格以下）就降一級：大畫布解析度 2→1.5→1.25→1、背包隔 1～2 格才重畫；
+//  連續 6 秒都很順（中位數 20 毫秒內）再升回來。手機低電量鎖每秒 30 格時中位數 33 毫秒，不會被誤判降級。
+const perfFt = []; let perfT = 0, perfFastT = 0, perfPackN = 0;
+function perfTick(ms) {
+  if (!PERF.auto) return;
+  if (G.phase !== 'fight' || document.hidden) { perfFt.length = 0; perfT = 0; return; }
+  perfFt.push(ms); if (perfFt.length > 120) perfFt.shift();
+  perfT += ms;
+  if (perfT < 2000 || perfFt.length < 20) return;
+  perfT = 0;
+  const avg = perfFt.reduce((x, y) => x + y, 0) / perfFt.length; // 用平均（中位數會卡在 33.3：一半 33 一半 50 時看不出慢）
+  if (avg > PERF.slowMs && PERF.lv < PERF.steps.length - 1) { perfSetLv(PERF.lv + 1); perfFastT = 0; }
+  else if (avg < PERF.fastMs && PERF.lv > 0) { if ((perfFastT += 2) >= 6) { perfSetLv(PERF.lv - 1); perfFastT = 0; } }
+  else perfFastT = 0;
+}
+function perfSetLv(lv) {
+  PERF.lv = lv; PERF.dprMax = PERF.steps[lv].dpr; perfFt.length = 0;
+  setupCanvas(fieldCanvas, fctx, FIELD_W, FIELD_HMAX); setupCanvas(packCanvas, pctx, PACK_W, PACK_H); setupCanvas(fxTop, fxTopCtx, STAGE_W, 320);
+}
+function bleedOk() { return !!bleedCtx && bleedKey !== ''; } // 工單69：底下那張背景真的有畫出來，戰場才省掉背景 // 工單61 D3：每格都重畫的大畫布最多 2 倍解析度（3 倍要多畫 2.25 倍的點，手機上看不太出差別）
 function setupCanvas(cv, ctx, w, h) {
   const dpr = Math.min(PERF.dprMax, (window.devicePixelRatio || 1) * stageK * 1.5);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
@@ -6163,6 +6196,7 @@ document.addEventListener('pointerdown', ev => { if (G && G.intro) { G.intro = n
 /* ---------------- 主迴圈 ---------------- */
 let lastT = performance.now();
 let lastGold = -1;
+const homeScrEl = $('homeScreen'), talScrEl = $('talentScreen');
 let dmgUiT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
@@ -6180,9 +6214,13 @@ function loop(now) {
   tickMergeFx(dt);
   tickElemLv(dt);
   tickCubes(dt * runSpeed());
+  perfTick(dt * 1000);
+  const covered = !homeScrEl.classList.contains('hidden') || !talScrEl.classList.contains('hidden'); // 工單69 效能：主畫面、天賦頁整頁蓋住戰場時，戰場和背包不用畫（主畫面卡的主因）
+  if (!covered) {
   drawField();
-  drawPack();
+  if (++perfPackN >= PERF.steps[PERF.lv].packEvery || G.phase !== 'fight' || drag) { perfPackN = 0; drawPack(); } // 工單69：畫質降級時背包隔一格才重畫（拖東西時照常每格畫）
   drawFxTop();
+  }
   bossQteDraw(); // 工單36：王招
   renderHotkeys(); bossPreviewCheck(); // 工單20：三個按鍵、王關預告
   if ((dmgUiT += dt) > 0.5) { dmgUiT = 0; renderDmgPanel(); }

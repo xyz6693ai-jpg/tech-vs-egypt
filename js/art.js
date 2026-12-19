@@ -294,6 +294,35 @@ function monsterStatuses(m) {
   return out;
 }
 // 畫一隻怪（走路彈跳＋搖擺、攻擊往前撞、被打閃白抖動、屬性特效、血條）；沒有圖回傳 false
+// 工單69 效能：怪物、戰場武器的圖原圖約 300 點，畫出來只有 40～60 點：每格縮一次很吃（手機尤其）。
+//  先照「畫出來的大小×解析度」縮好存起來（同一張圖同一個大小共用），之後每格直接貼，畫質還比較好。
+const scaledCache = new WeakMap();
+let scaledN = 0;
+function scaledImg(img, dw, dh, ctx) {
+  if (!img || !ctx || !ctx.getTransform) return img;
+  const tf = ctx.getTransform(), k = Math.min(3, Math.max(0.5, Math.round((Math.hypot(tf.a, tf.b) || 1) * 2) / 2)); // 解析度取到 0.5 一格（走路伸縮不會一直產生新大小）
+  const pw = Math.max(2, Math.round(Math.abs(dw) * k / 2) * 2), ph = Math.max(2, Math.round(Math.abs(dh) * k / 2) * 2);
+  const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+  if (!nw || pw * 1.15 >= nw) return img; // 沒縮多少：直接畫原圖
+  let m = scaledCache.get(img);
+  if (!m) { m = new Map(); scaledCache.set(img, m); }
+  const key = pw + 'x' + ph;
+  let cv = m.get(key);
+  if (cv) return cv;
+  if (m.size > 12) m.clear(); // 一張圖最多存 12 種大小（王出場特寫放大縮小時不要一直存）
+  cv = document.createElement('canvas'); cv.width = pw; cv.height = ph;
+  const g = cv.getContext('2d'); g.imageSmoothingQuality = 'high';
+  // 一次縮太多會糊：每次最多縮一半
+  let src = img, sw = nw, sh = nh;
+  while (sw / 2 > pw * 1.01 && sh / 2 > ph * 1.01) {
+    const t = document.createElement('canvas'); t.width = Math.round(sw / 2); t.height = Math.round(sh / 2);
+    const tg = t.getContext('2d'); tg.imageSmoothingQuality = 'high'; tg.drawImage(src, 0, 0, t.width, t.height);
+    src = t; sw = t.width; sh = t.height;
+  }
+  g.drawImage(src, 0, 0, pw, ph);
+  m.set(key, cv); scaledN++;
+  return cv;
+}
 function drawMonsterArt(ctx, m, x, y, t) {
   const name = MONSTER_ART[m.type];
   const im = artImg(name);
@@ -315,11 +344,11 @@ function drawMonsterArt(ctx, m, x, y, t) {
   ctx.translate(b.x + pose.dx, b.bottom + pose.dy);
   ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy);
   const L = -b.dw / 2, T = -b.dh;
-  if (!(nz && NZ.body(ctx, nz, im, b.dw, b.dh))) ctx.drawImage(im, L, T, b.dw, b.dh); // 工單27：特效在播時身體由特效畫（雜訊切片）
+  if (!(nz && NZ.body(ctx, nz, im, b.dw, b.dh))) ctx.drawImage(scaledImg(im, b.dw, b.dh, ctx) , L, T, b.dw, b.dh); // 工單27：特效在播時身體由特效畫（雜訊切片） // 工單69：縮好的圖
   const over = (color, a) => {
     const tc = tinted(name, color);
     if (!tc || a <= 0) return;
-    ctx.globalAlpha = a; ctx.drawImage(tc, L, T, b.dw, b.dh); ctx.globalAlpha = 1;
+    ctx.globalAlpha = a; ctx.drawImage(scaledImg(tc, b.dw, b.dh, ctx), L, T, b.dw, b.dh); ctx.globalAlpha = 1;
   };
   if (NZ) { // 工單27：身上有狀態整隻淡淡上色（董事長 12/12 20:03：燒、毒、冰凍淡藍、詛咒淡紫）
     const TT = NZ.P.tint, tt = m.frozenT > 0 ? TT.frozen : m.burnT > 0 ? TT.fire : m.poison && m.poison.length ? TT.poison : m.curseT > 0 ? TT.curse : m.slowT > 0 ? TT.ice : null;
