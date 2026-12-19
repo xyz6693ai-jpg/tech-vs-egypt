@@ -281,6 +281,7 @@ function saveData() {
     bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot, edge: i.edge || undefined })),
     reserve: G.reserve.map(i => ({ id: i.id, tier: i.tier, rot: i.rot, x: i.x, y: i.y, edge: i.edge || undefined })), table: (G.table || []).map(i => ({ id: i.id, tier: i.tier, rot: i.rot, edge: i.edge || undefined })), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled, dblAdd: G.dblAdd || 0, firstChips: G.firstChips || 0, bossDps: G.bossDps || [],
+    rs: runStatSave(), // 工單70 #26：每局紀錄要的（王關秒數、刷新、輸出、王招、玩了多久）
   };
 }
 function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無 */ } }
@@ -346,6 +347,7 @@ function applySave(d) {
     for (const o of Array.isArray(d.table) ? d.table : []) { if (!o || !ITEMS[o.id]) continue; const it = makeItem(o.id, Math.min(TIER_MAX, Math.max(1, o.tier | 0)), 0, 0, o.rot | 0); const e = cleanEdge(o.id, o.edge); if (e) it.edge = e; G.table.push(it); }
     if (d.v < 6 && G.cellsBought > 0) { for (let k = 0; k < G.cellsBought; k++) G.gold += cellPrice(k); G.cellsBought = 0; }
     G.rewinds = num(d.rewinds, 0); G.adSpeed = !!d.adSpeed; G.freeReroll = num(d.freeReroll, 0); G.doubled = !!d.doubled; G.dblAdd = num(d.dblAdd, 0); G.firstChips = num(d.firstChips, 0); G.bossDps = Array.isArray(d.bossDps) ? d.bossDps : [];
+    runStatLoad(d.rs);
     if (d.next && Array.isArray(d.next.queue) && d.next.wave === G.wave && d.next.queue.every(k => MONSTERS[k])) G.next = d.next; else planWave();
     if (d.phase === 'pick' && Array.isArray(d.picks) && d.picks.length && d.picks.every(o => o && (o.k === 'elem' ? ELEM_PICKS[o.el] : o.k === 'relic' ? ITEMS[o.id] : REWARDS[o.k]))) { G.phase = 'pick'; G.picks = d.picks; G.pickKind = d.pickKind || 'pick'; } else G.phase = 'shop';
     fitRows();
@@ -780,6 +782,7 @@ function reroll() {
   if (G.gold < cost) { toast('算力不夠'); return; }
   G.gold -= cost;
   G.rerolls++;
+  G.rrN = (G.rrN || 0) + 1; G.rrGold = (G.rrGold || 0) + cost; // 工單70 #26：整局刷新幾次、花多少
   rollShop(true);
   typeof sfx === 'function' && sfx('reroll'); // 工單66
   hideTip();
@@ -1016,7 +1019,7 @@ function spawn(type, at = null) {
   const c = bossChapter(G.wave), res = d.nmon ? d.resist : chResist(c); // 工單17：新怪的弱點、抗性看自己
   const lane = at ? at.lane : d.boss ? (BAL.bossLane - BAL.lane[0]) / (BAL.lane[1] - BAL.lane[0]) : Math.random();
   G.monsters.push({
-    type, hp, maxHp: hp, lane, skT: 0, skN: 0, age: 0, hitN: 0,
+    type, hp, maxHp: hp, lane, skT: 0, skN: 0, age: 0, hitN: 0, bornT: G.time, // bornT：工單70 #26 王打幾秒
     x: at ? at.x : FIELD_W + 24, y: laneY(lane),
     spd: d.spd * spdScale(G.wave) * rand(0.92, 1.08),
     atk: monAtk(type, G.wave), ch: c, res, weak: d.nmon ? d.weak : CHAPTERS[c].weak,
@@ -1741,6 +1744,7 @@ function drawFxTop() {
 function kill(m, src) {
   const def = MONSTERS[m.type];
   if (def.boss && typeof sfx === 'function') sfx('bossDie'); // 工單66：王死
+  if (def.boss && !m.noDrop) runStatBoss(m, true); // 工單70 #26：這隻王打了幾秒
   talentOnDeath(m);
   swarmBee(m); // 工單44 蜂群被動：中毒的怪死掉放出小蜂
   noteDead(m); // 工單20：歐西里斯要救的
@@ -2832,6 +2836,26 @@ function cheer() {
 
 /* ---------------- 工單23：每局紀錄（每局結束自動存一筆，最多留 30 筆；設定後台／作弊面板「匯出最近 10 局」一鍵複製） ---------------- */
 const RUNLOG_KEY = 'phk-runlog-v1', RUNLOG_MAX = 30;
+// 工單70 #26（給平衡單16）：王關打幾秒（王出場到倒下，遊戲秒）、整局刷新次數和花的算力、武器傷害前 5 名佔比、王招破解／失敗、整局實際玩了幾分鐘
+function runStatBoss(m, won) {
+  G.bossSec = (G.bossSec || []).filter(o => o.w !== G.wave);
+  G.bossSec.push({ w: G.wave, ch: bossChapter(G.wave), s: Math.round(Math.max(0, G.time - (m.bornT != null ? m.bornT : G.time)) * 10) / 10, won });
+}
+function runStatSave() {
+  return { rrN: G.rrN || 0, rrGold: G.rrGold || 0, bossSec: G.bossSec || [], playSec: Math.round(G.playSec || 0), qte: G.qteStat || null, dmgRun: G.dmgRun || null, dmgMeta: G.dmgMeta || null };
+}
+function runStatLoad(r) {
+  if (!r || typeof r !== 'object') return;
+  G.rrN = num(r.rrN, 0); G.rrGold = num(r.rrGold, 0); G.bossSec = Array.isArray(r.bossSec) ? r.bossSec : []; G.playSec = num(r.playSec, 0);
+  if (r.qte && typeof r.qte === 'object') G.qteStat = r.qte;
+  if (r.dmgRun && typeof r.dmgRun === 'object') G.dmgRun = Object.assign({ el: {} }, r.dmgRun);
+  if (r.dmgMeta && typeof r.dmgMeta === 'object') G.dmgMeta = Object.assign({}, r.dmgMeta, G.dmgMeta || {});
+}
+function runTop5() { // 整局每把武器打了多少（同一把合成升階算同一把），前 5 名＋佔比
+  const by = {}; let tot = 0;
+  for (const r of dmgRows(G.dmgRun)) { const nm = r.id ? ITEMS[r.id].name : '天賦、其他'; by[nm] = (by[nm] || 0) + r.v; tot += r.v; }
+  return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nm, v]) => ({ nm, pct: tot ? Math.round(v / tot * 1000) / 10 : 0 }));
+}
 function runLogs() { try { const a = JSON.parse(localStorage.getItem(RUNLOG_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function saveRunLog(end) {
   try {
@@ -2842,7 +2866,9 @@ function saveRunLog(end) {
       at: Date.now(), ver: typeof ART_V !== 'undefined' ? ART_V : '', end, wave: G.wave, startWave: G.startWave,
       killer: end === 'lost' && G.killer ? G.killer : null, items: G.items.map(it), reserve: (G.reserve || []).map(it),
       talents: (G.talLit || []).filter(id => id !== 'T000'), gold: Math.floor(G.gold), chips: G.runShards || 0, firstChips: G.firstChips || 0, talShard: Math.round(G.talShard || 0),
-      bossDps: G.bossDps || [], dieDps: end === 'lost' ? Math.round(layoutDps()) : null, test: typeof testBakHas === 'function' && testBakHas(), // 工單61 C1／C2
+      bossDps: G.bossDps || [], dieDps: end === 'lost' ? Math.round(layoutDps()) : null,
+      bossSec: G.bossSec || [], rrN: G.rrN || 0, rrGold: G.rrGold || 0, top5: runTop5(), qte: Object.assign({ cast: 0, won: 0, lost: 0, cut: 0 }, G.qteStat || {}), min: Math.round((G.playSec || 0) / 6) / 10, // 工單70 #26
+      test: typeof testBakHas === 'function' && testBakHas(), // 工單61 C1／C2
     };
     const a = runLogs(); a.push(rec);
     localStorage.setItem(RUNLOG_KEY, JSON.stringify(a.slice(-RUNLOG_MAX)));
@@ -2864,6 +2890,13 @@ function runLogText(n = 10) {
       ...(r.reserve && r.reserve.length ? [`暫放區：${r.reserve.map(itTxt).join('、')}`] : []),
       `天賦（${r.talents.length} 格）：${r.talents.length ? r.talents.map(talName).join('、') : '沒點'}`,
       `剩算力：${r.gold}　晶片：+${r.chips}（其中首通獎勵 +${r.firstChips}、天賦多拿 ${r.talShard}）`,
+      ...(r.min != null ? [ // 工單70 #26：舊紀錄沒有這些欄位就不印
+        `王關打幾秒：${r.bossSec.length ? r.bossSec.map(o => `第 ${o.ch} 章 ${o.s} 秒${o.won ? '' : '（沒打倒）'}`).join('、') : '沒打到王'}`,
+        `刷新：${r.rrN} 次，花 ${r.rrGold} 算力`,
+        `武器傷害佔比（前 5）：${r.top5.length ? r.top5.map(o => `${o.nm} ${o.pct}%`).join('、') : '沒有'}`,
+        `王招：破解 ${r.qte.won} 次、失敗 ${r.qte.lost} 次、Ctrl+C 打斷 ${r.qte.cut} 次`,
+        `整局玩了：${r.min} 分鐘（切走、暫停、主畫面不算）`,
+      ] : []),
       `每秒傷害：${r.bossDps && r.bossDps.length ? r.bossDps.map(o => `第 ${o.ch} 章王關開打 ${fmtNum(o.dps)}`).join('、') : '沒打到王關'}${r.dieDps != null ? `；死掉時 ${fmtNum(r.dieDps)}` : ''}`,
     ].join('\n');
   }).join('\n\n');
@@ -2921,6 +2954,7 @@ function lose() {
   }
   clearSave();
   swapBackNow();
+  { const bm = G.monsters.find(m => isBossM(m) && m.hp > 0); if (bm) runStatBoss(bm, false); } // 工單70 #26：死在王關也記王打了幾秒
   G.phase = 'lost';
   G.life = 0;
   typeof sfx === 'function' && sfx('lose'); // 工單66
@@ -6356,6 +6390,7 @@ const homeScrEl = $('homeScreen'), talScrEl = $('talentScreen');
 let dmgUiT = 0;
 function loop(now) {
   const dt = Math.min(0.05, (now - lastT) / 1000);
+  if (!document.hidden && !G.paused && homeScrEl.classList.contains('hidden') && talScrEl.classList.contains('hidden') && ['fight', 'shop', 'pick'].includes(G.phase)) G.playSec = (G.playSec || 0) + Math.min(1, (now - lastT) / 1000); // 工單70 #26：整局實際玩了幾秒（切走、暫停、主畫面不算）
   lastT = now;
   const qk = G.paused ? 1 : bossQteTick(dt); // 工單36：王招（教學時戰場暫停、放招時慢動作）
   if (G.intro) { G.intro.e += dt; if (G.intro.e >= FXLIB.boss.intro.total() || !G.monsters.includes(G.intro.m)) G.intro = null; } // 工單26：王出場特寫停格（時間停住）
