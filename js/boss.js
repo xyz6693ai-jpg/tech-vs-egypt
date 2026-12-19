@@ -538,14 +538,14 @@ function drawPackBossFx(c, gx, gy, cell) {
     if (!el || !syncTier(si.n[el])) continue;
     const r = box(it);
     c.save(); c.strokeStyle = ELEMS[el].color; c.shadowColor = ELEMS[el].color; c.shadowBlur = 8 + 3 * Math.sin(t * 4);
-    c.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4); c.lineWidth = 2; roundRect(c, r.x + 5, r.y + 5, r.w - 10, r.h - 10, 6); c.stroke(); c.restore();
+    c.globalAlpha = 0.55 + 0.2 * Math.sin(t * 4); c.lineWidth = 2; shapePath(c, it.cells, r.x, r.y, cell, 5, 6); c.stroke(); c.restore(); // 工單63 D1：照道具形狀畫（L 形的蜂群不再框到空的那格）
   }
   drawEdgeFx(c, gx, gy, cell);
   if (G.phase !== 'fight') return;
   for (const it of G.items) {
     if (!(it.offT > 0)) continue;
     const r = box(it);
-    c.save(); c.fillStyle = 'rgba(20,22,30,.62)'; roundRect(c, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 7); c.fill();
+    c.save(); c.fillStyle = 'rgba(20,22,30,.62)'; shapePath(c, it.cells, r.x, r.y, cell, 2, 7); c.fill(); // 工單63 D1：照道具形狀
     if (it.offLabel === '咬住') { packChains(c, r); } // 工單26：索貝克咬住一個塔格子：格子變灰＋鎖鏈
     else {
       c.strokeStyle = '#c8d0dc'; c.lineWidth = 2; c.setLineDash([5, 3]);

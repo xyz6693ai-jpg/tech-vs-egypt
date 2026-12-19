@@ -610,7 +610,7 @@ body.fighting .shop-part, body.fighting .act { pointer-events: none; }
 body.fight-b .hotkeys { flex-direction: column; gap: 7px; }
 body.fight-b .keycap { flex: 1; border-radius: 10px; padding: 2px 1px 3px; }
 body.fight-b .keycap b { font-size: 13px; letter-spacing: 0; }
-body.fight-b #hk_b b { font-size: 10.5px; }
+body.fight-b #hk_b b { font-size: 9px; letter-spacing: -.2px; } /* 工單63：右欄縮窄 70→57，Backspace 縮字不被切 */
 body.fight-b .keycap span { font-size: 11px; margin-top: 2px; }
 body.fight-b .keycap small { font-size: 10px; right: 3px; top: 2px; }
 body.fight-b .dmg-btn { font-size: 15px; border-radius: 10px; }
@@ -1116,7 +1116,7 @@ html, body { background: #07060b; }
 .card .card-lock { left: 3px; bottom: 3px; top: auto; right: auto; width: 30px; min-width: 30px; height: 24px; padding: 0; justify-content: center; background: rgba(255,211,77,.18); border: 1.5px solid rgba(255,211,77,.85); box-shadow: 0 0 6px rgba(255,211,77,.35); }
 .card .card-lock .ic { width: 17px; height: 17px; opacity: 1 !important; filter: brightness(1.25); }
 .card .card-lock.empty { opacity: .5; }
-.card.col .card-lock { left: auto; right: 3px; top: 3px; bottom: auto; }
+/* 工單63 小修①：鎖頭每張卡都在左下（以前直排的卡在右上） */
 .card .card-lock.on { background: #ffd34d; }
 .card.blocked { opacity: 1; border-color: rgba(220,50,70,.85); }
 .card.blocked canvas { opacity: .45; filter: grayscale(.7); }
@@ -1165,3 +1165,68 @@ html, body { background: #07060b; }
 /* 工單62 小修②：提示泡泡放在東西右邊（箭頭朝左） */
 .hint-bubble.side-l::after { left: -7px; top: 50%; bottom: auto; margin-left: 0; margin-top: -6px; border: 6px solid transparent; border-left: 0; border-right: 6px solid #ffd66b; }
 #stage #btnOdds { width: 26px; height: 26px; }
+/* 工單63 A1：頂欄底圖 A170-01（畫布，在戰場上面、頂欄字下面） */
+#stage .topbar-cv { position: absolute; left: 0; top: 0; pointer-events: none; }
+body.layout-on #stage .topbar-cv { opacity: .5; }
+.overlay.talent .topbar-cv { position: absolute; left: 0; top: 0; pointer-events: none; }
+.overlay.talent .sub-head { padding: 0 30px 0 6px; } /* 工單63 A1：返回鍵壓在左端蓋上、晶片數字留在右端蓋左邊的框裡 */
+/* 工單63 B：A169 A 款膠囊按鈕（左邊圖示、右邊空白放字）。只拉中間那段（左邊圖示、右邊圓角不變形）：
+   圖 252×120，左 105（圖示）、右 32（圓角）不拉；按鈕多高 --bh，左右兩段照高度等比例縮。字深色、壓在圖示右邊；按下去往下沉 3 點 */
+.cap-btn {
+  --bh: 36px;
+  border-style: solid !important; border-color: transparent !important; border-width: 0 !important; border-radius: 0 !important;
+  border-image-source: var(--cap) !important;
+  border-image-slice: 0 32 0 105 fill !important;
+  border-image-width: 0 calc(var(--bh) * .267) 0 calc(var(--bh) * .875) !important;
+  border-image-repeat: stretch !important;
+  background: none !important; box-shadow: none !important; filter: none;
+  color: #13233b !important; text-shadow: 0 1px 0 rgba(255,255,255,.55) !important;
+  padding: 0 calc(var(--bh) * .3) calc(var(--bh) * .13) calc(var(--bh) * .9) !important;
+  transition: transform .06s;
+}
+.cap-btn small, .cap-btn b, .cap-btn .price { color: #13233b !important; text-shadow: none !important; opacity: 1 !important; }
+.cap-btn:active:not(:disabled), .cap-btn.pressed { transform: translateY(3px); }
+.cap-btn:disabled, .cap-btn.off { filter: grayscale(.85) brightness(.8); opacity: .75 !important; }
+#btnUpg { --cap: url(../img/A169-01.webp); --bh: 64px; }
+#btnContinue, #btnStart { --cap: url(../img/A169-02.webp); --bh: 64px; }
+#btnTalReset { --cap: url(../img/A169-03.webp); --bh: 52px; }
+#btnTalUndo { --cap: url(../img/A169-04.webp); --bh: 52px; }
+#btnTalSum { --cap: url(../img/A169-05.webp); --bh: 52px; }
+.tal-legend-ic.cap-btn { --cap: url(../img/A169-06.webp); --bh: 34px; height: 34px; min-width: 92px; }
+#lockLeft { --cap: url(../img/A169-07.webp); --bh: 36px; }
+#btnReroll { --cap: url(../img/A169-08.webp); --bh: 36px; }
+#btnAdReroll { --cap: url(../img/A169-09.webp); --bh: 28px; }
+#btnTalUndo.cap-btn:active:not(:disabled), #btnTalUndo.cap-btn.pressed { transform: translateX(-30%) translateY(3px); }
+#lockLeft.cap-btn { justify-content: center; align-items: flex-start; padding-left: calc(var(--bh) * .82) !important; padding-right: calc(var(--bh) * .2) !important; }
+#lockLeft.cap-btn b { color: #0b6a86 !important; }
+#btnReroll.cap-btn .price { color: #8a5a00 !important; }
+#btnReroll.cap-btn.poor .price { color: #d42a2a !important; }
+#btnReroll.cap-btn.poor, #btnReroll.cap-btn.all-locked { filter: grayscale(.85) brightness(.8); }
+#homeScreen .cap-btn { font-size: 26px; }
+#homeScreen #btnContinue.cap-btn small { font-size: 15px; margin-left: 2px; }
+.tal-reset.cap-btn, .tal-sum-btn.cap-btn { color: #13233b !important; }
+.tal-reset.cap-btn small { color: #2c3e58 !important; }
+.tal-undo.cap-btn { min-width: 112px; }
+.tal-undo.cap-btn b { font-size: 16px; }
+#lockLeft.cap-btn { line-height: 1; gap: 1px; }
+#lockLeft.cap-btn span:first-child { font-size: 12px; }
+#lockLeft.cap-btn span:last-child { font-size: 12px; }
+#lockLeft.cap-btn b { font-size: 16px !important; }
+.cap-btn:disabled, .cap-btn.off { filter: grayscale(.55) brightness(.92); opacity: .85 !important; }
+#lockLeft.cap-btn { line-height: .98; gap: 0; padding-bottom: 5px !important; }
+#lockLeft.cap-btn span:first-child { font-size: 11.5px; }
+#lockLeft.cap-btn span:last-child { font-size: 11.5px; }
+#lockLeft.cap-btn b { font-size: 14px !important; }
+/* 工單63 B3：天賦頁下面三顆換膠囊後一排放得下：左、中、右各一顆，高 48 */
+#btnTalReset, #btnTalUndo, #btnTalSum { --bh: 48px; height: 48px; font-size: 16px; min-width: 0; white-space: nowrap; }
+#btnTalReset { left: 8px; width: 120px; }
+#btnTalSum { right: 8px; width: 120px; }
+#btnTalUndo { left: 50%; width: 112px; transform: translateX(-50%); }
+#btnTalUndo.cap-btn:active:not(:disabled), #btnTalUndo.cap-btn.pressed { transform: translateX(-50%) translateY(3px); }
+#btnTalUndo.cap-btn b { font-size: 15px; }
+#btnTalUndo.cap-btn small { font-size: 12px; }
+#btnTalReset.cap-btn small { font-size: 11.5px; margin-top: 0; }
+/* 工單63 C5：背包放大、右側欄從 70 縮到 57 寬：字跟著縮一點，「AI合成」「開戰」不被切、不折行 */
+#stage .act, #stage.skin-on .act { font-size: 19px; white-space: nowrap; }
+#stage .act.go, #stage.skin-on .act.go { font-size: 24px; }
+#stage #btnMerge, #stage.skin-on #btnMerge { font-size: 15px; letter-spacing: -.8px; }

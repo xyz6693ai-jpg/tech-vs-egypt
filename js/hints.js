@@ -11,6 +11,7 @@ const HINTS = {
   ],
 };
 let hintNow = null; // { key, el, bubble, t0 }
+const HINT_DPS = { dx: 68, dy: 6 }; // 工單63 小修②：秒傷提示泡泡：從秒傷框左下角往右 68（讓開主角血量）、往下 6
 function hintSeen(key) { if (!META.hintSeen) META.hintSeen = {}; if (!META.hintSeen[key]) { META.hintSeen[key] = 1; saveMeta(); } }
 function hintVisible(el) {
   if (!el || el.offsetParent === null) return false;
@@ -50,8 +51,13 @@ function hintTick() {
       hintNow = { key: h.key, el: null, t0: performance.now(), canvas: true };
       hintNow.bubble = hintBubble(h.text, { left: fr.left + hh.x0 * k, top: fr.top + hh.y0 * k, width: (hh.x1 - hh.x0) * k, height: (hh.y1 - hh.y0) * k, bottom: fr.top + hh.y1 * k });
       // 工單62 小修②：放在秒傷數字右邊（原本放下面會蓋住主角血量），箭頭朝左
-      const r2 = hintNow.bubble, p1 = toStage(fr.left + hh.x1 * k, fr.top + (hh.y0 + hh.y1) / 2 * k);
-      r2.classList.add('side-l'); r2.style.left = `${p1.x + 10}px`; r2.style.top = `${p1.y - r2.offsetHeight / 2}px`;
+      // 工單63 小修②：右邊會蓋到「下一波」框 → 改放秒傷下面、主角血量的右邊，「下一波」框有開就再往下讓開；箭頭朝上指回秒傷
+      const r2 = hintNow.bubble, p1 = toStage(fr.left + hh.x0 * k, fr.top + hh.y1 * k), pR = toStage(fr.left + hh.x1 * k, 0);
+      const mc = $('monCard'), mr = mc && !mc.classList.contains('hidden') && mc.offsetParent ? mc.getBoundingClientRect() : null;
+      const x = p1.x + HINT_DPS.dx; let y = p1.y + HINT_DPS.dy;
+      if (mr) { const m = toStage(mr.left, mr.bottom); if (x + r2.offsetWidth > m.x - 4) y = Math.max(y, m.y + 10); }
+      r2.classList.add('below'); r2.style.left = `${x}px`; r2.style.top = `${y}px`;
+      r2.style.setProperty('--ax', `${Math.max(10, Math.min(r2.offsetWidth - 10, (pR.x - 14) - x))}px`);
       hintSeen(h.key); return;
     }
     const el = [...document.querySelectorAll(h.sel)].find(hintVisible);

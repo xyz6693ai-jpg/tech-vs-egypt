@@ -6,6 +6,6 @@
   const FXLIB = root.FXLIB = root.FXLIB || {};
   const FX = FXLIB.elemFx = FXLIB.elemFx || {};
   FX['ice.hit'] = { idx: 1, el: 'ice', kind: 'hit',
-    P: {},
+    P: { b: 0.6 }, // 工單63 小修③：縮放後一閃整隻怪變白看不到 → 亮度 1 → 0.6（滑桿 b）
     n:'閃一下・冰',c:'ice',d:1.15,i:(H)=>{H.iceInit();},f:(H,t,T)=>{const sec=t*1.15;H.nzBody(T,H.Ihit(sec)*.6,'冰',sec,sec<.75?.45*H.cl((.75-sec)/.2):0);H.iceDraw(sec,false);} };
 })(typeof window !== 'undefined' ? window : globalThis);

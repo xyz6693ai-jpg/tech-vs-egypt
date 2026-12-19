@@ -8,21 +8,22 @@
   const CN = {
     top: 46,          // 控制台頂條（A148 上緣切下來，金字塔在中間）
     edge: 17,         // 左右銀邊
-    frameX: 15, frameW: 283, pad: 3, // 金框（背包在裡面，左右各留 3）
-    sideX: 301, sideW: 70, btnGap: 7, btnMax: 52, // 右側按鈕欄
-    bandGap: 8, bandH: 70, cardCut: 2, // 商店卡片那塊
-    rowGap: 6, rowH: 36, rowPad: 4,   // 鎖定／刷新那排
+    frameX: 15, frameW: 297, pad: 2, // 金框（背包在裡面，左右各留 2）；工單63 C5：283 → 297（格子放大約 1.07 倍）
+    sideX: 314, sideW: 57, btnGap: 7, btnMax: 52, // 右側按鈕欄；工單63 C5：301／70 → 314／57
+    bandGap: 5, bandH: 70, cardCut: 2, // 商店卡片那塊（工單63：縫 8 → 5，格子放大後戰場高度不變）
+    rowGap: 4, rowH: 36, rowPad: 4,   // 鎖定／刷新那排（工單63：縫 6 → 4）
     botMin: 8,        // 底下沒有安全區時，最底至少留多少
     keyGap: 7,        // 打仗時四顆鍵的間隔
   };
   const BASE = {
-    wave:   { x: 46, y: 4, w: 112, h: 36 }, // 工單59 B1：武器標籤搬走，頂欄字放大
-    life:   { x: 160, y: 7, w: 62, h: 30 },
-    gold:   { x: 224, y: 7, w: 80, h: 30 },
-    shards: { x: 306, y: 7, w: 80, h: 30 },
+    // 工單63 A1：頂欄換 A170-01，三個框照這幾個零件的位置畫（地點波數／血＋算力／晶片），字往下 2～3 點放進框的正中間
+    wave:   { x: 48, y: 7, w: 101, h: 36 }, // 工單59 B1：武器標籤搬走，頂欄字放大
+    life:   { x: 163, y: 10, w: 56, h: 30 },
+    gold:   { x: 221, y: 10, w: 76, h: 30 },
+    shards: { x: 311, y: 10, w: 56, h: 30 },
     speed:  { x: 306, y: 52, w: 76, h: 36 },
     dmg:    { x: 306, y: 92, w: 76, h: 28 },
-    sync:   { x: 4, y: 48, w: 46, h: 22 },
+    sync:   { x: 4, y: 52, w: 46, h: 22 }, // 工單63：頂欄變高到 50，往下 4
   };
   const TOP_PARTS = ['wave', 'life', 'gold', 'shards', 'speed', 'dmg', 'sync'];
   const mix = (a, b, k) => a + (b - a) * k;
@@ -218,6 +219,20 @@
       el.style.visibility = op === '0' ? 'hidden' : '';
       el.style.transform = s === 1 ? '' : `scale(${s})`;
     }
+    drawTopBar();
+  }
+  // 工單63 A1：頂欄底圖（A170-01）：三個框包住 地點波數／血＋算力／晶片
+  let topKey = '';
+  function drawTopBar() {
+    const cv = $('topBarCv'); if (!cv || !window.TopBar) return;
+    const G0 = GEO, ps = ['wave', 'life', 'gold', 'shards'].map(pos);
+    const R = p => [p.x, p.x + p.w * (p.s || 1)];
+    const [w, l, g, sh] = ps.map(R);
+    const panels = [[w[0] - 5, w[1] + 2], [l[0] - 5, g[1] + 3], [sh[0] - 5, sh[1] + 4]].map(q => [q[0], Math.min(G0.W - TOPBAR.cap + 1, q[1])]);
+    const key = JSON.stringify([G0.W, G0.ST, panels.map(q => q.map(Math.round)), TopBar.ready(), window.devicePixelRatio, typeof stageK !== 'undefined' ? stageK : 1]);
+    if (key === topKey) return;
+    topKey = key;
+    TopBar.render(cv, G0.W, G0.ST, () => { topKey = ''; return panels; });
   }
   function layoutOn() { return document.body.classList.contains('layout-on'); }
 

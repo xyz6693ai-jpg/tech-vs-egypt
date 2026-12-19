@@ -1106,12 +1106,26 @@ function renderTalCard() {
   btn.classList.toggle('poor', reach && !ok);
   talEl('talShapes').classList.add('hidden');
 }
+// 工單63 A1：天賦頁頂欄也用 A170-01（跟遊戲頂欄同一套）：「天賦＋點亮幾個」一個框、晶片一個框
+function talTopBar() {
+  const scr = talEl('talentScreen'), head = scr && scr.querySelector('.sub-head');
+  if (!head || !window.TopBar || scr.classList.contains('hidden')) return;
+  let cv = scr.querySelector('.topbar-cv');
+  if (!cv) { cv = document.createElement('canvas'); cv.className = 'topbar-cv tal-topbar'; cv.setAttribute('aria-hidden', 'true'); scr.insertBefore(cv, scr.firstChild); }
+  const W = scr.clientWidth || 390, top = head.offsetTop;
+  TopBar.render(cv, W, top, () => {
+    const r = cv.getBoundingClientRect(), k = r.width / W || 1;
+    const g1 = [...head.querySelectorAll(':scope > span')].filter(e => !e.classList.contains('head-shards'));
+    return TopBar.panelsOf([g1, [head.querySelector('.head-shards')]], r.left, [8, 8], W, k);
+  });
+}
 function renderTalents() {
   talSetup();
   renderTalPages();
   talEl('talShards').textContent = META.shards;
   talEl('talCount').textContent = `點亮 ${talCount()} / 上限 ${talCap()}`;
   talEl('talCount').classList.toggle('full', talFull());
+  talTopBar(); requestAnimationFrame(talTopBar);
   talEl('btnTalReset').innerHTML = washLabel(); // 工單42
   talEl('btnTalUndo').classList.toggle('off', !talUndo.length); // 工單57 B2
   const r = talCv.getBoundingClientRect(), sc = r.width / TV.W || 1;
@@ -1130,7 +1144,7 @@ function renderTalLegend() {
   // 工單57 B4：點一下縮成小鈕「顏色」，再點打開；記住上次選的（跟小地圖同一套：存在這台手機）
   let ic = talEl('talLegendShow');
   if (!ic) {
-    ic = document.createElement('button'); ic.type = 'button'; ic.id = 'talLegendShow'; ic.className = 'tal-legend-ic'; ic.innerHTML = '<i></i>顏色';
+    ic = document.createElement('button'); ic.type = 'button'; ic.id = 'talLegendShow'; ic.className = 'tal-legend-ic cap-btn'; ic.innerHTML = '顏色'; // 工單63 B1：A169-06 圖例按鈕（圖示在按鈕上）
     talEl('talentScreen').appendChild(ic);
     const set = v => { try { localStorage.setItem(TAL_LEGEND_KEY, v ? '1' : '0'); } catch (e) { /* 無 */ } renderTalLegend(); };
     ic.addEventListener('click', () => set(true));

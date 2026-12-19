@@ -3420,29 +3420,39 @@ let drag = null; // { it, offX, offY, px, py, moved, sx, sy }
 // 工單15：後備背包（放著不上戰場）
 // 工單41：改成 2 排 × 7 格、照形狀擺，放在主背包正上方（格子跟主背包一樣大）；沒開的直排照樣畫出來、上鎖
 // 樣子跟主背包分得出來：虛線格、底色暗一點、左上角小標籤「暫存」＋小箱子；放在這裡的道具變灰變暗
-const RES_GAP = 12, RES_TAG = 12; // 工單52 A3：兩塊電路板中間留縫（原本 6）
-// 暫存區和主背包隔多遠、標籤往上凸出多少
-function resH() { return RES_ROWS * CELL + RES_GAP; }
+const RES_GAP = 4; // 工單63 C4：暫存條（A172 外殼）跟主背包電路板中間的縫
+// 工單63 C4：暫存區外殼換 A172 墨綠電路板（1518×409，透明底）；格子 2 排 × 7 放在圖上的格子區（x 258～1268、y 64～340）；
+// 外殼寬＝主背包電路板寬（等比例，不變形），所以暫存格比主背包格小一點（RCELL）
+const RES_ART = { w: 1518, h: 409, slot: [258, 64, 1268, 340], tag: [68, 22, 243, 72] };
+let RCELL = 30; // 暫存區一格多大（畫布座標，跟著主背包格子算）
+function resGeo() {
+  const bw = packSize().cols * CELL + PCB_PAD * 2, k = bw / RES_ART.w, [s0, t0, s1, t1] = RES_ART.slot;
+  const rc = Math.min((s1 - s0) * k / RES_COLS, (t1 - t0) * k / RES_ROWS);
+  const sx = PCB_PAD + 1 - PCB_PAD, sy = 1; // 外殼左上（跟主背包電路板左邊對齊）
+  RCELL = rc;
+  return { sx, sy, w: bw, h: RES_ART.h * k, k, rc, rx: sx + s0 * k + ((s1 - s0) * k - rc * RES_COLS) / 2, ry: sy + t0 * k + ((t1 - t0) * k - rc * RES_ROWS) / 2 };
+}
+function resH() { const g = resGeo(); return g.sy + g.h + RES_GAP; } // 暫存區（含外殼）佔多高
 // 工單53 B2：暫存區還沒解鎖（一格都沒開）＝整塊收起來，只留一條小字；空出來的高度給背包（排版那邊會等比例放大）
-const RES_LOCK_H = 20; // 收起來時那條小字的高度（畫布座標）
+const RES_LOCK_H = 15; // 收起來時那條小字的高度（畫布座標）；工單63：20 → 15（格子放大後戰場高度不變）
 function resLocked() { return resCols() === 0; }
 function gridOrigin() {
-  const { cols, rows } = packSize(), top = resLocked() ? RES_LOCK_H : resH() + RES_TAG + 2;
-  // 工單53 B1：靠左排（右邊／下面留給電路板延伸，填滿控制台金框）
-  return { gx: PCB_PAD + 3, gy: top + PCB_PAD + 4 }; // 靠上排，下面留給電路板延伸
+  const top = resLocked() ? RES_LOCK_H : resH();
+  // 工單53 B1：靠左排（右邊／下面留給電路板延伸，填滿控制台金框）；工單63 C5：左邊、上面的空白縮小（格子放大）
+  return { gx: PCB_PAD + 1, gy: top + PCB_PAD + 1 };
 }
 // rx, ry：暫存區第 (0,0) 格左上角
-function resOrigin() { const { gx, gy } = gridOrigin(); return { rx: gx, ry: gy - resH() }; }
+function resOrigin() { const g = resGeo(); return { rx: g.rx, ry: g.ry }; }
 // 手指在暫存區哪一格（不在暫存區就 null）
 function resShown() { return G.phase !== 'fight' && !resLocked(); } // 工單52 B1：打仗時暫存區收起來（不畫、點不到）；工單53 B2：還沒解鎖也收起來
 function resCellAt(p) {
   if (!resShown()) return null;
   const { rx, ry } = resOrigin();
-  const x = Math.floor((p.x - rx) / CELL), y = Math.floor((p.y - ry) / CELL);
+  const x = Math.floor((p.x - rx) / RCELL), y = Math.floor((p.y - ry) / RCELL);
   return x >= 0 && y >= 0 && x < RES_COLS && y < RES_ROWS ? { x, y } : null;
 }
 // 拖到暫存區時，道具左上角落在哪一格
-function resDropCell(px, py, offX, offY) { const { rx, ry } = resOrigin(); return { x: Math.round((px - offX - rx) / CELL), y: Math.round((py - offY - ry) / CELL) }; }
+function resDropCell(px, py, offX, offY) { const { rx, ry } = resOrigin(), q = RCELL / CELL; return { x: Math.round((px - offX * q - rx) / RCELL), y: Math.round((py - offY * q - ry) / RCELL) }; } // 工單63：offX／offY 一律是主背包格子的比例
 // 手指底下的道具（主背包或暫存區）
 function itemAtPt(p) {
   const rc = resCellAt(p);
@@ -3466,7 +3476,7 @@ function drawResTag(c) { // 左上角小標籤「暫存」＋小箱子（畫在�
   c.fillStyle = '#f1e2b4'; c.fillText('暫存', tx + 26, ty + th / 2 + 0.5); c.restore();
 }
 // 工單52 A3：電路板外框。old＝暫存區：舊舊的墨綠／灰綠電路板（低飽和、不發光）；new＝主背包：黑底電路板、駭客青線微微發光
-const PCB_PAD = 5;
+const PCB_PAD = 3; // 工單63 C5：5 → 3（格子放大）
 // 工單53 B1：格子是正方形，等比例放大到寬或高先頂到控制台金框；另一邊空出來的地方，電路板延伸過去填滿（排版算好後設定）
 let PCB_EXTRA_R = 0, PCB_EXTRA_B = 0;
 function setPackExtra(r, b) {
@@ -3511,28 +3521,28 @@ function drawPcb(c, x, y, w, h, kind, seed) {
 }
 function drawReserve(c, bgOnly) {
   if (!resShown()) return;
-  const { rx, ry } = resOrigin(), n = resCols(), W = RES_COLS * CELL, H = RES_ROWS * CELL;
+  const g = resGeo(), { rx, ry } = g, n = resCols(), S = RCELL, W = RES_COLS * S, H = RES_ROWS * S;
   if (!bgOnly) { // 底圖在快取裡：這裡只畫道具（變灰變暗＝放這裡不能用）
     for (const it of G.reserve || []) {
       if (drag && drag.moved && drag.it === it) continue;
-      drawItem(c, it, rx + it.x * CELL, ry + it.y * CELL, CELL, { selected: G.selected === it.uid, flash: FXLIB.tierup.alpha(it.flash), dim: true });
+      drawItem(c, it, rx + it.x * S, ry + it.y * S, S, { selected: G.selected === it.uid, flash: FXLIB.tierup.alpha(it.flash), dim: true });
     }
-    drawResTag(c);
     return;
   }
-  drawPcb(c, rx - PCB_PAD, ry - PCB_PAD, Math.max(W, packSize().cols * CELL) + PCB_PAD * 2 + PCB_EXTRA_R, H + PCB_PAD * 2, 'old', 11); // 工單52 A3：舊舊的墨綠電路板
+  // 工單63 C4：A172 墨綠外殼（沒載到圖時退回舊的程式畫電路板）
+  const im = artImg('A172');
+  if (im) c.drawImage(im, g.sx, g.sy, g.w, g.h);
+  else drawPcb(c, g.sx, g.sy, g.w, g.h, 'old', 11);
+  // 左上角標籤牌上的字「暫存」（程式畫）
+  { const [a0, b0, a1, b1] = RES_ART.tag, k = g.k, tx = g.sx + (a0 + a1) / 2 * k, ty = g.sy + (b0 + b1) / 2 * k;
+    c.save(); c.font = `900 ${Math.max(9, Math.round((b1 - b0) * k * 0.62))}px ${FONT_TITLE}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#e6eef7'; c.fillText('暫存', tx, ty + 0.5); c.restore(); }
   for (let y = 0; y < RES_ROWS; y++) for (let x = 0; x < RES_COLS; x++) {
-    const px = rx + x * CELL, py = ry + y * CELL, open = x < n;
-    roundRect(c, px + 2, py + 2, CELL - 4, CELL - 4, 6);
-    c.fillStyle = open ? '#17221b' : '#111813'; c.fill();
-    c.save(); c.setLineDash([4, 3]); c.lineWidth = 1.2; c.strokeStyle = open ? 'rgba(196,204,160,.6)' : 'rgba(196,204,160,.2)'; c.stroke(); c.restore();
-    if (!open) drawLock(c, px + CELL / 2, py + CELL / 2, CELL * 0.17, 0.32);
-  }
-  if (!n) { // 整塊還鎖著：正中間一行小字
-    c.save(); c.font = `800 ${Math.round(CELL * 0.36)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const t = '點天賦「備用背包」開啟', tw = c.measureText(t).width + 16;
-    roundRect(c, rx + W / 2 - tw / 2, ry + H / 2 - CELL * 0.26, tw, CELL * 0.52, 8); c.fillStyle = 'rgba(4,8,16,.85)'; c.fill();
-    c.fillStyle = 'rgba(232,214,160,.85)'; c.fillText(t, rx + W / 2, ry + H / 2 + 1); c.restore();
+    const px = rx + x * S, py = ry + y * S, open = x < n;
+    roundRect(c, px + 1.5, py + 1.5, S - 3, S - 3, 4);
+    c.fillStyle = open ? 'rgba(4,16,9,.55)' : 'rgba(2,8,5,.42)'; c.fill();
+    c.save(); c.setLineDash([3, 2.5]); c.lineWidth = 1; c.strokeStyle = open ? 'rgba(196,230,170,.62)' : 'rgba(196,230,170,.3)'; c.stroke(); c.restore();
+    if (!open) drawLock(c, px + S / 2, py + S / 2, S * 0.2, 0.5); // 鎖著：小鎖頭（比以前亮一點）
   }
 }
 // 把道具從背包或後備背包拿出來
@@ -3563,10 +3573,10 @@ function hintFocus() {
   if (G.phase === 'shop' && G.shopSel != null && G.shop[G.shopSel]) return { it: G.shop[G.shopSel], shop: true };
   return null;
 }
-function hintOutline(cells, ox, oy) { // 這組格子的外框線段（相鄰格之間的線不畫），往內縮一點、轉角接好
+function hintOutline(cells, ox, oy, S = CELL) { // 這組格子的外框線段（相鄰格之間的線不畫），往內縮一點、轉角接好
   const has = new Set(cells.map(([x, y]) => x + ',' + y)), H = (x, y) => has.has(x + ',' + y), I = HINT.inset, segs = [];
   for (const [x, y] of cells) {
-    const L = ox + x * CELL, T = oy + y * CELL, R = L + CELL, B = T + CELL;
+    const L = ox + x * S, T = oy + y * S, R = L + S, B = T + S;
     if (!H(x, y - 1)) segs.push([L + (H(x - 1, y) ? 0 : I), T + I, R - (H(x + 1, y) ? 0 : I), T + I]);
     if (!H(x, y + 1)) segs.push([L + (H(x - 1, y) ? 0 : I), B - I, R - (H(x + 1, y) ? 0 : I), B - I]);
     if (!H(x - 1, y)) segs.push([L + I, T + (H(x, y - 1) ? 0 : I), L + I, B - (H(x, y + 1) ? 0 : I)]);
@@ -3575,8 +3585,8 @@ function hintOutline(cells, ox, oy) { // 這組格子的外框線段（相鄰格
   return segs;
 }
 function hintPulse() { return 0.5 + 0.5 * Math.sin(performance.now() / 1000 * Math.PI * 2 / HINT.period); }
-function hintFill(c, cells, ox, oy, k, label) {
-  const p = 0.55 + 0.45 * hintPulse(), segs = hintOutline(cells, ox, oy);
+function hintFill(c, cells, ox, oy, k, label, S = CELL) {
+  const p = 0.55 + 0.45 * hintPulse(), segs = hintOutline(cells, ox, oy, S);
   c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
   c.beginPath(); for (const [x1, y1, x2, y2] of segs) { c.moveTo(x1, y1); c.lineTo(x2, y2); }
   for (const [w, a] of HINT.glow) { // 由寬到窄疊：外面淡、貼著外框最亮
@@ -3585,7 +3595,7 @@ function hintFill(c, cells, ox, oy, k, label) {
   }
   if (label) { // 「合」：深色小圓底＋同一種綠光圈＋綠字
     const [lx, ly] = cells.reduce((m, q) => (q[1] < m[1] || (q[1] === m[1] && q[0] > m[0]) ? q : m), cells[0]); // 右上角那一格
-    const cx = ox + (lx + 1) * CELL - CELL * 0.24, cy = oy + ly * CELL + CELL * 0.24, r = CELL * 0.2;
+    const cx = ox + (lx + 1) * S - S * 0.24, cy = oy + ly * S + S * 0.24, r = S * 0.2;
     c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
     c.shadowBlur = 0; c.fillStyle = 'rgba(6,22,14,.82)'; c.fill();
     c.shadowColor = `rgba(${HINT.green},${p})`; c.shadowBlur = HINT.blur; c.lineWidth = 1.6; c.strokeStyle = `rgba(${HINT.green},${0.9 * p})`; c.stroke();
@@ -3616,7 +3626,7 @@ function drawPackHints(c, gx, gy) {
   // A3 合成
   if (it.tier < maxTier()) {
     for (const o of G.items) if (o !== it && o.id === it.id && o.tier === it.tier) hintFill(c, cellsOf(o), gx, gy, HINT.mergeSp, '合');
-    if (resShown()) for (const o of G.reserve || []) if (o && o !== it && o.id === it.id && o.tier === it.tier) hintFill(c, cellsOf(o), rx, ry, HINT.mergeSp, '合');
+    if (resShown()) for (const o of G.reserve || []) if (o && o !== it && o.id === it.id && o.tier === it.tier) hintFill(c, cellsOf(o), rx, ry, HINT.mergeSp, '合', RCELL);
   }
   // A4 拿著屬性遺物拖：同色編譯邊一起閃＋邊外可以貼的空格
   if (F.moving && d.kind === 'buf' && d.elemOf) {
@@ -3654,7 +3664,7 @@ function drawPack() {
   const { gx, gy } = gridOrigin();
   // 工單15 卡頓：格子底圖（外框、空格、鎖格）不常變，畫一次存起來，之後每幀直接貼
   const k = Math.abs(c.getTransform().a) || 1;
-  const bgKey = [cols, rows, CELL, k, G.open.join(','), G.phase === 'shop', G.lockSel ? G.lockSel.x + ':' + G.lockSel.y : '', !!artImg('cell_locked'), resCols(), resShown(), PCB_EXTRA_R, PCB_EXTRA_B].join('|');
+  const bgKey = [cols, rows, CELL, k, G.open.join(','), G.phase === 'shop', G.lockSel ? G.lockSel.x + ':' + G.lockSel.y : '', !!artImg('A172'), resCols(), resShown(), PCB_EXTRA_R, PCB_EXTRA_B, [...packOccupied()].sort().join(';')].join('|'); // 工單63：有道具的格子通電（底圖跟著重畫）
   if (packBg.key !== bgKey) {
     const cv = packBg.cv || document.createElement('canvas');
     cv.width = Math.round(PACK_W * k); cv.height = Math.round(PACK_H * k);
@@ -3682,42 +3692,106 @@ function drawPackLinks(c) {
   }
 }
 const packBg = { key: '', cv: null };
+// 工單63 C1～C3：主背包＝主機板，每一格是一顆晶片（全部程式畫）：深藍底、細框、上緣淡淡金屬反光、左上小圓點、中間淡淡「MIT」＋一條短線、
+// 四邊各 6 隻細腳（小焊墊＋金屬腳＋一條亮線）；格子之間細細的電路線。有道具＝通電：周圍的線、旁邊晶片朝它那邊的腳亮青色發光；
+// 旁邊的空格框也微微亮；鎖著的格子＝暗晶片＋小鎖頭（比以前亮一點，但還是比能用的暗）
+const CHIP = {
+  body: 0.2,          // 晶片本體離格子邊多遠（×格子）
+  pinN: 6, pinLen: 0.1, pinW: 0.032,
+  bg: ['#17243a', '#0e1828'], edge: '#30476a', hi: 'rgba(170,200,240,.28)',
+  pin: '#53657e', pad: '#7d8fa8', pinHi: 'rgba(255,255,255,.35)',
+  mit: 'rgba(150,175,210,.3)',
+  trace: 'rgba(74,170,210,.2)', lit: '#4af0ff', litGlow: 7,
+  lockBg: ['#0b1220', '#080d17'], lockEdge: '#1d2a40', lockPin: '#2c3749', lockA: 0.5,
+};
+function drawChip(c, px, py, S, st) {
+  // st：{ lock, near（旁邊有道具：框微亮）, lit: [上,右,下,左]（朝那邊的腳通電） }
+  const C = CHIP, b = S * C.body, x0 = px + b, y0 = py + b, w = S - 2 * b, L = S * C.pinLen, pw = Math.max(1, S * C.pinW);
+  const pins = (side, on) => {
+    for (let i = 0; i < C.pinN; i++) {
+      const t = (i + 0.5) / C.pinN;
+      let ax, ay, dx, dy;
+      if (side === 0) { ax = x0 + w * t; ay = y0; dx = 0; dy = -1; }
+      else if (side === 1) { ax = x0 + w; ay = y0 + w * t; dx = 1; dy = 0; }
+      else if (side === 2) { ax = x0 + w * t; ay = y0 + w; dx = 0; dy = 1; }
+      else { ax = x0; ay = y0 + w * t; dx = -1; dy = 0; }
+      const ex = ax + dx * L, ey = ay + dy * L;
+      c.strokeStyle = on ? C.lit : st.lock ? C.lockPin : C.pin; c.lineWidth = pw;
+      c.beginPath(); c.moveTo(ax, ay); c.lineTo(ex, ey); c.stroke();
+      c.fillStyle = on ? '#b8fbff' : st.lock ? C.lockPin : C.pad; // 小焊墊
+      c.fillRect(ex - (dy ? pw * 0.85 : (dx > 0 ? 0 : pw * 1.4)), ey - (dx ? pw * 0.85 : (dy > 0 ? 0 : pw * 1.4)), dy ? pw * 1.7 : pw * 1.4, dx ? pw * 1.7 : pw * 1.4);
+      if (!st.lock) { c.strokeStyle = on ? 'rgba(255,255,255,.75)' : C.pinHi; c.lineWidth = Math.max(0.5, pw * 0.35); c.beginPath(); c.moveTo(ax + dy * pw * 0.25, ay + dx * pw * 0.25); c.lineTo(ex + dy * pw * 0.25, ey + dx * pw * 0.25); c.stroke(); }
+    }
+  };
+  const lit = st.lit || [0, 0, 0, 0];
+  c.save();
+  for (let sd = 0; sd < 4; sd++) if (!lit[sd]) pins(sd, false);
+  if (lit.some(Boolean)) { c.shadowColor = C.lit; c.shadowBlur = C.litGlow; for (let sd = 0; sd < 4; sd++) if (lit[sd]) pins(sd, true); c.shadowBlur = 0; }
+  // 本體
+  roundRect(c, x0, y0, w, w, S * 0.06);
+  const g = c.createLinearGradient(x0, y0, x0, y0 + w), bg = st.lock ? C.lockBg : C.bg;
+  g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]); c.fillStyle = g; c.fill();
+  c.lineWidth = st.near ? 1.4 : 1; c.strokeStyle = st.near ? 'rgba(74,240,255,.55)' : st.lock ? C.lockEdge : C.edge;
+  if (st.near) { c.shadowColor = C.lit; c.shadowBlur = 4; }
+  c.stroke(); c.shadowBlur = 0;
+  if (!st.lock) {
+    c.strokeStyle = C.hi; c.lineWidth = 1; c.beginPath(); c.moveTo(x0 + S * 0.06, y0 + 1.2); c.lineTo(x0 + w - S * 0.06, y0 + 1.2); c.stroke(); // 上緣金屬反光
+    c.fillStyle = 'rgba(120,145,180,.55)'; c.beginPath(); c.arc(x0 + w * 0.17, y0 + w * 0.17, Math.max(0.9, S * 0.022), 0, Math.PI * 2); c.fill(); // 左上小圓點
+    c.font = `800 ${Math.max(5, S * 0.13)}px sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = C.mit;
+    c.fillText('MIT', x0 + w / 2, y0 + w * 0.46);
+    c.fillStyle = 'rgba(150,175,210,.22)'; c.fillRect(x0 + w * 0.32, y0 + w * 0.66, w * 0.36, Math.max(0.8, S * 0.018)); // 短線
+  }
+  c.restore();
+}
+function packOccupied() { // 主背包哪幾格有道具（拿在手上拖的不算）
+  const occ = new Set();
+  for (const it of G.items) { if (drag && drag.moved && drag.it === it) continue; for (const [x, y] of cellsOf(it)) occ.add(x + ',' + y); }
+  return occ;
+}
 function drawPackGrid(c, cols, rows, gx, gy) {
-  const sk = typeof consoleSkin === 'function' ? consoleSkin() : null; // 工單35：控制台皮膚的格子顏色（外框由底圖負責，這裡不畫）
   drawPcb(c, gx - PCB_PAD, gy - PCB_PAD, cols * CELL + PCB_PAD * 2 + PCB_EXTRA_R, rows * CELL + PCB_PAD * 2 + PCB_EXTRA_B, 'new', 5);
   if (resLocked() && G.phase !== 'fight') { // 工單53 B2：暫存區還沒開：只留一條小字
-    c.save(); c.font = '800 13px sans-serif'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(232,214,160,.85)';
+    c.save(); c.font = '800 12.5px sans-serif'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(232,214,160,.85)';
     c.fillText('▸ 暫存區：點天賦「備用背包」開啟', gx, gy - PCB_PAD - RES_LOCK_H / 2); c.restore();
   } // 工單52 A3：主背包黑底電路板、青色線路微微發光
-  // 外框
-  if (!sk) {
-    roundRect(c, gx - 8, gy - 8, cols * CELL + 16, rows * CELL + 16, 14);
-    c.fillStyle = '#0d0b14'; c.fill();
-    c.strokeStyle = '#3b3350'; c.lineWidth = 2; c.stroke();
+  const occ = packOccupied(), O = (x, y) => occ.has(x + ',' + y), inG = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
+  // 格子之間的電路線（相鄰兩顆晶片對著的腳連起來）；有一邊有道具＝通電，亮青色
+  const b = CELL * CHIP.body, tip = b - CELL * CHIP.pinLen;
+  c.save(); c.lineCap = 'round';
+  for (const lit of [false, true]) {
+    if (lit) { c.shadowColor = CHIP.lit; c.shadowBlur = CHIP.litGlow; c.strokeStyle = 'rgba(74,240,255,.85)'; c.lineWidth = 1.3; }
+    else { c.strokeStyle = CHIP.trace; c.lineWidth = 1; }
+    c.beginPath();
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const x2 = x + dx, y2 = y + dy;
+        if (!inG(x2, y2)) continue;
+        const on = (O(x, y) || O(x2, y2)) && isOpen(x, y) && isOpen(x2, y2);
+        if (on !== lit) continue;
+        for (const t of [1.5 / 6, 4.5 / 6]) {
+          if (dx) { const yy = gy + y * CELL + b + (CELL - 2 * b) * t, xa = gx + (x + 1) * CELL - tip; c.moveTo(xa, yy); c.lineTo(xa + tip * 2, yy); }
+          else { const xx = gx + x * CELL + b + (CELL - 2 * b) * t, ya = gy + (y + 1) * CELL - tip; c.moveTo(xx, ya); c.lineTo(xx, ya + tip * 2); }
+        }
+      }
+    }
+    c.stroke();
   }
-  // 格子：開了的是空格；鎖著的畫鎖頭，能解鎖的（貼著已開格子）標價錢
+  c.restore();
+  // 格子：開了的是晶片；鎖著的畫暗晶片＋小鎖頭，能解鎖的（貼著已開格子）標價錢
   const price = unlockCost();
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     const px = gx + x * CELL, py = gy + y * CELL;
     if (isOpen(x, y)) {
-      roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
-      c.fillStyle = sk ? sk.cellBg : '#1d1828'; c.fill();
-      if (sk) { c.strokeStyle = sk.cellEdge; c.globalAlpha = 0.75; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1; }
+      if (O(x, y)) { drawChip(c, px, py, CELL, { lit: [1, 1, 1, 1] }); continue; } // 道具會蓋在上面，露出來的腳亮
+      const nb = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy]) => O(x + dx, y + dy) ? 1 : 0);
+      drawChip(c, px, py, CELL, { near: nb.some(Boolean), lit: nb });
       continue;
     }
     const can = G.phase === 'shop' && canUnlock(x, y);
     const sel = G.lockSel && G.lockSel.x === x && G.lockSel.y === y;
-    const lockIm = artImg('cell_locked');
-    if (lockIm) { // A36 背包上鎖格
-      c.save(); c.globalAlpha = sel ? 1 : can ? 0.85 : 0.4;
-      c.drawImage(lockIm, px + 1.5, py + 1.5, CELL - 3, CELL - 3); c.restore();
-      if (can) { roundRect(c, px + 2, py + 2, CELL - 4, CELL - 4, 7); c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.45)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
-    } else {
-    roundRect(c, px + 3, py + 3, CELL - 6, CELL - 6, 7);
-    c.fillStyle = sel ? '#3a3020' : can ? '#17131f' : '#100d16'; c.fill();
-    if (can) { c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.35)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
-    drawLock(c, px + CELL / 2, py + CELL / 2 - (can ? 5 : 0), CELL * 0.26, can ? 0.75 : 0.3);
-    }
+    drawChip(c, px, py, CELL, { lock: true });
+    if (can) { roundRect(c, px + 2, py + 2, CELL - 4, CELL - 4, 7); c.strokeStyle = sel ? '#ffd34d' : 'rgba(255,211,77,.5)'; c.lineWidth = sel ? 2.5 : 1.5; c.setLineDash(sel ? [] : [4, 3]); c.stroke(); c.setLineDash([]); }
+    drawLock(c, px + CELL / 2, py + CELL / 2 - (can ? 5 : 0), CELL * 0.17, sel ? 0.95 : can ? 0.8 : CHIP.lockA);
     if (can) {
       c.font = `800 ${Math.round(CELL * 0.27)}px sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -3729,6 +3803,52 @@ function drawPackGrid(c, cols, rows, gx, gy) {
       c.fillText(price, tx, py + CELL * 0.8);
     }
   }
+}
+// 工單63 C2：道具放進背包那一下：電流沿著格子之間的線跑進去（約 0.22 秒），然後道具外框亮一下青光（到 0.45 秒）
+const POWER_FX = { run: 0.22, end: 0.45, dot: 0.07 };
+const powerFx = { g: null, prev: null, list: [] };
+function powerTrack() {
+  if (powerFx.g !== G) { powerFx.g = G; powerFx.prev = null; powerFx.list = []; }
+  if (drag && drag.moved) return;
+  const now = performance.now() / 1000, cur = new Map(G.items.map(i => [i.uid, `${i.x},${i.y},${i.rot}`]));
+  if (powerFx.prev) for (const it of G.items) if (powerFx.prev.get(it.uid) !== cur.get(it.uid)) { powerFx.list = powerFx.list.filter(f => f.it !== it); powerFx.list.push({ it, t0: now }); }
+  powerFx.prev = cur;
+}
+function drawPowerFx(c, cols, rows, gx, gy) {
+  powerTrack();
+  if (!powerFx.list.length) return;
+  const now = performance.now() / 1000, P = POWER_FX, b = CELL * CHIP.body;
+  powerFx.list = powerFx.list.filter(f => now - f.t0 < P.end && G.items.includes(f.it));
+  c.save(); c.lineCap = 'round';
+  for (const f of powerFx.list) {
+    const a = now - f.t0, cs = cellsOf(f.it), has = new Set(cs.map(([x, y]) => x + ',' + y));
+    if (a < P.run) { // 電流：從旁邊的格子沿線跑進來
+      const k = a / P.run, d = (1 - k) * CELL * 0.95;
+      c.shadowColor = CHIP.lit; c.shadowBlur = 8;
+      for (const [x, y] of cs) for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+        const nx = x + dx, ny = y + dy;
+        if (has.has(nx + ',' + ny) || nx < 0 || ny < 0 || nx >= cols || ny >= rows || !isOpen(nx, ny)) continue;
+        for (const t of [1.5 / 6, 4.5 / 6]) {
+          // 格子邊上的進入點（照那兩條線的位置），電流從外面 d 遠的地方往裡跑
+          const ex = gx + (dx > 0 ? (x + 1) * CELL : dx < 0 ? x * CELL : x * CELL + b + (CELL - 2 * b) * t);
+          const ey = gy + (dy > 0 ? (y + 1) * CELL : dy < 0 ? y * CELL : y * CELL + b + (CELL - 2 * b) * t);
+          const sx = ex + dx * d, sy = ey + dy * d, tl = CELL * 0.22;
+          const gr = c.createLinearGradient(sx + dx * tl, sy + dy * tl, sx, sy); gr.addColorStop(0, 'rgba(74,240,255,0)'); gr.addColorStop(1, 'rgba(200,255,255,.95)');
+          c.strokeStyle = gr; c.lineWidth = 2; c.beginPath(); c.moveTo(sx + dx * tl, sy + dy * tl); c.lineTo(sx, sy); c.stroke();
+          c.fillStyle = '#e8ffff'; c.beginPath(); c.arc(sx, sy, CELL * P.dot * 0.5, 0, Math.PI * 2); c.fill();
+        }
+      }
+      c.shadowBlur = 0;
+    } else { // 亮起來：道具外框青光，慢慢退
+      const k = 1 - (a - P.run) / (P.end - P.run), segs = hintOutline(cs, gx, gy);
+      c.beginPath(); for (const [x1, y1, x2, y2] of segs) { c.moveTo(x1, y1); c.lineTo(x2, y2); }
+      c.shadowColor = CHIP.lit; c.shadowBlur = 14 * k;
+      c.strokeStyle = `rgba(74,240,255,${0.35 * k})`; c.lineWidth = 7; c.stroke();
+      c.strokeStyle = `rgba(210,255,255,${0.95 * k})`; c.lineWidth = 2.2; c.stroke();
+      c.shadowBlur = 0;
+    }
+  }
+  c.restore();
 }
 function drawPackRest(c, cols, rows, gx, gy) {
   if (G.unlockFx) {
@@ -3750,13 +3870,13 @@ function drawPackRest(c, cols, rows, gx, gy) {
       const plan = autoFit(drag.it, t, onRes ? resCanPlace : canPlace);
       drag.plan = plan ? { rot: plan.rot } : null;
       const cells = plan ? rotCells(ITEMS[drag.it.id].cells, plan.rot).map(([a, b]) => [plan.x + a, plan.y + b]) : cellsOf(drag.it, t.x, t.y);
-      const { rx, ry } = resOrigin(), ox = onRes ? rx : gx, oy = onRes ? ry : gy, mx = onRes ? RES_COLS : cols, my = onRes ? RES_ROWS : rows;
+      const { rx, ry } = resOrigin(), ox = onRes ? rx : gx, oy = onRes ? ry : gy, mx = onRes ? RES_COLS : cols, my = onRes ? RES_ROWS : rows, S = onRes ? RCELL : CELL;
       c.save();
       c.fillStyle = plan ? 'rgba(61,255,140,.42)' : 'rgba(255,77,106,.32)';
       if (plan) { c.shadowColor = '#3dff8c'; c.shadowBlur = 10; }
       for (const [x, y] of cells) {
         if (x < 0 || y < 0 || x >= mx || y >= my) continue;
-        c.fillRect(ox + x * CELL + 2, oy + y * CELL + 2, CELL - 4, CELL - 4);
+        c.fillRect(ox + x * S + 2, oy + y * S + 2, S - 4, S - 4);
       }
       c.restore();
     }
@@ -3831,6 +3951,7 @@ function drawPackRest(c, cols, rows, gx, gy) {
     }
     c.restore();
   }
+  drawPowerFx(c, cols, rows, gx, gy); // 工單63 C2：放進去那一下通電
   drawPackHints(c, gx, gy); // 工單56 A1／A3／A4
   drawPackBossFx(c, gx, gy, CELL); // 工單20：共鳴光框、被停掉的道具、托特鎖定框、阿波菲斯交叉箭頭
   drawReserve(c);
@@ -4081,7 +4202,8 @@ packCanvas.addEventListener('pointerdown', ev => {
       return;
     }
     const { rx, ry } = resOrigin();
-    drag = { it: rit, fromRes: true, offX: p.x - (rx + rit.x * CELL), offY: p.y - (ry + rit.y * CELL), px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
+    const q = CELL / RCELL; // 工單63：拿起來的位置換成主背包格子比例
+    drag = { it: rit, fromRes: true, offX: (p.x - (rx + rit.x * RCELL)) * q, offY: (p.y - (ry + rit.y * RCELL)) * q, px: p.x, py: p.y, sx: p.x, sy: p.y, moved: false };
     return;
   }
   const cx = Math.floor((p.x - gx) / CELL), cy = Math.floor((p.y - gy) / CELL);
@@ -4409,7 +4531,7 @@ function toStage(clientX, clientY) {
 }
 
 // 工單61 E1：「每秒傷害 69～206」一定一行：不換行，放不下就把數字縮小（最小 15px）
-const CARD_ART = { pad: 3, lockW: 30, lockH: 24 }; // 工單61 E3／F13：商店小卡：邊距、鎖頭大小（圖要讓出鎖頭和價錢的位置）
+const CARD_ART = { pad: 3, lockW: 30, lockH: 24, colLock: 0.75 }; // 工單63 小修①：鎖頭一律在左下（直排的卡，圖往上讓出鎖頭高度的 0.75） // 工單61 E3／F13：商店小卡：邊距、鎖頭大小（圖要讓出鎖頭和價錢的位置）
 // 工單61 F8：字先放大，超框才一點一點縮（最小 minPx）
 if (document.fonts) document.fonts.ready.then(() => { const b = $('btnSpeed'); if (b) delete b.dataset.fit; });
 function fitBtnText(el, minPx) {
@@ -4514,7 +4636,7 @@ function renderUI() {
   $('btnReroll').disabled = !rOn || G.gold < rc || G.rerolls >= rerollMax() || aLk; // 工單17：全部鎖住就不能刷新
   $('btnReroll').classList.toggle('all-locked', aLk);
   $('btnReroll').classList.toggle('poor', rOn && G.gold < rc); // 工單61 F7：真的不夠錢才紅字＋灰
-  $('lockLeft').innerHTML = `<span>${iconHTML('ic_lock', '🔒')}鎖定</span><span>剩 <b>${lockLeft()}</b>/${lockMax()}</span>`;
+  $('lockLeft').innerHTML = `<span>鎖定</span><span>剩 <b>${lockLeft()}</b>/${lockMax()}</span>`; // 工單63 B1：鎖頭圖示在 A169-07 按鈕上，字不再放鎖頭
   $('btnReroll').classList.toggle('locked-feat', !rOn);
   $('rerollLeft').textContent = rOn ? `${Math.max(0, rerollMax() - G.rerolls)}次` : '天賦解鎖';
   { const n = weaponCount(), cap = weaponCap(); $('sWcap').innerHTML = `<img class="ic" data-v="img/ic_weapon.png" src="img/ic_weapon.png" alt="">武器 <b>${n}／${cap}</b>`; document.querySelector('[data-part="wcap"]').classList.toggle('full', n >= cap); } // 工單59 B3：搬到背包金框左上、加圖示、滿了變紅
@@ -4557,7 +4679,7 @@ function renderUI() {
     card.appendChild(pr);
     {
       const A = CARD_ART, pw = Math.max(pr.offsetWidth, A.lockW), ph = Math.max(pr.offsetHeight, A.lockH);
-      const col = { aw: cW - pw - A.pad * 3, ah: cH - A.pad * 2 }, row = { aw: cW - A.pad * 2, ah: cH - ph - A.pad * 3 };
+      const col = { aw: cW - pw - A.pad * 3, ah: cH - A.pad * 2 - A.lockH * A.colLock }, row = { aw: cW - A.pad * 2, ah: cH - ph - A.pad * 3 };
       const uCol = Math.min(col.aw / d.w, col.ah / d.h), uRow = Math.min(row.aw / d.w, row.ah / d.h);
       const useCol = uCol >= uRow, R = useCol ? col : row, unit = useCol ? uCol : uRow;
       card.classList.toggle('col', useCol);
@@ -5054,11 +5176,11 @@ function placeAdReroll() {
   const show = G && G.phase === 'shop' && !G.paused && G.freeReroll < ADS.freeRerollPerWave && !r.classList.contains('hidden') && r.offsetParent;
   b.classList.toggle('hidden', !show);
   b.disabled = !!(G && G.phase === 'shop' && allLocked());
-  if (!show) { r.style.paddingRight = ''; fitReroll(r); return; }
+  if (!show) { r.style.removeProperty('padding-right'); fitReroll(r); return; }
   const st = $('stage').getBoundingClientRect(), rr = r.getBoundingClientRect(), k = st.width / $('stage').offsetWidth || 1;
   const bw = Math.min(118, rr.width / k * 0.4), bh = Math.min(34, rr.height / k - 8); // 放在刷新按鈕裡面的右邊
-  r.style.paddingRight = `${bw + 12}px`; // 工單17：免費刷新蓋在右邊，「刷新／天賦解鎖」字移到左邊那塊，不會被蓋住
-  b.style.width = `${bw}px`; b.style.height = `${bh}px`; b.style.left = `${(rr.right - st.left) / k - bw - 6}px`; b.style.top = `${(rr.top - st.top) / k + (rr.height / k - bh) / 2}px`;  fitReroll(r);
+  r.style.setProperty('padding-right', `${bw + 10}px`, 'important'); // 工單63：按鈕外觀（A169）的 padding 有 !important；工單17：免費刷新蓋在右邊，「刷新／天賦解鎖」字移到左邊那塊，不會被蓋住
+  b.style.width = `${bw}px`; b.style.height = `${bh}px`; b.style.left = `${(rr.right - st.left) / k - bw - 6}px`; b.style.top = `${(rr.top - st.top) / k + (rr.height / k - bh) / 2 - 2}px`;  fitReroll(r); // 工單63：往上 2，對齊膠囊亮面（底下 15% 是深色底座）
 }
 // 工單62：「?」搬到刷新鈕右邊後刷新鈕變窄：字（刷新、價錢、天賦解鎖）一起等比例縮到放得下（最小 0.7 倍）
 function fitReroll(r) {
@@ -5067,7 +5189,7 @@ function fitReroll(r) {
   if (!r.offsetParent) return;
   const base = [parseFloat(getComputedStyle(r).fontSize), ...kids.map(e => parseFloat(getComputedStyle(e).fontSize))];
   const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); return a.right > b.right - parseFloat(getComputedStyle(r).paddingRight) + 1 || r.scrollWidth > r.clientWidth + 1; };
-  for (let q = 0.95; over() && q >= 0.7; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { e.style.fontSize = base[i + 1] * q + 'px'; }); }
+  for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = base[0] * q + 'px'; kids.forEach((e, i) => { e.style.fontSize = base[i + 1] * q + 'px'; }); } // 工單63：圖示佔掉左邊，最小放寬到 0.6 倍
 }
 // 去除廣告：一次買斷
 $('btnNoAds').addEventListener('click', () => showPay('去除廣告（一次買斷）', NO_ADS_PRICE, () => { META.noAds = true; saveMeta(); toast('已去除廣告，獎勵直接給'); renderHome(); }));
@@ -5811,7 +5933,7 @@ function simWave(maxSec = 400) {
   return G.phase;
 }
 // 工單25：背包畫出來的範圍（戰鬥時縮小靠左用）
-function packResShift() { return resLocked() ? 0 : resH() + RES_TAG + 5 - PCB_PAD; } // 工單52 B1：暫存區收起來時，主背包往上補多少（畫布座標）
-function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(); return { l: gx - PCB_PAD, r: gx + Math.max(cols, resLocked() ? 0 : RES_COLS) * CELL + PCB_PAD, t: resLocked() ? gy - PCB_PAD - RES_LOCK_H : gy - resH() - RES_TAG - 5, b: gy + rows * CELL + PCB_PAD }; } // 工單53 B1：不含延伸的電路板（排版用它算縮放，再叫 setPackExtra 填滿） // 工單52 A3：外面多留一圈電路板邊 // 工單41：暫存區 2×7 在上面（含標籤）
+function packResShift() { return resLocked() ? 0 : gridOrigin().gy - PCB_PAD - 1; } // 工單52 B1：暫存區收起來時，主背包往上補多少（畫布座標）
+function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(); return { l: gx - PCB_PAD, r: gx + cols * CELL + PCB_PAD, t: resLocked() ? gy - PCB_PAD - RES_LOCK_H : resGeo().sy, b: gy + rows * CELL + PCB_PAD }; } // 工單53 B1：不含延伸的電路板（排版用它算縮放，再叫 setPackExtra 填滿） // 工單52 A3：外面多留一圈電路板邊 // 工單41：暫存區 2×7 在上面（含標籤）
 window.PHK = { get G() { return G; }, runSpeed, bossSkillLive, packBox, packResShift, setPackExtra, resLocked, showItemPage, unlockOddsPct, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, autoFit, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };
 elemAutoColor(document.body); // 工單39：畫面上所有寫到屬性的字自動上屬性色（方法在 data.js）

@@ -19,6 +19,7 @@
     <!-- 每個零件都是一個 .part，排版模式可以單獨拖、縮放 -->
     <div class="part" data-part="field" id="pField"><canvas id="fieldCanvas"></canvas></div>
     <canvas id="fxTop"></canvas>
+    <canvas id="topBarCv" class="topbar-cv" aria-hidden="true"></canvas><!-- 工單63 A1：頂欄底圖 A170-01 -->
     <canvas id="qteCanvas"></canvas><!-- 工單36：王招（整個畫面一張透明畫布，破解時才接手指） -->
     <div class="part console-bg" data-part="console" id="pConsole"></div><!-- 工單35：下方控制台底圖（皮膚） -->
     <div class="part" data-part="pack" id="pPack"><canvas id="packCanvas"></canvas></div>
@@ -51,10 +52,10 @@
     <div class="part card shop-part" data-part="card2" id="card2"></div>
     <div class="part card shop-part" data-part="card3" id="card3"></div>
     <div class="part card shop-part" data-part="card4" id="card4"></div>
-    <button class="part shop-part" data-part="reroll" id="btnReroll" type="button">刷新 <span class="price" id="rerollCost">1</span><small id="rerollLeft"></small></button>
+    <button class="part shop-part cap-btn" data-part="reroll" id="btnReroll" type="button">刷新 <span class="price" id="rerollCost">1</span><small id="rerollLeft"></small></button>
 
-    <button id="btnAdReroll" class="ad-reroll hidden" type="button">📺 免費刷新</button>
-    <div class="part shop-part" data-part="lockleft" id="lockLeft"></div>
+    <button id="btnAdReroll" class="ad-reroll cap-btn hidden" type="button">免費刷新</button>
+    <div class="part shop-part cap-btn" data-part="lockleft" id="lockLeft"></div>
     <div id="tutHint" class="tut-hint hidden"><div class="tut-hand">👆</div><div class="tut-say">拖武器進背包<br>兩個一樣的疊在一起＝合成</div></div>
     <button id="btnHome" class="back-btn game-back" type="button" aria-label="返回主畫面">‹</button>
     <button id="layoutToggle" class="corner-btn layout-toggle test-only" type="button" aria-label="排版模式">▦</button>
@@ -140,9 +141,9 @@
       </div>
       <!-- 工單57 A4：點金字塔入口＝新的一局 -->
       <button id="btnDoor" class="home-door" type="button" aria-label="新的一局"><i class="door-glow"></i><small>新的一局</small></button>
-      <button id="btnContinue" class="home-main go hidden" type="button">▶ 繼續 <small id="contWave"></small></button>
-      <button id="btnStart" class="home-main go" type="button">▶ 開始</button>
-      <button id="btnUpg" class="home-sub talent-btn" type="button"><img class="ic" data-v="img/ic_gear.png" alt=""> 天賦</button>
+      <button id="btnContinue" class="home-main go cap-btn hidden" type="button">繼續 <small id="contWave"></small></button>
+      <button id="btnStart" class="home-main go cap-btn" type="button">開始</button>
+      <button id="btnUpg" class="home-sub talent-btn cap-btn" type="button">天賦</button>
       <button id="btnEndless" class="home-sub endless-btn hidden" type="button">☠ 無盡冥界 <small id="endlessBest"></small></button>
       <!-- 工單57 A2：左邊一直排（7日、造型、去除廣告、設定） -->
       <div class="home-side">
@@ -160,9 +161,9 @@
       <div id="talPages" class="tal-pages"></div>
       <canvas id="talCanvas"></canvas>
       <div class="tal-zoom"><button id="talZoomIn" type="button" aria-label="放大">＋</button><button id="talZoomOut" type="button" aria-label="縮小">－</button></div>
-      <button id="btnTalReset" class="tal-reset" type="button">重灌天賦</button>
-      <button id="btnTalUndo" class="tal-undo" type="button"><b>Ctrl+Z</b><small>退一格</small></button><!-- 工單57 B2 -->
-      <button id="btnTalSum" class="tal-sum-btn" type="button">系統狀態</button><!-- 工單52 D1：已點亮的效果照路線分組加總；工單57 B3 改名 -->
+      <button id="btnTalReset" class="tal-reset cap-btn" type="button">重灌天賦</button>
+      <button id="btnTalUndo" class="tal-undo cap-btn" type="button"><b>Ctrl+Z</b><small>退一格</small></button><!-- 工單57 B2 -->
+      <button id="btnTalSum" class="tal-sum-btn cap-btn" type="button">系統狀態</button><!-- 工單52 D1：已點亮的效果照路線分組加總；工單57 B3 改名 -->
       <div id="talSum" class="overlay tal-sum hidden"><div class="tal-sum-box"><div class="tal-sum-head"><b>系統狀態</b><button type="button" class="odds-close" id="talSumClose" aria-label="關閉">✕</button></div><div id="talSumBody"></div></div></div>
       <div id="talCard" class="tal-card hidden">
         <div class="tal-card-head"><span id="talCardIcon" class="tal-card-icon"></span><div><b id="talCardName"></b><small id="talCardTag"></small></div></div>
@@ -282,7 +283,7 @@
   </div>
 
   <script>VIMG();</script>
-  <script>VLOAD(['js/balance.js', 'js/cheat.js', 'js/data.js', 'fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/fire/hit.js', 'fxlib/element/ice/hit.js', 'fxlib/element/poison/hit.js', 'fxlib/element/bolt/hit.js', 'fxlib/element/curse/hit.js', 'fxlib/element/fire/cont.js', 'fxlib/element/ice/cont.js', 'fxlib/element/poison/cont.js', 'fxlib/element/bolt/cont.js', 'fxlib/element/curse/cont.js', 'fxlib/element/hack/scan.js', 'fxlib/element/hack/error.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js', 'js/draw.js', 'js/art.js', 'js/fx.js', 'talentlib/lab.js', 'talentlib/talents.js', 'talentlib/styles.js', 'js/talent.js', 'js/compile.js', 'js/boss.js', 'js/bossqte.js', 'packlib/best.js', 'js/game.js', 'js/hints.js', 'js/layout.js', 'js/screenlayout.js', 'js/home.js', 'js/testmode.js']);</script>
+  <script>VLOAD(['js/balance.js', 'js/cheat.js', 'js/data.js', 'fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/fire/hit.js', 'fxlib/element/ice/hit.js', 'fxlib/element/poison/hit.js', 'fxlib/element/bolt/hit.js', 'fxlib/element/curse/hit.js', 'fxlib/element/fire/cont.js', 'fxlib/element/ice/cont.js', 'fxlib/element/poison/cont.js', 'fxlib/element/bolt/cont.js', 'fxlib/element/curse/cont.js', 'fxlib/element/hack/scan.js', 'fxlib/element/hack/error.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js', 'js/draw.js', 'js/art.js', 'js/topbar.js', 'js/fx.js', 'talentlib/lab.js', 'talentlib/talents.js', 'talentlib/styles.js', 'js/talent.js', 'js/compile.js', 'js/boss.js', 'js/bossqte.js', 'packlib/best.js', 'js/game.js', 'js/hints.js', 'js/layout.js', 'js/screenlayout.js', 'js/home.js', 'js/testmode.js']);</script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

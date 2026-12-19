@@ -19,7 +19,7 @@ const ITEM_ART = {
   ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
 };
 // 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
-const ITEM_FIT = { sat: { s: 0.96, dx: 0, dy: -0.18 }, frost: { s: 1.2, dx: 0.06, dy: 0.12 } }; // 工單59 D2：冷凍砲 1 格太小、★ 蓋到頂：放大 1.2 倍、往右下挪一點 // 工單49：蜂群換成 A154 機櫃，圖本來就照 L 形畫，不用再收；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
+const ITEM_FIT = { sat: { s: 0.96, dx: 0, dy: -0.18 }, frost: { s: 1.2, dx: 0.06, dy: 0.12 }, swarm: { s: 0.92, dx: 0, dy: 0, clip: true } }; // 工單63 D1：蜂群 A154 圖是方的，會凸到 L 形空的那格：縮 0.92、只畫在 L 形的格子裡（clip） // 工單59 D2：冷凍砲 1 格太小、★ 蓋到頂：放大 1.2 倍、往右下挪一點 // 工單49：蜂群換成 A154 機櫃，圖本來就照 L 形畫，不用再收；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
 // 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
 // 工單27：鑽頭不再用 A99（直立鑽頭）；射出去的鑽頭從 A09 新圖切出來（A09-0N-top），格子上剩底座（A09-0N-base）
 // 工單35：蜂群每一階都拆成母機 A97m-0N＋單隻小蜂 A97s-0N；鑽頭每一階切成鑽頭 A09top-0N＋底座 A09base-0N（舊 A97m／A97s／A99 留著不刪）
@@ -112,6 +112,7 @@ const TAL_NEW_ICON_LIST = ['atk', 'rate', 'life', 'gold', 'shard', 'pick', 'shop
   for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
   for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
   for (const n of TAL_NEW_ICON_LIST) artLoad('ti_' + n, `ti_${n}.png`); // 工單27 天賦新圖示
+  artLoad('A172', 'A172.webp'); // 工單63 C4：暫存區外殼（墨綠電路板）
   for (let t = 1; t <= 5; t++) for (const n of [beeArt(t)]) artLoad(n, `${n}.png`); // 工單35 小蜂（每一階）；工單49：A09 底座／鑽頭、A97m 母機不再用，不載
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
@@ -218,7 +219,14 @@ function drawItemArt(ctx, item, x, y, u, outlineOn) {
       const pv = drillPt(item.tier).base, px = -dw / 2 + fit.dx * u + pv[0] * dw, py = -dh / 2 + fit.dy * u + pv[1] * dh;
       ctx.save(); ctx.globalAlpha *= dk; ctx.translate(px, py); ctx.scale(dk, dk); ctx.translate(-px, -py); one(tIm); ctx.restore();
     }
-  } else one(im);
+  } else {
+    if (fit.clip && def.shape) { // 工單63 D1：只畫在道具自己的格子裡（沒轉之前的形狀，跟著一起轉）
+      ctx.beginPath();
+      def.shape.forEach((row, cy) => [...row].forEach((ch, cx) => { if (ch === 'X') ctx.rect(cx * u - (w0 * u) / 2 - 0.5, cy * u - (h0 * u) / 2 - 0.5, u + 1, u + 1); }));
+      ctx.clip();
+    }
+    one(im);
+  }
   ctx.restore();
   return true;
 }
