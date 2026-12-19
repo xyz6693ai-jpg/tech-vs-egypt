@@ -1280,3 +1280,9 @@ body.layout-on #stage .topbar-cv { opacity: .5; }
 .seg.vol input[type="range"] { flex: 1; max-width: 200px; height: 34px; accent-color: #ffd34d; }
 .seg.vol .vol-v { min-width: 34px; text-align: right; font-size: 17px; color: #ffd34d; }
 .pv-need { color: #ffc98a; font-size: .8em; letter-spacing: -.03em; } /* 工單66 B1：還沒點「暴擊模組」的提醒（淡橘，不用紅） */
+/* 工單67：教學第二輪——主畫面／天賦盤上的那幾步要蓋在畫面上面；動作字青色；拖好了不畫手指 */
+.tut-mask.hi { z-index: 88; }
+.tut-hint.hi { z-index: 89; }
+.tut-hint .tut-say b.ac { color: #45e6ff; }
+.tut-hint.no-hand .tut-hand { display: none; }
+#btnTutAgain { padding: 0 14px; }

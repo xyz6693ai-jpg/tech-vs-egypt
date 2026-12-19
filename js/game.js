@@ -2908,6 +2908,7 @@ function lose() {
   $('loseScreen').classList.remove('hidden');
   hideTip();
   renderUI();
+  if (!META.tutDeath) setTimeout(() => { if (G.phase === 'lost' && !$('loseScreen').classList.contains('hidden')) tutDeathStart(); }, 700); // 工單67：第一次輸教點天賦
 }
 
 /* ---------------- 畫戰場 ---------------- */
@@ -5371,38 +5372,125 @@ function playCutscene(key, then) {
 }
 
 /* ---------------- 工單15：新手教學（只教「拖武器進背包」和「兩個一樣的疊起來合成」，手指提示一次約 10 秒） ---------------- */
-function tutOn() { return !META.tut && META.runs === 0; }
+function tutOn() { return !META.tut && (META.runs === 0 || !!META.tutReplay); } // 工單67：設定「重看教學」後下一局再教一次
 // 工單52 E1（董事長 12/17 定）：教學每一步完全鎖住——其他地方變暗、只亮要操作的東西、手指示範，沒做完這一步別的都點不了
 //   第 1 步：把商店的無人機拖到背包那台無人機上（疊起來＝合成）；第 2 步：按「開戰」
-let tutLock = null; // { step }
+// 工單67：同一套框架再教三件事（每件只教一次，記在 META）：
+//   relic  遺物貼編譯邊（tutRelic）：背包有帶編譯邊、還沒亮的武器時，商店放一件同色屬性遺物（沒有就換一格保底），手指從遺物拖到邊外那格
+//   death  第一次輸（tutDeath）：主畫面 → 天賦 → 點一格（晶片不夠送一次，tutGift）→ 點亮 → 返回 → 開始
+//   ctrlc  第一次王招掃描（tutCtrlC）：掃描框縮到底那一下停住，只亮 Ctrl+C
+//   讀舊存檔、狀態對不上：那一步直接跳過（記成教過了）
+let tutLock = null; // { kind, step, ... }
+const TUT_AC = t => `<b class="ac">${t}</b>`; // 動作青、數字黃（b）、屬性字屬性色
+const TUT_EL = el => `<b style="color:${ELEMS[el] ? ELEMS[el].color : '#ffd34d'}">${ELEMS[el] ? ELEMS[el].name : ''}</b>`;
 const TUT_SAY = ['', '把商店的<b>無人機</b><br>拖到背包裡的<b>無人機</b>上<br>兩個一樣的疊在一起＝<b>合成</b>', '合成好了！按<b>開戰</b>'];
+const TUT_TXT = {
+  relic: L => `把${TUT_EL(L.el)}<b>遺物</b>${TUT_AC('貼')}在同色的<b>邊</b>上<br>武器就會帶上${TUT_EL(L.el)}屬性`,
+  relicOk: () => `${TUT_AC('屬性上身！')}`,
+  home: () => `晶片可以點<b>天賦</b>，越點越強<br>先回${TUT_AC('主畫面')}`,
+  tal: () => `晶片可以點<b>天賦</b>，越點越強<br>按${TUT_AC('天賦')}`,
+  cell: L => `${TUT_AC('點這格')}（<b>${L.cost}</b> 晶片）`,
+  light: L => `按${TUT_AC('點亮')}（<b>${L.cost}</b> 晶片）`,
+  back: () => `變強了！按${TUT_AC('返回')}`,
+  start: () => `變強了！${TUT_AC('再打一次')}`,
+  ctrlc: () => `王要放招了！<br>現在按 ${TUT_AC('Ctrl+C')} 打斷`,
+};
+const TUT_HI = ['home', 'tal', 'cell', 'light', 'back', 'start']; // 這幾步在主畫面／天賦盤上：遮罩要蓋在那些畫面上面
+const TUT_POP = '#loginScreen:not(.hidden),#unlockScreen:not(.hidden),.overlay.ask:not(.hidden),#cutScreen:not(.hidden)'; // 中途跳出來的小視窗：先讓玩家關掉
 function tutStart() {
   if (!tutOn() || G.phase !== 'shop') return;
   if (!G.shop[0] || G.shop[0].id !== 'drone' || !G.items.some(i => i.id === 'drone' && i.tier === 1)) { tutDone(); return; } // 狀態對不上（讀檔等）：不教
-  tutLock = { step: 1 };
-  $('tutHint').classList.remove('hidden');
-  tutTick();
+  tutLock = { kind: 'first', step: 1 };
+  tutShow();
 }
+function tutShow() { $('tutHint').classList.remove('hidden'); tutTick(); }
 function tutStageRect(el) {
-  const st = stageEl.getBoundingClientRect(), k = st.width / stageEl.offsetWidth || 1, r = el.getBoundingClientRect();
-  return { x: (r.left - st.left) / k, y: (r.top - st.top) / k, w: r.width / k, h: r.height / k };
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  if (r.width < 1 || r.height < 1) return null;
+  return tutClientRect(r.left, r.top, r.width, r.height);
+}
+function tutClientRect(x, y, w, h) {
+  const st = stageEl.getBoundingClientRect(), k = st.width / stageEl.offsetWidth || 1;
+  return { x: (x - st.left) / k, y: (y - st.top) / k, w: w / k, h: h / k };
+}
+function tutPackRect(cx, cy, cw = 1, ch = 1) { // 背包格子（cx, cy）→ 舞台座標
+  const b = packCanvas.getBoundingClientRect(), sc = b.width / PACK_W, { gx, gy } = gridOrigin();
+  return tutClientRect(b.left + (gx + cx * CELL) * sc, b.top + (gy + cy * CELL) * sc, cw * CELL * sc, ch * CELL * sc);
 }
 function tutDroneRect() {
   const it = G.items.find(i => i.id === 'drone'); if (!it) return null;
-  const st = stageEl.getBoundingClientRect(), k = st.width / stageEl.offsetWidth || 1, b = packCanvas.getBoundingClientRect(), sc = b.width / PACK_W, { gx, gy } = gridOrigin();
-  return { x: (b.left + (gx + it.x * CELL) * sc - st.left) / k, y: (b.top + (gy + it.y * CELL) * sc - st.top) / k, w: it.w * CELL * sc / k, h: it.h * CELL * sc / k };
+  return tutPackRect(it.x, it.y, it.w, it.h);
 }
+function tutTalRect(id) { // 天賦盤上那一格（圓）→ 舞台座標的方框
+  const c = TALENT_BOARD.byId.get(id); if (!c) return null;
+  const sc = talScale(), r = talRect(), p = talPos(c), R = TV.S * TV.k * TAL_NODE * talNodeK(c) * 1.25;
+  return tutClientRect(r.left + (p.x - R) * sc, r.top + (p.y - R) * sc, 2 * R * sc, 2 * R * sc);
+}
+function tutPackPt(ev) { const b = packCanvas.getBoundingClientRect(), sc = b.width / PACK_W; return { x: (ev.clientX - b.left) / sc, y: (ev.clientY - b.top) / sc }; }
 function tutHoles() {
-  if (!tutLock) return [];
-  if (tutLock.step === 1) return [tutStageRect($('card0')), tutDroneRect()].filter(Boolean);
-  return [tutStageRect($('btnGo'))];
+  const L = tutLock;
+  if (!L) return [];
+  if (L.kind === 'first') return L.step === 1 ? [tutStageRect($('card0')), tutDroneRect()].filter(Boolean) : [tutStageRect($('btnGo'))].filter(Boolean);
+  if (L.kind === 'relic') {
+    const w = G.items.find(i => i.uid === L.w);
+    if (L.ok) return w ? [tutPackRect(w.x, w.y, w.w, w.h)] : [];
+    const rel = G.items.find(i => ITEMS[i.id].elemOf === L.el); // 已經買進背包（放錯位置）：從它拖
+    const from = rel ? tutPackRect(rel.x, rel.y, rel.w, rel.h) : tutStageRect($(`card${L.i}`));
+    return [from, tutPackRect(L.tx, L.ty)].filter(Boolean);
+  }
+  if (L.kind === 'ctrlc') return [tutStageRect($('hk_c'))].filter(Boolean);
+  const at = { home: () => tutStageRect($('btnToHome')), tal: () => tutStageRect($('btnUpg')), cell: () => tutTalRect(L.id), light: () => tutStageRect($('btnTalLight')), back: () => tutStageRect(document.querySelector('#talentScreen [data-back]')), start: () => tutStageRect($('btnStart')) }[L.step];
+  return at ? [at()].filter(Boolean) : [];
+}
+function tutText(L) {
+  if (L.kind === 'first') return TUT_SAY[L.step];
+  if (L.kind === 'relic') return L.ok ? TUT_TXT.relicOk() : TUT_TXT.relic(L);
+  if (L.kind === 'ctrlc') return TUT_TXT.ctrlc();
+  return TUT_TXT[L.step](L);
+}
+// 每一幀：換步驟、畫遮罩和手指；狀態對不上就跳過
+function tutStep() {
+  const L = tutLock;
+  if (L.kind === 'first') {
+    if (L.step === 1 && G.items.some(i => i.id === 'drone' && i.tier >= 2)) L.step = 2; // 合成好了 → 下一步
+    if (G.phase !== 'shop') return tutDone();
+  } else if (L.kind === 'relic') {
+    const w = G.items.find(i => i.uid === L.w);
+    if (G.phase !== 'shop' || !w || !w.edge) return tutEnd('tutRelic');
+    if (!L.ok && syncInfo().lit[w.uid]) { L.ok = performance.now(); if (typeof sfx === 'function') sfx('edge'); }
+    if (L.ok && performance.now() - L.ok > 1300) return tutEnd('tutRelic');
+    const has = G.shop[L.i] && ITEMS[G.shop[L.i].id].elemOf === L.el || [...G.items, ...(G.reserve || [])].some(i => i && ITEMS[i.id].elemOf === L.el);
+    if (!L.ok && !has) return tutEnd('tutRelic'); // 遺物不見了（賣掉等）：不教了
+  } else if (L.kind === 'ctrlc') {
+    if (!G.qte || G.qte.phase !== 'scan' || G.phase !== 'fight') return tutEnd('tutCtrlC');
+  } else if (L.kind === 'death') {
+    const vis = id => !$(id).classList.contains('hidden');
+    if (L.step === 'home' && vis('homeScreen')) L.step = 'tal';
+    if (L.step === 'tal') {
+      if (vis('talentScreen')) { L.step = 'cell'; tutTalFocus(L); }
+      else if (!vis('homeScreen')) return tutEnd('tutDeath');
+    }
+    if (L.step === 'cell' || L.step === 'light') {
+      if (!vis('talentScreen')) return tutEnd('tutDeath');
+      if (isLit(L.id)) L.step = 'back';
+      else L.step = TV.sel === L.id ? 'light' : 'cell';
+    }
+    if (L.step === 'back' && !vis('talentScreen')) L.step = vis('homeScreen') ? 'start' : 'done';
+    if (L.step === 'start' && !vis('homeScreen')) L.step = 'done';
+    if (L.step === 'done') return tutEnd('tutDeath');
+  }
+  return true;
 }
 function tutTick() {
   if (!tutLock) return;
-  if (tutLock.step === 1 && G.items.some(i => i.id === 'drone' && i.tier >= 2)) tutLock.step = 2; // 合成好了 → 下一步
-  if (G.phase !== 'shop' && tutLock) { tutDone(); return; }
+  if (tutStep() !== true) return;
+  const L = tutLock, hi = L.kind === 'death', pop = document.querySelector(TUT_POP);
   let cv = $('tutMask');
   if (!cv) { cv = document.createElement('canvas'); cv.id = 'tutMask'; cv.className = 'tut-mask'; stageEl.appendChild(cv); }
+  const h = $('tutHint');
+  cv.classList.toggle('hi', hi); h.classList.toggle('hi', hi);
+  cv.style.display = h.style.display = pop ? 'none' : ''; // 有小視窗（登入獎勵、解鎖卡、問答）：先讓玩家關掉，教學等一下再出來
   const W = STAGE_W, H = STAGE_H, dpr = Math.min(2, (window.devicePixelRatio || 1) * stageK);
   if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = `${W}px`; cv.style.height = `${H}px`; }
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
@@ -5411,35 +5499,137 @@ function tutTick() {
   c.globalCompositeOperation = 'destination-out';
   for (const r of holes) { roundRect(c, r.x - 4, r.y - 4, r.w + 8, r.h + 8, 10); c.fill(); }
   c.globalCompositeOperation = 'source-over';
-  c.strokeStyle = `rgba(255,211,77,${0.7 + 0.3 * Math.sin(t * 5)})`; c.lineWidth = 3;
+  c.strokeStyle = L.ok ? 'rgba(61,255,140,.95)' : `rgba(255,211,77,${0.7 + 0.3 * Math.sin(t * 5)})`; c.lineWidth = 3;
   for (const r of holes) { roundRect(c, r.x - 4, r.y - 4, r.w + 8, r.h + 8, 10); c.stroke(); }
-  // 手指示範：第 1 步從商店那格拖到背包的無人機；第 2 步點開戰
-  const h = $('tutHint'), [A, B] = holes.length > 1 ? holes : [holes[0], holes[0]];
+  // 手指示範：拖曳＝從第一個洞拖到第二個；只有一個洞＝點它
+  const [A, B] = holes.length > 1 ? holes : [holes[0], holes[0]];
+  const say = h.querySelector('.tut-say'), key = `${L.kind}|${L.step}|${L.ok ? 1 : 0}`;
+  if (say.dataset.step !== key) { say.dataset.step = key; say.innerHTML = tutText(L); }
+  h.classList.toggle('tap', holes.length < 2); h.classList.toggle('no-hand', !!L.ok || !A);
   if (A && B) {
     h.style.setProperty('--ax', `${A.x + A.w / 2}px`); h.style.setProperty('--ay', `${A.y + A.h / 2}px`);
     h.style.setProperty('--bx', `${B.x + B.w / 2}px`); h.style.setProperty('--by', `${B.y + B.h / 2}px`);
-    const say = h.querySelector('.tut-say'); if (say.dataset.step !== String(tutLock.step)) { say.dataset.step = String(tutLock.step); say.innerHTML = TUT_SAY[tutLock.step]; }
-    h.classList.toggle('tap', tutLock.step === 2);
   }
+  tutSayPlace(say, holes);
   requestAnimationFrame(tutTick);
+}
+// 說明字放哪：預設上面；會蓋到要點的地方就換到洞的下面（或上面）
+function tutSayPlace(say, holes) {
+  const sh = say.offsetHeight || 60, hit = y => holes.some(r => y < r.y + r.h + 46 && y + sh > r.y - 8);
+  let y = 54;
+  if (hit(y)) {
+    const lo = Math.max(...holes.map(r => r.y + r.h)) + 56, hiY = Math.min(...holes.map(r => r.y)) - sh - 18;
+    y = lo + sh < STAGE_H - 8 ? lo : Math.max(8, hiY);
+  }
+  if (say.dataset.y !== String(Math.round(y))) { say.dataset.y = String(Math.round(y)); say.style.top = `${y}px`; }
 }
 // 沒輪到的地方點不了（拖曳中的移動、放開不擋）
 function tutAllowed(ev) {
-  if (!tutLock) return true;
+  const L = tutLock;
+  if (!L) return true;
   const t = ev.target;
   if (!t || !t.closest) return false;
   if (t.closest('#testBtn') || t.closest('#cheatPanel') || t.closest('.rep-screen')) return true; // 測試用的回報、作弊面板不擋
-  return tutLock.step === 1 ? !!t.closest('#card0') : !!t.closest('#btnGo');
+  if (document.querySelector(TUT_POP) && t.closest(TUT_POP)) return true; // 中途跳出的小視窗可以關
+  if (L.kind === 'first') return L.step === 1 ? !!t.closest('#card0') : !!t.closest('#btnGo');
+  if (L.kind === 'relic') {
+    if (L.ok) return false;
+    if (t.closest(`#card${L.i}`)) return true;
+    if (t === packCanvas && ev.type === 'pointerdown') { const it = itemAtPt(tutPackPt(ev)); return !!(it && ITEMS[it.id].elemOf === L.el); } // 買錯位置：可以拖那件遺物
+    return false;
+  }
+  if (L.kind === 'ctrlc') { if (t.closest('#hk_c')) { G.hk = G.hk || { c: 0, z: 0, b: 0 }; G.hk.c = 0; return true; } return false; }
+  const sel = { home: '#btnToHome', tal: '#btnUpg', cell: '#talCanvas', light: '#btnTalLight,#talCanvas', back: '#talentScreen [data-back]', start: '#btnStart' }[L.step];
+  return !!(sel && t.closest(sel));
 }
 for (const type of ['pointerdown', 'click']) window.addEventListener(type, ev => { if (!tutAllowed(ev)) { ev.stopPropagation(); ev.preventDefault(); } }, true);
-function tutDone() {
-  const h = $('tutHint');
+function tutClear() {
   tutLock = null;
   const m = $('tutMask'); if (m) m.remove();
-  if (h.classList.contains('hidden') && META.tut) return;
-  h.classList.add('hidden');
+  const h = $('tutHint'); h.classList.add('hidden'); h.classList.remove('hi', 'tap', 'no-hand'); h.style.display = '';
+  const say = h.querySelector('.tut-say'); say.style.top = ''; say.dataset.y = ''; say.dataset.step = '';
+}
+function tutDone() { // 第一段（合成、開戰）教完
+  const was = tutLock && tutLock.kind === 'first';
+  if (tutLock && !was) return; // 別的教學在跑：不動
+  const h = $('tutHint');
+  if (!was && h.classList.contains('hidden') && META.tut) return;
+  tutClear();
   if (!META.tut) { META.tut = true; saveMeta(); }
 }
+function tutEnd(flag) { // 工單67 那三段教完（或跳過）
+  tutClear();
+  if (!META[flag]) META[flag] = 1;
+  if (flag === 'tutDeath') delete META.tutReplay;
+  saveMeta();
+}
+// ---- 遺物貼編譯邊：商店裡、背包有沒亮的編譯邊、邊外那格空著 ----
+function tutRelicCheck() {
+  if (tutLock || META.tutRelic || G.phase !== 'shop' || G.paused || (drag && drag.it) || G.edgePick || G.table && G.table.length) return;
+  if (SCREENS.some(k => !$(k).classList.contains('hidden')) || document.querySelector(TUT_POP)) return;
+  const lit = syncInfo().lit;
+  for (const w of G.items) {
+    if (ITEMS[w.id].kind !== 'atk' || !w.edge || lit[w.uid] || !ELEM_RELIC[w.edge.el]) continue;
+    const L = edgeLocal(w); if (!L) continue;
+    const tx = w.x + L.x + EDGE_DIRS[L.dir][0], ty = w.y + L.y + EDGE_DIRS[L.dir][1];
+    if (!isOpen(tx, ty) || itemAt(tx, ty)) continue;
+    const el = w.edge.el, rid = ELEM_RELIC[el];
+    let i = G.shop.findIndex((o, k) => o && k < G.slots && ITEMS[o.id].elemOf === el);
+    if (i < 0) { // 沒自然出現：換一格保底（1 階、買得起才換）
+      i = G.shop.findIndex((o, k) => k < G.slots && !(G.locks && G.locks[k]));
+      if (i < 0) return;
+      const o = { id: rid, tier: 1 };
+      if (G.gold < shopPrice(o)) return;
+      G.shop[i] = o; renderUI();
+    }
+    if (G.gold < shopPrice(G.shop[i])) return;
+    if (typeof hintClose === 'function') hintClose();
+    tutLock = { kind: 'relic', w: w.uid, el, i, tx, ty, ok: 0 };
+    tutShow(); return;
+  }
+}
+// ---- 第一次輸：結算畫面出來時呼叫 ----
+function tutDeathStart() {
+  if (tutLock || META.tutDeath) return;
+  const t = talState();
+  if (t.lit.length > 1 && !META.tutReplay) { META.tutDeath = 1; saveMeta(); return; } // 舊存檔已經點過天賦：不教
+  const cells = TALENT_BOARD.cells.filter(c => canReach(c.id)).sort((a, b) => a.cost - b.cost);
+  const c = cells[0];
+  if (!c || talFull()) { tutEnd('tutDeath'); return; }
+  if (META.shards < c.cost) {
+    if (META.tutGift) { tutEnd('tutDeath'); return; }
+    const give = c.cost - META.shards;
+    META.shards += give; META.tutGift = give; saveMeta(); // 晶片不夠點第一格：只送這一次
+    setTimeout(() => toast(`送你 <b>${give}</b> 晶片，去點第一個天賦！`, 2600), 300);
+  }
+  tutLock = { kind: 'death', step: 'home', id: c.id, cost: c.cost };
+  tutShow();
+}
+function tutTalFocus(L) { // 天賦盤打開時，把要點的那格移到畫面中間
+  const c = TALENT_BOARD.byId.get(L.id); if (!c) return;
+  TV.sel = null; TV.x = -c.px * TV.S * TV.k; TV.y = -c.py * TV.S * TV.k + 40; TV.ty = null;
+  if (typeof renderTalCard === 'function') renderTalCard();
+  if (typeof drawTalents === 'function') drawTalents();
+}
+// ---- 第一次王招掃描：bossqte.js 在框縮到底那一下呼叫 ----
+function tutCtrlCWant() { return !META.tutCtrlC && hotkeyOn('c') && (!tutLock || tutLock.kind === 'ctrlc'); }
+function tutCtrlCStart() {
+  if (tutLock) return;
+  if (G.hk) G.hk.c = 0;
+  tutLock = { kind: 'ctrlc' };
+  tutShow();
+}
+// ---- 設定「重看教學」／作弊面板「重置教學」：清掉記號，下一局重新教 ----
+function tutReset() {
+  for (const k of ['tut', 'tutRelic', 'tutDeath', 'tutCtrlC']) delete META[k];
+  if (META.hintSeen) for (const k of ['sell', 'aimerge']) delete META.hintSeen[k];
+  META.tutReplay = 1;
+  saveMeta();
+}
+// 機器人、測試用：全部當成教過了
+function tutSkipAll() { tutClear(); Object.assign(META, { tut: true, tutRelic: 1, tutDeath: 1, tutCtrlC: 1 }); META.hintSeen = Object.assign(META.hintSeen || {}, { sell: 1, aimerge: 1 }); }
+setInterval(() => { if (typeof G !== 'undefined' && G && typeof META !== 'undefined' && META) tutRelicCheck(); }, 400);
+$('btnTutAgain').addEventListener('click', () => { tutReset(); toast('好！下一局會從頭再教一次', 2200); });
 
 /* ---------------- 主畫面、永久升級、選起點、設定後台 ---------------- */
 const SCREENS = ['homeScreen', 'talentScreen', 'startScreen', 'setScreen'];

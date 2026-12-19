@@ -1089,6 +1089,7 @@ function bossQteTick(dt) {
   if (Q.tipT > 0) Q.tipT -= dt;
   for (const s of Q.sparks) s.e += dt; Q.sparks = Q.sparks.filter(s => s.e < 0.5);
   const g = qGeo();
+  if (Q.phase === 'scan' && Q.e >= R.scan && typeof tutCtrlCWant === 'function' && tutCtrlCWant()) { Q.e = R.scan; tutCtrlCStart(); return 0; } // 工單67：第一次王招掃描：框縮到底那一下停住，教按 Ctrl+C
   if (Q.phase === 'scan') { if (Q.e >= R.scan + R.grace) { G.qteStat = G.qteStat || { cast: 0, won: 0, lost: 0, cut: 0 }; G.qteStat.cast++; qteCast(); } return 1; }
   if (G.qte && QTE_KIT[Q.ch].tick && Q.phase !== 'alert') QTE_KIT[Q.ch].tick(Q.q, dt, g);
   if (Q.phase === 'alert') {

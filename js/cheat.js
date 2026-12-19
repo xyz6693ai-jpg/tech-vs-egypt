@@ -189,7 +189,7 @@ function cheatGo(ch, wi) {
 
 // 工單61 C1：保護正式存檔：第一次按任何會改存檔的鈕之前，整個正式存檔（天賦、晶片、這一局、最近的每局紀錄）先備份一份；
 // 面板最上面「回到正式存檔」一鍵還原。備份存在的期間打的局，紀錄標「測試」。跟測試面板一樣只在測試模式出現（上架版 on 改 false 也會整個關掉）
-const TEST_BAK = { on: true, key: 'phk-test-bak', acts: ['gold', 'gold+', 'shards', 'shards+', 'wave', 'ch', 'talAll', 'talNone', 'talOpen', 'talInf', 'talReset', 'build', 'go', 'boss', 'skip', 'drones', 'hell', 'hellOff', 'pack', 'res'] };
+const TEST_BAK = { on: true, key: 'phk-test-bak', acts: ['gold', 'gold+', 'shards', 'shards+', 'wave', 'ch', 'talAll', 'talNone', 'talOpen', 'talInf', 'talReset', 'build', 'go', 'boss', 'skip', 'drones', 'hell', 'hellOff', 'pack', 'res', 'tutReset', 'tutSkip'] };
 function testBakHas() { try { return TEST_BAK.on && !!localStorage.getItem(TEST_BAK.key); } catch (e) { return false; } }
 function testBakSave() {
   if (!TEST_BAK.on || testBakHas()) return false;
@@ -273,6 +273,7 @@ function cheatOpen() {
   <details class="ch-grp" open><summary>工單32：天賦、跳章、流派、跳過</summary>
     <div class="ch-act"><span>天賦全開</span><button type="button" data-a="talOpen" class="${CHEAT.cap === 'max' ? 'on' : ''}">上限 ${TALENT_RULES.litMax} 格＋晶片</button><button type="button" data-a="talInf" class="${CHEAT.cap === 'inf' ? 'on' : ''}">無上限</button><button type="button" data-a="talBack" ${cheatHasBak() ? '' : 'disabled'}>還原</button></div>
     <div class="ch-act"><span>洗點</span><button type="button" data-a="talReset">一鍵洗點（不花晶片）</button></div>
+    <div class="ch-act"><span>新手教學</span><button type="button" data-a="tutReset">重置教學</button><button type="button" data-a="tutSkip">全部跳過</button></div>
     <div class="ch-act"><span>跳章叫王</span>第<input type="number" id="chGoCh" value="${runOn ? Math.min(CHAPTER_N, Math.ceil(G.wave / CHAPTER_WAVES)) : 1}" min="1" max="${CHAPTER_N}" style="width:52px">章 第<input type="number" id="chGoW" value="1" min="1" max="${CHAPTER_WAVES}" style="width:44px">波<button type="button" data-a="go">開打</button><button type="button" data-a="boss">叫這章的王</button></div>
     <div class="ch-act"><span>這一波</span><button type="button" data-a="skip" ${runOn && G.phase === 'fight' ? '' : 'disabled'}>直接打完（跳過）</button><button type="button" data-a="drones" ${runOn ? '' : 'disabled'}>放滿無人機</button></div>
     <div class="ch-act" style="border-top:0"><span style="width:100%">推薦流派（按一下天賦盤換成這組，有「還原」）</span></div>
@@ -329,6 +330,8 @@ function cheatOpen() {
     }
     if (a === 'talOpen' || a === 'talInf') { cheatTalOpen(a === 'talInf'); say(a === 'talInf' ? '天賦無上限，晶片給夠了，自己配點' : `天賦上限 ${TALENT_RULES.litMax} 格、全開，晶片給夠了，自己配點`); cheatOpen(); return; }
     if (a === 'talBack') { say(cheatRestore() ? '天賦和晶片還原了' : '沒有可以還原的'); cheatOpen(); return; }
+    if (a === 'tutReset') { tutReset(); say('教學記號清掉了：下一局從頭教（第一次輸、遺物貼邊、第一隻王 Ctrl+C 也會再教）'); return; } // 工單67
+    if (a === 'tutSkip') { tutSkipAll(); saveMeta(); say('教學全部當成教過了'); return; }
     if (a === 'talReset') { const back = resetTalents(); cheatTalLive(); say(`洗點了，退回 ${back} 晶片`); }
     if (a === 'build') { const b = CHEAT_BUILDS.find(x => x.id === ev.target.dataset.v); if (cheatBuild(b.id)) say(`天賦換成「${b.name}」${b.cells.length} 格（可以按還原）`); cheatOpen(); return; }
     if (a === 'go') { const w = Math.round(val('chGoW')); ov.remove(); document.body.classList.remove('cheat-open'); cheatGo(Math.round(val('chGoCh')), w); return; }
