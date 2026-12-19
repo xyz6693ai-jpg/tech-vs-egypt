@@ -1326,3 +1326,7 @@ body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-s
 /* 工單70 #9：「總加成」一行（點了展開細項） */
 .tt-tot { display: block; width: 100%; text-align: left; background: rgba(255,214,107,.08); border: 1px solid rgba(255,214,107,.35); border-radius: 6px; padding: 2px 6px; color: inherit; font: inherit; cursor: pointer; box-shadow: none; }
 .tt-tot i { font-style: normal; color: #ffd66b; float: right; }
+
+/* 工單70 #16：補丁卡字多時卡片往下長（三張一樣高），每秒傷害那行不會超出框 */
+.pick-card { height: auto; min-height: 232px; }
+.pick-pw { overflow-wrap: anywhere; max-width: 100%; }

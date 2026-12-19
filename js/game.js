@@ -1126,6 +1126,7 @@ function ensureFx() {
 }
 // 傷害數字：同一隻怪 0.3 秒內同顏色的數字合在一起（畫面不會被數字蓋滿）
 function fxDamageText(m, dmg, crit, color, hk = null) {
+  if (SETTINGS.dmgNum === false) return; // 工單70 #18：設定「傷害數字」關掉就不跳（預設開）
   const b = monsterBox(m);
   if (crit) {
     // 暴擊數字同時最多 3 個；找一個不會跟別的暴擊數字（連同爆炸星）重疊的位置，找不到就不顯示
@@ -1260,7 +1261,7 @@ function stepLeech(dt) {
       G.leechShow = 0;
       if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + 16, y: PLAYER_Y - 52, txt: `+${v}`, color: FXLIB.heal.P.col, size: 16, t: 0.9 });
       if (!G.healFx) G.healFx = [];
-      if (!SETTINGS.saver || G.healFx.length < 3) FXLIB.heal.burst(G.healFx, PLAYER_X + 4, PLAYER_Y - 30);
+      if (!fxLite() || G.healFx.length < 3) FXLIB.heal.burst(G.healFx, PLAYER_X + 4, PLAYER_Y - 30);
     }
   }
   if (G.healFx && G.healFx.length) { for (const f of G.healFx) f.t += dt; G.healFx = G.healFx.filter(f => f.t < f.life); }
@@ -1803,7 +1804,7 @@ function kill(m, src) {
 
 // 工單44：打一群（數字在 balance.js 的 WEAPON_AREA）。t＝先被打到的那隻（已經打過了），o＝{ dmg, crit, src, st }
 function areaHit(kind, t, o) {
-  const A = WEAPON_AREA[kind], lite = !!SETTINGS.saver, K = laneK();
+  const A = WEAPON_AREA[kind], lite = fxLite(), K = laneK();
   if (!A) return;
   const fx = G.beams.length < (lite ? 50 : 120);
   if (kind === 'frost') { // 扇形冰錐：從被打那隻稍微往回一點當尖端，往右開
@@ -2040,7 +2041,7 @@ function updateDogs(dt) {
 }
 // 戰場上機械狗現在畫在哪（沒跑出去就是 null，照原本的位置畫）
 function dogDrawSpot(p) {
-  const dg = G.dogs && G.dogs.get(p.it.uid);
+  const dg = G.phase === 'fight' && G.dogs && G.dogs.get(p.it.uid); // 工單70 #13：不在打就畫在家
   if (!dg) return null;
   if (Math.hypot(dg.x - p.x, dg.fy - p.y) < 1 && !dg.biteT) return null;
   return Object.assign({}, p, { x: dg.x, y: dg.fy, run: dg.run > 0 && Math.hypot(dg.x - p.x, dg.fy - p.y) > 2 && !dg.biteT, flip: dg.dir < 0, bite: dg.biteT });
@@ -2048,7 +2049,7 @@ function dogDrawSpot(p) {
 // 工單34：機械狗跑的時候腳下揚起一點沙（省電畫質：少一點）
 function dogDust(dg, sp, dt) {
   const S = FXLIB.summon; if (!S) return;
-  const D = S.P.dog, L = S.P.lite, lite = !!SETTINGS.saver;
+  const D = S.P.dog, L = S.P.lite, lite = fxLite();
   dg.dustT = (dg.dustT || 0) + dt;
   if (dg.dustT < (lite ? L.dustEvery : D.dustEvery)) return;
   dg.dustT = 0;
@@ -2082,14 +2083,14 @@ function updateSpiders(dt) {
       if (sd.y > yB) { sd.y = yB; sd.dir = -1; }
     } else { const dy = p0.y - sd.y; sd.y = Math.abs(dy) <= step ? p0.y : sd.y + Math.sign(dy) * step; }
     sd.walk = go || Math.abs(dx) > 0.5;
-    if (sd.walk && (sd.dustT += dt) >= S.dustEvery && G.particles.length < (SETTINGS.saver ? 90 : 300)) {
+    if (sd.walk && (sd.dustT += dt) >= S.dustEvery && G.particles.length < (fxLite() ? 90 : 300)) {
       sd.dustT = 0;
       for (let i = 0; i < S.dustN; i++) G.particles.push({ x: sd.x - p0.size * rand(-0.4, 0.4), y: sd.y - rand(0, 3), vx: rand(-20, 20), vy: rand(-22, -6), life: rand(0.25, 0.45), color: S.dustCol, floor: sd.y + 2, dust: rand(S.dustSize[0], S.dustSize[1]) });
     }
   }
 }
 function spiderDrawSpot(p0) {
-  const sd = G.spiders && G.spiders.get(p0.it.uid);
+  const sd = G.phase === 'fight' && G.spiders && G.spiders.get(p0.it.uid); // 工單70 #13
   if (!sd) return null;
   return Object.assign({}, p0, { x: sd.x, y: sd.y != null ? sd.y : p0.y, walk: sd.walk });
 }
@@ -2150,7 +2151,7 @@ function wingSpot(w) {
   return Object.assign({}, p, { x: p.x - p.size * 0.75, y: p.y + p.size * 0.15 + Math.sin(G.time * 3.1 + w.uid) * 3, size: p.size * 0.55, wing: true });
 }
 function droneSpot(p) {
-  const st = G.droneFx && G.droneFx.get(p.it.uid);
+  const st = G.phase === 'fight' && G.droneFx && G.droneFx.get(p.it.uid); // 工單70 #13
   return st ? Object.assign({}, p, { x: st.x, y: st.y, tilt: st.tilt }) : null;
 }
 /* ---------------- 工單25（pick6 選定 B）：衛星沿著天空慢慢左右巡航（商店時停在左上角，不蓋預告框） ---------------- */
@@ -2468,7 +2469,7 @@ function update(dt) {
       const tg = s.target, wasAlive = tg.hp > 0;
       if (wasAlive) hit(tg, s.dmg, s.crit, s.src, s.st);
       if (wasAlive && s.src && ITEMS[s.src.id].splash) areaHit(ITEMS[s.src.id].splash, tg, s); // 工單44：打一群（扇形、濺射、毒圈）
-      if (s.src && s.src.id === 'drone' && !SETTINGS.saver && G.particles.length < 220) FXLIB.drone.spark(G.particles, s.x, s.y); // 工單25
+      if (s.src && s.src.id === 'drone' && !fxLite() && G.particles.length < 220) FXLIB.drone.spark(G.particles, s.x, s.y); // 工單25
     } else { s.x += (dx / d) * step; s.y += (dy / d) * step + (s.kind === 'mini' ? Math.sin(G.time * 14 + s.wob) * 40 * dt : 0); }
   }
   G.shots = G.shots.filter(s => !s.done);
@@ -2505,7 +2506,7 @@ function update(dt) {
     if (p.y > p.floor) { p.y = p.floor; p.vy = 0; p.vx *= 0.8; }
   }
   G.particles = G.particles.filter(p => p.life > 0);
-  if (SETTINGS.saver && FXLIB.summon && G.particles.length > FXLIB.summon.P.lite.maxParticles) G.particles.splice(0, G.particles.length - FXLIB.summon.P.lite.maxParticles); // 工單34 省電畫質：粒子減量
+  if (fxLite() && FXLIB.summon && G.particles.length > FXLIB.summon.P.lite.maxParticles) G.particles.splice(0, G.particles.length - FXLIB.summon.P.lite.maxParticles); // 工單34 省電畫質：粒子減量
   tickDrops(dt);
   for (const t of G.texts) { t.t -= dt; t.y -= (t.crit ? 18 : 34) * dt; if (t.pop > 0) t.pop -= dt; if (t.shake > 0) t.shake -= dt; }
   G.texts = G.texts.filter(t => t.t > 0);
@@ -2615,6 +2616,7 @@ function winWave() {
   G.drills = []; G.sweeps = []; G.wormPops = []; G.spiders = new Map(); for (const it of G.items) { it._sinkK = 0; it._wormEnd = null; } // 工單49
   G.toxic = []; G.fires = [];
   if (G.dogs) for (const dg of G.dogs.values()) { dg.bites.length = 0; dg.target = null; } // 狗跑回家
+  G.dogs = new Map(); G.droneFx = new Map(); // 工單70 #13：進商店時狗、無人機都回自己的位置（以前無人機停在右下角、狗停在半路）
   G.berserk = false;
   G.shrinkHold = 0.9; // 戰場等一下再縮回去（讓最後的沙和數字跑完）
   rollShop();
@@ -2713,6 +2715,8 @@ function choosePick(i) {
 function pickInfo(o) {
   const R = REWARDS[o.k];
   const pw = Math.round(totalPower());
+  const pwN = (a, b) => { const fa = fmtNum(a), fb = fmtNum(b); return fa === fb ? [`${a}`, `${b}`] : [fa, fb]; }; // 工單70 #16：大數字縮寫（14635 → 14.6K），縮寫後看不出差別才寫原數字
+  const up = (a, b) => { const [x, y] = pwN(a, b); return `${x} → <b class="up">${y}</b>`; };
   if (o.k === 'elem') {
     const E = ELEM_PICKS[o.el];
     const n = G.elemPicks[o.el] || 0;
@@ -2720,9 +2724,8 @@ function pickInfo(o) {
     const after = Math.round(totalPower());
     if (n) G.elemPicks[o.el] = n; else delete G.elemPicks[o.el];
     const has = buildElems().has(o.el);
-    return { name: E.name, say: E.say, now: n ? `已拿 ${n} 次，再疊` : has ? `${ELEMS[o.el].name}屬性變強` : `還沒有${ELEMS[o.el].name}屬性`, pw: after !== pw ? `${pw} → <b class="up">${after}</b>` : `${pw}`, kind: `elem el-${o.el}`, el: o.el };
+    return { name: E.name, say: E.say, now: n ? `已拿 ${n} 次，再疊` : has ? `${ELEMS[o.el].name}屬性變強` : `還沒有${ELEMS[o.el].name}屬性`, pw: after !== pw ? up(pw, after) : fmtNum(pw), kind: `elem el-${o.el}`, el: o.el };
   }
-  const up = (a, b) => `${a} → <b class="up">${b}</b>`;
   if (o.k === 'relic') {
     const d = ITEMS[o.id];
     // 先假裝放進背包（跟拿到時一樣找空位），算出選了之後的總戰力
@@ -2732,7 +2735,8 @@ function pickInfo(o) {
       const tmp = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot);
       after = Math.round(totalPower([...G.items, tmp]));
     }
-    return { name: `${d.short}　${tierTxt(o.tier)}`, say: relicMain(o.id, o.tier), now: spot ? '放進背包空位' : '背包滿了：換成算力', pw: up(pw, after), kind: 'buf' };
+    return { name: `${d.short}${tierTxt(o.tier)}`, // 工單70 #16：拿掉中間的全形空格
+      say: relicMain(o.id, o.tier), now: spot ? '放進背包空位' : '背包滿了：換成算力', pw: up(pw, after), kind: 'buf' };
   }
   const v = rewardAmt(o);
   let now = '';
@@ -2748,7 +2752,7 @@ function pickInfo(o) {
     after = Math.round(totalPower(G.items, b));
   }
   const say = R.say;
-  return { name: R.name, say, now, pw: after !== pw ? up(pw, after) : `${pw}`, kind: 'bonus' };
+  return { name: R.name, say, now, pw: after !== pw ? up(pw, after) : fmtNum(pw), kind: 'bonus' };
 }
 function sgnPct(v) { return `+${Math.round(v * 100)}%`; }
 
@@ -3009,17 +3013,21 @@ function drawDpsHud(c, yMid) {
   c.font = `900 ${H.font - 1}px ${FONT_TITLE}`; const lw = c.measureText('每秒傷害').width;
   c.font = `900 ${H.font + 2}px ${FONT_NUM}`; const nw = c.measureText(txt).width;
   // 工單65：A～B 太寬會壓到「下一波」框：改兩行（上「每秒傷害」、下數字）
-  const two = lw + nw + 22 > nextWaveX0 - H.x - 6;
-  if (two) yMid -= 7; // 工單68 #5：兩行時框往上長（下緣跟一行時一樣），不壓到主角血量「20/20」
-  const w = two ? Math.max(lw, nw) + 22 : lw + nw + 22, h = two ? 34 : 20, x = H.x, y = yMid - h / 2;
+  // 工單70 #12a：一律兩行：上「每秒傷害　點我看輸出」、下數字；點框打開輸出統計（上一波），點右邊箭頭開關左側即時排行
+  const two = true;
+  c.font = `800 ${H.font - 2}px ${FONT_TITLE}`; const cw = c.measureText('點我看輸出').width;
+  yMid -= 13; // 工單68 #5：框往上長（下緣跟一行時一樣），不壓到主角血量「20/20」
+  const w = Math.max(lw, cw, nw) + 30, h = 46, x = H.x, y = yMid - h / 2;
   c.fillStyle = 'rgba(8,14,22,.82)'; c.strokeStyle = 'rgba(255,214,107,.75)'; c.lineWidth = 1.2;
   c.beginPath(); c.roundRect(x, y, w, h, 6); c.fill(); c.stroke();
   c.font = `900 ${H.font - 1}px ${FONT_TITLE}`; c.fillStyle = '#e8eef5'; c.fillText('每秒傷害', x + 6, two ? y + 9.5 : yMid + 0.5);
-  c.font = `900 ${H.font + 2}px ${FONT_NUM}`; c.fillStyle = '#ffd66b'; c.fillText(txt, two ? x + 6 : x + 10 + lw, two ? y + 24.5 : yMid + 0.5);
-  c.fillStyle = 'rgba(255,214,107,.9)'; c.beginPath(); const ax = x + w - 7; // 小三角：點了會展開
-  if (dpsHud.open) { c.moveTo(ax - 3.5, yMid + 2); c.lineTo(ax + 3.5, yMid + 2); c.lineTo(ax, yMid - 2.5); } else { c.moveTo(ax - 3.5, yMid - 2); c.lineTo(ax + 3.5, yMid - 2); c.lineTo(ax, yMid + 2.5); }
+  c.font = `900 ${H.font + 2}px ${FONT_NUM}`; c.fillStyle = '#ffd66b'; c.fillText(txt, x + 6, y + 24.5);
+  c.font = `800 ${H.font - 2}px ${FONT_TITLE}`; c.fillStyle = 'rgba(200,214,230,.8)'; c.fillText('點我看輸出', x + 6, y + 38.5);
+  c.strokeStyle = 'rgba(255,214,107,.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + w - 18, y + 4); c.lineTo(x + w - 18, y + h - 4); c.stroke();
+  c.fillStyle = 'rgba(255,214,107,.95)'; c.beginPath(); const ax = x + w - 9, ay = y + h / 2; // 下拉箭頭：開關即時排行
+  if (SETTINGS.dpsRank) { c.moveTo(ax - 4, ay + 2); c.lineTo(ax + 4, ay + 2); c.lineTo(ax, ay - 3); } else { c.moveTo(ax - 4, ay - 2); c.lineTo(ax + 4, ay - 2); c.lineTo(ax, ay + 3); }
   c.fill();
-  dpsHud.hit = { x0: x - 4, y0: y - 6, x1: x + w + 4, y1: y + h + 6 };
+  dpsHud.hit = { x0: x - 4, y0: y - 6, x1: x + w + 4, y1: y + h + 6, ax: x + w - 20 };
   if (typeof hintNow !== 'undefined' && hintNow && hintNow.canvas) { // 工單61 B1：第一次出現：外框輕輕閃
     const k = (performance.now() - hintNow.t0) / 1000, a = Math.max(0, Math.sin(k * Math.PI * 2 / 0.9)) * Math.max(0, 1 - k / HINTS.show);
     c.save(); c.globalAlpha = a; c.strokeStyle = '#fff3b0'; c.lineWidth = 2.5; c.shadowColor = '#ffd66b'; c.shadowBlur = 12;
@@ -3036,7 +3044,7 @@ function drawDpsHud(c, yMid) {
     c.fillStyle = up ? '#5dff8a' : '#ff5a5a'; c.fillText(s, px, py);
   }
   c.globalAlpha = 1;
-  if (dpsHud.open && dpsHud.parts) { // 展開：各屬性每秒傷害
+  if (false && dpsHud.open && dpsHud.parts) { // 工單70 #12：舊的「展開各屬性」改成輸出統計＋即時排行
     const rows = [['none', '無屬性', '#d8e2ec'], ...ELEM_KEYS.map(k => [k, ELEMS[k].name, ELEMS[k].color])];
     const pw = Math.max(w, 128), ph = rows.length * H.rowH + 10, py0 = y + h + 4;
     c.fillStyle = 'rgba(8,14,22,.9)'; c.strokeStyle = 'rgba(255,214,107,.6)'; c.lineWidth = 1;
@@ -3051,6 +3059,27 @@ function drawDpsHud(c, yMid) {
     c.globalAlpha = 1;
     dpsHud.hit.y1 = py0 + ph;
   }
+  c.restore();
+}
+// 工單70 #12b：左側即時排行（前 5 把武器＋佔比條）；打仗時看這一波、買東西時看上一波；開關記在設定（下一場照樣開著）
+function drawDpsRank(c) {
+  if (!SETTINGS.dpsRank || typeof dmgRows !== 'function') return;
+  const fight = G.phase === 'fight', D = fight ? G.dmgWave : G.dmgLast, rows = dmgRows(D).slice(0, 5), tot = dmgRows(D).reduce((a, r) => a + r.v, 0);
+  const shop = G.phase === 'shop' && fieldK < 0.05; // 選補丁時不畫（會被補丁卡蓋到）
+  if (!fight && !shop) return;
+  const W = 132, rh = 15, x = shop ? Math.max(PLAYER_X + 44, nextWaveX0) : 4, y = shop ? 40 + 56 + 6 : FXLIB.hero.P.barY + FXLIB.hero.P.barH + 10; // 打仗時左上、主角血條下面（主角、怪都在下面）；買東西時在主角右邊
+  const n = Math.max(1, rows.length), h = 18 + n * rh + 4;
+  c.save(); c.globalAlpha = 0.92;
+  c.fillStyle = 'rgba(8,14,22,.78)'; c.strokeStyle = 'rgba(255,214,107,.5)'; c.lineWidth = 1; c.beginPath(); c.roundRect(x, y, W, h, 6); c.fill(); c.stroke();
+  c.textBaseline = 'middle'; c.textAlign = 'left'; c.font = `900 11px ${FONT_TITLE}`; c.fillStyle = '#ffd66b'; c.fillText(fight ? '這一波輸出' : '上一波輸出', x + 6, y + 10);
+  if (!tot) { c.fillStyle = 'rgba(220,230,240,.7)'; c.font = `800 11px ${FONT_TITLE}`; c.fillText('打一波就有', x + 6, y + 18 + rh / 2); }
+  else rows.forEach((r, i) => {
+    const ry = y + 18 + i * rh, f = r.v / tot, col = r.el ? ELEMS[r.el].color : '#c8d0dc';
+    c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(x + 6, ry + 2, W - 12, rh - 4);
+    c.fillStyle = col; c.globalAlpha = 0.55; c.fillRect(x + 6, ry + 2, (W - 12) * f, rh - 4); c.globalAlpha = 0.92;
+    c.font = `800 11px ${FONT_TITLE}`; c.fillStyle = '#fff'; c.fillText(`${i + 1} ${r.name}`, x + 9, ry + rh / 2);
+    c.textAlign = 'right'; c.font = `900 11px ${FONT_NUM}`; c.fillText(`${Math.round(f * 100)}%`, x + W - 8, ry + rh / 2); c.textAlign = 'left';
+  });
   c.restore();
 }
 function drawField() {
@@ -3082,7 +3111,7 @@ function drawField() {
   sand.addColorStop(0, '#7a5530'); sand.addColorStop(1, '#4a321c');
   c.fillStyle = sand; c.fillRect(0, GROUND_Y, FIELD_W, FIELD_H - GROUND_Y);
   }
-  if (bg && FXLIB.torch && FXLIB.torch.draw && !SETTINGS.saver) { // 工單34 省電畫質：背景火把不動（背景圖本來就畫了火） // 工單27：火把換成美術單04 會動的火焰，疊在背景畫的火上（舊的「科技火把」拿掉）
+  if (bg && FXLIB.torch && FXLIB.torch.draw && !fxLite()) { // 工單34 省電畫質：背景火把不動（背景圖本來就畫了火） // 工單27：火把換成美術單04 會動的火焰，疊在背景畫的火上（舊的「科技火把」拿掉）
     const iw = bg.naturalWidth, ih = bg.naturalHeight, W = FIELD_W * BG_ZOOM, Hd = W * ih / iw, x0 = (FIELD_W - W) / 2;
     FXLIB.torch.draw(c, G.time, bgForWave(G.wave), (rx, ry) => [x0 + rx * W, GROUND_Y - Hd * 0.645 + ry * Hd], Hd);
   }
@@ -3096,11 +3125,12 @@ function drawField() {
   FXLIB.hero.drawWall(c, FXLIB.hero.P.fwX, GROUND_Y + 2, FIELD_H - 4, G.time);
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
-  for (const f of G.fires || []) FXLIB.mortar.drawFireRow(c, f.x, f.y, f.r, laneK(), f.t / f.max, G.time, !!SETTINGS.saver); // 工單44 迫擊砲地上火；工單69 六.1：改成一排小火（拿掉焦黑底、外圈、三角火舌）
+  for (const f of G.fires || []) FXLIB.mortar.drawFireRow(c, f.x, f.y, f.r, laneK(), f.t / f.max, G.time, fxLite()); // 工單44 迫擊砲地上火；工單69 六.1：改成一排小火（拿掉焦黑底、外圈、三角火舌）
   const drawHero = () => { // 工單27：主角（畫在最上層，怪蓋不到）
     drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
     if (G.phase !== 'fight' && (artImg(baseArtName()) || artImg('base'))) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time); // 買東西時頭上小血條照舊；打仗時改看上方血條
     if (G.phase === 'shop' && fieldK < 0.05) drawDpsHud(c, PLAYER_Y + 24 - heroH() - 10 - 26); // 工單61 A1：買東西時主角頭上每秒傷害總數（打仗時收起）
+    drawDpsRank(c); // 工單70 #12b
     // 緊急護盾（這一波已經扣到上限）
     if (G.phase === 'fight' && !G.berserk && G.wave > FORMULA.noShieldWaves && G.waveStartLife - G.life >= Math.ceil(G.maxLife * SHIELD_SHARE)) {
       c.save();
@@ -3119,9 +3149,9 @@ function drawField() {
   for (const [uid] of spots) if (!G.wfx.has(uid)) G.wfx.set(uid, { born: G.wfxReady ? G.time : -9, kick: 0 });
   G.wfxReady = true;
   const ents = [];
-  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length * (SETTINGS.saver ? 2 : 1)); // 工單34 省電畫質：纏著的特效減半 // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
+  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length * (fxLite() ? 2 : 1)); // 工單34 省電畫質：纏著的特效減半 // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
   // 工單34：召喚物先算好位置（開戰時從背包格子飛出去），訊號線畫在最底下
-  const SUM = FXLIB.summon, lite = !!SETTINGS.saver, sumPos = new Map();
+  const SUM = FXLIB.summon, lite = fxLite(), sumPos = new Map();
   G.linkPts = [];
   if (SUM) {
     const fr = fieldCanvas.getBoundingClientRect(), pr = packCanvas.getBoundingClientRect(), live = G.phase === 'fight' && fieldK > 0.5, age = G.time - (G.launchT0 == null ? -99 : G.launchT0);
@@ -3229,7 +3259,7 @@ function drawField() {
       const k = 1 - a; c.globalAlpha = 1;
       FXLIB.mortar.drawBoom(c, b.x1, b.y1, b.r, k); // 工單69：拿掉地上橢圓圈，只剩閃光
     } else if (b.kind === 'mfire') { // 工單69 六.1：落地後地上一排小火
-      c.globalAlpha = 1; FXLIB.mortar.drawFireRow(c, b.x1, b.y1, b.r, b.ry, b.t / b.max, G.time, !!SETTINGS.saver);
+      c.globalAlpha = 1; FXLIB.mortar.drawFireRow(c, b.x1, b.y1, b.r, b.ry, b.t / b.max, G.time, fxLite());
     } else if (b.kind === 'boom') {
       const rr = b.r * (1.2 - a * 0.5);
       c.fillStyle = `rgba(255,170,60,${0.45 * a})`;
@@ -3426,7 +3456,11 @@ function drawNextWave(c) {
   c.save();
   c.font = '900 12px -apple-system, sans-serif'; const tw = c.measureText(title).width;
   c.font = '800 10px -apple-system, sans-serif'; const hw = c.measureText('點看詳細 ⓘ').width;
-  const w = Math.min(FIELD_W - 8, Math.max(tw + hw + 22, 3 * colW + 12 + 26)), x0 = Math.max(4, Math.min(112, FIELD_W - w - 90)); // 右邊讓開加速鈕
+  // 工單70 #15：「+N」接在最後一個「×數量」後面（以前固定位置，數量兩位數時跟「+3」疊在一起）；放不下就把框加寬
+  c.font = '900 12px -apple-system, sans-serif';
+  const lastEnd = types.length ? 6 + (types.length - 1) * colW + colW / 2 + 3 + c.measureText(`×${cnt[types[types.length - 1]]}`).width : 6;
+  const moreX = lastEnd + 5, moreW = more > 0 ? c.measureText(`+${more}`).width : 0;
+  const w = Math.min(FIELD_W - 8, Math.max(tw + hw + 22, 3 * colW + 12 + 26, more > 0 ? moreX + moreW + 8 : 0)), x0 = Math.max(4, Math.min(112, FIELD_W - w - 90)); // 右邊讓開加速鈕
   nextWaveX0 = x0; // 工單65：主角頭上秒傷框不要壓到這格
   roundRect(c, x0, y0, w, h, 9);
   c.fillStyle = 'rgba(10,8,16,.72)'; c.fill();
@@ -3448,7 +3482,7 @@ function drawNextWave(c) {
     c.lineWidth = 3; c.strokeStyle = '#000';
     c.strokeText(`×${cnt[k]}`, cx + 3, y0 + 44); c.fillStyle = '#fff'; c.fillText(`×${cnt[k]}`, cx + 3, y0 + 44);
   });
-  if (more > 0) { c.font = '900 12px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(`+${more}`, x0 + 6 + types.length * colW, y0 + 40); }
+  if (more > 0) { c.font = '900 12px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.8)'; c.textAlign = 'left'; c.fillText(`+${more}`, x0 + moreX, y0 + 44); }
   c.restore();
 }
 // 點預告框：這一波每種怪的掉落、怕什麼、抗什麼（工單23）
@@ -3769,7 +3803,7 @@ function drawPackLinks(c) {
   if (!S || !G.linkPts || !G.linkPts.length || G.phase !== 'fight') return;
   const fr = fieldCanvas.getBoundingClientRect(), pr = packCanvas.getBoundingClientRect();
   if (!fr.width || !pr.width) return;
-  const kf = fr.width / FIELD_W, kp = PACK_W / pr.width, lite = !!SETTINGS.saver;
+  const kf = fr.width / FIELD_W, kp = PACK_W / pr.width, lite = fxLite();
   for (const L of G.linkPts) {
     const tx = (fr.left + L.x * kf - pr.left) * kp, ty = (fr.top + L.y * kf - pr.top) * kp;
     S.drawLink(c, L.cp.lx, L.cp.ly, tx, ty, L.col, G.time, lite);
@@ -4425,6 +4459,11 @@ function fmtNum(v) {
   if (a < 1e6) return `${(v / 1000).toFixed(a < 1e5 ? 1 : 0).replace(/\.0$/, '')}K`;
   return `${(v / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
 }
+// 工單70 #17：聖甲蟲「殺一隻多 0.11 算力」不寫兩位小數：不到 1 就寫「殺 10 隻多 1.1 算力」，1 以上四捨五入到 1 位小數
+function killGoldTxt(g, bold) {
+  const per10 = g < 1, n = Math.round((per10 ? g * 10 : g) * 10) / 10, B = t => bold ? `<b>${t}</b>` : t;
+  return per10 ? `殺 10 隻多 ${MONEY(`${B(n)} 算力`)}` : `殺一隻多 ${MONEY(`${B(n)} 算力`)}`;
+}
 // 一秒幾下（白話，不用算）
 function perSec(every) { const r = 1 / every; return r >= 10 ? `${Math.round(r)}` : `${(Math.round(r * 10) / 10)}`; }
 const UP = t => `<span class="up">${t}</span>`, DOWN = t => `<span class="down">${t}</span>`;
@@ -4514,7 +4553,7 @@ function relicMain(id, tier) {
     case 'rate': return `旁邊武器攻速 ${UP(`<b>+${pct(v)}</b>`)}`;
     case 'crit': return `旁邊武器${kw('crit')}率 ${UP(`<b>+${pct(v)}</b>`)}，暴擊打 ${UP(`×${d.critMult[tier - 1]}`)}${critOn() ? '' : '<br><span class="dim">要先點天賦「暴擊模組」才有用</span>'}`;
     case 'heal': return `旁邊武器打出的傷害 ${UP(`<b>${pct1(v)}</b>`)} 變成回血（每秒最多回最大血量 ${pct1(ANKH_LEECH.capPerSec)}）`; // 工單47
-    case 'gold': return `旁邊武器殺一隻多 ${MONEY(`<b>${Math.round(v * ECON.killGold(G.wave) * 100) / 100}</b> 算力`)}`;
+    case 'gold': return `旁邊武器${killGoldTxt(v * ECON.killGold(G.wave), true)}`;
     case 'area': return `旁邊武器${kw('area')} ${UP(`<b>+${pct(v)}</b>`)}`;
     case 'rateDown': return `旁邊武器攻速 ${UP(`<b>+${pct(v)}</b>`)}，傷害 ${DOWN(`−${pct(d.dmgDown)}`)}`;
     case 'obelisk': return `旁邊武器每第 5 發必${kw('crit')} ${UP(`<b>×${v}</b>`)}`;
@@ -4530,7 +4569,7 @@ function relicMain(id, tier) {
 function relicNum(id, tier) {
   const d = ITEMS[id], v = relicVal(id, tier);
   if (d.buff === 'heal') return `吸血 ${pct1(v)}`;
-  if (d.buff === 'gold') return `${Math.round(v * ECON.killGold(G.wave) * 100) / 100} 算力`;
+  if (d.buff === 'gold') return `${Math.round(v * ECON.killGold(G.wave) * 10) / 10} 算力`; // 工單70 #17：最多 1 位小數
   if (d.buff === 'obelisk') return `×${v}`;
   return `+${pct(v)}`;
 }
@@ -4590,8 +4629,8 @@ function itemTipHTML(id, tier, it, sell, edge) {
     if (s.relicCrit) rl.push(UP(`暴擊 +${pct(s.relicCrit)}`));
     if (s.obMult) rl.push(UP(`每 5 發必暴擊 ×${s.obMult}`));
     if (s.leech) rl.push(UP(`吸血 ${pct1(s.leech)}`));
-    if (s.heal) rl.push(UP(`殺一隻回 ${Math.round(s.heal * 100) / 100} 血`));
-    if (s.gold) rl.push(MONEY(`殺一隻多 ${Math.round(s.gold * ECON.killGold(G.wave) * 100) / 100} 算力`));
+    if (s.heal) rl.push(UP(`殺一隻回 ${Math.round(s.heal * 10) / 10} 血`)); // 工單70 #17：1 位小數
+    if (s.gold) rl.push(killGoldTxt(s.gold * ECON.killGold(G.wave)));
     if (s.areaUp) rl.push(UP(`範圍 +${pct(s.areaUp)}`));
     if (rl.length) src.push(`遺物：${rl.join('、')}`);
     const bo = G.bonus, bl = [];
@@ -4622,6 +4661,10 @@ function itemTipHTML(id, tier, it, sell, edge) {
     simple += `<div class="tt-say tt-place">${place}</div><div class="tt-big2">${relicMain(id, tier)}</div>`;
     if (d.buff === 'elem') more += `<div class="tt-src">${d.note.replace(`${ELEMS[el].name}${COMPILE.names.edge}`, kw('edge', `${ELEMS[el].name}${COMPILE.names.edge}`)).replace('只加傷害', `只加傷害 ${UP(`+${pct(COMPILE.flatDmg[tier - 1])}`)}`)}</div>`; // 工單65 B4（#14）：長說明收進詳細
     if (tier >= maxTier()) more += `<div class="tt-next">${tier >= TIER_MAX ? '已滿階' : `合成上限 ${maxTier()} 階（點天賦解鎖）`}</div>`;
+    else if (d.buff === 'gold') { // 工單70 #17：不寫兩位小數（不到 1 就改「殺 10 隻」）
+      const k = ECON.killGold(G.wave), g1 = relicVal(id, tier) * k, g2 = relicVal(id, tier + 1) * k, p10 = g1 < 1, r = v => Math.round((p10 ? v * 10 : v) * 10) / 10;
+      more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：${p10 ? '殺 10 隻多拿' : '殺一隻多拿'} ${r(g1)} → ${UP(`<b>${r(g2)}</b>`)} 算力</div>`;
+    }
     else more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：${RELIC_WORD[d.buff]}${d.buff === 'elem' ? ELEMS[el].name + ' ' : ' '}${relicNum(id, tier)} → ${UP(`<b>${relicNum(id, tier + 1)}</b>`)}</div>`;
   }
   const open = !!SETTINGS.tipDetail;
@@ -5834,6 +5877,7 @@ function renderSettings() {
   const next = C.styles.find(k => !cdSkinOpen(k));
   $('cdNote').textContent = next ? `看廣告解鎖下一個造型「${C.names[next]}」：已看 ${seen - cdSkinNeed(next) + C.adUnlock}/${C.adUnlock}` : (typeof testMode !== 'undefined' && testMode.on && seen < cdSkinNeed('edge') ? '測試模式：冷卻造型全部打開' : '冷卻造型全部解鎖了');
   for (const b of $('segFast').children) b.classList.toggle('on', (b.dataset.v === '1') === !!SETTINGS.fastTest);
+  for (const b of $('segDmgNum').children) b.classList.toggle('on', (b.dataset.v === '1') === (SETTINGS.dmgNum !== false)); // 工單70 #18
   for (const b of $('segSaver').children) b.classList.toggle('on', (b.dataset.v === '1') === !!SETTINGS.saver); // 工單34
 }
 $('btnStart').addEventListener('click', startPressed);
@@ -5869,6 +5913,11 @@ $('segSaver').addEventListener('click', ev => { // 工單34：省電畫質
   if (!ev.target.dataset.v) return;
   SETTINGS.saver = ev.target.dataset.v === '1'; saveSettings(); renderSettings();
   toast(SETTINGS.saver ? '省電畫質開了：特效變少，比較舊的手機比較順' : '省電畫質關了');
+});
+$('segDmgNum').addEventListener('click', ev => { // 工單70 #18：傷害數字開關（預設開）
+  if (!ev.target.dataset.v) return;
+  SETTINGS.dmgNum = ev.target.dataset.v === '1'; saveSettings(); renderSettings();
+  if (!SETTINGS.dmgNum) G.texts = (G.texts || []).filter(t => !(t.mon || t.crit));
 });
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
@@ -5967,7 +6016,7 @@ function statsHTML() {
   h += row(kw('crit', '暴擊率'), crOn ? `<b>${pct(crit)}</b>${cSrc.length ? `<span class="dim">（${cSrc.join('、')}，平均每把）</span>` : ''}` : `<b>0%</b><span class="dim">（${relCrit ? '荷魯斯之眼要' : '要'}先點天賦「暴擊模組」${relCrit ? '才有用' : ''}）</span>`);
   h += row('暴擊傷害', `<b>×${Math.round(cm * 10) / 10}</b>`);
   h += row('吸血', `<b>${pct1(leech)}</b>（這局回了 ${Math.round((G.leechRun || 0) * 10) / 10}）`); // 工單47 安卡
-  if (heal) h += row('殺怪回血', `殺一隻回 <b class="up">${Math.round(heal * 100) / 100}</b>`);
+  if (heal) h += row('殺怪回血', `殺一隻回 <b class="up">${Math.round(heal * 10) / 10}</b>`); // 工單70 #17
   const eh = ELEM_KEYS.map(k => `<span class="st-el" style="color:${ELEMS[k].color}">${ELEMS[k].name} <b>${el[k] ? Math.round(el[k] * 100) : 0}</b></span>`).join('');
   h += `<div class="st-row"><span>屬性加成</span><span class="st-els">${eh}</span></div>`;
   h += `<div class="st-row st-link"><span></span><span><button type="button" class="st-dmg" onclick="event.stopPropagation(); hideStats(); openDmgPanel();">看輸出統計 ›</button></span></div>`; // 工單65 A7：商店裡按鈕改開基地數值，輸出統計從這裡進
@@ -5993,8 +6042,11 @@ fieldCanvas.addEventListener('pointerdown', ev => {
   const x = (ev.clientX - r.left) * (FIELD_W / r.width), y = (ev.clientY - r.top) * (FIELD_HMAX / r.height);
   if (G.phase === 'shop' && fieldK < 0.05 && dpsHud.hit) { // 工單61 A1：點主角頭上的秒傷：展開／收起各屬性
     const hh = dpsHud.hit;
-    if (x >= hh.x0 && x <= hh.x1 && y >= hh.y0 && y <= hh.y1) { ev.stopPropagation(); dpsHud.open = !dpsHud.open; if (typeof hintSeen === 'function') hintSeen('dps'); return; }
-    if (dpsHud.open) { dpsHud.open = false; ev.stopPropagation(); return; }
+    if (x >= hh.x0 && x <= hh.x1 && y >= hh.y0 && y <= hh.y1) { // 工單70 #12：點框＝輸出統計（上一波），點右邊箭頭＝開關即時排行（記住）
+      ev.stopPropagation(); if (typeof hintSeen === 'function') hintSeen('dps');
+      if (x >= hh.ax) { SETTINGS.dpsRank = !SETTINGS.dpsRank; saveSettings(); } else { dmgTab = 'wave'; openDmgPanel(); }
+      return;
+    }
   }
   if (x > PLAYER_X - 36 && x < PLAYER_X + 40 && y > PLAYER_Y - 76 && y < PLAYER_Y + 28) { ev.stopPropagation(); hideMonCard(); showStats(); return; }
   if ((G.phase === 'shop' || G.phase === 'pick') && G.nextHits && fieldK < 0.05) {
@@ -6220,7 +6272,10 @@ function fitStage() {
   if (window.PHK_LAYOUT) PHK_LAYOUT.apply();
   if (G) renderUI();
 }
-const PERF = { dprMax: 2, bgLayer: true, packLayer: true, auto: true, lv: 0, steps: [{ dpr: 2, packEvery: 1 }, { dpr: 1.5, packEvery: 2 }, { dpr: 1.25, packEvery: 2 }, { dpr: 1, packEvery: 3 }], slowMs: 31, fastMs: 18 };
+// 工單70 #19：自動畫質最低 1.5 倍（以前會降到 1 倍，字和圖變糊）；先砍特效（粒子減量、火把不動、纏著減半＝跟省電畫質一樣），最後才降解析度
+//  第 0 級：2 倍、特效全開；第 1 級：2 倍、特效減量；第 2 級：1.5 倍、特效減量、背包隔一格重畫；第 3 級：1.5 倍、特效減量、背包隔兩格重畫
+const PERF = { dprMax: 2, bgLayer: true, packLayer: true, auto: true, lv: 0, steps: [{ dpr: 2, packEvery: 1, lite: false }, { dpr: 2, packEvery: 1, lite: true }, { dpr: 1.5, packEvery: 2, lite: true }, { dpr: 1.5, packEvery: 3, lite: true }], minDpr: 1.5, slowMs: 31, fastMs: 18 };
+function fxLite() { return !!SETTINGS.saver || !!(PERF.steps[PERF.lv] && PERF.steps[PERF.lv].lite); } // 省電畫質，或自動畫質降到「特效減量」
 // 工單69 自動畫質：戰鬥中 2 秒內每格中位數超過 36 毫秒（掉到 28 格以下）就降一級：大畫布解析度 2→1.5→1.25→1、背包隔 1～2 格才重畫；
 //  連續 6 秒都很順（中位數 20 毫秒內）再升回來。手機低電量鎖每秒 30 格時中位數 33 毫秒，不會被誤判降級。
 const perfFt = []; let perfT = 0, perfFastT = 0, perfPackN = 0;
@@ -6237,12 +6292,14 @@ function perfTick(ms) {
   else perfFastT = 0;
 }
 function perfSetLv(lv) {
+  const same = PERF.dprMax === PERF.steps[lv].dpr;
   PERF.lv = lv; PERF.dprMax = PERF.steps[lv].dpr; perfFt.length = 0;
+  if (same) return; // 工單70 #19：只換特效量，解析度沒變就不用重設畫布
   setupCanvas(fieldCanvas, fctx, FIELD_W, FIELD_HMAX); setupCanvas(packCanvas, pctx, PACK_W, PACK_H); setupCanvas(fxTop, fxTopCtx, STAGE_W, 320);
 }
 function bleedOk() { return !!bleedCtx && bleedKey !== ''; } // 工單69：底下那張背景真的有畫出來，戰場才省掉背景 // 工單61 D3：每格都重畫的大畫布最多 2 倍解析度（3 倍要多畫 2.25 倍的點，手機上看不太出差別）
 function setupCanvas(cv, ctx, w, h) {
-  const dpr = Math.min(PERF.dprMax, (window.devicePixelRatio || 1) * stageK * 1.5);
+  const dpr = Math.min(PERF.dprMax, Math.max(PERF.minDpr, (window.devicePixelRatio || 1) * stageK * 1.5)); // 工單70 #19：最低 1.5 倍
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   cv.style.width = `${w}px`; cv.style.height = `${h}px`;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

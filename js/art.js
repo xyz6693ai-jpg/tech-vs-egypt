@@ -371,7 +371,26 @@ function drawMonsterArt(ctx, m, x, y, t) {
     const ic = artImg(`ic_${m.res1}`);
     if (ic) { const ih = def.boss ? 16 : 12, iw = ih * ic.naturalWidth / ic.naturalHeight; ctx.drawImage(ic, bar.x - iw - 1, bar.y + bar.h / 2 - ih / 2, iw, ih); }
   }
+  drawPoisonTag(ctx, m, def, bar);
   return true;
+}
+// 工單70 #11：毒層數：血條右邊小綠字「☠×3」，疊滿變亮綠加框；毒的怪太多（超過 6 隻）只標王和精英（最大那級的怪，size ≥ 18）
+const POISON_TAG = { many: 6, eliteSize: 18 };
+let poisonTagT = -1, poisonTagN = 0;
+function drawPoisonTag(ctx, m, def, bar) {
+  if (!m.poison || !m.poison.length || typeof G === 'undefined' || !G) return;
+  if (poisonTagT !== G.time) { poisonTagT = G.time; poisonTagN = G.monsters.reduce((a, o) => a + (o.hp > 0 && o.poison && o.poison.length ? 1 : 0), 0); }
+  if (poisonTagN > POISON_TAG.many && !def.boss && def.size < POISON_TAG.eliteSize) return;
+  const max = TALENT_RULE.poisonStacks + (typeof tal === 'function' ? tal('poisonStack') : 0), n = m.poison.length, full = n >= max;
+  const txt = `☠×${n}`, fs = def.boss ? 13 : 10;
+  ctx.save(); ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  const w = ctx.measureText(txt).width, FW = typeof FIELD_W === 'number' ? FIELD_W : 9999;
+  let x = bar.x + bar.w + 3, y = bar.y + bar.h / 2;
+  if (x + w + 3 > FW) { x = Math.min(bar.x + bar.w - w, FW - w - 3); y = bar.y - fs * 0.75; } // 工單70 #11：右邊放不下就放到血條右上方（不出畫面）
+  if (full) { ctx.fillStyle = 'rgba(10,40,10,.85)'; ctx.strokeStyle = '#b8ff7a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 2, y - fs * 0.62, w + 4, fs * 1.24, 3) : ctx.rect(x - 2, y - fs * 0.62, w + 4, fs * 1.24); ctx.fill(); ctx.stroke(); }
+  ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, x, y);
+  ctx.fillStyle = full ? '#c8ff8a' : '#6fdc4a'; ctx.fillText(txt, x, y);
+  ctx.restore();
 }
 
 // 背景（工單16）：照章節換（balance.js 的 CHAPTER_BG）；第 60 波以後是無盡冥界 A107

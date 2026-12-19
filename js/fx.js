@@ -81,7 +81,7 @@ function fxBaseBar(ctx, x, y, life, maxLife, t) {
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, x, y - 2); ctx.fillStyle = low ? '#ffb0b0' : '#fff'; ctx.fillText(txt, x, y - 2); ctx.restore();
 }
 function fxSparks(list, x, y, n, colors) {
-  if (typeof SETTINGS !== 'undefined' && SETTINGS.saver) n = Math.ceil(n / 2); // 工單34 省電畫質：火花減半
+  if (typeof fxLite === 'function' ? fxLite() : (typeof SETTINGS !== 'undefined' && SETTINGS.saver)) n = Math.ceil(n / 2); // 工單34 省電畫質：火花減半
   for (let i = 0; i < n; i++) {
     const a = rand(-Math.PI * 0.95, -Math.PI * 0.05);
     const v = rand(60, 170);
@@ -165,6 +165,8 @@ function fxGlowSprite(art, col, blur, iw, ih, ctx) {
   const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0);
   g.shadowColor = col; g.shadowBlur = qb; g.drawImage(sil, pad, pad, qw, qh); // 跟原本一樣：shadowBlur 是螢幕點數（不跟著放大）
   g.shadowBlur = qb * 0.45; g.drawImage(sil, pad, pad, qw, qh);
+  // 工單70 #19：光只留外圈：把機身的形狀挖掉（以前整片顏色墊在機身下面，機身半透明的地方被染色、看起來糊）
+  g.shadowBlur = 0; g.shadowColor = 'transparent'; g.globalCompositeOperation = 'destination-out'; g.drawImage(sil, pad, pad, qw, qh); g.globalCompositeOperation = 'source-over';
   if (fxGlowCache.size > 160) fxGlowCache.clear();
   o = { cv, pad: pad * Math.max(iw / qw, ih / qh) };
   fxGlowCache.set(key, o);
