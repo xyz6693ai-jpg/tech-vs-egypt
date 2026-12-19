@@ -2,7 +2,7 @@
    開法：網址加 ?test=1（?test=0 關掉）、首頁右下角版本號連點 5 下（再點 5 下關），或設定後台「測試模式：開」
    工單32：畫面上一顆半透明、可以拖的「回報」圓鈕：點一下 → 暫停、截圖鋪滿 → 紅筆畫圈＋打字 → 分享（合成一張圖）
    測試模式打開時「測試加速」也一起開；左上角顯示每秒畫面數（30 以下變紅）；戰鬥中右下有「跳過」鈕 */
-const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos3', taps: 5, tapGap: 0.8, fpsLow: 30 };
+const TEST_MODE = { key: 'phk-test', posKey: 'phk-test-pos4', taps: 5, tapGap: 0.8, fpsLow: 30 };
 const testMode = (() => {
   const q = new URLSearchParams(location.search).get('test');
   try { if (q === '1') localStorage.setItem(TEST_MODE.key, '1'); if (q === '0') localStorage.removeItem(TEST_MODE.key); } catch (e) { /* 無 */ }
@@ -273,7 +273,8 @@ const testMode = (() => {
     btn = document.createElement('button');
     btn.type = 'button'; btn.id = 'testBtn'; btn.className = 'test-btn'; btn.textContent = '回報'; btn.setAttribute('aria-label', '測試：回報問題');
     // 工單57 A1：位置改存畫面比例（rx、ry），畫面大小變了也不會跑出去；主畫面固定在右上角排版鈕旁邊（不壓「繼續」）
-    let pos = { rx: (innerWidth - 102) / innerWidth, ry: (innerHeight - 50) / innerHeight }; // 工單20：預設放右下角
+    // 工單69 五.2：預設不再放右下角（會蓋到刷新那排和右下「?」），改放戰場右邊中間（基地數值鈕下面）；還是可以拖，拖過的位置會記住
+    let pos = (() => { const st = document.getElementById('stage'), k = typeof stageK !== 'undefined' ? stageK : 1; if (st) { const r = st.getBoundingClientRect(); if (r.width) return { rx: (r.left + 338 * k) / innerWidth, ry: (r.top + 150 * k) / innerHeight }; } return { rx: (innerWidth - 52) / innerWidth, ry: 0.22 }; })();
     try { const sv = JSON.parse(localStorage.getItem(TEST_MODE.posKey)); if (sv && sv.rx != null) pos = sv; } catch (e) { /* 無 */ }
     const px = () => ({ x: pos.rx * innerWidth, y: pos.ry * innerHeight });
     place = () => {

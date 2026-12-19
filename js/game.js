@@ -2571,13 +2571,13 @@ function coinDrop(bonus) {
         x = c.fx + (gx - c.fx) * e; y = c.fy + (gy - c.fy) * e - Math.sin(k * Math.PI) * 40; sc = 1 - 0.35 * k;
         if (k >= 1) {
           c.done = true; c.el.remove(); G.goldHold = Math.max(0, (G.goldHold || 0) - c.share);
-          $('sGold').textContent = fmtNum(goldShown());
+          $('sGold').textContent = fmtNum(goldShown()); statFit($('sGold'));
           gp.classList.remove('bump'); void gp.offsetWidth; gp.classList.add('bump');
         }
       }
       c.el.style.transform = `translate(${x - F.size / 2}px, ${y - F.size / 2}px) scale(${sc})`;
     }
-    if (alive) requestAnimationFrame(tick); else { G.goldHold = 0; $('sGold').textContent = fmtNum(goldShown()); }
+    if (alive) requestAnimationFrame(tick); else { G.goldHold = 0; $('sGold').textContent = fmtNum(goldShown()); statFit($('sGold')); }
   })(t0);
 }
 function winWave() {
@@ -3386,8 +3386,8 @@ function nextWaveTypes() {
 let nextWaveX0 = 112;
 function drawNextWave(c) {
   const { cnt, all } = nextWaveTypes();
-  // 工單17：一波最多可能 10 種：照數量多的先放，最多 5 種（王一定放），其他寫「+N」
-  const types = all.slice(0, 5);
+  // 工單17：一波最多可能 10 種：照數量多的先放（王一定放），其他寫「+N」；工單69 五.3：框固定寬，最多 3 種（原本 5 種，怪多時框變寬蓋到秒傷框和主角血量）
+  const types = all.slice(0, 3);
   const more = all.length - types.length;
   const boss = isBossWave(G.wave);
   const colW = 44, y0 = 40, h = 56; // 工單17：上面讓給進度條
@@ -3396,7 +3396,7 @@ function drawNextWave(c) {
   c.save();
   c.font = '900 12px -apple-system, sans-serif'; const tw = c.measureText(title).width;
   c.font = '800 10px -apple-system, sans-serif'; const hw = c.measureText('點看詳細 ⓘ').width;
-  const w = Math.min(FIELD_W - 8, Math.max(tw + hw + 22, types.length * colW + 12 + (more > 0 ? 22 : 0))), x0 = Math.max(4, Math.min(112, FIELD_W - w - 90)); // 右邊讓開加速鈕
+  const w = Math.min(FIELD_W - 8, Math.max(tw + hw + 22, 3 * colW + 12 + 26)), x0 = Math.max(4, Math.min(112, FIELD_W - w - 90)); // 右邊讓開加速鈕
   nextWaveX0 = x0; // 工單65：主角頭上秒傷框不要壓到這格
   roundRect(c, x0, y0, w, h, 9);
   c.fillStyle = 'rgba(10,8,16,.72)'; c.fill();
@@ -3418,7 +3418,7 @@ function drawNextWave(c) {
     c.lineWidth = 3; c.strokeStyle = '#000';
     c.strokeText(`×${cnt[k]}`, cx + 3, y0 + 44); c.fillStyle = '#fff'; c.fillText(`×${cnt[k]}`, cx + 3, y0 + 44);
   });
-  if (more > 0) { c.font = '800 11px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.7)'; c.fillText(`+${more}`, x0 + 6 + types.length * colW, y0 + 40); }
+  if (more > 0) { c.font = '900 12px -apple-system, sans-serif'; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(`+${more}`, x0 + 6 + types.length * colW, y0 + 40); }
   c.restore();
 }
 // 點預告框：這一波每種怪的掉落、怕什麼、抗什麼（工單23）
@@ -4612,6 +4612,12 @@ function toStage(clientX, clientY) {
 }
 
 // 工單61 E1：「每秒傷害 69～206」一定一行：不換行，放不下就把數字縮小（最小 15px）
+// 工單69 三：這一排商店卡共用的「一格多大」：每張卡可放圖的範圍 R，取最大道具剛好塞滿的那個大小
+function shopUnit(R, cW) {
+  let u = Infinity;
+  for (const o of G.shop || []) { if (!o || !ITEMS[o.id]) continue; const d = ITEMS[o.id]; u = Math.min(u, R.aw / d.w, R.ah / d.h); }
+  return isFinite(u) ? u : Math.min(R.aw, R.ah);
+}
 const CARD_ART = { pad: 3, lockW: 30, lockH: 24, colLock: 0.75 }; // 工單63 小修①：鎖頭一律在左下（直排的卡，圖往上讓出鎖頭高度的 0.75） // 工單61 E3／F13：商店小卡：邊距、鎖頭大小（圖要讓出鎖頭和價錢的位置）
 // 工單61 F8：字先放大，超框才一點一點縮（最小 minPx）
 if (document.fonts) document.fonts.ready.then(() => { const b = $('btnSpeed'); if (b) delete b.dataset.fit; });
@@ -4692,9 +4698,9 @@ function renderUI() {
   { const nm = waveName(G.wave), m = nm.match(/^(\S+?)(?:[ ・](.+))?$/); // 工單56 B4：頂欄兩行：地點／幾之幾＋灰色全部第 N 波
     $('sWave').innerHTML = `<b class="wv-sc">${m[1]}</b><span class="wv-n">${m[2] || ''}<small class="wv-all">全部第${G.wave}波</small></span>`; }
   $('sLife').textContent = lifeTxt(G.life); lifeFit();
-  $('sGold').textContent = fmtNum(goldShown());
+  $('sGold').textContent = fmtNum(goldShown()); statFit($('sGold'));
   renderAutoBest(); // 工單56 G1
-  $('sShards').textContent = fmtNum(G.runShards);
+  $('sShards').textContent = fmtNum(G.runShards); statFit($('sShards'));
   document.body.classList.toggle('fighting', G.phase !== 'shop');
   const sel = selectedItem();
   $('btnRotate').disabled = !sel || G.phase !== 'shop';
@@ -4762,22 +4768,24 @@ function renderUI() {
     card.classList.toggle('narrow', cW < 90); // 窄卡（商店 5 格）：價錢不放小方塊圖示，省寬度給圖
     card.appendChild(pr);
     {
-      const A = CARD_ART, pw = Math.max(pr.offsetWidth, A.lockW), ph = Math.max(pr.offsetHeight, A.lockH);
-      const col = { aw: cW - pw - A.pad * 3, ah: cH - A.pad * 2 - A.lockH * A.colLock }, row = { aw: cW - A.pad * 2, ah: cH - ph - A.pad * 3 };
-      const uCol = Math.min(col.aw / d.w, col.ah / d.h), uRow = Math.min(row.aw / d.w, row.ah / d.h);
-      const useCol = uCol >= uRow, R = useCol ? col : row, unit = useCol ? uCol : uRow;
-      card.classList.toggle('col', useCol);
+      // 工單69 三：圖照卡片高度等比例放到最大、置中；鎖頭和價錢疊在右邊一欄（鎖頭右上、價錢右下），不再佔圖的高度
+      // 同一排商店卡用同一個「一格多大」（12/17 決定）：以這排裡最大（最難塞）的道具剛好塞滿卡為準
+      const A = CARD_ART, pw = Math.max(pr.offsetWidth, A.lockW), ph = Math.max(pr.offsetHeight, A.lockH), narrow = cW < 90; // 窄卡（商店 5 格）：圖在上面、鎖頭和價錢在下面一排
+      const R = narrow ? { aw: cW - A.pad * 2, ah: cH - ph - A.pad * 3 } : { aw: cW - pw - A.pad * 3, ah: cH - A.pad * 2 };
+      const unit = shopUnit(R, cW);
       const cw = d.w * unit, ch = d.h * unit;
+      const fs = Math.max(10, Math.min(15, unit * 0.3)), ex = Math.max(0, Math.ceil(fs * 2.4 + 6 - cw)); // 1 格寬的道具：「★階」小牌子比圖寬，畫布左右多留一點，牌子不被切
+      card.classList.toggle('col', !narrow);
       const cv = document.createElement('canvas');
       const dpr = Math.min(3, (window.devicePixelRatio || 1) * stageK);
-      cv.width = cw * dpr; cv.height = ch * dpr;
-      cv.style.width = `${cw}px`; cv.style.height = `${ch}px`;
+      cv.width = Math.round((cw + ex) * dpr); cv.height = Math.round(ch * dpr);
+      cv.style.width = `${cw + ex}px`; cv.style.height = `${ch}px`;
       const cx = cv.getContext('2d');
-      cx.scale(dpr, dpr);
-      drawItem(cx, { id: o.id, tier: o.tier, edge: o.edge }, 0, 0, unit);
+      cx.scale(dpr, dpr); cx.translate(ex / 2, 0);
+      drawItem(cx, { id: o.id, tier: o.tier, edge: o.edge }, 0, 0, unit, { noLayer: true });
       if (d.born) { shapePath(cx, rotCells(d.cells, 0), 0, 0, unit, 0.8, unit * 0.22); cx.lineWidth = 2.2; cx.strokeStyle = ELEMS[d.born].color; cx.stroke(); } // 工單59 C3：屬性色外框照道具實際的形狀描（不是整張卡的方框）
       card.appendChild(cv);
-      cv.style.position = 'absolute'; cv.style.left = `${A.pad + (R.aw - cw) / 2}px`; cv.style.top = `${A.pad + (R.ah - ch) / 2}px`;
+      cv.style.position = 'absolute'; cv.style.left = `${A.pad + (R.aw - cw - ex) / 2}px`; cv.style.top = `${A.pad + (R.ah - ch) / 2}px`;
     }
     // 商店鎖定：小鎖頭（點了鎖住／打開）；工單61 F13 加亮
     {
@@ -6231,7 +6239,18 @@ function loop(now) {
 }
 
 // 工單55 F5：基地血三位數以上，數字縮小一點，不壓到右邊的算力圖示
-function lifeFit() { const b = $('sLife'), n = b.textContent.length; b.parentNode.classList.toggle('long', n >= 3); b.parentNode.classList.toggle('xlong', n >= 4); }
+function lifeFit() { const b = $('sLife'), n = b.textContent.length; b.parentNode.classList.toggle('long', n >= 3); b.parentNode.classList.toggle('xlong', n >= 4); statFit(b); }
+// 工單69 五.5：頂欄三格（生命、算力、資料晶片）數字放不下就縮小字（量真的字寬，最小 11px），不超出框、不壓圖示
+function statFit(b) {
+  if (!b || !b.offsetParent) return;
+  const box = b.parentElement, ic = box.querySelector('img');
+  b.style.fontSize = ''; b.style.letterSpacing = ''; if (ic) ic.style.marginRight = '';
+  const over = () => { const g = document.createRange(); g.selectNodeContents(b); const t = g.getBoundingClientRect(), r = box.getBoundingClientRect(), i = ic ? ic.getBoundingClientRect() : null; return t.right > r.right - 1 || (i && i.right > t.left + 0.5); };
+  if (!over()) return;
+  let fs = parseFloat(getComputedStyle(b).fontSize); b.style.letterSpacing = '-0.5px';
+  while (over() && fs > 11) { fs -= 0.5; b.style.fontSize = fs + 'px'; }
+  if (over() && ic) ic.style.marginRight = '-4px'; // 縮到 11 還放不下：圖示跟數字貼近一點
+}
 // 工單65 A5：頂欄生命最多 4 個字：999、1.2K、12K、100K、1.2M（99999 不會被切成「100l」）
 function lifeTxt(v) {
   v = Math.ceil(Math.max(0, v));

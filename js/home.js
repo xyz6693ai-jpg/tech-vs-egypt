@@ -16,7 +16,7 @@ const HOME_FX = {
   eyes: [{ x: 218, y: 767 }, { x: 516, y: 754 }], eyeEvery: [3.5, 8], eyeLen: 1.1, eyeR: 12,
   // 筆電螢幕四個角（照圖上螢幕的斜面變形，D1）：左上、右上、右下、左下；手擋住的左下角不寫字（rowsK）
   lap: { q: [[183, 935], [305, 935], [294, 1010], [167, 993]], rows: 6, font: 9.5, speed: 1.6, rowsK: 0.86, glow: 'rgba(130,255,180,', a: 0.85 },
-  door: { x: 364, y: 848, w: 80, h: 90 },      // 金字塔入口（新的一局）
+  door: { x: 364, y: 822, w: 150, h: 142, lab: 36 }, // 金字塔入口（新的一局）：工單69 四.1 框蓋住整個門（點門任何地方都開新局）；lab：上面留給「新的一局」字的高度（畫面點數）
   glitchEvery: [9, 16], glitchLen: [0.2, 0.3], // D2：小故障每 9～16 秒一次、一次 0.2～0.3 秒
 };
 // 背景圖現在在畫面上的位置（畫面座標）；homeGeom().p(x, y) 把圖上座標換成畫面座標
@@ -35,7 +35,7 @@ function homeBgApply() { // 背景圖照 homeGeom 擺；下緣淡出接深色（
   const f0 = Math.max(0, g.bgH - F.fadeH);
   scr.style.background = `linear-gradient(to bottom, rgba(9,8,14,0) ${f0}px, rgba(9,8,14,.88) ${g.bgH}px, #09080e ${g.bgH + 1}px) no-repeat, url(img/A108.jpg?v=${v}) ${g.bgX}px ${g.bgY}px / ${g.bgW}px ${g.bgH}px no-repeat, #09080e`;
   const door = document.getElementById('btnDoor');
-  if (door) { const [x, y] = g.p(F.door.x - F.door.w / 2, F.door.y - F.door.h / 2); door.style.left = `${x}px`; door.style.top = `${y}px`; door.style.width = `${F.door.w * g.k}px`; door.style.height = `${F.door.h * g.k}px`; }
+  if (door) { const [x, y] = g.p(F.door.x - F.door.w / 2, F.door.y - F.door.h / 2), L = F.door.lab || 0; door.style.left = `${x}px`; door.style.top = `${y - L}px`; door.style.width = `${F.door.w * g.k}px`; door.style.height = `${F.door.h * g.k + L}px`; door.style.setProperty('--lab', `${L}px`); } // 字和門在同一個框裡，排版模式一起拖
   return g;
 }
 const homeFx = (() => {

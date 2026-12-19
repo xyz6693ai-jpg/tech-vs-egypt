@@ -4,7 +4,7 @@
 //   npm i playwright        （第一次才要；雲端環境已裝好）
 //   node tools/uicheck.js [截圖資料夾]
 // 會自己開一個小網站讀這個資料夾的遊戲，用無頭瀏覽器在 375×667、390×844、430×932 三種尺寸各開
-// 主畫面、商店、背包、戰鬥、王卡、道具卡、天賦盤、設定 8 個畫面，截圖存到截圖資料夾（預設系統暫存資料夾），
+// 主畫面、商店（另加刷新已開的商店）、背包、戰鬥、王卡、道具卡、天賦盤、設定 8 個畫面，截圖存到截圖資料夾（預設系統暫存資料夾），
 // 自動找下面 5 種問題，最後一行印「畫面自動檢查：N 項」。
 //   1. 重疊：兩段字、或字和小圖示疊在一起；字被別的按鈕或字框蓋住
 //   2. 超出／被切：字超出自己的框、被外框切掉、跑出畫面
@@ -54,6 +54,7 @@ const RUN = () => {
 const SCREENS = [
   { name: '主畫面', root: '#homeScreen', go: () => { showScreen('homeScreen'); } },
   { name: '商店', root: '#stage', go: () => { showScreen(null); } , run: true },
+  { name: '商店刷新已開', root: '#stage', pre: () => { const s = talState(); if (!s.lit.includes('I10')) s.lit.push('I10'); saveMeta(); }, go: () => { showScreen(null); }, run: true },
   { name: '背包', root: '#pPack', go: () => { showScreen(null); }, run: true },
   { name: '戰鬥', root: '#stage', go: () => { showScreen(null); document.querySelectorAll('#bossPreview,#bossTalk,#pickScreen,#tip').forEach(e => e.classList.add('hidden')); startWave(); G.paused = false; }, run: true, wait: 1500, after: () => { G.paused = true; } },
   { name: '王卡', root: '#bossPreview', go: () => { showScreen(null); G.wave = 5; G.teased = 0; bossPreviewCheck(); }, run: true },
@@ -167,7 +168,7 @@ function inspect([rootSel, MIN_PX]) {
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     for (const sc of SCREENS) {
       await p.goto(url); await p.waitForTimeout(1500);
-      await p.evaluate(BASE); if (sc.run) await p.evaluate(RUN); await p.waitForTimeout(300);
+      await p.evaluate(BASE); if (sc.pre) await p.evaluate(sc.pre); if (sc.run) await p.evaluate(RUN); await p.waitForTimeout(300);
       await p.evaluate(sc.go); await p.waitForTimeout(sc.wait || 700);
       if (sc.after) await p.evaluate(sc.after);
       await p.evaluate(() => document.fonts && document.fonts.ready);

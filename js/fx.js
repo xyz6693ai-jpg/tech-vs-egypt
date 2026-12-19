@@ -1160,7 +1160,8 @@ function fxProgressDraw(g, wave) {
   if (!endless) { // 白色小箭頭：在條下面往上指
     g.fillStyle = '#fff'; g.beginPath(); const ax = x(w), ay = y + h / 2 + 1; g.moveTo(ax, ay); g.lineTo(ax - 5, ay + 7); g.lineTo(ax + 5, ay + 7); g.closePath(); g.fill();
   }
-  fxLockIcon(g, R + 18, y, 11, endless || (typeof META !== 'undefined' && META && META.mainClear));
+  // 工單69 五.4：往下 5、半徑 11→10，不再被頂欄金框切到
+  fxLockIcon(g, R + 18, y + 5, 10, endless || (typeof META !== 'undefined' && META && META.mainClear));
   // 工單59 B2：條下面那行「地點 幾之幾 全部第 N 波」拿掉（頂欄已經有）
   g.restore();
 }

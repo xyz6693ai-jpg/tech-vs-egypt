@@ -31,9 +31,10 @@ const screenLayout = (() => {
   function stageRect() { const st = document.getElementById('stage'); return st ? st.getBoundingClientRect() : { left: 0, top: 0 }; }
   // 零件沒有位移時在畫面上的框（畫面座標）
   function baseBox(el) {
-    const keep = el.style.transform; el.style.transform = 'none';
+    // 工單69 四.2：按鈕有 transform 過場動畫，直接拿掉 transform 量到的是動畫中（還帶著位移）的位置，下一次拖就會跳：量的時候先關掉動畫
+    const keep = el.style.transform, kt = el.style.transition; el.style.transition = 'none'; el.style.transform = 'none';
     const r = el.getBoundingClientRect(), sr = stageRect(), k = k0();
-    el.style.transform = keep;
+    el.style.transform = keep; void el.offsetWidth; el.style.transition = kt;
     return { x: (r.left - sr.left) / k, y: (r.top - sr.top) / k, w: r.width / k, h: r.height / k };
   }
   // 不能拖到畫面外：縮放以中心為準，夾在畫面裡

@@ -1304,3 +1304,6 @@ body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-s
 .tal-legend { font-size: 12px; }
 #btnTalReset.cap-btn small { font-size: 12px; }
 #lockLeft.cap-btn span:first-child, #lockLeft.cap-btn span:last-child { font-size: 12px; }
+.card.col .card-lock { left: auto; right: 3px; top: 3px; bottom: auto; } /* 工單69 三：鎖頭搬到右上（價錢在右下），圖可以用整個卡高 */
+.home-door small { top: 0; height: calc(var(--lab, 36px) - 4px); display: flex; align-items: center; box-sizing: border-box; } /* 工單69 四.1：「新的一局」放在門正上方，跟門在同一個框裡 */
+.home-door .door-glow { left: 27%; width: 46%; top: calc(var(--lab, 36px) + (100% - var(--lab, 36px)) * .39); height: calc((100% - var(--lab, 36px)) * .58); }
