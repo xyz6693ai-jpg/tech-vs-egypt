@@ -5313,9 +5313,10 @@ function fitReroll(r) {
   const base = [parseFloat(getComputedStyle(r).fontSize), ...kids.map(e => parseFloat(getComputedStyle(e).fontSize))];
   const over = () => { const g = document.createRange(); g.selectNodeContents(r); const a = g.getBoundingClientRect(), b = r.getBoundingClientRect(); const kk = b.width / (r.offsetWidth || b.width) || 1; const ad = $('btnAdReroll'), adL = ad && !ad.classList.contains('hidden') ? ad.getBoundingClientRect().left - 4 * kk : Infinity; return a.right > Math.min(adL, b.right - parseFloat(getComputedStyle(r).paddingRight) * kk + 1) || r.scrollWidth > r.clientWidth + 1; }; // 工單69 五.1：字最右邊要在免費刷新鈕左邊 4px 以前 // 工單68 #4：右邊留白要乘畫面縮放（430 大手機原本少算、字被免費刷新蓋到）
   const minS = 12; // 工單68 #4：「剩幾次／天賦解鎖」小字最小 12（375 小手機約 11.4 像素），其他字照舊縮；縮到底還放不下：小字前面的空隙縮小（class stack），再縮其他字
-  r.classList.remove('stack');
+  r.classList.remove('stack', 'noprice');
   for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = Math.max(minS, base[0] * q) + 'px'; kids.forEach((e, i) => { e.style.fontSize = Math.max(minS, base[i + 1] * q) + 'px'; }); } // 工單69：每個字都不小於 12（畫面自動檢查：375 寬也要 11px 以上） // 工單63：圖示佔掉左邊，最小放寬到 0.6 倍
   if (over()) { r.classList.add('stack'); r.style.fontSize = ''; kids.forEach((e, i) => { e.style.fontSize = e.tagName === 'SMALL' ? minS + 'px' : ''; }); for (let q = 0.95; over() && q >= 0.599; q -= 0.05) { r.style.fontSize = Math.max(minS, base[0] * q) + 'px'; kids.forEach((e, i) => { if (e.tagName !== 'SMALL') e.style.fontSize = Math.max(minS, base[i + 1] * q) + 'px'; }); } }
+  if (over() && r.classList.contains('locked-feat')) r.classList.add('noprice'); // 工單69：還沒解鎖、字還是壓到免費刷新：價錢先藏（沒解鎖本來也不能刷）
 }
 // 去除廣告：一次買斷
 $('btnNoAds').addEventListener('click', () => showPay('去除廣告（一次買斷）', NO_ADS_PRICE, () => { META.noAds = true; saveMeta(); toast('已去除廣告，獎勵直接給'); renderHome(); }));

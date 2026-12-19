@@ -1311,3 +1311,4 @@ body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-s
 /* 工單69：輸掉原因一行 */
 .lose-why { font-size: 15px; color: #ffb3a0; margin: -18px 0 18px; line-height: 1.35; }
 .lose-why:empty { display: none; }
+#btnReroll.noprice .price { display: none; } /* 工單69：刷新還沒解鎖、放不下時藏價錢 */

@@ -116,20 +116,22 @@ function inspect([rootSel, MIN_PX]) {
     if (rel(t.el, ic.el) || ic.el.contains(t.el)) continue;
     for (const a of t.ink) { const ov = hit(a, ic.r), m = Math.min(a.width * a.height, ic.r.width * ic.r.height); if (ov > 6 && ov > m * 0.25) { const key = name(t.el) + '|' + name(ic.el); if (!pairs.has(key)) { pairs.add(key); out.push({ kind: '字疊圖示', what: `${name(t.el)} × ${name(ic.el)}` }); } break; } }
   }
-  // 1b. 字被別的按鈕／字框蓋住（暫時讓所有東西都點得到，看字中間最上面是誰）
-  const pe = document.createElement('style'); pe.textContent = '*{pointer-events:auto!important}'; document.head.appendChild(pe);
+  // 1b. 字被別的按鈕／字框蓋住：同一點由上往下看所有元素（不能點的透明特效層自動略過），碰到字自己或包著字的框之前，有別的按鈕／有字的框就算蓋住
   const boxy = e => e && (e.matches('button,[role=button],.btn,.part') || [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim()));
   for (const t of texts) {
-    let by = null;
-    for (const r of t.rs) for (const u of [0.15, 0.5, 0.85]) {
-      const e = document.elementFromPoint(r.left + r.width * u, r.top + r.height / 2);
-      if (!e || rel(t.el, e) || t.el.closest('button') && t.el.closest('button').contains(e)) continue;
-      if (!root.contains(e) && e !== root) continue;
-      if (boxy(e) && !e.contains(t.el)) by = e;
+    let by = null; const own = t.el.closest('button'); const pe0 = t.el.style.pointerEvents; t.el.style.pointerEvents = 'auto'; // 不能點的字（純顯示）也要看得到自己
+    for (const r of t.rs) for (const u of [0.15, 0.5, 0.85, -1, -2]) { // -1／-2：左右邊往內 1px（工單69：只壓到最後 2px 也要抓）
+      const list = document.elementsFromPoint(u === -1 ? r.left + 1 : u === -2 ? r.right - 1 : r.left + r.width * u, r.top + r.height / 2);
+      for (const e of list) {
+        if (rel(t.el, e) || e.contains(t.el) || (own && own.contains(e))) break;
+        if (!root.contains(e) || skip(e)) continue;
+        let x = e; while (x && x !== root && !boxy(x)) x = x.parentElement; // 點到按鈕裡的小圖：算那顆按鈕
+        if (x && x !== root && !x.contains(t.el) && !(own && own.contains(x))) { by = x; break; }
+      }
     }
+    t.el.style.pointerEvents = pe0;
     if (by) out.push({ kind: '字被蓋住', what: `${name(t.el)} 被 ${name(by)} 蓋住` });
   }
-  pe.remove();
   // 4. 卡片裡的圖太小（看畫出來有顏色的範圍）
   for (const card of root.querySelectorAll('.card, .tt-top, .bp-card')) {
     if (skip(card) || !shown(card)) continue;
