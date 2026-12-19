@@ -76,7 +76,7 @@ function fxBaseBar(ctx, x, y, life, maxLife, t) {
   ctx.fillStyle = col; ctx.fillRect(x - w / 2, y, w * pct, h);
   ctx.strokeStyle = low ? '#ff6b6b' : 'rgba(255,255,255,.5)'; ctx.lineWidth = 1; ctx.strokeRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
   // 工單53 F2：基地頭上血條上方寫「現在血／最大血」
-  const txt = `${Math.max(0, Math.ceil(life))}/${Math.ceil(maxLife)}`;
+  const txt = `${fmtNum(Math.max(0, Math.ceil(life)))}/${fmtNum(Math.ceil(maxLife))}`; // 工單65 A5：四位數以上用 K
   ctx.save(); ctx.font = "900 11px -apple-system, 'PingFang TC', sans-serif"; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, x, y - 2); ctx.fillStyle = low ? '#ffb0b0' : '#fff'; ctx.fillText(txt, x, y - 2); ctx.restore();
 }

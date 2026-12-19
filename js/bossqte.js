@@ -940,7 +940,7 @@ function qRoll(w) {
 
 // 背包 (x, y) 那一格是哪一件
 function qOwner(x, y) { return G.items.find(w => cellsOf(w).some(([a, b]) => a === x && b === y)) || null; }
-function wDps(w) { const sc = ((G.dmgWave && G.dmgWave[w.uid]) || 0) + ((G.dmgLast && G.dmgLast[w.uid]) || 0) * 0.5; return sc > 0 ? 1e9 + sc : weaponDps(w, wstats(w)); } // 跟 topWeapon 一樣：先看輸出統計，沒有就看每秒傷害
+function wDps(w) { const sc = ((G.dmgWave && G.dmgWave[w.uid]) || 0) + ((G.dmgLast && G.dmgLast[w.uid]) || 0) * 0.5; return sc > 0 ? 1e9 + sc : weaponDpsRaw(w, wstats(w)); } // 跟 topWeapon 一樣：先看輸出統計，沒有就看每秒傷害
 // 金鎖鏈（法老；程式特效）：一節一節的金環，從 a 拉到 b
 function qChain(c, ax, ay, bx, by, t, snap) {
   const ch = qI('A159_chain'); // 工單49：鎖鏈換 A159（照兩點距離拉長；扯的那一下抖）
@@ -1084,7 +1084,7 @@ function bossQteTick(dt) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
     if (m.qteQ > 0 && m.qteT > 1.5) { m.qteQ--; m.qteT = 0; }
     m.qteT -= dt * speedMul;
-    if (m.qteT <= 0 && !(G.banner && G.banner.boss) && !G.intro) qteStart(m); // 工單37：等「首領來了！」大字走完才出招，教學框和大字不疊
+    if (m.qteT <= 0 && !(G.banner && G.banner.boss) && !G.intro) qteStart(m); // 工單37：等「王來了！」大字走完才出招，教學框和大字不疊
   } else if (m && G.qte) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
   }

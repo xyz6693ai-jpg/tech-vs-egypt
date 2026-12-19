@@ -51,7 +51,7 @@ const ITEMS = {
   frost: {
     kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'area', from: 6,
     dmg: tierVals(6), every: 0.85, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', splash: 'frost', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性；工單44：打到後往後開扇形冰錐
-    style: '扇形減速', note: '冰彈打到最前面的怪，往後炸開一片扇形冰錐，扇形裡的怪全部吃傷、變慢 2 秒；天生冰屬性',
+    style: '扇形減速', note: `冰彈打到最前面的怪，往後炸開一片扇形冰錐，扇形裡的怪全部吃傷、變慢 ${FROST_SLOW.time} 秒；天生冰屬性`, // 工單65 A2：秒數從規則讀
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
@@ -90,7 +90,7 @@ const ITEMS = {
   // ---- 工單05 新遺物 ----
   beetle: {
     kind: 'buf', name: '聖甲蟲', short: '聖甲蟲', buff: 'gold', shape: ['X'], price: 5, color: '#c9a227', from: 6,
-    val: BEETLE_GOLD, note: '旁邊的武器每打死一隻怪，多拿金幣（小數會累積）',
+    val: BEETLE_GOLD, note: '旁邊的武器每打死一隻怪，多拿算力（小數會累積）',
   },
   mask: {
     kind: 'buf', name: '法老面具', short: '面具', buff: 'area', shape: ['XX', 'XX'], price: 7, color: '#d4a017', from: 6,
@@ -107,7 +107,7 @@ const ITEMS = {
   // ---- 工單05 屬性遺物：貼在哪台武器旁邊，那台就帶上這個屬性，屬性越疊越強 ----
   ra: {
     kind: 'buf', name: '拉神之焰', short: '拉神', buff: 'elem', shape: ['X'], price: 6, color: '#c2410c', elemOf: 'fire', from: 6,
-    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在武器的火編譯邊上：武器帶火，打到的怪燒 3 秒（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
+    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: `貼在武器的火編譯邊上：武器帶火，打到的怪有機會燒 ${FORMULA.elemBase.burnTime} 秒（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害`, // 工單65 A2：秒數從規則讀
   },
   khonsu: {
     kind: 'buf', name: '孔蘇冰鏡', short: '孔蘇', buff: 'elem', shape: ['X'], price: 6, color: '#1e7fa8', elemOf: 'ice', from: 6,
@@ -324,7 +324,7 @@ function sellPrice(id, tier) { return Math.max(1, Math.floor(itemPrice(id, tier)
 // hp 血量、spd 每秒走幾點（戰場寬 390）、atk 每次打玩家扣幾滴、hit 幾秒打一次、gold 打死給幾算力、shard 給幾資料晶片
 const MB = FORMULA.monBase;
 const MONSTERS = {
-  scarab: { name: '聖甲蟲', short: '甲蟲', hp: MB.scarab.hp, spd: MB.scarab.spd, atk: MB.scarab.atk, hit: MB.scarab.hit, gold: MB.scarab.gold, shard: MB.scarab.shard, size: 13, color: '#2f7d4f' },
+  scarab: { name: '甲蟲工兵', short: '甲蟲', hp: MB.scarab.hp, spd: MB.scarab.spd, atk: MB.scarab.atk, hit: MB.scarab.hit, gold: MB.scarab.gold, shard: MB.scarab.shard, size: 13, color: '#2f7d4f' },
   mummy:  { name: '木乃伊', short: '木乃伊', hp: MB.mummy.hp, spd: MB.mummy.spd, atk: MB.mummy.atk, hit: MB.mummy.hit, gold: MB.mummy.gold, shard: MB.mummy.shard, size: 18, color: '#d8c9a3' },
   jackal: { name: '胡狼戰士', short: '胡狼', hp: MB.jackal.hp, spd: MB.jackal.spd, atk: MB.jackal.atk, hit: MB.jackal.hit, gold: MB.jackal.gold, shard: MB.jackal.shard, size: 16, color: '#3a3330' },
 };
@@ -334,7 +334,7 @@ const NEW_MON_LIKE = { m_jackal: 'jackal', m_scarab: 'scarab', m_mummy: 'mummy',
   A135: 'scarab', A136: 'jackal', A137: 'mummy', A138: 'mummy', A139: 'scarab', A140: 'mummy', A141: 'mummy', A142: 'jackal', A143: 'jackal', A167: 'jackal', A168: 'jackal' }; // 工單49
 for (let c = 1; c <= 12; c++) {
   const C = CHAPTERS[c];
-  MONSTERS[`boss${c}`] = { name: `${bossFull(c)}（首領）`, short: '首領', hp: MB.boss.hp, spd: MB.boss.spd, atk: C.bossAtk, hit: MB.boss.hit, gold: MB.boss.gold, size: 34, color: '#1c1a24', boss: true, ch: c };
+  MONSTERS[`boss${c}`] = { name: `${bossFull(c)}（王）`, short: '王', hp: MB.boss.hp, spd: MB.boss.spd, atk: C.bossAtk, hit: MB.boss.hit, gold: MB.boss.gold, size: 34, color: '#1c1a24', boss: true, ch: c };
   if (C.newMon) {
     const like = MONSTERS[NEW_MON_LIKE[C.newArt]];
     // 新怪的算力、晶片表上沒寫：先照胡狼、木乃伊（1 算力、1 晶片），問總控
@@ -457,7 +457,7 @@ function isBossWave(w) { return w % CHAPTER_WAVES === 0; }
 function waveScene(w) { const c = chapterOf(w); return c > CHAPTER_N ? '無盡冥界' : ((CHAPTERS[c] && CHAPTERS[c].scene) || `第${c}章`); }
 function waveName(w) {
   if (chapterOf(w) > CHAPTER_N) return `無盡冥界 第 ${w - CHAPTER_N * CHAPTER_WAVES} 波`;
-  return isBossWave(w) ? `${waveScene(w)}・首領` : `${waveScene(w)} ${(w - 1) % CHAPTER_WAVES + 1}／${CHAPTER_WAVES}`;
+  return isBossWave(w) ? `${waveScene(w)}・王` : `${waveScene(w)} ${(w - 1) % CHAPTER_WAVES + 1}／${CHAPTER_WAVES}`;
 }
 // 每波小怪數量：round(6 ＋ 波數 × 3.5)
 function waveCount(w) { return Math.round(FORMULA.countBase + w * FORMULA.countPerWave); }

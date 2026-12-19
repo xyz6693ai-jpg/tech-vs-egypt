@@ -1073,7 +1073,7 @@ function renderTalCard() {
   if (!isSeen(id)) { // 工單28：蓋著的格子：只看得到是哪一類
     talEl('talCardIcon').innerHTML = '<span class="tal-q">?</span>';
     talEl('talCardName').textContent = c.big || isUlt(id) ? '？？？（大天賦）' : '？？？';
-    talEl('talCardTag').textContent = `${talRouteName(c)}｜第 ${c.ring} 圈`;
+    talEl('talCardTag').textContent = `${talRouteName(c)}｜第 ${c.ring + 1} 層`;
     talEl('talCardSay').textContent = '還埋在沙裡。點亮旁邊的格子，這格就會露出來。';
     const btn = talEl('btnTalLight'); btn.innerHTML = '還沒揭開'; btn.disabled = true; btn.classList.remove('poor');
     talEl('talShapes').classList.add('hidden');
@@ -1081,7 +1081,7 @@ function renderTalCard() {
   }
   talEl('talCardIcon').innerHTML = iconHTML(c.icon, '★');
   talEl('talCardName').textContent = c.def.name;
-  talEl('talCardTag').textContent = `${talRouteName(c)}${(c.branch.split('/')[1] || '').replace(/^(主幹|基礎|解鎖)$/, '') ? '・' + c.branch.split('/')[1] : ''}${c.big ? '・大天賦' : ''}｜第 ${c.ring} 圈`;
+  talEl('talCardTag').textContent = `${talRouteName(c)}${(c.branch.split('/')[1] || '').replace(/^(主幹|基礎|解鎖)$/, '') ? '・' + c.branch.split('/')[1] : ''}${c.big ? '・大天賦' : ''}｜第 ${c.ring + 1} 層`;
   let say = c.def.say;
   if (c.added) say += '（新效果待做）';
   else if (c.todo.length) say += '（效果還沒做）';
@@ -1100,7 +1100,7 @@ function renderTalCard() {
   else if (c.added) label = '新效果待做';
   else if (!reach) label = '要先點亮旁邊的格子';
   else if (talFull()) label = '上限已滿';
-  else { ok = META.shards >= c.cost; label = `點亮　${iconHTML('ic_shard', '💎')} ${c.cost}`; }
+  else { ok = META.shards >= c.cost; label = `點亮要　${iconHTML('ic_shard', '💎')} ${c.cost} 資料晶片`; } // 工單65 #32
   btn.innerHTML = label;
   btn.disabled = !ok;
   btn.classList.toggle('poor', reach && !ok);

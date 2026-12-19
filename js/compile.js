@@ -126,6 +126,15 @@ function drawEdgePick() {
     c.save(); c.globalAlpha = ez; c.font = `900 ${E.label}px sans-serif`; c.textAlign = al; c.textBaseline = 'middle';
     const tw = c.measureText(txt).width, x0 = al === 'left' ? lx : al === 'right' ? lx - tw : lx - tw / 2;
     lx += Math.max(0, 6 - x0) - Math.max(0, x0 + tw - (SW - 6)); // 不要出畫面
+    // 工單65 #29：字掉在武器圖裡面時推到圖外，再墊一塊深色底
+    const bx0 = X, bx1 = X + cw * u, by0 = Y, by1 = Y + chh * u, xa = al === 'left' ? lx : al === 'right' ? lx - tw : lx - tw / 2;
+    if (xa + tw > bx0 && xa < bx1 && ly + E.label / 2 > by0 && ly - E.label / 2 < by1) {
+      if (dy > 0) ly = by1 + E.label * 0.9; else if (dy < 0) ly = by0 - E.label * 0.9;
+      else if (dx > 0) { al = 'left'; lx = bx1 + 8; } else { al = 'right'; lx = bx0 - 8; }
+      c.textAlign = al;
+    }
+    const xb = al === 'left' ? lx : al === 'right' ? lx - tw : lx - tw / 2;
+    c.fillStyle = 'rgba(6,10,18,.85)'; c.beginPath(); c.roundRect(xb - 7, ly - E.label * 0.68, tw + 14, E.label * 1.36, 8); c.fill();
     c.lineWidth = 4; c.strokeStyle = '#000'; c.lineJoin = 'round'; c.strokeText(txt, lx, ly); c.fillStyle = col; c.fillText(txt, lx, ly);
     c.restore();
     topY = Math.min(topY, ly - E.label * 0.7);
@@ -486,8 +495,9 @@ function renderSyncLights(rows) {
 }
 function showSyncPop(btn) {
   const rows = syncRows(), act = rows.filter(r => r.have > 0), nm = COMPILE.names;
-  const line = r => `<div class="tt-row"><span style="color:${ELEMS[r.el].color};font-weight:900">${ELEMS[r.el].name}</span><span>現在 ${r.have} 格${r.next != null ? `／下一級要 ${r.next} 格` : '（已滿）'}，${r.t ? `全部武器加傷 ${UP('+' + Math.round(r.cur * 100) + '%')}` : '還沒加傷'}</span></div>`;
-  tipEl.innerHTML = `<b>${nm.sync}燈</b>${rows.slice().sort((a, b) => b.have - a.have).map(line).join('')}<div class="tt-say" style="margin-top:6px">同屬性的格子滿 ${SYNC.tiers.join('／')} 格，全部武器加傷</div>`;
+  // 工單65 A4：只加同屬性的武器（寫清楚「火武器傷害 +10%（別的屬性不加）」），原本寫「全部武器加傷」是錯的
+  const line = r => { const en = ELEMS[r.el].name; return `<div class="tt-row"><span style="color:${ELEMS[r.el].color};font-weight:900">${en}</span><span>現在 ${r.have} 格${r.next != null ? `／下一級要 ${r.next} 格` : '（已滿）'}，${r.t ? `${en}武器傷害 ${UP('+' + Math.round(r.cur * 100) + '%')}（別的屬性不加）` : '還沒加傷'}</span></div>`; };
+  tipEl.innerHTML = `<b>${kw('sync', `${nm.sync}燈`)}</b>${rows.slice().sort((a, b) => b.have - a.have).map(line).join('')}<div class="tt-say" style="margin-top:6px">同屬性武器的格子湊滿 ${SYNC.tiers.join('／')} 格，那個屬性的武器加傷（別的屬性不加）</div>`;
   const r = btn.getBoundingClientRect(), p = toStage(r.left + r.width / 2, r.bottom);
   placeTip(p.x, p.y, true);
 }

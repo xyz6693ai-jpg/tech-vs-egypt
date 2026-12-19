@@ -106,7 +106,7 @@ CUR06|4|詛咒/主幹|久咒不散|詛咒持續時間 +1.0 秒|7500|CUR03/FIR05/
 CUR07|5|詛咒/削弱支|深淵破防|被詛咒的怪受到的傷害額外 +16%|14000|CUR04/CUR08|curseVuln:0.16
 CUR08|5|詛咒/削弱支|詛咒爆發|解鎖詛咒特效2級：被詛咒的怪死掉爆開（半徑 70），對周圍最多3隻造成該怪最大血量 2% 詛咒傷（對王×0.25）並傳咒 1 隻|14000|CUR07/CUR09|curseLv2:1;curseBoomHp:0.02;curseSpread:1;curseBoomRadius:70
 CUR09|6|詛咒/削弱支|沉重枷鎖|被詛咒的怪移動速度 -15%、攻擊基地傷害 -10%|25000|CUR08/CUR10|curseSlow:0.15;curseWeakenAtk:0.1
-CUR10|6|詛咒/削弱支|弒王審判|對被詛咒的首領傷害額外 +30%，小怪血低於 12% 直接斬殺|25000|CUR09/C02|curseBoss:0.3;curseExec:0.12
+CUR10|6|詛咒/削弱支|弒王審判|對被詛咒的王傷害額外 +30%，小怪血低於 12% 直接斬殺|25000|CUR09/C02|curseBoss:0.3;curseExec:0.12
 CUR11|5|詛咒/木乃伊支|亡靈喚醒|解鎖詛咒特效3級：被詛咒的怪死掉有 20% 機率變成我方小木乃伊擋路（上限 3 隻、每隻血量 = 4 + 波數×0.3、存活 10 秒）|14000|CUR04/CUR12|curseLv3:1;mummyProc:0.2;mummyCap:3;mummyBaseHp:4;mummyWaveHp:0.3;mummyLifeSec:10
 CUR12|5|詛咒/木乃伊支|死靈契約|小木乃伊喚醒機率 +8%（20%→28%）|14000|CUR11/CUR13|mummyProc:0.08
 CUR13|6|詛咒/木乃伊支|堅韌繃帶|小木乃伊血量 +50%，每 1.5 秒撲咬靠近敵人造成 0.8× 我方平均武器單發傷（詛咒屬）|25000|CUR12/CUR14|mummyHp:0.5;mummyBite:1;mummyBiteCd:1.5;mummyBiteMul:0.8
@@ -342,7 +342,7 @@ function checkpointGold(startWave) {
 const CHAPTERS = [
   null,
   { name: '木乃伊王', title: '墓穴之主', scene: '墓穴長廊', weak: 'fire', resist: {}, bossAtk: 3, newMon: null, cut: 2, art: 'b_mummyking' },
-  { name: '阿努比斯', title: '亡者審判官', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼戰士', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'A167' }, // 工單49：美術單08 新圖（原本借 m_jackal）
+  { name: '阿努比斯', title: '亡者審判官', scene: '審判大殿', weak: 'bolt', resist: { curse: 0.50 }, bossAtk: 3, newMon: { name: '胡狼斥候', hp: 16, spd: 62, atk: 1 }, cut: 2, art: 'm_anubis', newArt: 'A167' }, // 工單49：美術單08 新圖（原本借 m_jackal）
   { name: '凱布利', title: '聖甲蟲之神', scene: '蟲巢', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '工程甲蟲', hp: 12, spd: 52, atk: 1 }, cut: 2, art: 'b_bigscarab', newArt: 'A135' },
   { name: '賽特', title: '沙暴之神', scene: '沙暴廢墟', weak: 'ice', resist: { bolt: 0.85 }, bossAtk: 3, newMon: { name: '沙暴胡狼', hp: 24, spd: 58, atk: 2 }, cut: 2, art: 'b_set', newArt: 'A136' },
   { name: '甦醒的法老', title: '千年君王', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
@@ -350,7 +350,7 @@ const CHAPTERS = [
   { name: '歐西里斯', title: '冥界之王', scene: '復活聖殿', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '再生木乃伊', hp: 45, spd: 25, atk: 2 }, cut: 2, art: 'b_osiris', newArt: 'A138' },
   { name: '拉', title: '太陽神', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
   // 工單15：Boss01～05 新王圖（Boss01 荷魯斯、Boss02 索貝克、Boss03 托特、Boss04 阿波菲斯、Boss05 遠古機械神）
-  { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '黃金飛鷹', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
+  { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '金翼哨兵', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
   { name: '索貝克', title: '尼羅河鱷神', scene: '地下暗河', weak: 'ice', resist: { fire: 0.85, poison: 0.85 }, bossAtk: 3, newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
   { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
   { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },

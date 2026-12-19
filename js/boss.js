@@ -210,7 +210,7 @@ function topWeapon() {
   const sc = w => ((G.dmgWave && G.dmgWave[w.uid]) || 0) + ((G.dmgLast && G.dmgLast[w.uid]) || 0) * 0.5;
   let best = null, bv = -1;
   for (const w of atk) { const v = sc(w); if (v > bv) { bv = v; best = w; } }
-  if (bv <= 0) { bv = -1; for (const w of atk) { const v = weaponDps(w, wstats(w)); if (v > bv) { bv = v; best = w; } } }
+  if (bv <= 0) { bv = -1; for (const w of atk) { const v = weaponDpsRaw(w, wstats(w)); if (v > bv) { bv = v; best = w; } } }
   return best;
 }
 // 你現在傷害最高的屬性（荷魯斯的眼）
@@ -715,8 +715,8 @@ function renderHotkeys() {
       || (G.qte && G.qte.phase === 'scan' && G.qte.e >= R.scan - HK_RED_LEAD && G.qte.e <= R.scan + R.grace));
     el.classList.toggle('hot', can); // 工單52 B3：can 一定要是 true/false（以前沒有王招時是 undefined → toggle 每一幀切換一次 → 按鈕一直閃，就是「一直震動」的原因）
     const sub = el.querySelector('small');
-    const txt = !on ? `第${HOTKEYS[k].unlock}章` : cd > 0 ? `${Math.ceil(cd)}s` : '';
-    if (sub.textContent !== txt) sub.textContent = txt;
+    const txt = !on ? `第${HOTKEYS[k].unlock}章<br>解鎖` : cd > 0 ? `${Math.ceil(cd)}s` : ''; // 工單65 #22：「第 3 章解鎖」窄按鈕分兩行
+    if (sub.innerHTML !== txt) sub.innerHTML = txt;
     const f = on && cd > 0 ? cd / hotkeyCd(k) : 0;
     el.style.setProperty('--cd', f.toFixed(3));
   }
@@ -772,7 +772,8 @@ function dmgHtml(D, max = 10) {
   const rows = dmgRows(D), tot = rows.reduce((a, r) => a + r.v, 0);
   if (!tot) return '<div class="dmg-empty">還沒有數字（打一波就有）</div>';
   const top = rows[0].v;
-  let h = rows.slice(0, max).map((r, i) => {
+  let h = `<div class="dmg-row dmg-hd"><span class="dmg-rank">#</span><span class="dmg-name">道具</span><span class="dmg-bar"></span><span class="dmg-num">總傷害</span><span class="dmg-pct">佔比</span></div>`; // 工單65 A7（#20）：數字加標題
+  h += rows.slice(0, max).map((r, i) => {
     // 工單59 C8：名字跟長條都用屬性色；好幾種屬性就照各自打出去的傷害分段
     const col = r.el ? ELEMS[r.el].color : '#c8d0dc';
     const es = Object.entries(r.els || {}).filter(([, v]) => v > 0), et = es.reduce((a, [, v]) => a + v, 0);
@@ -808,7 +809,12 @@ function renderDmgPanel() {
   BK('dmgList').innerHTML = dmgHtml(D);
 }
 function initDmgUi() {
-  const b = BK('btnDmg'); if (b) b.addEventListener('click', ev => { ev.stopPropagation(); openDmgPanel(); });
+  // 工單65 A7（#19）：同一顆按鈕：買東西時叫「基地數值」（開基地數值），打仗時叫「輸出統計」（開輸出統計）
+  const b = BK('btnDmg'); if (b) b.addEventListener('click', ev => { ev.stopPropagation(); if (G && G.phase !== 'fight' && typeof showStats === 'function') showStats(); else openDmgPanel(); });
+  if (b) setInterval(() => { // 窄按鈕（戰鬥中排在背包右邊）分兩行：輸出／統計
+    const f = G && G.phase === 'fight', t = f ? '輸出統計' : '基地數值', h = document.body.classList.contains('fight-b') ? `${t.slice(0, 2)}<br>${t.slice(2)}` : t;
+    if (b.innerHTML !== h) b.innerHTML = h;
+  }, 250);
   const cl = BK('dmgClose'); if (cl) cl.addEventListener('click', () => BK('dmgPanel').classList.add('hidden'));
   const p = BK('dmgPanel'); if (p) p.addEventListener('click', ev => { if (ev.target === p) p.classList.add('hidden'); });
   for (const [id, tab] of [['dmgTabWave', 'wave'], ['dmgTabRun', 'run']]) { const e = BK(id); if (e) e.addEventListener('click', () => { dmgTab = tab; renderDmgPanel(); }); }

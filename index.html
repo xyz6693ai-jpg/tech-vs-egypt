@@ -31,7 +31,7 @@
     <div class="part stat shard" data-part="shards"><img class="ic" data-v="img/ic_shard.png" alt="晶片"><b id="sShards">0</b></div>
     <button class="part odds-btn shop-part" data-part="odds" id="btnOdds" type="button" aria-label="商店機率">?</button>
     <button class="part speed-btn" data-part="speed" id="btnSpeed" type="button">▶1倍</button>
-    <button class="part dmg-btn" data-part="dmg" id="btnDmg" type="button">統計</button>
+    <button class="part dmg-btn" data-part="dmg" id="btnDmg" type="button">基地數值</button>
     <!-- 工單22：同頻欄（像羈絆：平常收成小圖示，點一下展開看每色格數、下一階） -->
     <div class="part sync-bar hidden" data-part="sync" id="syncBar"></div>
     <!-- 工單20：三個按鍵（鍵帽樣式在 css/style.css 的 .keycap，之後有正式鍵帽圖換掉就好） -->
@@ -179,22 +179,22 @@
       <div id="startList" class="start-list"></div>
     </div>
 
-    <!-- 設定後台（給董事長測試用） -->
+    <!-- 設定（工單65 #41：玩家只看到暱稱、省電畫質；測試項目要連點版本號 5 下開測試模式才出現） -->
     <div id="setScreen" class="overlay settings hidden">
       <div class="set-box">
-        <div class="set-head"><button class="back-btn" type="button" id="btnSetClose" aria-label="返回">‹</button>設定後台</div>
+        <div class="set-head"><button class="back-btn" type="button" id="btnSetClose" aria-label="返回">‹</button>設定</div>
         <div class="set-row"><span>暱稱</span><div class="seg"><input id="nickInput" class="nick-in" type="text" maxlength="8" autocomplete="off" spellcheck="false"></div></div>
-        <div class="set-row"><span>背包最大</span><div class="seg" id="segRows"><button type="button" data-v="6">7×6</button><button type="button" data-v="7">7×7</button></div></div>
+        <div class="set-row test-only"><span>背包最大</span><div class="seg" id="segRows"><button type="button" data-v="6">7×6</button><button type="button" data-v="7">7×7</button></div></div>
         <div class="set-row"><span>省電畫質</span><div class="seg" id="segSaver"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
         <div class="set-note">省電畫質：特效粒子變少、召喚物光暈和訊號線變簡單、背景火把不動，給比較舊的手機用</div>
-        <div class="set-row"><span>測試加速</span><div class="seg" id="segFast"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
-        <div class="set-row"><span>測試晶片</span><div class="seg"><button type="button" id="btnGiveShards"><img class="ic" data-v="img/ic_shard.png" alt="晶片"> +500</button></div></div>
-        <div class="set-row"><span>每局紀錄</span><div class="seg"><button type="button" id="btnRunLog">匯出最近 10 局</button></div></div>
+        <div class="set-row test-only"><span>測試加速</span><div class="seg" id="segFast"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
+        <div class="set-row test-only"><span>測試晶片</span><div class="seg"><button type="button" id="btnGiveShards"><img class="ic" data-v="img/ic_shard.png" alt="晶片"> +500</button></div></div>
+        <div class="set-row test-only"><span>每局紀錄</span><div class="seg"><button type="button" id="btnRunLog">匯出最近 10 局</button></div></div>
         <div class="set-row cd-row"><span>冷卻造型</span><div class="seg" id="segCd"></div></div>
         <div class="set-note" id="cdNote"></div>
-        <div class="set-row"><span>測試模式</span><div class="seg" id="segTest"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
-        <div class="set-row"><span>累積進度</span><div class="seg"><button type="button" id="btnWipe" class="danger">全部清空</button></div></div>
-        <div class="set-note">上面的背包會馬上變</div>
+        <div class="set-row test-only"><span>測試模式</span><div class="seg" id="segTest"><button type="button" data-v="1">開</button><button type="button" data-v="0">關</button></div></div>
+        <div class="set-row test-only"><span>累積進度</span><div class="seg"><button type="button" id="btnWipe" class="danger">全部清空</button></div></div>
+        <div class="set-note test-only">背包最大：切了背包會馬上變</div>
         <div class="set-ver" data-ver></div>
       </div>
     </div>
@@ -283,7 +283,7 @@
   </div>
 
   <script>VIMG();</script>
-  <script>VLOAD(['js/balance.js', 'js/cheat.js', 'js/data.js', 'fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/fire/hit.js', 'fxlib/element/ice/hit.js', 'fxlib/element/poison/hit.js', 'fxlib/element/bolt/hit.js', 'fxlib/element/curse/hit.js', 'fxlib/element/fire/cont.js', 'fxlib/element/ice/cont.js', 'fxlib/element/poison/cont.js', 'fxlib/element/bolt/cont.js', 'fxlib/element/curse/cont.js', 'fxlib/element/hack/scan.js', 'fxlib/element/hack/error.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js', 'js/draw.js', 'js/art.js', 'js/topbar.js', 'js/fx.js', 'talentlib/lab.js', 'talentlib/talents.js', 'talentlib/styles.js', 'js/talent.js', 'js/compile.js', 'js/boss.js', 'js/bossqte.js', 'packlib/best.js', 'js/game.js', 'js/hints.js', 'js/layout.js', 'js/screenlayout.js', 'js/home.js', 'js/testmode.js']);</script>
+  <script>VLOAD(['js/balance.js', 'js/cheat.js', 'js/data.js', 'fxlib/general/hit.js', 'fxlib/general/death.js', 'fxlib/general/tierup.js', 'fxlib/general/merge.js', 'fxlib/general/heal.js', 'fxlib/weapon/drone.js', 'fxlib/weapon/sat.js', 'fxlib/weapon/mortar.js', 'fxlib/weapon/area.js', 'fxlib/game/ranged.js', 'fxlib/game/walk.js', 'fxlib/game/boss.js', 'fxlib/game/feel.js', 'fxlib/game/cooldown.js', 'fxlib/game/weapons.js', 'fxlib/game/scene.js', 'fxlib/game/look.js', 'fxlib/game/hero.js', 'fxlib/game/torch.js', 'fxlib/game/summon.js', 'fxlib/weapon/crawler.js', 'fxlib/element/fire/hit.js', 'fxlib/element/ice/hit.js', 'fxlib/element/poison/hit.js', 'fxlib/element/bolt/hit.js', 'fxlib/element/curse/hit.js', 'fxlib/element/fire/cont.js', 'fxlib/element/ice/cont.js', 'fxlib/element/poison/cont.js', 'fxlib/element/bolt/cont.js', 'fxlib/element/curse/cont.js', 'fxlib/element/hack/scan.js', 'fxlib/element/hack/error.js', 'fxlib/element/noise.js', 'fxlib/game/bossdisc.js', 'fxlib/game/talent.js', 'fxlib/game/bossqte.js', 'fxlib/config.js', 'fxlib/apply.js', 'js/draw.js', 'js/art.js', 'js/topbar.js', 'js/fx.js', 'talentlib/lab.js', 'talentlib/talents.js', 'talentlib/styles.js', 'js/talent.js', 'js/compile.js', 'js/kw.js', 'js/boss.js', 'js/bossqte.js', 'packlib/best.js', 'js/game.js', 'js/hints.js', 'js/layout.js', 'js/screenlayout.js', 'js/home.js', 'js/testmode.js']);</script>
   <script>
     // 保險：遊戲沒啟動（例如手機用了舊的快取檔），就顯示重新整理按鈕，不要整片黑
     window.addEventListener('load', function () {

@@ -1230,3 +1230,45 @@ body.layout-on #stage .topbar-cv { opacity: .5; }
 #stage .act, #stage.skin-on .act { font-size: 19px; white-space: nowrap; }
 #stage .act.go, #stage.skin-on .act.go { font-size: 24px; }
 #stage #btnMerge, #stage.skin-on #btnMerge { font-size: 15px; letter-spacing: -.8px; }
+/* 工單65 B：濃縮 A 道具卡＋關鍵字可以點（顏色規矩：名字白、每秒傷害大數字金、加成金、錢綠、只有屬性字用屬性色、紅色只給警告） */
+.tip .k-name { color: #fff; font-size: 20px; }
+.tip .tt-dps b, .tip .tt-dps b.up { color: #ffd34d !important; }
+.tip .tt-dps.wrap { white-space: normal; }
+.tip .tt-dps.wrap b { display: block; font-size: 22px; line-height: 1.15; }
+.tip .tt-dps .kw-lab { color: #fff; }
+.kw { cursor: pointer; font-weight: 800; text-decoration: underline dotted rgba(255,255,255,.55); text-underline-offset: 3px; text-decoration-thickness: 1.5px; color: #ffd34d; }
+.kw[data-kw="fire"], .kw[data-kw="ice"], .kw[data-kw="poison"], .kw[data-kw="bolt"], .kw[data-kw="curse"] { text-decoration-color: currentColor; }
+.kw.pv-tag { text-decoration: none; }
+.tip .tt-el.kw { font-size: 14px; }
+.tt-proc { margin: 4px 0; padding: 3px 8px; border-left: 3px solid #ff7a2e; border-radius: 6px; background: rgba(255,255,255,.07); font-size: 15px; color: #fff; line-height: 1.4; }
+.tt-proc b { color: #ffd34d; }
+.tt-stat { font-size: 15px; color: #fff; margin: 2px 0 4px; }
+.tt-stat b { color: #fff; }
+.tt-place { color: #fff !important; }
+.money, .tip .money { color: #5dff8f; font-weight: 800; }
+.kw-pop { margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(255,211,77,.12); border: 1px solid rgba(255,211,77,.55); color: #fff; font-size: 14.5px; line-height: 1.45; font-weight: 600; }
+.kw-pop b { display: block; color: #ffd34d; font-size: 15px; margin-bottom: 1px; }
+.kw.pv-tag { color: #000 !important; text-decoration: none; }
+.dmg-row.dmg-hd { font-size: 12px; color: #b9ad94; font-weight: 800; }
+.dmg-row.dmg-hd .dmg-num, .dmg-row.dmg-hd .dmg-pct { color: #b9ad94; }
+.st-dmg { min-height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid rgba(255,211,77,.6); background: rgba(255,211,77,.12); color: #ffd34d; font-weight: 900; font-size: 14px; }
+.nowrap{white-space:nowrap}
+.stat.life.xlong b { font-size: 13px; letter-spacing: -1px; } /* 工單65 A5 */
+.em-u{font-size:.75em}
+/* 工單65 #17：算力不夠：白字、灰底，看得清楚 */
+#tipBuy:disabled, #tipUnlock:disabled { opacity: 1; background: #39424f; color: #fff; border-color: #56606e; box-shadow: none; }
+/* 工單65 #30：全部拿出：底再深一點、整塊往下移，不跟秒傷框疊 */
+.pack-table { background: rgba(4,6,12,.9); padding-top: 52px; }
+.pack-table .tb-head { align-self: flex-start; background: rgba(0,0,0,.75); border: 1px solid rgba(255,211,77,.5); border-radius: 8px; padding: 4px 10px; color: #fff; }
+/* 工單65 #34：主畫面左邊小按鈕放大到 56（手機上量起來 ≥44pt），間距加大 */
+.overlay.home .home-side { gap: 8px; }
+.overlay.home .home-side .side-btn { width: 56px; height: 56px; }
+/* 工單65 B1 濃縮 A：小圖浮在右上，字繞過圖，圖下面用整行寬 */
+.tt-top.tt-float { display: block; }
+.tt-top.tt-float::after { content: ''; display: block; clear: both; }
+.tt-top.tt-float > .tt-shape { float: right; margin: 2px 0 4px 8px; }
+.tt-top.tt-float .tt-proc { overflow: hidden; }
+/* 工單65 B1：收起時 ≤6 行：說明字小一號 */
+.tip .tt-top.tt-float .tt-say { font-size: 15px; line-height: 1.45; }
+.tip .tt-top.tt-float .tt-proc { font-size: 14px; line-height: 1.35; padding: 2px 7px; }
+.money{white-space:nowrap}
