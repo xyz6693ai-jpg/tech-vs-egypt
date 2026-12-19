@@ -1272,3 +1272,6 @@ body.layout-on #stage .topbar-cv { opacity: .5; }
 .tip .tt-top.tt-float .tt-say { font-size: 15px; line-height: 1.45; }
 .tip .tt-top.tt-float .tt-proc { font-size: 14px; line-height: 1.35; padding: 2px 7px; }
 .money{white-space:nowrap}
+/* 工單65 顏色規矩：紅色只留給警告。怪物卡框、「王」標籤改金色系 */
+.mon-card { border-color: #c9953f; }
+.mc-boss { background: #ffd34d; color: #2a1a00; }
