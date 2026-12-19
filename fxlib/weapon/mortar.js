@@ -23,9 +23,15 @@
     boomK: 1,         // 火球多大（跟爆炸範圍比）
     boomCol: '#ff9a3c',
     boomA: 0.9,       // 火球多亮
-    debrisN: 18,      // 噴幾顆沙土
-    debrisSp: 120,    // 沙土噴多快
-    debrisCols: ['#ffb35c', '#ff7a2e', '#d9b27a'],
+    debrisN: 18,      // 噴幾顆火花（工單69：沙土改火花，畫成短亮線）
+    debrisSp: 170,    // 火花噴多快
+    debrisCols: ['#fff6c8', '#ffd34d', '#ff9a3c'],
+    // 工單69 六.1（選定 B＋C）：閃光 → 火花噴出 → 地上留一排小火約 1.5 秒；拿掉幾何橢圓圈和三角火舌，不要黑煙
+    flashK: 1.25,     // 閃光多大（跟爆炸範圍比）
+    fireT: 1.5,       // 地上小火留幾秒（只是畫面）
+    fireN: 5,         // 一排幾團火（省電模式 3）
+    fireH: 13,        // 火多高
+    fireCol: '#ff8a2a', fireCore: '#ffe9a0',
     // 地上光圈（董事長：先調淡、調小）
     ringK: 0.7,       // 光圈最大多大（跟爆炸範圍比；pick6 原本約 1.1）
     ringA: 0.45,      // 光圈多亮（pick6 原本 1）
@@ -61,19 +67,40 @@
     debris(list, x, y, p = P, n = p.debrisN) {
       for (let i = 0; i < n; i++) {
         const a = -Math.PI * (0.1 + Math.random() * 0.8), v = p.debrisSp * (0.3 + Math.random());
-        list.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.4 + Math.random() * 0.4, color: p.debrisCols[i % p.debrisCols.length], floor: y + 6, spark: true });
+        list.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 40, life: 0.4 + Math.random() * 0.4, color: p.debrisCols[i % p.debrisCols.length], floor: y + 6, spark: true, mspark: true });
       }
     },
-    // a：0＝剛炸、1＝結束
+    // a：0＝剛炸、1＝結束。工單69：閃光（白黃一閃就退），不再是慢慢變大的火球
     drawBoom(ctx, x, y, r, a, p = P) {
       if (a >= 1) return;
-      const R = r * p.boomK * (0.5 + a);
-      ctx.save(); ctx.globalAlpha *= (1 - a) * p.boomA; ctx.drawImage(glow(p.boomCol), x - R, y - 8 - R, R * 2, R * 2); ctx.restore();
+      const f = (1 - a) * (1 - a), R = r * p.flashK * (0.55 + 0.45 * Math.min(1, a * 4));
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = f * p.boomA; ctx.drawImage(glow(p.boomCol), x - R, y - 6 - R, R * 2, R * 2);
+      ctx.globalAlpha = f; const C = R * 0.45; ctx.drawImage(glow('#fff8e0'), x - C, y - 6 - C, C * 2, C * 2);
+      ctx.restore();
     },
-    drawRing(ctx, x, y, r, ry, a, p = P) {
-      if (a >= 1) return;
-      ctx.save(); ctx.globalAlpha *= (1 - a) * p.ringA; ctx.strokeStyle = p.ringCol; ctx.lineWidth = p.ringW;
-      ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.5, r * p.ringK * a), Math.max(0.5, r * p.ringK * a * ry), 0, 0, TAU); ctx.stroke(); ctx.restore();
+    drawRing() {}, // 工單69：拿掉地上的幾何橢圓圈（留著空的，舊的呼叫不會壞）
+    // 火花：短亮線（沿著飛的方向），疊加發光
+    drawSpark(ctx, q) {
+      const k = 0.035, a = Math.min(1, q.life * 2.2);
+      ctx.globalAlpha = a; ctx.strokeStyle = q.color; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * k, q.y - q.vy * k); ctx.stroke();
+    },
+    // 地上一排小火（life＝剩下比例 1→0）：一團一團水滴形小火苗，會晃、慢慢變小；沒有焦黑底、沒有外圈
+    drawFireRow(ctx, x, y, r, ry, life, time, lite, p = P) {
+      if (life <= 0) return;
+      const n = lite ? 3 : p.fireN, a = Math.min(1, life * 3), span = r * 1.3;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < n; i++) {
+        const u = n === 1 ? 0.5 : i / (n - 1), fx = x + (u - 0.5) * span, fy = y + Math.sin(u * 7 + 1) * r * ry * 0.25;
+        const fl = 0.75 + 0.25 * Math.sin(time * 13 + i * 2.3), h = p.fireH * (0.7 + 0.3 * ((i * 7) % 3) / 2) * fl * (0.4 + 0.6 * a), w = h * 0.42;
+        ctx.globalAlpha = a * 0.55; ctx.drawImage(glow(p.fireCol), fx - h, fy - h * 1.1, h * 2, h * 2);
+        ctx.globalAlpha = a * 0.9; ctx.fillStyle = p.fireCol;
+        ctx.beginPath(); ctx.moveTo(fx - w, fy); ctx.bezierCurveTo(fx - w, fy - h * 0.55, fx + Math.sin(time * 9 + i) * w * 0.5, fy - h * 0.7, fx + Math.sin(time * 9 + i) * w * 0.4, fy - h); ctx.bezierCurveTo(fx + w * 0.3, fy - h * 0.6, fx + w, fy - h * 0.45, fx + w, fy); ctx.quadraticCurveTo(fx, fy + w * 0.5, fx - w, fy); ctx.fill();
+        ctx.globalAlpha = a; ctx.fillStyle = p.fireCore;
+        ctx.beginPath(); ctx.ellipse(fx, fy - h * 0.22, w * 0.45, h * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
     },
   };
 })(typeof window !== 'undefined' ? window : globalThis);

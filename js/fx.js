@@ -740,7 +740,24 @@ function fxDrawPuddles(ctx, list, v, lv = 1) {
 }
 // 跳來跳去的電弧：白芯＋黃光，看得清楚
 // 工單10：lv 1 細、2 粗一點亮一點、3 粗雷閃＋剛跳的時候整條閃一下（age：0 剛跳 → 1 快消失）
-function fxDrawArc(ctx, x1, y1, x2, y2, a, col, lv = 0, age = 1) {
+// 工單69 六.3：彎的閃電：沿著一條往旁邊鼓起的弧線走，再加小抖動（bend＝鼓起多少，跟長度比；正負＝往哪邊彎）
+function fxBoltCurve(ctx, x1, y1, x2, y2, segs, jit, col, wd, bend) {
+  const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L, cx = (x1 + x2) / 2 + nx * L * bend, cy = (y1 + y2) / 2 + ny * L * bend;
+  ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x1, y1);
+  for (let i = 1; i < segs; i++) { const f = i / segs, g = 1 - f, x = g * g * x1 + 2 * g * f * cx + f * f * x2, y = g * g * y1 + 2 * g * f * cy + f * f * y2; ctx.lineTo(x + rand(-jit, jit), y + rand(-jit, jit)); }
+  ctx.lineTo(x2, y2); ctx.stroke();
+}
+function fxDrawArc(ctx, x1, y1, x2, y2, a, col, lv = 0, age = 1, bend = 0) {
+  if (bend) { // 工單69 六.3：雷的連鎖電弧＝彎曲閃電線（白芯＋黃外）
+    ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round';
+    const glow = [5, 4, 6, 8][lv], segs = Math.max(6, Math.round(Math.hypot(x2 - x1, y2 - y1) / 10));
+    ctx.globalAlpha = a * 0.35; fxBoltCurve(ctx, x1, y1, x2, y2, segs, 4, col, glow * 2.2, bend); ctx.globalAlpha = a;
+    fxBoltCurve(ctx, x1, y1, x2, y2, segs, 4, col, glow, bend);
+    fxBoltCurve(ctx, x1, y1, x2, y2, segs, 2.5, '#ffffff', Math.max(1.4, glow * 0.38), bend);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x2, y2, 3.5 * a + 1, 0, Math.PI * 2); ctx.fill();
+    ctx.restore(); return;
+  }
   ctx.save();
   ctx.globalAlpha = a;
   const glow = [5, 3.5, 5.5, 8][lv], core = [2, 1.4, 2.4, 3.4][lv];
@@ -1164,4 +1181,51 @@ function fxProgressDraw(g, wave) {
   fxLockIcon(g, R + 18, y + 5, 10, endless || (typeof META !== 'undefined' && META && META.mainClear));
   // 工單59 B2：條下面那行「地點 幾之幾 全部第 N 波」拿掉（頂欄已經有）
   g.restore();
+}
+
+/* ---------------- 工單69 六.2：機械蜘蛛雷射（選定 B 蓄能＋A 白芯光束） ----------------
+ * 開火前砲口先蓄一下光（只是畫面，放在兩發之間的空檔，不拖慢攻速、不改傷害）→ 白芯光束（中間亮白、外層屬性色、輕微抖動）→ 命中處噴火花
+ * 外層顏色看屬性：火橘紅、冰淡藍、毒綠、雷黃、詛咒紫、沒屬性科技青；雷屬性的光束改成抖動的閃電 */
+const SPIDER_BEAM = { chargeT: 0.32, outer: { fire: '#ff5a2a', ice: '#8fdcff', poison: '#5dff6a', bolt: '#ffe94d', curse: '#c07bff', none: '#38e8ff' }, wOut: 9, wMid: 3.6, wCore: 1.8, jit: 1.2 };
+const spiderGlowCache = new Map();
+function spiderGlow(col) {
+  let g = spiderGlowCache.get(col); if (g) return g;
+  g = document.createElement('canvas'); g.width = g.height = 64;
+  const x = g.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.25, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64); spiderGlowCache.set(col, g); return g;
+}
+// 蓄能：u＝0（剛開始）→1（下一發就要射了）
+function fxSpiderCharge(ctx, x, y, u, el, t) {
+  const col = SPIDER_BEAM.outer[el] || SPIDER_BEAM.outer.none, R = 6 + 18 * u + Math.sin(t * 40) * 1.5;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 + 0.6 * u;
+  ctx.drawImage(spiderGlow(col), x - R, y - R, R * 2, R * 2);
+  // 幾點光往砲口吸進去
+  ctx.fillStyle = col;
+  for (let i = 0; i < 4; i++) { const ang = i * 1.57 + t * 3, d = (1 - ((t * 2.5 + i * 0.25) % 1)) * 16 * (0.4 + u); ctx.fillRect(x + Math.cos(ang) * d - 1, y + Math.sin(ang) * d - 1, 2, 2); }
+  ctx.restore();
+}
+// 光束：a＝1 剛射 → 0 消失
+function fxSpiderBeam(ctx, b, a, t) {
+  const B = SPIDER_BEAM, el = b.el || 'none', col = B.outer[el] || B.outer.none, wk = Math.min(2.2, (b.w || 26) / 26), f = Math.min(1, a * 1.6);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  const path = () => {
+    ctx.beginPath(); ctx.moveTo(b.x1, b.y1);
+    if (el === 'bolt') { const n = 14; for (let i = 1; i < n; i++) { const u = i / n; ctx.lineTo(b.x1 + (b.x2 - b.x1) * u + rand(-3, 3), b.y1 + (b.y2 - b.y1) * u + rand(-6, 6)); } } // 雷：閃電抖動
+    else { const j = Math.sin(t * 70) * B.jit; ctx.lineTo((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2 + j); } // 其他：輕微抖動
+    ctx.lineTo(b.x2, b.y2);
+  };
+  path();
+  ctx.globalAlpha = 0.28 * f; ctx.strokeStyle = col; ctx.lineWidth = B.wOut * wk; ctx.stroke();
+  ctx.globalAlpha = 0.85 * f; ctx.lineWidth = B.wMid * wk; ctx.stroke();
+  ctx.globalAlpha = f; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = B.wCore * Math.max(1, wk * 0.8); ctx.stroke();
+  // 砲口一點亮光
+  const R = 7 * wk * f; ctx.globalAlpha = f; ctx.drawImage(spiderGlow(col), b.x1 - R, b.y1 - R, R * 2, R * 2);
+  // 命中處火花
+  for (const h of b.hits || []) {
+    const r = 6 + 6 * (1 - a); ctx.globalAlpha = f; ctx.drawImage(spiderGlow(col), h.x - r, h.y - r, r * 2, r * 2);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    for (let i = 0; i < 5; i++) { const ang = h.s + i * 1.26, d0 = 3 + 10 * (1 - a), d1 = d0 + 5; ctx.beginPath(); ctx.moveTo(h.x + Math.cos(ang) * d0, h.y + Math.sin(ang) * d0); ctx.lineTo(h.x + Math.cos(ang) * d1, h.y + Math.sin(ang) * d1); ctx.stroke(); }
+  }
+  ctx.restore();
 }

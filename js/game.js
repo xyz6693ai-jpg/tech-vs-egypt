@@ -1890,15 +1890,16 @@ function fire(w) {
       const band = d.band * s.area;
       // 工單23：光束從砲口一直線打向那隻怪，延長到戰場右邊（不再拐直角彎）
       const ex = FIELD_W + 10, ey = mz.y + (t.y - mz.y) * (ex - mz.x) / Math.max(20, t.x - mz.x);
-      G.beams.push({ kind: 'laser', x1: mz.x, y1: mz.y, x2: ex, y2: ey, w: band * laneK(), t: 0.2, max: 0.2, col });
+      const el = fxMainElem(s.elem) || 'none'; // 工單69 六.2：光束外層照屬性上色
       const hitL = targets.filter(m => Math.abs(ly(m) - ly(t)) <= band);
+      G.beams.push({ kind: 'laser', x1: mz.x, y1: mz.y, x2: ex, y2: ey, w: band * laneK(), t: 0.2, max: 0.2, col, el, hits: hitL.slice(0, 6).map(m => ({ x: m.x, y: m.y - 14, s: Math.random() * 6 })) });
       for (const m of hitL) hit(m, dmg, crit, w, s);
       if (tal('wmRefract_laser') && hitL.length) { // 工單50：雷射：折射——打到的最後一隻（最遠那隻）再折一道光到旁邊最近、還沒打到的那隻，一路上的都打
         const last = hitL.reduce((a, b) => (b.x > a.x ? b : a));
         const nx = targets.filter(m => m.hp > 0 && !hitL.includes(m)).sort((a, b) => Math.hypot(a.x - last.x, ly(a) - ly(last)) - Math.hypot(b.x - last.x, ly(b) - ly(last)))[0];
         if (nx) {
           const ax = last.x, ay = ly(last), dx = nx.x - ax, dy = ly(nx) - ay, L2 = Math.max(1, dx * dx + dy * dy);
-          G.beams.push({ kind: 'laser', x1: last.x, y1: last.y - 8, x2: nx.x, y2: nx.y - 8, w: band * laneK() * 0.7, t: 0.2, max: 0.2, col });
+          G.beams.push({ kind: 'laser', x1: last.x, y1: last.y - 8, x2: nx.x, y2: nx.y - 8, w: band * laneK() * 0.7, t: 0.2, max: 0.2, col, el, hits: [{ x: nx.x, y: nx.y - 14, s: 1 }] });
           for (const m of targets) {
             if (m.hp <= 0 || hitL.includes(m)) continue;
             const u = Math.max(0, Math.min(1, ((m.x - ax) * dx + (ly(m) - ay) * dy) / L2));
@@ -2471,6 +2472,7 @@ function update(dt) {
       const r = sh.r;
       // 工單25（pick6 選定 A）：火球＋沙土噴起＋地上淡淡一圈光圈（fxlib/weapon/mortar.js）
       G.beams.push({ kind: 'mboom', x1: sh.x1, y1: sh.y1, x2: sh.x1, y2: sh.y1, r, ry: laneK(), t: FXLIB.mortar.P.boomT, max: FXLIB.mortar.P.boomT });
+      if (!(sh.src && ITEMS[sh.src.id].born === 'fire')) G.beams.push({ kind: 'mfire', x1: sh.x1, y1: sh.y1, x2: sh.x1, y2: sh.y1, r, ry: laneK(), t: FXLIB.mortar.P.fireT, max: FXLIB.mortar.P.fireT }); // 工單69 六.1：地上一排小火（只是畫面；火屬性迫擊砲本來就留真的火）
       FXLIB.mortar.debris(G.particles, sh.x1, sh.y1 - 4, FXLIB.mortar.P, G.particles.length > 220 ? 4 : FXLIB.mortar.P.debrisN);
       for (const m of [...G.monsters]) if (m.hp > 0 && Math.hypot(m.x - sh.x1, ly(m) - sh.ly1) <= r) hit(m, sh.dmg, sh.crit, sh.src, sh.st);
       if (sh.src && ITEMS[sh.src.id].born === 'fire') { // 工單44 迫擊砲被動：落地處留一灘火，怪走過去會燒
@@ -3073,7 +3075,7 @@ function drawField() {
   FXLIB.hero.drawWall(c, FXLIB.hero.P.fwX, GROUND_Y + 2, FIELD_H - 4, G.time);
 
   fxDrawPuddles(c, G.puddles, FX.STATUS_STYLE.poison, FX.busyN > ELEM_FX_LV.busy2 ? 1 : FX.ELEM_LV.poison); // 怪非常多時毒液不放大
-  for (const f of G.fires || []) FXLIB.area.fire(c, f.x, f.y, f.r, laneK(), f.t / f.max, G.time, !!SETTINGS.saver); // 工單44 迫擊砲地上火
+  for (const f of G.fires || []) FXLIB.mortar.drawFireRow(c, f.x, f.y, f.r, laneK(), f.t / f.max, G.time, !!SETTINGS.saver); // 工單44 迫擊砲地上火；工單69 六.1：改成一排小火（拿掉焦黑底、外圈、三角火舌）
   const drawHero = () => { // 工單27：主角（畫在最上層，怪蓋不到）
     drawPlayer(c, PLAYER_X + Math.sin(G.time * 70) * FXLIB.base.P.shake * (G.baseShake / 0.22), PLAYER_Y, G.time, G.hurt);
     if (G.phase !== 'fight' && (artImg(baseArtName()) || artImg('base'))) fxBaseBar(c, PLAYER_X, PLAYER_Y + 24 - heroH() - 10, G.life, G.maxLife, G.time); // 買東西時頭上小血條照舊；打仗時改看上方血條
@@ -3154,6 +3156,12 @@ function drawField() {
     gr.addColorStop(0, 'rgba(255,90,0,0)'); gr.addColorStop(0.7, 'rgba(255,120,20,.45)'); gr.addColorStop(1, 'rgba(255,230,140,.85)');
     c.fillStyle = gr; c.fillRect(fw.x - 40, LANE_T - 50, 48, LANE_B - LANE_T + 70); c.restore();
   }
+  // 工單69 六.2：機械蜘蛛開火前砲口蓄光（只是畫面：照冷卻剩多少畫，不改攻速、不改傷害）
+  if (G.phase === 'fight' && G.monsters.length) for (const p0 of weaponSpots().values()) {
+    const w = p0.it; if (!w || w.id !== 'laser' || !(w.cd > 0)) continue;
+    const st = wstats(w), ct = Math.min(SPIDER_BEAM.chargeT, st.every * 0.4);
+    if (w.cd < ct) { const e = spiderEye(spiderDrawSpot(p0) || p0); fxSpiderCharge(c, e.x, e.y, 1 - w.cd / ct, fxMainElem(st.elem) || 'none', G.time); }
+  }
   // 光束、電弧
   for (const b of G.beams) {
     const a = b.t / b.max;
@@ -3164,9 +3172,7 @@ function drawField() {
       c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke();
       c.strokeStyle = '#fff'; c.lineWidth = 3 + 4 * a; c.stroke();
     } else if (b.kind === 'laser') {
-      const L = FXLIB.laser.P, lc = b.col || FXLIB.wcol.P.col.laser; c.strokeStyle = lc; c.lineWidth = (L.w + L.wGrow * a) * Math.min(3, (b.w || 26) / 26); c.shadowColor = lc === FXLIB.wcol.P.col.laser ? L.glow : lc; c.shadowBlur = L.blur;
-      c.beginPath(); c.moveTo(b.x1, b.y1); c.lineTo(b.x2, b.y2); c.stroke(); // 工單23：一直線
-      c.strokeStyle = '#fff'; c.lineWidth = L.core; c.stroke();
+      fxSpiderBeam(c, b, a, G.time); // 工單69 六.2：白芯光束＋屬性色外層＋命中火花（拿掉粗的實心橘色帶子）
     } else if (b.kind === 'bite') {
       const D = FXLIB.dog.P; c.strokeStyle = b.col || D.col; c.lineWidth = D.w; c.shadowColor = D.glow; c.shadowBlur = D.blur;
       for (let i = -1; i <= 1; i++) {
@@ -3200,7 +3206,9 @@ function drawField() {
       c.fillStyle = `rgba(255,250,200,${a * 0.8})`; c.beginPath(); c.ellipse(b.x1, b.y1, 34 * (1.3 - a * 0.3), 12, 0, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'mboom') { // 工單25 迫擊砲落地：地上光圈＋火球
       const k = 1 - a; c.globalAlpha = 1;
-      FXLIB.mortar.drawRing(c, b.x1, b.y1, b.r, b.ry, k); FXLIB.mortar.drawBoom(c, b.x1, b.y1, b.r, k);
+      FXLIB.mortar.drawBoom(c, b.x1, b.y1, b.r, k); // 工單69：拿掉地上橢圓圈，只剩閃光
+    } else if (b.kind === 'mfire') { // 工單69 六.1：落地後地上一排小火
+      c.globalAlpha = 1; FXLIB.mortar.drawFireRow(c, b.x1, b.y1, b.r, b.ry, b.t / b.max, G.time, !!SETTINGS.saver);
     } else if (b.kind === 'boom') {
       const rr = b.r * (1.2 - a * 0.5);
       c.fillStyle = `rgba(255,170,60,${0.45 * a})`;
@@ -3243,7 +3251,7 @@ function drawField() {
       c.fillStyle = grd; c.fillRect(b.x1 - 7 * a, 0, 14 * a, b.y1 + 6);
       c.fillStyle = '#fff'; c.beginPath(); c.arc(b.x1, b.y1, 10 * a, 0, Math.PI * 2); c.fill();
     } else if (b.kind === 'zap') { // 雷屬性電跳（黃色）：白芯＋黃光，看得清楚
-      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color, FX.busyN > ELEM_FX_LV.busy ? Math.min(2, FX.ELEM_LV.bolt) : FX.ELEM_LV.bolt, 1 - b.t / b.max);
+      fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, ELEMS.bolt.color, FX.busyN > ELEM_FX_LV.busy ? Math.min(2, FX.ELEM_LV.bolt) : FX.ELEM_LV.bolt, 1 - b.t / b.max, ((Math.round(b.x1 + b.y2) & 1) ? 1 : -1) * 0.22); // 工單69 六.3：彎曲閃電線
     } else { // 特斯拉電弧（紫；有主屬性換屬性色）
       fxDrawArc(c, b.x1, b.y1, b.x2, b.y2, 1, b.col || '#b9a6ff', b.w === 2 ? 2 : 0); // 工單44：特斯拉每波第一擊滿跳，電弧粗一號
     }
@@ -3295,6 +3303,7 @@ function drawField() {
     if (p.ice) { c.beginPath(); c.moveTo(p.x, p.y - 4); c.lineTo(p.x + 2.5, p.y); c.lineTo(p.x, p.y + 4); c.lineTo(p.x - 2.5, p.y); c.closePath(); c.fill(); }
     else if (p.confetti) c.fillRect(p.x, p.y, 6, 4);
     else if (p.dust) { c.globalAlpha = Math.min(0.5, p.life); c.beginPath(); c.arc(p.x, p.y, p.dust * (1.3 - p.life), 0, Math.PI * 2); c.fill(); } // 王踩地揚灰
+    else if (p.mspark) { c.save(); c.globalCompositeOperation = 'lighter'; FXLIB.mortar.drawSpark(c, p); c.restore(); } // 工單69：迫擊砲火花畫成短亮線
     else c.fillRect(p.x, p.y, 3, 3);
   }
   c.globalAlpha = 1;
