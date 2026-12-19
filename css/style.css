@@ -1312,3 +1312,17 @@ body.fight-b #btnGo { font-size: 14px !important; letter-spacing: -.5px; white-s
 .lose-why { font-size: 15px; color: #ffb3a0; margin: -18px 0 18px; line-height: 1.35; }
 .lose-why:empty { display: none; }
 #btnReroll.noprice .price { display: none; } /* 工單69：刷新還沒解鎖、放不下時藏價錢 */
+/* 工單70 #6：還沒解鎖的道具詳細卡：要點哪個天賦 */
+.ip-lockline { margin: 4px 0 6px; padding: 4px 8px; border-radius: 8px; background: rgba(255,211,77,.14); border: 1px solid rgba(255,211,77,.6); color: #ffd34d; font-size: 14px; font-weight: 900; display: flex; align-items: center; gap: 4px; }
+.ip-lockline img.ic { height: 16px; }
+.odds-item.lock .odds-pc { display: flex; align-items: center; gap: 2px; } /* 工單70 #3：鎖頭跟「還沒解鎖」放一行，不蓋圖 */
+.odds-item.lock .odds-pc img.ic { height: 14px; }
+
+/* 工單70 #8：右側五顆鈕一律一行字、上下置中；出售價錢改成右上角小徽章「+12」（選了東西才出現） */
+#stage .part.act { display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: center !important; white-space: nowrap; line-height: 1 !important; overflow: visible; }
+#btnSell { position: absolute; }
+#btnSell .sell-v { position: absolute; top: -9px; right: -7px; display: block; font-size: 13px; line-height: 17px; padding: 0 5px; border-radius: 9px; background: #1a1206; border: 1.5px solid #ffd34d; color: #ffd34d; font-weight: 900; text-shadow: none; box-shadow: 0 1px 3px rgba(0,0,0,.6); pointer-events: none; z-index: 2; }
+#btnSell.sell-hot .sell-v { color: #ffd34d; }
+/* 工單70 #9：「總加成」一行（點了展開細項） */
+.tt-tot { display: block; width: 100%; text-align: left; background: rgba(255,214,107,.08); border: 1px solid rgba(255,214,107,.35); border-radius: 6px; padding: 2px 6px; color: inherit; font: inherit; cursor: pointer; box-shadow: none; }
+.tt-tot i { font-style: normal; color: #ffd66b; float: right; }

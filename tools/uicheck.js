@@ -4,13 +4,16 @@
 //   npm i playwright        （第一次才要；雲端環境已裝好）
 //   node tools/uicheck.js [截圖資料夾]
 // 會自己開一個小網站讀這個資料夾的遊戲，用無頭瀏覽器在 375×667、390×844、430×932 三種尺寸各開
-// 主畫面、商店（另加刷新已開的商店）、背包、戰鬥、王卡、道具卡、天賦盤、設定 8 個畫面，截圖存到截圖資料夾（預設系統暫存資料夾），
-// 自動找下面 5 種問題，最後一行印「畫面自動檢查：N 項」。
+// 主畫面、商店（另加刷新已開的商店）、背包、戰鬥、打完一波回商店、王、王卡、道具卡、天賦盤、設定 10 個畫面，截圖存到截圖資料夾（預設系統暫存資料夾），
+// 自動找下面 8 種問題，最後一行印「畫面自動檢查：N 項」。
 //   1. 重疊：兩段字、或字和小圖示疊在一起；字被別的按鈕或字框蓋住
 //   2. 超出／被切：字超出自己的框、被外框切掉、跑出畫面
 //   3. 字太小：畫出來不到 11px
 //   4. 圖太小：卡片裡的圖（畫出來有顏色的範圍）寬、高都不到卡的一半
 //   5. 按鈕被蓋：按鈕中間點下去點到的是別的東西
+//   6. 按鈕被擠扁／按鈕疊按鈕（工單70）：寬或高不到原本一半；兩顆按鈕疊在一起（戰鬥鍵留在商店鈕上）
+//   7. 徽章蓋圖（工單70）：鎖頭、價錢蓋到道具圖；★ 蓋到圖中間
+//   8. 王被切（工單70）：王有一部分在戰場外
 // 有問題時 process.exitCode = 1。
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { chromium } = require('playwright');
@@ -57,6 +60,8 @@ const SCREENS = [
   { name: '商店刷新已開', root: '#stage', pre: () => { const s = talState(); if (!s.lit.includes('I10')) s.lit.push('I10'); saveMeta(); }, go: () => { showScreen(null); }, run: true },
   { name: '背包', root: '#pPack', go: () => { showScreen(null); }, run: true },
   { name: '戰鬥', root: '#stage', go: () => { showScreen(null); document.querySelectorAll('#bossPreview,#bossTalk,#pickScreen,#tip').forEach(e => e.classList.add('hidden')); startWave(); G.paused = false; }, run: true, wait: 1500, after: () => { G.paused = true; } },
+  { name: '打完一波回商店', root: '#stage', go: () => { showScreen(null); document.querySelectorAll('#bossPreview,#bossTalk,#pickScreen,#tip').forEach(e => e.classList.add('hidden')); startWave(); G.paused = false; setTimeout(() => { G.monsters.length = 0; G.spawnQ && (G.spawnQ.length = 0); winWave(); }, 600); }, run: true, wait: 4000, after: () => { document.querySelectorAll('#pickScreen,#tip').forEach(e => e.classList.add('hidden')); } }, // 工單70 #1：戰鬥→商店之後右側按鈕
+  { name: '王', root: '#stage', go: () => { showScreen(null); document.querySelectorAll('#bossPreview,#bossTalk,#pickScreen,#tip').forEach(e => e.classList.add('hidden')); G.wave = 5; G.teased = 5; startWave(); G.paused = false; }, run: true, wait: 3500, after: () => { G.paused = true; G.intro = null; } }, // 工單70 #2：王被切
   { name: '王卡', root: '#bossPreview', go: () => { showScreen(null); G.wave = 5; G.teased = 0; bossPreviewCheck(); }, run: true },
   { name: '道具卡', root: '#tip', go: () => { showScreen(null); showShopTip(1, $('card1')); }, run: true },
   { name: '天賦盤', root: '#talentScreen', go: () => { showScreen('talentScreen'); } },
@@ -155,6 +160,42 @@ function inspect([rootSel, MIN_PX]) {
     let bad = 0, by = null;
     for (const [x, y] of pts) { const e = document.elementFromPoint(x, y); if (e && !(b === e || b.contains(e) || e.contains(b))) { bad++; by = e; } }
     if (pts.length && bad * 2 > pts.length) out.push({ kind: '按鈕被蓋', what: `${name(b)} 被 ${name(by)} 蓋住` });
+  }
+  // 6. 按鈕被擠扁（工單70 #2）：排版零件的按鈕畫出來的寬或高不到原本設計的一半；一般按鈕寬不到 20、高不到 16；兩顆按鈕疊在一起
+  const L0 = window.PHK_LAYOUT;
+  const btns = [...root.querySelectorAll('button, [role=button], .btn, .part.act, #hotkeys .key')].filter(b => !skip(b) && shown(b) && !b.closest('.hidden'));
+  for (const b of btns) {
+    const r = b.getBoundingClientRect(), part = b.dataset && b.dataset.part, k = typeof stageK !== 'undefined' ? stageK : 1;
+    if (part && L0 && L0.base && L0.fk < 0.01) {
+      const bs = L0.base(part), want = [bs.w * k, bs.h * k];
+      if (r.width < want[0] * 0.5 || r.height < want[1] * 0.5) { out.push({ kind: '按鈕被擠扁', what: `${name(b)} ${Math.round(r.width)}×${Math.round(r.height)}，應該 ${Math.round(want[0])}×${Math.round(want[1])}` }); continue; }
+    }
+    if ((b.textContent || '').trim() && (r.width < 20 || r.height < 16)) out.push({ kind: '按鈕被擠扁', what: `${name(b)} ${Math.round(r.width)}×${Math.round(r.height)}` });
+  }
+  const tops = btns.filter(b => !btns.some(o => o !== b && o.contains(b)));
+  for (let i = 0; i < tops.length; i++) for (let j = i + 1; j < tops.length; j++) {
+    const A = tops[i], B = tops[j]; if (A.contains(B) || B.contains(A) || A.hasAttribute('data-inset') || B.hasAttribute('data-inset')) continue; // data-inset：故意放在別顆按鈕裡面的（免費刷新）
+    const a = A.getBoundingClientRect(), b = B.getBoundingClientRect(), ov = hit(a, b), m = Math.min(a.width * a.height, b.width * b.height);
+    if (m > 0 && ov > m * 0.3) out.push({ kind: '按鈕疊按鈕', what: `${name(A)} × ${name(B)}` });
+  }
+  // 7. 徽章蓋圖（工單70 #2）：商店卡、機率表的鎖頭、價錢蓋到道具圖；★ 牌蓋到圖的中間
+  for (const cv of root.querySelectorAll('canvas[data-art]')) {
+    if (skip(cv) || !shown(cv)) continue;
+    const cr = cv.getBoundingClientRect(), sc = cr.width / (parseFloat(cv.style.width) || cr.width);
+    const box = s => { const [x, y, w, h] = s.split(',').map(Number); return { left: cr.left + x * sc, top: cr.top + y * sc, right: cr.left + (x + w) * sc, bottom: cr.top + (y + h) * sc, width: w * sc, height: h * sc }; };
+    const art = box(cv.dataset.art), host = cv.closest('.card, .odds-cell, [data-badges]') || cv.parentElement;
+    for (const bd of host.querySelectorAll('.price, .card-lock, .badge, .odds-lock')) {
+      if (!shown(bd)) continue; const r = bd.getBoundingClientRect(), ov = hit(r, art);
+      if (ov > 2 && ov > r.width * r.height * 0.15) out.push({ kind: '徽章蓋圖', what: `${name(host)} 的 ${name(bd)} 蓋到圖` });
+    }
+    if (cv.dataset.star) { const st = box(cv.dataset.star), mid = { left: art.left + art.width * 0.25, right: art.right - art.width * 0.25, top: art.top + art.height * 0.25, bottom: art.bottom - art.height * 0.25 };
+      if (hit(st, mid) > st.width * st.height * 0.2) out.push({ kind: '徽章蓋圖', what: `${name(host)} 的 ★ 蓋到圖中間` }); }
+  }
+  // 8. 王被切（工單70 #2）：戰場上的王整隻要在戰場畫面裡
+  if (typeof G !== 'undefined' && G && G.monsters && typeof monsterBox === 'function' && typeof FIELD_W !== 'undefined') {
+    for (const m of G.monsters) { if (!MONSTERS[m.type].boss || m.hp <= 0 || !m.introDone) continue;
+      const b = monsterBox(m), x0 = m.x - b.dw / 2, x1 = m.x + b.dw / 2;
+      if (x0 < -2 || x1 > FIELD_W + 2 || b.top < -2 || b.bottom > FIELD_H + 2) out.push({ kind: '王被切', what: `${MONSTERS[m.type].name} 左${Math.round(x0)} 右${Math.round(x1)} 上${Math.round(b.top)} 下${Math.round(b.bottom)}（戰場 ${FIELD_W}×${Math.round(FIELD_H)}）` }); }
   }
   return out;
 }

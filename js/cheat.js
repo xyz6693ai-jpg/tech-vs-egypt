@@ -31,7 +31,7 @@ const CHEAT = (() => {
   let ov = {};
   try { ov = JSON.parse(localStorage.getItem(CHEAT_KEY)) || {}; } catch (e) { ov = {}; }
   const applied = [];
-  if (testOn) for (const [p, v] of Object.entries(ov.nums || {})) if (typeof v === 'number' && isFinite(v) && put(p, v)) applied.push(p);
+  if (testOn) for (const [p, v] of Object.entries(ov.nums || {})) if (typeof v === 'number' && isFinite(v) && !p.startsWith('SHOP_SLOTS.') && put(p, v)) applied.push(p); // 工單70 #10：商店格數不給改（以前改成 5 格會一直留著）
   const save = () => { try { localStorage.setItem(CHEAT_KEY, JSON.stringify(ov)); } catch (e) { /* 無 */ } };
   return {
     get testOn() { return testOn; }, ALL, DEF, get, applied,

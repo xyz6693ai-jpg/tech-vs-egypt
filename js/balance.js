@@ -662,7 +662,7 @@ const RESONANCE = { need: 3, main: 0.30, hell: 0.80 }; // 工單22：舊規則�
 const SHOP_TIER07 = {
   t2: { from: 8, at: 0.08, step: 0.006, cap: 0.36 },
   t3: { from: 18, at: 0.03, step: 0.004, cap: 0.19 },
-  t4: { from: 16, ref: 18, at: 0.008, step: 0.0008, cap: 0.04, noLuck: 0.25 },
+  t4: { from: 20, ref: 18, /* 工單70 #6：16→20 */ at: 0.008, step: 0.0008, cap: 0.04, noLuck: 0.25 },
   t5: { from: 36, at: 0.002, step: 0.000333, cap: 0.01 },
 };
 const TIER_PRICE = [1, 2.2, 4.8, 9.5, 16]; // 工單51（平衡單14）：[1,2,4,7.5,12] → 現值｜平衡單07：商店 1～5 階價錢倍率（原本 ×2^(階−1)，5 階＝16 倍 → 12 倍）

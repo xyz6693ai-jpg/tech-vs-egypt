@@ -189,10 +189,13 @@
 
   // 戰鬥中（fk 從 0 到 1）：控制台往下縮到只包住背包＋四顆鍵，多出來的高度給戰場；商店卡片、刷新、旋轉／出售／AI合成／開戰原地淡掉
   const HIDE_IN_FIGHT = k => k.startsWith('card') || ['reroll', 'rotate', 'sell', 'merge', 'tidy', 'go', 'odds', 'lockleft', 'wcap'].includes(k);
-  let applying = false;
+  let applying = false, lastFk = -1;
   function apply() {
     if (!GEO || applying) return;
-    if (packMetrics().sig !== GEO.sig && typeof fitStage === 'function') { applying = true; try { fitStage(); } finally { applying = false; } return; } // 背包大小變了（暫存區解鎖、列數）→ 整個重算
+    if (packMetrics().sig !== GEO.sig && typeof fitStage === 'function') { applying = true; try { fitStage(); } finally { applying = false; } } // 背包大小變了（暫存區解鎖、列數）→ 整個重算
+    // 工單70 #1：以前重算完就 return，fitStage 裡那次 apply 又被 applying 擋掉 → 這一格零件沒擺；剛好是戰鬥→商店最後一格時，
+    //  Ctrl+C／Ctrl+Z／Backspace 三顆鍵停在半透明、疊在 AI合成／整理／開戰上（三根細直條、字擠成一團）。現在重算完接著擺。
+    if (!GEO) return;
     const fk = (layoutOn() ? 0 : window.PHK_FK) || 0, G0 = GEO, m = G0.m;
     document.body.classList.toggle('fight-b', fk > 0.5 && !layoutOn());
     if (PHK.setPackExtra) PHK.setPackExtra(0, fk > 0.5 ? 0 : Math.max(0, (m.frameS - CN.pad * 2 - m.shopH) / m.s)); // 金框比背包高時，電路板往下延伸填滿
@@ -221,6 +224,7 @@
       el.style.visibility = op === '0' ? 'hidden' : '';
       el.style.transform = s === 1 ? '' : `scale(${s})`;
     }
+    lastFk = fk;
     drawTopBar();
   }
   // 工單63 A1：頂欄底圖（A170-01）：三個框包住 地點波數／血＋算力／晶片
@@ -366,6 +370,6 @@
   stageEl.addEventListener('pointercancel', up);
 
   if (SKF && typeof applyConsoleSkin === 'function') { applyConsoleSkin(null); }
-  window.PHK_LAYOUT = { setOn, exit, exportText, apply, geo, needH, CN, get GEO() { return GEO; }, get L() { return L; }, get cardN() { return cardN; } };
+  window.PHK_LAYOUT = { setOn, exit, exportText, apply, geo, needH, CN, get GEO() { return GEO; }, get L() { return L; }, get cardN() { return cardN; }, get lastFk() { return lastFk; }, base, get fk() { return (layoutOn() ? 0 : window.PHK_FK) || 0; } };
   fitStage(); // 工單59：版面要的高度定了，整個畫面重新算一次（鋪滿手機）
 })();

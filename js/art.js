@@ -19,7 +19,7 @@ const ITEM_ART = {
   ra: 'A39-01', khonsu: 'it_khonsu', cobra: 'A41-01', set: 'it_set', curse: 'it_curse',
 };
 // 背包裡個別調整：s＝縮放、dx/dy＝往右／往下移幾格（圖的形狀跟格子對不齊時用）
-const ITEM_FIT = { sat: { s: 0.96, dx: 0, dy: -0.18 }, frost: { s: 1.2, dx: 0.06, dy: 0.12 }, swarm: { s: 0.92, dx: 0, dy: 0, clip: true } }; // 工單63 D1：蜂群 A154 圖是方的，會凸到 L 形空的那格：縮 0.92、只畫在 L 形的格子裡（clip） // 工單59 D2：冷凍砲 1 格太小、★ 蓋到頂：放大 1.2 倍、往右下挪一點 // 工單49：蜂群換成 A154 機櫃，圖本來就照 L 形畫，不用再收；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
+const ITEM_FIT = { sat: { s: 0.9, dx: 0, dy: -0.18, clip: true }, frost: { s: 0.95, dx: 0.04, dy: 0.08 }, swarm: { s: 0.92, dx: 0, dy: 0, clip: true }, sonic: { s: 0.9, dx: 0, dy: 0, clip: true } }; // 工單70 #5：圖超出外框的程式縮圖留邊：冷凍砲 1.2→0.95；L／T 形（蜂群、聲波塔、衛星）縮 0.9＋只畫在框的內緣裡（圖本身是方的，要美術線照形狀重畫） // 工單63 D1：蜂群 A154 圖是方的，會凸到 L 形空的那格：縮 0.92、只畫在 L 形的格子裡（clip） // 工單59 D2：冷凍砲 1 格太小、★ 蓋到頂：放大 1.2 倍、往右下挪一點 // 工單49：蜂群換成 A154 機櫃，圖本來就照 L 形畫，不用再收；A98 衛星往上提，太陽能板才不會跑進 T 形下面空的兩格
 // 戰場上跟背包長得不一樣的：蜂群在戰場上是母機（A97 去掉小蜂），小蜂另外飛（A97s）
 // 工單27：鑽頭不再用 A99（直立鑽頭）；射出去的鑽頭從 A09 新圖切出來（A09-0N-top），格子上剩底座（A09-0N-base）
 // 工單35：蜂群每一階都拆成母機 A97m-0N＋單隻小蜂 A97s-0N；鑽頭每一階切成鑽頭 A09top-0N＋底座 A09base-0N（舊 A97m／A97s／A99 留著不刪）
@@ -222,7 +222,10 @@ function drawItemArt(ctx, item, x, y, u, outlineOn) {
   } else {
     if (fit.clip && def.shape) { // 工單63 D1：只畫在道具自己的格子裡（沒轉之前的形狀，跟著一起轉）
       ctx.beginPath();
-      def.shape.forEach((row, cy) => [...row].forEach((ch, cx) => { if (ch === 'X') ctx.rect(cx * u - (w0 * u) / 2 - 0.5, cy * u - (h0 * u) / 2 - 0.5, u + 1, u + 1); }));
+      const on = (cx, cy) => def.shape[cy] && def.shape[cy][cx] === 'X', ins = u * 0.09; // 工單70 #5：外緣往內縮一個框的厚度（不蓋到框）
+      def.shape.forEach((row, cy) => [...row].forEach((ch, cx) => { if (ch !== 'X') return;
+        const l = on(cx - 1, cy) ? -0.5 : ins, r = on(cx + 1, cy) ? -0.5 : ins, t = on(cx, cy - 1) ? -0.5 : ins, b = on(cx, cy + 1) ? -0.5 : ins;
+        ctx.rect(cx * u - (w0 * u) / 2 + l, cy * u - (h0 * u) / 2 + t, u - l - r, u - t - b); }));
       ctx.clip();
     }
     one(im);

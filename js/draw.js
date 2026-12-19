@@ -184,6 +184,9 @@ function tierStar(g, x, y, r, fill) {
   g.closePath(); g.fillStyle = fill; g.fill();
 }
 // 工單56 A2：階級色統一（總控 12/18 定）：1 階白灰、2 階綠、3 階藍、4 階紫、5 階金；背包★底色、格子外框、戰場 tierGlow（fx.js）都用這套
+// 工單70 #4：道具外框顏色只代表屬性（火橘紅、冰淺藍、毒綠、雷黃、詛咒紫、沒屬性中性銀灰）；等級只看左上角 ★ 小牌
+const FRAME_NONE = '#aab4c2';
+function itemFrameColor(item, def) { const el = def.born || (item.edge && item.edge.el) || def.elemOf; return el && ELEMS[el] ? ELEMS[el].color : FRAME_NONE; }
 const TIER_HUE = [null, '#c9ced6', '#3ddc6a', '#3d8bff', '#b05cff', '#ffc23d'];
 const TIER_COLORS = [null, TIER_HUE[2], TIER_HUE[3], TIER_HUE[4], TIER_HUE[5]]; // 舊的用法：TIER_COLORS[階-1]（合成特效顏色）
 // 屬性小圖（白線，不寫字）：r 是半徑
@@ -464,7 +467,7 @@ function drawItemLayered(ctx, item, def, cells, x, y, u, w, h, fcv, opts) {
   const frameL = g => { // 框＋細外框（階級色）＋屬性遺物內圈
     g.drawImage(fcv, 0, 0, W, H);
     shapePath(g, cells, 0, 0, u, 1.5, u * 0.22);
-    g.lineWidth = 2; g.strokeStyle = TIER_HUE[item.tier] || FRAME[def.kind]; g.globalAlpha = 0.75; g.stroke(); g.globalAlpha = 1;
+    g.lineWidth = 2.4; g.strokeStyle = itemFrameColor(item, def); g.globalAlpha = 0.9; g.stroke(); g.globalAlpha = 1; // 工單70 #4：外框顏色只看屬性
     if (def.elemOf) { shapePath(g, cells, 0, 0, u, u * 0.2, u * 0.12); g.lineWidth = 1.5; g.strokeStyle = ELEMS[def.elemOf].color; g.globalAlpha = 0.8; g.stroke(); g.globalAlpha = 1; }
   };
   const edgeL = g => { // 編譯邊＋★章
@@ -547,7 +550,7 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
     ctx.drawImage(fcv, x, y, w * u, h * u);
     // 原本的外框顏色規則：科技青、遺物金（細線描在框外緣）
     shapePath(ctx, cells, x, y, u, 1.5, u * 0.22); // 工單56 A2：細外框帶階級色
-    ctx.lineWidth = 2; ctx.strokeStyle = TIER_HUE[item.tier] || frame; ctx.globalAlpha *= 0.75; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
+    ctx.lineWidth = 2.4; ctx.strokeStyle = itemFrameColor(item, def); ctx.globalAlpha *= 0.9; ctx.stroke(); // 工單70 #4：外框顏色只看屬性 ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;
     if (def.elemOf) { // 屬性遺物：框裡面一圈屬性顏色
       shapePath(ctx, cells, x, y, u, u * 0.2, u * 0.12);
       ctx.lineWidth = 1.5; ctx.strokeStyle = ELEMS[def.elemOf].color; ctx.globalAlpha *= 0.8; ctx.stroke(); ctx.globalAlpha = opts.alpha != null ? opts.alpha : 1;

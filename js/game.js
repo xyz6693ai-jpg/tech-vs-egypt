@@ -309,13 +309,14 @@ function applySave(d) {
     const maxLife = Math.max(1, num(d.maxLife, G.maxLife));
     Object.assign(G, {
       wave, startWave: num(d.startWave, 1), life: Math.min(maxLife, Math.max(1, num(d.life, maxLife))), maxLife, gold: Math.max(0, num(d.gold, G.gold)),
-      open: Array.isArray(d.open) ? d.open.filter(k => typeof k === 'number') : G.open, cellsBought: num(d.cellsBought, 0), slots: Math.min(SHOP_SLOTS.max, num(d.slots, G.slots)) /* 工單50：最多 3 格 */, runShards: num(d.runShards, 0),
+      open: Array.isArray(d.open) ? d.open.filter(k => typeof k === 'number') : G.open, cellsBought: num(d.cellsBought, 0), slots: Math.min(SHOP_SLOTS_HARD, SHOP_SLOTS.max, num(d.slots, G.slots)) /* 工單50：最多 3 格 */, runShards: num(d.runShards, 0),
       startBest: num(d.startBest, 0), cheered: !!d.cheered,
       rerolls: num(d.rerolls, 0), kills: num(d.kills, 0), healAcc: num(d.healAcc, 0), goldAcc: num(d.goldAcc, 0),
       bonus: Object.assign({ dmg: 0, rate: 0, crit: 0 }, d.bonus), gains: Object.assign({}, d.gains),
       shop: Array.isArray(d.shop) ? d.shop.map(o => (o && ITEMS[o.id] ? { id: o.id, tier: Math.min(TIER_MAX, Math.max(1, o.tier | 0)), edge: cleanEdge(o.id, o.edge) || undefined } : null)) : [], shardAcc: num(d.shardAcc, 0),
     });
     while (G.shop.length < G.slots) G.shop.push(null);
+    G.shop.length = G.slots; // 工單70 #10：舊存檔多出來的格子丟掉
     G.locks = Array.isArray(d.locks) ? G.shop.map((o, i) => !!(o && d.locks[i])) : [];
     G.lockPaid = Array.isArray(d.lockPaid) ? G.locks.map((l, i) => l && !!d.lockPaid[i]) : G.locks.slice(); // 舊存檔：鎖住的當作已經扣過
     G.lockUsed = num(d.lockUsed, G.lockPaid.filter(Boolean).length);
@@ -669,7 +670,10 @@ function rollOne() {
   const edge = rollEdge(id); // 工單22：點了編譯系統，武器有機率帶編譯邊
   return edge ? { id, tier, edge } : { id, tier };
 }
-function shopSlotN() { return Math.min(SHOP_SLOTS.max, ECON.shopSlots + tal('shopSlot')); }
+// 工單70 #10：「5 格商店」來源＝測試模式作弊面板可以改 SHOP_SLOTS（start／max），改過的數字存在手機裡、每次開測試模式都套用。
+//  正常玩最多 3 格（工單50），程式寫死上限 3，作弊面板改了也不會超過；舊存檔的格數也照這個上限
+const SHOP_SLOTS_HARD = 3;
+function shopSlotN() { return Math.min(SHOP_SLOTS_HARD, SHOP_SLOTS.max, ECON.shopSlots + tal('shopSlot')); }
 // 工單50：機率操控大天賦 CTLX「越級刷新」：刷新商店時每格有機率直接高一階（最高 5 階）
 function tierUpRoll(o) {
   const up = tal('shopTierUp');
@@ -1029,9 +1033,10 @@ function spawn(type, at = null) {
     const bm = G.monsters[G.monsters.length - 1];
     if (!at) { // 工單60 A1：登場特寫一出來就播；王排在前面那幾隻小怪後面（不會跑到剛進場的小怪前面）
       const behind = G.monsters.reduce((mx, o) => o !== bm && o.hp > 0 && !MONSTERS[o.type].stay ? Math.max(mx, o.x + 14) : mx, 0);
-      bm.x = Math.max(FIELD_W - monsterBox(bm).dw * 0.46, behind);
+      const inX = FIELD_W - monsterBox(bm).dw * 0.5 - 8; // 工單70 #14：整隻在畫面裡（以前 0.46 → 身體右邊 4 成在畫面外）
+      bm.x = Math.max(inX, behind);
       const I = FXLIB.boss.P.intro;
-      if (I.on && G.phase === 'fight' && !bm.introDone) { bm.introDone = true; G.intro = { m: bm, e: 0 }; typeof sfx === 'function' && sfx('bossIn'); } // 工單66：王登場
+      if (I.on && G.phase === 'fight' && !bm.introDone && bm.x <= inX + 0.5) { bm.introDone = true; G.intro = { m: bm, e: 0 }; typeof sfx === 'function' && sfx('bossIn'); } // 工單66：王登場
     }
     bossInit(bm); // 工單20：王的技能
   }
@@ -4123,6 +4128,22 @@ function swapBlocker(it, tgt, fromRes) {
   B.x = best.x; B.y = best.y; B.flash = 0.6; G.items.push(B);
   return true;
 }
+// 工單70 #7：同形狀（含轉向）直接對調：A 拿 B 的位置和方向，B 拿 A 的舊位置和方向（例：橫的 1 階法老詛咒拖到直的 4 階上）
+function shapeRotFor(it, cells) { const k = cellsKey(cells); for (let r = 0; r < 4; r++) if (cellsKey(rotCells(ITEMS[it.id].cells, r)) === k) return r; return -1; }
+function swapSameShape(A, B, fromRes) {
+  const ra = shapeRotFor(A, B.cells), rb = shapeRotFor(B, A.cells);
+  if (ra < 0 || rb < 0) return false;
+  const a0 = { x: A.x, y: A.y, rot: A.rot }, b0 = { x: B.x, y: B.y, rot: B.rot };
+  if (fromRes) { // 暫存區那件換進背包、背包那件換進暫存區（同一個位置、同一個方向）
+    const isAtk = o => ITEMS[o.id].kind === 'atk';
+    if (isAtk(A) && !isAtk(B) && weaponCount() >= weaponCap()) return false;
+    G.reserve = G.reserve.filter(o => o !== A); G.items = G.items.filter(o => o !== B);
+    setRot(A, ra); A.x = b0.x; A.y = b0.y; setRot(B, rb); B.x = a0.x; B.y = a0.y;
+    G.items.push(A); G.reserve.push(B);
+  } else { setRot(A, ra); A.x = b0.x; A.y = b0.y; setRot(B, rb); B.x = a0.x; B.y = a0.y; }
+  B.flash = 0.6; A.flash = 0.6;
+  return true;
+}
 // 工單17：整理背包——把東西緊緊排好、空出整塊位置；整理前的樣子記住，可以「復原」一次
 function packLayoutKey() { return G.items.map(i => `${i.uid}@${i.x},${i.y},${i.rot}`).sort().join('|'); }
 function tryPack(order) {
@@ -4255,7 +4276,7 @@ function dropTarget() {
   if (under && under !== drag.it && under.id === drag.it.id && under.tier === drag.it.tier && under.tier < TIER_MAX) {
     return { x, y, merge: under };
   }
-  return { x, y };
+  return { x, y, under: under && under !== drag.it ? under : null }; // 工單70 #7：手指底下那件
 }
 
 // 兩指旋轉：兩根手指放在背包上轉動，超過約 40 度就把道具轉 90 度
@@ -4356,6 +4377,7 @@ function endPackDrag() {
         else toast(resFullMsg(d.it));
       }
     } else if (tgt.merge) tryMerge(d.it, tgt.merge);
+    else if (tgt.under && G.items.includes(tgt.under) && swapSameShape(d.it, tgt.under, d.fromRes != null)) { G.selected = d.it.uid; toast('對調了'); } // 工單70 #7：同形狀直接對調（位置＋方向）
     else if (d.fromRes != null) { // 從後備背包拿回背包
       if (!autoFit(d.it, tgt) && swapBlocker(d.it, tgt, true)) { G.selected = d.it.uid; d.it.flash = 0.6; toast('對調了'); } // 工單29：被擋住的那件換進後備背包（工單52：轉得進去就先轉，不對調）
       else if (ITEMS[d.it.id].kind === 'atk' && weaponCount() >= weaponCap()) wcapWarn(); // 工單59 B3
@@ -4556,9 +4578,11 @@ function itemTipHTML(id, tier, it, sell, edge) {
     const dmgTxt = fmtNum(Math.round(s.dmg * 10) / 10);
     const r0 = weaponAreaR(id, tier), stat = [`單發 <b>${s.dmg > s.base ? UP(dmgTxt) : s.dmg < s.base ? DOWN(dmgTxt) : dmgTxt}</b>`, `一秒 <b>${speedUp > 0 ? UP(perSec(s.every)) : speedUp < 0 ? DOWN(perSec(s.every)) : perSec(s.every)}</b> 下`];
     if (r0) { const w1 = areaWord(r0 * (s.area || 1)); stat.push(`${kw('area', '範圍')} <b>${s.area > 1 ? UP(w1) : w1}</b>`); }
+    // 工單70 #9：展開區固定 4 行：單發、暴擊、屬性（3 行）＋「總加成」1 行；加成從哪來、合成到下一階點「總加成」才看
     more += `<div class="tt-stat">${stat.join('・')}</div>`;
-    if (edgeMore.length) more += `<div class="tt-src">${edgeMore.join('<br>')}</div>`;
-    if (s.crit > 0) more += `<div class="tt-src">${kw('crit')} <b>${pct(s.crit)}</b> 機率，打 ×${Math.round(s.critMult * 10) / 10}</div>`; // 工單65 B4（#12）：0% 不顯示
+    more += `<div class="tt-src">${kw('crit')} ${s.crit > 0 ? `<b>${pct(s.crit)}</b> 機率，打 ×${Math.round(s.critMult * 10) / 10}` : '<b>0%</b>'}</div>`;
+    const elW = edgeMore.length ? edgeMore.join('、') : el ? `${kw(el, `${ELEMS[el].name}屬性`)}` : '沒有屬性';
+    more += `<div class="tt-src tt-elline">屬性：${elW}</div>`;
     const src = [], rl = [];
     if (s.dmgUp - (s.elemFlat || 0) > 1e-9) rl.push(UP(`傷害 +${pct(s.dmgUp - (s.elemFlat || 0))}`));
     if (s.rateUp) rl.push(UP(`攻速 +${pct(s.rateUp)}`));
@@ -4580,12 +4604,15 @@ function itemTipHTML(id, tier, it, sell, edge) {
     if (s.talRate) tl.push(UP(`攻速 +${pct(s.talRate)}`));
     if (s.talCrit) tl.push(UP(`暴擊 +${pct(s.talCrit)}`));
     if (tl.length) src.push(`天賦：${tl.join('、')}`);
-    if (src.length) more += `<div class="tt-src">${src.join('<br>')}</div>`; // 工單65 B1：沒有加成就不寫（展開 ≤12 行）
-    if (tier >= maxTier()) more += `<div class="tt-next">${tier >= TIER_MAX ? '已滿階' : `合成上限 ${maxTier()} 階（點天賦解鎖）`}</div>`;
+    const totD = (s.dmgUp - (s.elemFlat || 0)) + (bo.dmg || 0) + (s.talDmg || 0) - (s.dmgDown || 0), totR = (s.rateUp || 0) + (bo.rate || 0) + (s.talRate || 0), totC = (s.relicCrit || 0) + (bo.crit || 0) + (s.talCrit || 0);
+    const tot = [totD ? (totD > 0 ? UP : DOWN)(`傷害 ${totD > 0 ? '+' : '−'}${pct(Math.abs(totD))}`) : '', totR ? UP(`攻速 +${pct(totR)}`) : '', totC ? UP(`暴擊 +${pct(totC)}`) : ''].filter(Boolean);
+    let x = src.length ? `<div class="tt-src">${src.join('<br>')}</div>` : '';
+    if (tier >= maxTier()) x += `<div class="tt-next">${tier >= TIER_MAX ? '已滿階' : `合成上限 ${maxTier()} 階（點天賦解鎖）`}</div>`;
     else {
       const s2 = weaponStats(fake, lk, tier + 1);
-      more += `<div class="tt-next">合成到${tierTxt(tier + 1)}：每秒傷害 ${dpsTxt(fake, s)} → ${UP(`<b>${dpsTxt(fake, s2)}</b>`)}</div>`;
+      x += `<div class="tt-next">合成到${tierTxt(tier + 1)}：每秒傷害 ${dpsTxt(fake, s)} → ${UP(`<b>${dpsTxt(fake, s2)}</b>`)}</div>`;
     }
+    more += `<button type="button" class="tt-src tt-tot" data-srcx>總加成：${tot.length ? tot.join('・') : '沒有'} <i>▾</i></button><div class="tt-srcx hidden">${x}</div>`;
   } else {
     const el = d.elemOf;
     simple = `<div class="tt-head"><b class="k-name">${d.name}</b> <span class="tt-tier">${tierTxt(tier)}</span>${el ? ` ${kw(el, `${ELEMS[el].name}屬性`, 'tt-el')}` : ''}</div>`;
@@ -4602,6 +4629,8 @@ function itemTipHTML(id, tier, it, sell, edge) {
   const sb = sell && it ? `<div class="tt-sellb">出售<img class="ic" src="img/A102.png" alt="算力"><b>${sellPrice(id, tier)}</b></div>` : '';
   return `${simple}<div class="tt-foot"><button type="button" class="tt-more-btn${open ? ' on' : ''}" data-more>${open ? '收起 ▴' : '詳細 ▾'}</button>${sb}</div><div class="tt-more${open ? '' : ' hidden'}">${more}</div>`;
 }
+// 工單70 #9：點「總加成」才看加成從哪來
+document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('[data-srcx]'); if (!b) return; ev.stopPropagation(); const x = b.nextElementSibling; if (!x) return; const op = x.classList.toggle('hidden'); b.querySelector('i').textContent = op ? '▾' : '▴'; if (tipPlace) placeTip(tipPlace.x, tipPlace.y, tipPlace.below); }, true);
 // 「詳細」按鈕：展開／收起，並記住（下次打開說明卡照樣）
 function toggleTipDetail(ev) {
   const btn = ev.target.closest('[data-more]');
@@ -4638,6 +4667,26 @@ function toStage(clientX, clientY) {
 
 // 工單61 E1：「每秒傷害 69～206」一定一行：不換行，放不下就把數字縮小（最小 15px）
 // 工單69 三：這一排商店卡共用的「一格多大」：每張卡可放圖的範圍 R，取最大道具剛好塞滿的那個大小
+// 工單70 #3：道具上的淡細格線：相鄰兩格中間畫一條（外框不畫），商店卡、機率表共用
+function cellGrid(c, cells, x, y, u) {
+  const set = new Set(cells.map(p => p.join(','))), ins = u * 0.16;
+  c.save(); c.setLineDash([u * 0.12, u * 0.08]); c.beginPath();
+  for (const [cx, cy] of cells) {
+    if (set.has(`${cx + 1},${cy}`)) { const X = x + (cx + 1) * u; c.moveTo(X, y + cy * u + ins); c.lineTo(X, y + (cy + 1) * u - ins); }
+    if (set.has(`${cx},${cy + 1}`)) { const Y = y + (cy + 1) * u; c.moveTo(x + cx * u + ins, Y); c.lineTo(x + (cx + 1) * u - ins, Y); }
+  }
+  c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = 2.2; c.stroke(); // 暗邊（亮的圖上也看得到）
+  c.strokeStyle = 'rgba(225,242,255,.55)'; c.lineWidth = 1; c.stroke(); c.restore();
+}
+// 工單70 #2：把「圖畫在哪」「★ 牌在哪」記在畫布上（tools/uicheck.js 拿來查徽章有沒有蓋到圖）
+function artMarks(cv, c, o, u, ox) {
+  const d = ITEMS[o.id], cells = rotCells(d.cells, o.rot || 0), pad = u * (1 - CELL_LOOK.artPct) / 2;
+  const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
+  cv.dataset.art = [ox + pad, pad, w * u - pad * 2, h * u - pad * 2].map(v => v.toFixed(1)).join(',');
+  let tl = cells[0]; for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
+  const fs = Math.max(10, Math.min(15, u * 0.3)); c.save(); c.font = `900 ${fs}px -apple-system, sans-serif`; const tw = c.measureText('★' + o.tier).width; c.restore();
+  cv.dataset.star = [ox + tl[0] * u + 3, tl[1] * u + 3, tw + fs * 0.5, fs * 1.2].map(v => v.toFixed(1)).join(',');
+}
 function shopUnit(R, cW) {
   let u = Infinity;
   for (const o of G.shop || []) { if (!o || !ITEMS[o.id]) continue; const d = ITEMS[o.id]; u = Math.min(u, R.aw / d.w, R.ah / d.h); }
@@ -4797,7 +4846,7 @@ function renderUI() {
       // 同一排商店卡用同一個「一格多大」（12/17 決定）：以這排裡最大（最難塞）的道具剛好塞滿卡為準
       const A = CARD_ART, pw = Math.max(pr.offsetWidth, A.lockW), ph = Math.max(pr.offsetHeight, A.lockH), narrow = cW < 90; // 窄卡（商店 5 格）：圖在上面、鎖頭和價錢在下面一排
       const R = narrow ? { aw: cW - A.pad * 2, ah: cH - ph - A.pad * 3 } : { aw: cW - pw - A.pad * 3, ah: cH - A.pad * 2 };
-      const unit = shopUnit(R, cW);
+      const unit = Math.min(R.aw / d.w, R.ah / d.h); // 工單70 #3（定案）：每張卡的圖各自放到最大、置中（所有卡的圖一樣大；格數看圖上的細格線）
       const cw = d.w * unit, ch = d.h * unit;
       const fs = Math.max(10, Math.min(15, unit * 0.3)), ex = Math.max(0, Math.ceil(fs * 2.4 + 6 - cw)); // 1 格寬的道具：「★階」小牌子比圖寬，畫布左右多留一點，牌子不被切
       card.classList.toggle('col', !narrow);
@@ -4808,7 +4857,8 @@ function renderUI() {
       const cx = cv.getContext('2d');
       cx.scale(dpr, dpr); cx.translate(ex / 2, 0);
       drawItem(cx, { id: o.id, tier: o.tier, edge: o.edge }, 0, 0, unit, { noLayer: true });
-      if (d.born) { shapePath(cx, rotCells(d.cells, 0), 0, 0, unit, 0.8, unit * 0.22); cx.lineWidth = 2.2; cx.strokeStyle = ELEMS[d.born].color; cx.stroke(); } // 工單59 C3：屬性色外框照道具實際的形狀描（不是整張卡的方框）
+      cellGrid(cx, rotCells(d.cells, 0), 0, 0, unit); // 工單70 #3：道具上畫淡淡的細格線（像背包），一看就知道幾格
+      artMarks(cv, cx, o, unit, ex / 2);
       card.appendChild(cv);
       cv.style.position = 'absolute'; cv.style.left = `${A.pad + (R.aw - cw - ex) / 2}px`; cv.style.top = `${A.pad + (R.ah - ch) / 2}px`;
     }
@@ -5208,6 +5258,10 @@ function itemPageHTML(id) {
     if (m) rows.push(['效果', `${m}（一階）`]);
   }
   rows.push(['佔格', `<span class="ip-shape">${d.cells.length} 格</span>`]);
+  if (!itemOpen(id)) { // 工單70 #6：還沒解鎖的道具：寫要點哪個天賦
+    const tc = typeof TALENT_BOARD !== 'undefined' ? [...TALENT_BOARD.byId.values()].find(c => itemUnlockIds(c).includes(id)) : null;
+    if (tc) h += `<div class="ip-lockline">${iconHTML('ic_lock', '🔒')} 點「${tc.def.name}」天賦解鎖</div>`;
+  }
   h += rows.map(([k, v]) => `<div class="ip-row"><span>${k}</span><span>${v}</span></div>`).join('');
   h = `<div class="tt-top"><div class="tt-l">${h}</div><canvas class="tt-shape" id="ipShape"></canvas></div>`; // 工單59 C1：字在左、圖＋佔格在右（原本上面大圖、下面形狀合成一張）
   h += '<button type="button" class="go ip-ok" id="ipOk">知道了</button>';
@@ -5847,17 +5901,17 @@ function showOdds() {
     cell.className = `odds-item${open ? '' : ' lock'}`;
     cell.dataset.item = id;
     const box = document.createElement('div'); box.className = 'odds-shape'; box.style.width = `${maxW * U}px`; box.style.height = `${maxH * U}px`;
-    const cv = document.createElement('canvas'), W = d.w * U + 2, H = d.h * U + 2;
+    // 工單70 #3：跟商店卡同一套：每件的圖各自放到最大、置中（一樣大），道具上淡細格線看幾格；鎖頭不蓋圖（搬到「還沒解鎖」那行）
+    const u1 = Math.min((maxW * U - 2) / d.w, (maxH * U - 2) / d.h), cv = document.createElement('canvas'), W = d.w * u1 + 2, H = d.h * u1 + 2;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
     const cx = cv.getContext('2d'); cx.scale(dpr, dpr);
-    for (const [x, y] of d.cells) { roundRect(cx, 1 + x * U + 1, 1 + y * U + 1, U - 2, U - 2, 4); cx.fillStyle = '#0f1a2a'; cx.fill(); cx.strokeStyle = '#3a4b63'; cx.lineWidth = 1; cx.stroke(); }
-    drawItem(cx, { id, tier: 1, rot: 0 }, 1, 1, U, { noTier: true });
+    drawItem(cx, { id, tier: 1, rot: 0 }, 1, 1, u1, { noTier: true });
+    cellGrid(cx, d.cells, 1, 1, u1); artMarks(cv, cx, { id, tier: 1 }, u1, 1); delete cv.dataset.star;
     box.appendChild(cv); cell.appendChild(box);
     const nm = document.createElement('div'); nm.className = 'odds-nm'; nm.textContent = d.name; cell.appendChild(nm);
     const t = document.createElement('div'); t.className = 'odds-pc';
-    t.textContent = open ? `${Math.round(p * 1000) / 10}%` : '還沒解鎖';
+    if (open) t.textContent = `${Math.round(p * 1000) / 10}%`; else t.innerHTML = `${iconHTML('ic_lock', '🔒')}還沒解鎖`;
     cell.appendChild(t);
-    if (!open) { const lk = document.createElement('span'); lk.className = 'odds-lk'; lk.innerHTML = iconHTML('ic_lock', '🔒'); cell.appendChild(lk); }
     $(`${d.kind === 'atk' ? 'oddsAtk' : 'oddsBuf'}${open ? '' : 'X'}`).appendChild(cell);
   }
   for (const k of ['oddsAtk', 'oddsBuf']) { const n = $(`${k}X`).children.length, b = $(`${k}L`); b.classList.toggle('hidden', !n); b.innerHTML = `${iconHTML('ic_lock', '🔒')} 還沒解鎖：<b>${n}</b> 件 <i>▾</i>`; }
@@ -6111,7 +6165,9 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1 || e.scal
 let lastTouchEnd = 0;
 document.addEventListener('touchend', e => {
   const now = Date.now();
-  if (now - lastTouchEnd < 320) e.preventDefault(); // 連點兩下不放大
+  // 連點兩下不放大。工單70 #6：以前不分點到什麼都擋 → 點完一個東西 0.32 秒內再點下一個（機率表點道具、關掉再點）會「點了沒反應」；
+  //  能點的東西不擋（放大改由 CSS touch-action: manipulation 擋），只擋空白處
+  if (now - lastTouchEnd < 320 && !(e.target.closest && e.target.closest('button,a,input,select,textarea,label,[role=button],.odds-item,.odds-tier,.card,.item-link,.mc-link,.nw-row,[data-item],[data-t]'))) e.preventDefault();
   lastTouchEnd = now;
 }, { passive: false });
 document.addEventListener('dblclick', e => e.preventDefault(), { passive: false });
@@ -6198,7 +6254,7 @@ function animField(dt) {
   if (G.shrinkHold > 0) G.shrinkHold -= dt;
   const want = G.phase === 'fight' || G.shrinkHold > 0 ? 1 : 0;
   const p = Math.max(0, Math.min(1, fieldP + (want ? dt : -dt) / 0.4));
-  if (p === fieldP && fieldK === (p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p))) return;
+  if (p === fieldP && fieldK === (p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p))) { if (window.PHK_LAYOUT && PHK_LAYOUT.lastFk !== fieldK && !document.body.classList.contains('layout-on')) PHK_LAYOUT.apply(); return; } // 工單70 #1：最後一格沒擺到就補擺
   fieldP = p;
   setGeom(p < 0.5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p)); // 先慢後快再慢，比較順
   window.PHK_FK = fieldK;
@@ -6209,7 +6265,7 @@ function animField(dt) {
 /* ---------------- 工單26：王出場特寫、走路震步、打擊停頓 ---------------- */
 function bossStepFx(m) {
   const I = FXLIB.boss.P.intro;
-  if (!m.introDone && I.on && G.phase === 'fight' && m.x < FIELD_W - monsterBox(m).dw * 0.45) { m.introDone = true; G.intro = { m, e: 0 }; typeof sfx === 'function' && sfx('bossIn'); } // 工單66
+  if (!m.introDone && I.on && G.phase === 'fight' && m.x < FIELD_W - monsterBox(m).dw * 0.5 - 8) /* 工單70 #14：整隻走進畫面才停格特寫（以前身體還有 2～9 成在畫面外） */ { m.introDone = true; G.intro = { m, e: 0 }; typeof sfx === 'function' && sfx('bossIn'); } // 工單66
   // 工單53 F3：上方大血條不再只靠「王出場特寫」打開（特寫沒播到就整場沒血條）：王走進畫面、或出場滿 3 秒，就一定顯示
   if (m.bornT == null) m.bornT = G.time;
   if (!m.barOn && (m.introDone || m.x < FIELD_W - monsterBox(m).dw * 0.3 || G.time - m.bornT > 3)) m.barOn = true;
