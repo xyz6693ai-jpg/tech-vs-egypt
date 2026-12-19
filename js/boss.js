@@ -108,7 +108,7 @@ function bossInterrupt(m) {
   m.skCd = (c.every || 0) + (c.len - c.t);
   if (c.kind === 'summon') m.skCd = Math.max(m.skCd, c.len - c.t + 3);
   m.charge = null;
-  bossText(m, '打斷！', '#7ff6ff', 20);
+  bossText(m, '打斷！', '#7ff6ff', 20); if (typeof sfx === 'function') sfx('ctrlcOk'); // 工單66
   const stun = tal('ctrlcStun') + (HOTKEY_UPG.ctrlcStun || 0); // 天賦「中斷當機」：打斷成功王當機幾秒
   if (stun > 0) { m.stunT = Math.max(m.stunT || 0, stun); bossText(m, `當機 ${stun} 秒`, '#7ff6ff', 14); const tt = G.texts[G.texts.length - 1]; if (tt && tt.txt.startsWith('當機')) tt.y += 22; }
   fxSparks(G.particles, m.x, m.y - 20, 16, ['#7ff6ff', '#fff', '#45e6ff']);
@@ -646,7 +646,7 @@ function useHotkey(k) {
   else if (k === 'c') {
     const bs = G.monsters.filter(m => m.hp > 0 && m.charge);
     for (const m of bs) if (bossInterrupt(m)) ok = true;
-    if (!ok) { toast(bs.length ? '這招不能用 Ctrl+C 打斷' : '現在沒有王在蓄力'); return; }
+    if (!ok) { if (typeof sfx === 'function') sfx('ctrlcFail'); toast(bs.length ? '這招不能用 Ctrl+C 打斷' : '現在沒有王在蓄力'); return; } // 工單66
   } else if (k === 'z') ok = rewindField();
   else if (k === 'b') ok = pushBack();
   if (!ok) return;

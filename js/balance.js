@@ -425,12 +425,14 @@ const WEAPON_AREA = {
   swarm: { r: 26, mul: 0.55, poison: 0.15 }, // 工單51（平衡單14）：mul 0.7 → 0.55｜蜂群：每隻小蜂命中爆小毒圈：半徑、旁邊的吃幾成；圈裡每隻疊一層毒（每秒 這發傷害×poison）
 };
 // 工單44：五把天生屬性武器的被動（董事長 12/16：天賦盤上沒有的效果；屬性效果歸天賦，被動管「這把怎麼打」）
+// 工單66 B3：say 改成從上面的數字讀（get say），改數字字就跟著變
+const PV_PCT = v => `${Math.round(v * 100)}%`;
 const WEAPON_PASSIVE = {
-  mortar: { fireT: 2, rK: 0.7, burn: 0.2, say: '落地處留一灘火 2 秒，怪走過去會燒' },          // 地上火：幾秒、多大（×爆炸半徑）、燒傷每秒（×這發傷害）
-  frost: { crit: 0.1, time: 3, say: '被它打到的怪，其他武器打牠暴擊率 +10%（3 秒）' },
-  tesla: { firstMax: 7, say: '每波第一擊，必定跳滿 7 隻' }, // 工單56 E1：說明改短                         // 第一擊跳幾隻（＝5 階的跳數）
-  swarm: { bees: 1, say: '中毒的怪死掉放出 1 隻小蜂' },
-  sonic: { push: 46, boss: 0.15, say: '每次發波把前排的怪往後推一點（王推很少）' },            // 推多遠、王只推幾成
+  mortar: { fireT: 2, rK: 0.7, burn: 0.2, get say() { return `落地處留一灘火 ${this.fireT} 秒，怪走過去會燒`; } },          // 地上火：幾秒、多大（×爆炸半徑）、燒傷每秒（×這發傷害）
+  frost: { crit: 0.1, time: 3, get say() { return `被它打到的怪，其他武器打牠暴擊率 +${PV_PCT(this.crit)}（${this.time} 秒）`; } },
+  tesla: { firstMax: 7, get say() { return `每波第一擊，必定跳滿 ${this.firstMax} 隻`; } }, // 工單56 E1：說明改短                         // 第一擊跳幾隻（＝5 階的跳數）
+  swarm: { bees: 1, get say() { return `中毒的怪死掉放出 ${this.bees} 隻小蜂`; } },
+  sonic: { push: 46, boss: 0.15, get say() { return `每次發波把前排的怪往後推一點（王只推 ${PV_PCT(this.boss)}）`; } },            // 推多遠、王只推幾成
 };
 // 工單45（董事長 12/16）：停用。天賦只靠晶片＋相鄰＋點亮上限開，不管打倒第幾章王；下面的分段資料留著不刪（off: true 就不鎖）
 const TAL_GATE = {
@@ -604,7 +606,7 @@ const BOSS_QTE = {
        rule: 'X 形繃帶封住背包：封住時全部武器停火，兩條都劃斷才復火' },
   2: { name: '審判天秤', op: '拖', limit: 4.5, pen: 6, lowStop: 5, wrongSpeed: 0.5, say: '看天秤上亮的是哪一個，把對的拖上空盤', fail: '一把武器掉一階 6 秒（已經 1 階就停火 5 秒）',
        rule: '羽毛、心臟、聖甲蟲三選一拖上天秤；拖錯天秤更歪、倒數變快（每錯一次倒數 +50% 速度）' },
-  3: { name: '滾動', op: '點', limit: 4.5, n: 3, half: 0.5, say: '點掉三隻在背包上亂跑的聖甲蟲', fail: '還沒點掉的甲蟲把武器滾到別格',
+  3: { name: '滾動', op: '點', limit: 4.5, n: 3, half: 0.5, say: '點掉三隻在背包上亂跑的蟲', fail: '還沒點掉的甲蟲把武器滾到別格',
        rule: '甲蟲跑的時候，牠盯上的武器傷害減半' },
   4: { name: '沙暴掩埋', op: '擦', limit: 4.5, pen: 5, piles: [3, 4], say: '在每堆沙上來回擦乾淨', fail: '沒擦完的沙硬化，那幾把武器再停火 5 秒',
        rule: '被沙埋住的武器停火，擦乾淨就復火' },

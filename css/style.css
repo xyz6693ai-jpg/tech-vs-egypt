@@ -1275,3 +1275,8 @@ body.layout-on #stage .topbar-cv { opacity: .5; }
 /* 工單65 顏色規矩：紅色只留給警告。怪物卡框、「王」標籤改金色系 */
 .mon-card { border-color: #c9953f; }
 .mc-boss { background: #ffd34d; color: #2a1a00; }
+/* 工單66：設定裡的音量滑桿 */
+.seg.vol { display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; }
+.seg.vol input[type="range"] { flex: 1; max-width: 200px; height: 34px; accent-color: #ffd34d; }
+.seg.vol .vol-v { min-width: 34px; text-align: right; font-size: 17px; color: #ffd34d; }
+.pv-need { color: #ffc98a; font-size: .8em; letter-spacing: -.03em; } /* 工單66 B1：還沒點「暴擊模組」的提醒（淡橘，不用紅） */

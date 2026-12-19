@@ -234,6 +234,7 @@ function compileWatch(dt) {
       const big = !G.edgeFirst; G.edgeFirst = true;
       const max = Math.max(big ? 1.6 : 0, EDGE_HIT.icon);
       (G.edgeFx = G.edgeFx || []).push({ uid, t: max, max, big, el: w.edge.el, seed: Math.random() * 10 });
+      if (typeof sfx === 'function') sfx('edge'); // 工單66
       if (big) toast(ITEMS[w.id].born ? `${COMPILE.names.edge}亮了！${ITEMS[w.id].name}的${ELEMS[w.edge.el].name}屬性加強了` : `${COMPILE.names.edge}亮了！${ITEMS[w.id].name}變成${ELEMS[w.edge.el].name}屬性（${COMPILE.names.main}，效果全額）`);
     }
   }
@@ -249,6 +250,12 @@ function compileWatch(dt) {
   // 同頻升階
   const n = info.n, tiers = {};
   for (const el of ELEM_KEYS) tiers[el] = syncTier(n[el]);
+  // 工單66：同頻燈一格亮一聲、升階（3／6／9 格）響和弦；只在買東西、排背包時響
+  if (G.syncN && G.phase === 'shop' && typeof sfx === 'function') for (const el of ELEM_KEYS) if ((n[el] || 0) > (G.syncN[el] || 0)) {
+    if (tiers[el] > ((G.syncTiers && G.syncTiers[el]) || 0)) sfx('syncFull'); else sfx('sync', { step: (n[el] || 0) - 1 });
+    break;
+  }
+  G.syncN = Object.assign({}, n);
   if (G.syncTiers) for (const el of ELEM_KEYS) if (tiers[el] > (G.syncTiers[el] || 0)) {
     toast(`${ELEMS[el].name}${COMPILE.names.sync} ${tiers[el]} 階！${ELEMS[el].name}${COMPILE.names.main}武器傷害 +${Math.round(syncRates()[tiers[el] - 1] * 100)}%`);
     (G.syncPops = G.syncPops || []);

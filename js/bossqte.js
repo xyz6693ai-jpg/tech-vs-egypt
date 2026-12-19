@@ -137,19 +137,9 @@ function qStrip(c, im, ax, ay, bx, by, th, pad = 0) {
   return true;
 }
 
-/* ---------------- 聲音（很短的嗶聲；手機靜音就沒聲音） ---------------- */
-let qAc = null;
-function qSound(type) {
-  try {
-    qAc = qAc || new (window.AudioContext || window.webkitAudioContext)(); if (qAc.state === 'suspended') qAc.resume();
-    const seq = type === 'alert' ? [690, 390] : type === 'success' ? [440, 660, 880, 1320] : type === 'fail' ? [185, 112] : type === 'err' ? [1200, 300, 1200] : [860];
-    seq.forEach((v, i) => {
-      const o = qAc.createOscillator(), a = qAc.createGain(), t = qAc.currentTime + i * 0.075;
-      o.type = type === 'alert' || type === 'err' ? 'square' : 'sine'; o.frequency.value = v; o.connect(a); a.connect(qAc.destination);
-      a.gain.setValueAtTime(0.0001, t); a.gain.exponentialRampToValueAtTime(type === 'tap' ? 0.05 : 0.08, t + 0.008); a.gain.exponentialRampToValueAtTime(0.0001, t + (type === 'tap' ? 0.08 : 0.24)); o.start(t); o.stop(t + 0.3);
-    });
-  } catch (e) { /* 沒有聲音也沒關係 */ }
-}
+/* ---------------- 聲音（工單66：改走 js/sfx.js 的音效，跟著設定的音量、靜音、限流） ---------------- */
+const Q_SFX = { tap: 'qteTap', alert: 'qteAlert', success: 'qteWin', fail: 'qteFail', err: 'ctrlcOk', cut: 'ctrlcOk' };
+function qSound(type) { if (typeof sfx === 'function' && Q_SFX[type]) sfx(Q_SFX[type]); }
 
 /* ---------------- 武器的暫時狀態：停火、傷害倍率、掉階 ---------------- */
 function qOff(w, label) { weaponOff(w, 999, label); }
@@ -192,7 +182,7 @@ const qPct = v => `${Math.round(v * 100)}%`;
 const QTE_TEACH = {
   1: S => ['沿箭頭{動:劃斷兩條繃帶}', `不劃也會自己鬆開，但這段時間{敗:全部停火}`],
   2: S => ['把天秤要的東西{動:拖上空盤}，拖錯倒數變快', `失敗：一把武器{敗:掉一階 ${qPen(S.pen)} 秒}`],
-  3: S => [`{動:點掉 ${S.n} 隻亂跑的聖甲蟲}`, '失敗：武器被{敗:滾到別格}'],
+  3: S => [`{動:點掉 ${S.n} 隻亂跑的蟲}`, '失敗：武器被{敗:滾到別格}'],
   4: S => ['在沙上{動:來回擦}', `失敗：沙硬化，{敗:再停火 ${qPen(S.pen)} 秒}`],
   5: S => ['{動:連點}把鎖鏈扯回來', `失敗：最強的 ${S.n} 把{敗:被沒收 ${qPen(S.pen)} 秒}`],
   6: S => [`把安卡{動:塗滿 ${qPct(S.need)}}`, `失敗：最強的那把{敗:死 ${qPen(S.pen)} 秒}`],
@@ -1010,6 +1000,7 @@ function qGood(p) { qSound('tap'); if (G.qte) G.qte.sparks.push({ x: p.x, y: p.y
 function qteStart(m) {
   const S = BOSS_QTE[m.ch]; if (!S) return;
   G.qte = { ch: m.ch, m, S, phase: 'scan', e: 0, rate: 1, tip: '', tipT: 0, sparks: [], q: {} };
+  if (typeof sfx === 'function') sfx('scan'); // 工單66：掃描鎖定
 }
 function qteCast() {
   const Q = G.qte, g = qGeo();
@@ -1060,11 +1051,11 @@ function bossQteCtrlC() {
     m.qteT = qrand(R.gap[0], R.gap[1]); if (m.qteQ > 0) { m.qteQ--; m.qteT = 1.5; }
     G.qteEnd = { kind: 'cut', e: 0, m };
     G.qteStat = G.qteStat || { cast: 0, won: 0, lost: 0, cut: 0 }; G.qteStat.cut++;
-    bossText(m, '打斷！', '#7ff6ff', 20); qSound('err');
+    bossText(m, '打斷！', '#7ff6ff', 20); qSound('cut');
     fxSparks(G.particles, m.x, m.y - 20, 16, ['#7ff6ff', '#fff', '#45e6ff']);
     return true;
   }
-  bossText(Q.m, Q.e < R.scan ? '太早了' : '太晚了', '#ffb099', 15);
+  bossText(Q.m, Q.e < R.scan ? '太早了' : '太晚了', '#ffb099', 15); if (typeof sfx === 'function') sfx('ctrlcFail'); // 工單66
   return true; // 按錯也算按過（冷卻照算）
 }
 // 這一章的王有沒有王招（有的話不放舊招式）

@@ -42,6 +42,10 @@
   .lg .who { font-size: 12px; color: #9a90b8; }
   .lg .what { font-size: 15px; margin: 2px 0 4px; }
   .lg .from { color: #ff9aa8; } .lg .to { color: #8fe0a6; font-weight: 800; }
+  /* 工單66 音效表 */
+  .sfx-play { width: 48px; height: 40px; border: 0; border-radius: 10px; background: linear-gradient(#5ad1ff, #2a8fd0); color: #062033; font-size: 20px; font-weight: 900; }
+  .sfx-play:active { transform: scale(.94); }
+  td.wrap { white-space: normal; min-width: 220px; }
 </style>
 </head>
 <body>
@@ -55,7 +59,7 @@
 // 工單19：數值總覽（分頁）。每次都抓最新的檔（網址加時間，不吃快取）；不套用作弊面板改過的數字
 window.CHEAT_READONLY = true;
 const T = Date.now();
-for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) document.write(`<script src="js/${f}.js?t=${T}"><\/script>`);
+for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet', 'sfx']) document.write(`<script src="js/${f}.js?t=${T}"><\/script>`);
 </script>
 <script>
 'use strict';
@@ -278,6 +282,17 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet']) docum
   page('全部數字', [...CHEAT_GROUPS.map((g, i) => { const l = i === 0 ? g.paths : buckets[i]; return sec(`${g.name}（${l.length} 個）`, 'js/cheat.js 掃 balance.js', ['數字', '說明', '值'], l.map(p => [p, lab(p), CHEAT.get(p)]), { num: [2] }); }),
     sec(`其他（${buckets[CHEAT_GROUPS.length].length} 個）`, 'js/cheat.js', ['數字', '說明', '值'], buckets[CHEAT_GROUPS.length].map(p => [p, lab(p), CHEAT.get(p)]), { num: [2] }),
     sec('單一常數（作弊面板改不了，要改 balance.js）', 'js/balance.js', ['名稱', '值'], [['ARMOR_CAP', ARMOR_CAP], ['CHAPTER_N', CHAPTER_N], ['CHAPTER_WAVES', CHAPTER_WAVES]], { num: [1] })]);
+
+  /* ---------- 工單66 音效表：每個聲音一列，可以點播放 ---------- */
+  if (window.PHK_SFX) {
+    const D = PHK_SFX.SFX_DEF, ks = Object.keys(D);
+    const x = `<section><h3>音效表（${ks.length} 個）</h3><div class="src">資料來源：<b>js/sfx.js → SFX_DEF（每個聲音）、SFX_RULE（限流規則）</b>。點 ▶ 試聽（iPhone 第一次要先點一下；側邊靜音開關打開時聽不到）</div>`
+      + `<div class="scroll"><table class="wide"><tr><th>試聽</th><th>編號</th><th>分類</th><th>名字</th><th>什麼時候響</th><th>來源</th><th>授權</th></tr>`
+      + ks.map(k => `<tr><td><button type="button" class="sfx-play" data-sfx="${esc(k)}" aria-label="播放 ${esc(D[k].name)}">▶</button></td><td>${esc(k)}</td><td>${esc(D[k].g)}</td><td>${esc(D[k].name)}</td><td class="wrap">${esc(D[k].when)}</td><td>${esc(D[k].src)}</td><td>${esc(D[k].lic)}</td></tr>`).join('')
+      + `</table></div></section>`;
+    page('音效表', [sec('限流和音量規則', 'js/sfx.js → SFX_RULE', ['項目', '值'], [['同一個聲音幾秒內只播一次', SFX_RULE.gap], ['同時最多幾個聲音', SFX_RULE.maxVoices], ['開火變小聲：算最近幾秒', SFX_RULE.fireWin], ['開火變小聲：係數', SFX_RULE.fireDuck], ['基地血量低於幾成響警告', pct(SFX_RULE.lowLife)], ['總音量', SFX_RULE.master], ['音檔總大小', '0（全部程式合成，沒有 audio/ 檔案）']])], x);
+    document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('.sfx-play'); if (b) PHK_SFX.preview(b.dataset.sfx); });
+  }
 
   /* ---------- 10 改動紀錄 ---------- */
   page('改動紀錄', [sec(`改動紀錄（${CHANGELOG.length} 筆）`, 'js/changelog.js（每張工單改了數字就加在最上面）', ['日期', '工單', '改了什麼', '原本', '改成'], CHANGELOG.map(r => r.slice(0, 5)), { log: true })]);

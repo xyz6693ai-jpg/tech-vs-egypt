@@ -651,9 +651,10 @@ function allLocked() { return G.slots > 0 && G.shop.slice(0, G.slots).every((o, 
 function toggleLock(i) {
   if (G.phase !== 'shop' || !G.shop[i]) return false;
   if (!G.lockPaid) G.lockPaid = [];
-  if (G.locks[i]) { G.locks[i] = false; G.lockPaid[i] = false; renderUI(); return true; } // 打開鎖：還沒扣的次數退回
+  if (G.locks[i]) { G.locks[i] = false; G.lockPaid[i] = false; typeof sfx === 'function' && sfx('lock'); renderUI(); return true; } // 打開鎖：還沒扣的次數退回
   if (lockLeft() <= 0) { toast(`這一局的鎖定次數用完了（${lockMax()} 次，點天賦「鎖定次數」可以加）`); return false; }
   G.locks[i] = true; G.lockPaid[i] = false;
+  typeof sfx === 'function' && sfx('lock'); // 工單66
   toast(`${iconHTML('ic_lock', '🔒')} 鎖住了，刷新和下一波都還在（剩 ${lockLeft()} 次）`);
   renderUI();
   return true;
@@ -728,6 +729,7 @@ function buy(i) {
       if (o.edge) it.edge = Object.assign({}, o.edge);
       resPut(it);
       G.shop[i] = null; if (G.locks) G.locks[i] = false; if (G.lockPaid) G.lockPaid[i] = false; G.shopSel = -1;
+      typeof sfx === 'function' && sfx('buy'); // 工單66
       toast('背包滿了，先放進暫存區');
       hideTip(); renderUI();
       return true;
@@ -745,6 +747,7 @@ function buy(i) {
     it = makeItem(o.id, o.tier, spot.x, spot.y, spot.rot);
     if (o.edge) it.edge = Object.assign({}, o.edge);
     G.items.push(it); edgeArm(); // 工單58：玩家放上去那一下，編譯邊對上才爆
+    typeof sfx === 'function' && sfx('buy'); // 工單66
   }
   G.shop[i] = null;
   if (G.locks) G.locks[i] = false;
@@ -774,6 +777,7 @@ function reroll() {
   G.gold -= cost;
   G.rerolls++;
   rollShop(true);
+  typeof sfx === 'function' && sfx('reroll'); // 工單66
   hideTip();
   renderUI();
 }
@@ -786,6 +790,7 @@ function sell(it0) {
   const v = sellPrice(it.id, it.tier);
   G.gold += v;
   sellFly(v);
+  typeof sfx === 'function' && sfx('sell'); // 工單66
   takeOut(it);
   G.selected = null;
   G.statCache = new Map();
@@ -893,6 +898,7 @@ function mergeFx(it) {
   if (!G.mergeFx) G.mergeFx = [];
   const t = fxMergeTime(it.tier, FX.MERGE_STYLE);
   G.mergeFx.push({ uid: it.uid, tier: it.tier, t, max: t, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
+  typeof sfx === 'function' && sfx('merge', { big: it.tier >= TIER_MAX }); // 工單66：合成（合到最高階多一聲鈴）
   if (it.tier >= TIER_MAX) {
     FXLIB.tierup.screenCss($('mergeFlash')); // 工單24：升到最高階整個畫面亮一下（fxlib/general/tierup.js）
   }
@@ -976,6 +982,7 @@ function startWave() {
   const ent = isBossWave(w) && CHAPTERS[bossChapter(w)] && CHAPTERS[bossChapter(w)].enter;
   G.banner = { text: ent || (isBossWave(w) ? '王來了！' : waveName(w)), t: ent ? 2.6 : 1.6, boss: isBossWave(w), sub: ent ? `${bossFull(bossChapter(w))} 登場` : null };
   for (const it of G.items) it.cd = rand(0.1, 0.5);
+  typeof sfx === 'function' && sfx('wave'); // 工單66
   renderUI();
 }
 
@@ -1023,7 +1030,7 @@ function spawn(type, at = null) {
       const behind = G.monsters.reduce((mx, o) => o !== bm && o.hp > 0 && !MONSTERS[o.type].stay ? Math.max(mx, o.x + 14) : mx, 0);
       bm.x = Math.max(FIELD_W - monsterBox(bm).dw * 0.46, behind);
       const I = FXLIB.boss.P.intro;
-      if (I.on && G.phase === 'fight' && !bm.introDone) { bm.introDone = true; G.intro = { m: bm, e: 0 }; }
+      if (I.on && G.phase === 'fight' && !bm.introDone) { bm.introDone = true; G.intro = { m: bm, e: 0 }; typeof sfx === 'function' && sfx('bossIn'); } // 工單66：王登場
     }
     bossInit(bm); // 工單20：王的技能
   }
@@ -1527,7 +1534,7 @@ function hit(m, dmg, crit, w, s, noJump = false) {
     const n = TR.boltJumps + tal('boltJump') + (comboOk('combo_bolt_ice') && slowed ? 1 : 0); // C05 打寒霜怪多跳 1 隻
     const r = R.boltRange * s.area * (1 + tal('boltRange'));
     jumps.push(...nearestList(m, r, n));
-    if (jumps.length) flashRelics(s.relicElem.bolt);
+    if (jumps.length) { flashRelics(s.relicElem.bolt); typeof sfx === 'function' && sfx('e_bolt'); } // 工單66
     jumps.full = jumps.length >= n;
   }
   if (s.bossUp && MONSTERS[m.type].boss) dmg *= 1 + s.bossUp; // 工單50：打王傷害
@@ -1553,7 +1560,7 @@ function hit(m, dmg, crit, w, s, noJump = false) {
   // 火 1 級：點燃
   const pf = elemP(m, s, 'fire');
   if (pf > 0 && Math.random() < procP('fire')) {
-    flashRelics(s.relicElem.fire);
+    flashRelics(s.relicElem.fire); typeof sfx === 'function' && sfx('e_fire'); // 工單66
     const bd = dmg * pf * (1 + tal('burnDmg')) * (comboOk('combo_curse_fire') && m.curseT > 0 ? 1.2 : 1); // FIR08、C03
     setBurn(m, bd, w);
     if (tal('burnSpread')) for (const o of nearestList(m, TALENT_RULE.burnSpreadR * (1 + tal('burnSpreadArea')), tal('burnSpread'), x => !(x.burnT > 0))) setBurn(o, bd, w); // FIR07、FIR09
@@ -1561,18 +1568,18 @@ function hit(m, dmg, crit, w, s, noJump = false) {
   // 冰 1 級：寒霜減速；2 級：寒霜中的怪有機率冰凍
   if (s.elem.ice) {
     if (slowed && tal('iceLv2') && !G.berserk && Math.random() < tal('freezeProc')) m.frozenT = (TR.freezeTime + tal('freezeTime')) * (MONSTERS[m.type].boss ? 0.5 : 1);
-    if (Math.random() < procP('ice')) { flashRelics(s.relicElem.ice); m.slowT = Math.max(m.slowT || 0, TR.iceSlowTime + tal('slowTime')); }
+    if (Math.random() < procP('ice')) { flashRelics(s.relicElem.ice); typeof sfx === 'function' && sfx('e_ice'); m.slowT = Math.max(m.slowT || 0, TR.iceSlowTime + tal('slowTime')); }
   }
   // 毒 1 級：上毒（POI08 有機率一次疊 2 層）
   const pp = elemP(m, s, 'poison');
   if (pp > 0 && Math.random() < procP('poison')) {
-    flashRelics(s.relicElem.poison);
+    flashRelics(s.relicElem.poison); typeof sfx === 'function' && sfx('e_poison'); // 工單66
     addPoison(m, dmg * pp * (comboOk('combo_ice_poison') ? 1.45 : 1), w, Math.random() < tal('doublePoison') ? 2 : 1);
   }
   // 詛咒 1 級：易傷
   const pc = elemP(m, s, 'curse');
   if (pc > 0 && Math.random() < procP('curse')) {
-    flashRelics(s.relicElem.curse);
+    flashRelics(s.relicElem.curse); typeof sfx === 'function' && sfx('e_curse'); // 工單66
     m.curseP = Math.max(m.curseT > 0 ? m.curseP : 0, (FORMULA.elemBase.curseVuln + tal('curseVuln') + pc) * elemMul(m, 'curse'));
     m.curseT = TR.curseTime + tal('curseTime');
   }
@@ -1592,6 +1599,7 @@ function hurtBase(m, raw) {
   G.killer = m.type; // 工單23：每局紀錄「被誰打倒」
   G.hurt = FXLIB.base.P.hurtT;
   fxBaseHit(m, false);
+  if (typeof sfx === 'function') { sfx('hurt'); sfxLife(); } // 工單66：受傷一聲；快沒血響一次警告
   G.texts.push({ x: PLAYER_X + 14 + rand(-6, 6), y: PLAYER_Y + 24 - heroH() + rand(-4, 10), txt: `-${fmtNum(atk)}`, color: '#ff3b52', size: 22, t: 0.9, max: 0.9, pop: 0.14, baseHit: true }); // 工單53 F2：怪打到基地跳紅色扣血數字（大一點、貼在基地上）
   if (G.life <= 0) { lose(); return G.phase !== 'fight'; }
   return false;
@@ -1716,6 +1724,7 @@ function drawFxTop() {
 
 function kill(m, src) {
   const def = MONSTERS[m.type];
+  if (def.boss && typeof sfx === 'function') sfx('bossDie'); // 工單66：王死
   talentOnDeath(m);
   swarmBee(m); // 工單44 蜂群被動：中毒的怪死掉放出小蜂
   noteDead(m); // 工單20：歐西里斯要救的
@@ -1836,6 +1845,7 @@ function fire(w) {
   const targets = aliveTargets(s.rangeX);
   if (!targets.length) return false;
   w.shotN = (w.shotN || 0) + 1;
+  if (typeof sfxFire === 'function') sfxFire(w.id); // 工單66：開火聲（很多一起響自動變小聲）
   // 方尖碑：每第 5 發必定暴擊
   const ob = s.obMult > 0 && w.shotN % ITEMS.obelisk.every === 0;
   const crit = ob || Math.random() < s.crit;
@@ -2578,7 +2588,8 @@ function winWave() {
   G.hist = []; G.recentDead = []; G.hk = { c: 0, z: 0, b: 0 };
   const bonus = ECON.waveBonus(G.wave);
   G.gold += bonus;
-  G.banner = { text: isBossWave(G.wave) ? '破解封印' : '入侵下一層', t: 1.6, gold: true }; // 工單56 B4/B5：不寫「過關 +N」，改掉算力幣
+  G.banner = { text: isBossWave(G.wave) ? '破解封印' : '入侵下一層', t: 1.6, gold: true };
+  typeof sfx === 'function' && sfx(isBossWave(G.wave) ? 'win' : 'clear'); // 工單66：打完一波／過關 // 工單56 B4/B5：不寫「過關 +N」，改掉算力幣
   coinDrop(bonus);
   const done = G.wave;
   G.wave++;
@@ -2878,6 +2889,7 @@ function lose() {
   swapBackNow();
   G.phase = 'lost';
   G.life = 0;
+  typeof sfx === 'function' && sfx('lose'); // 工單66
   G.banner = null; // 工單65 #37：死掉先收「王來了！」橫幅，不跟「輸了」疊
   // 第一局打到第 3 波以上倒下：保底至少 10 資料晶片（剛好點得起第 1 圈天賦）
   const F = FORMULA.firstRunFloor;
@@ -4279,7 +4291,7 @@ packCanvas.addEventListener('pointermove', ev => {
     }
   }
   if (!drag.moved && Math.hypot(p.x - drag.sx, p.y - drag.sy) > 8 && G.phase === 'shop') {
-    drag.moved = true;
+    drag.moved = true; typeof sfx === 'function' && sfx('pick'); // 工單66
     hideTip();
   }
 });
@@ -4291,6 +4303,7 @@ function endPackDrag() {
     const tgt = dropTarget();
     const rc = resCellAt({ x: d.px, y: d.py });
     drag = null;
+    const s0 = typeof sfxSnap === 'function' ? sfxSnap(d.it) : ''; // 工單66：放下後位置有變＝放下聲，沒變＝彈回聲
     edgeArm(); // 工單58：玩家剛放上去那一下，編譯邊對上才爆（合成會在 tryMerge 取消）
     if (rc) { // 工單41：放進暫存區（照形狀擺在手指的位置；擺不下就找最近、可以轉的空位）
       const twin = resItemAt(rc.x, rc.y), t = resDropCell(d.px, d.py, d.offX, d.offY);
@@ -4319,6 +4332,7 @@ function endPackDrag() {
       else if (swapBlocker(d.it, tgt, false)) { G.selected = d.it.uid; d.it.flash = 0.6; toast('對調了'); }
       else toast('放不下');
     }
+    if (typeof sfxDropEnd === 'function') sfxDropEnd(d.it, s0);
   } else {
     drag = null;
     G.selected = d.it.uid;
@@ -4375,7 +4389,16 @@ const PV_SHORT = {
   frost: P => `打到的怪 ${P.time} 秒內被暴擊率 +${pct(P.crit)}`,
   sonic: P => `把前排的怪往後推（王只推 ${pct(P.boss)}）`,
 };
-function weaponPvHTML(id) { const P = WEAPON_PASSIVE[id]; return `<span class="pv-line">${kw('passive', '被動', 'pv-tag')}${PV_SHORT[id] ? PV_SHORT[id](P) : P.say}</span>`; } // 工單65 B2：「被動」可以點
+// 工單66 B1：冷凍砲被動的暴擊要先點天賦「暴擊模組」才有用；還沒點時卡上加一句（跟荷魯斯之眼同一套）
+//  收起的卡只有 6 行：寫成一行「暴擊率 +10%（要先點天賦「暴擊模組」）」；詳細、道具頁寫完整一句再加這句
+const PV_NEED = '（要先點天賦「暴擊模組」）';
+function pvNeedOn(id) { return id === 'frost' && typeof critOn === 'function' && !critOn(); }
+function pvNeedCrit(id) { return pvNeedOn(id) ? `<span class="pv-need">${PV_NEED}</span>` : ''; }
+function weaponPvHTML(id) {
+  const P = WEAPON_PASSIVE[id];
+  const txt = pvNeedOn(id) ? (SETTINGS.tipDetail ? `${PV_SHORT[id](P)}<br>${pvNeedCrit(id)}` : `${kw('crit', '暴擊率')} +${pct(P.crit)}${pvNeedCrit(id)}`) : PV_SHORT[id] ? PV_SHORT[id](P) : P.say;
+  return `<span class="pv-line">${kw('passive', '被動', 'pv-tag')}${txt}</span>`;
+} // 工單65 B2：「被動」可以點
 // 工單52 C4：範圍只寫「範圍：小／中／大」，所有有範圍的武器用同一套尺（打到的那一圈半徑，戰場座標）；被法老面具加大時字變金色
 const AREA_SCALE = { mid: 35, big: 80 }; // 半徑 < 35 小、< 80 中、其他大
 function weaponAreaR(id, tier) {
@@ -4643,6 +4666,7 @@ function toast(msg, ms) {
   const t = $('toast');
   t.innerHTML = msg;
   t.classList.remove('hidden');
+  if (typeof sfxToast === 'function') sfxToast(msg); // 工單66：錯誤類提示響錯誤聲
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), ms || 1300);
 }
@@ -4795,6 +4819,7 @@ function buyPlace(i, it, tgt, toRes) {
       G.gold -= cost; setRot(it, p.rot); it.x = p.x; it.y = p.y; G.items.push(it); G.selected = it.uid; it.flash = 1; edgeArm(); // 工單58
     }
   }
+  if (!(tgt && tgt.merge) && typeof sfx === 'function') sfx('buy'); // 工單66（合成的在 mergeFx 響）
   G.shop[i] = null;
   if (G.locks) G.locks[i] = false;
   if (G.lockPaid) G.lockPaid[i] = false;
@@ -4840,6 +4865,7 @@ function shopDragEnd(ev, cancel) {
   drag = null;
   const g = sd.ghost;
   if (why == null) { g.remove(); renderUI(); return; }
+  typeof sfx === 'function' && sfx('bounce'); // 工單66：彈回商品格
   if (why) toast(why);
   // 彈回商品格
   const cr = $(`card${sd.i}`).getBoundingClientRect();
@@ -4870,6 +4896,7 @@ window.addEventListener('pointermove', ev => {
     const it = makeItem(o.id, o.tier, 0, 0); if (o.edge) it.edge = Object.assign({}, o.edge);
     drag = { it, fromShop: shopDrag.i, offX: it.w * CELL / 2, offY: it.h * CELL / 2, px: -999, py: -999, sx: 0, sy: 0, moved: true };
     const g = document.createElement('canvas'); g.className = 'shop-ghost'; document.body.appendChild(g);
+    typeof sfx === 'function' && sfx('pick'); // 工單66
     shopDrag.on = true; shopDrag.ghost = g; G.shopSel = -1; G.selected = null; hideTip();
     shopGhostDraw();
     if (cantBuy(o)) wcapWarn(); // 工單59 B3：武器滿了還拿起武器 → 背包左上的武器標籤閃一下＋說明
@@ -4896,6 +4923,7 @@ function takeAllOut() {
   if (G.phase !== 'shop' || !G.items.length) return;
   if (!G.table) G.table = [];
   G.table.push(...G.items); G.items = []; G.selected = null; G.tidyUndo = null; hideTip();
+  typeof sfx === 'function' && sfx('takeAll'); // 工單66
   toast('全部拿出來了，一件一件拖回背包', 2200);
   renderUI();
 }
@@ -4931,6 +4959,7 @@ window.addEventListener('pointermove', ev => {
     const it = tableDrag.it;
     drag = { it, fromShop: -1, fromTable: true, offX: it.w * CELL / 2, offY: it.h * CELL / 2, px: -999, py: -999, sx: 0, sy: 0, moved: true };
     const g = document.createElement('canvas'); g.className = 'shop-ghost'; document.body.appendChild(g);
+    typeof sfx === 'function' && sfx('pick'); // 工單66
     tableDrag.on = true; shopDrag = { ghost: g, table: true }; shopGhostDraw(); shopDrag = null; tableDrag.ghost = g; tableDrag.el.style.opacity = '0.25';
   }
   const p = packLocal(ev); drag.px = p.x; drag.py = p.y;
@@ -4955,6 +4984,7 @@ function tableDrop(ev, cancel) {
     }
   }
   drag = null;
+  if (typeof sfx === 'function' && !sfxRecent(0.1)) sfx(ok ? 'drop' : 'bounce'); // 工單66
   if (ok && !G.table.length) toast('桌上的都放回去了');
   renderUI();
 }
@@ -5123,7 +5153,7 @@ function itemPageHTML(id) {
     rows.push(['單發', `<b>${fmtNum(d.dmg[0])}</b>（一階）`]);
     rows.push(['攻速', `一秒 <b>${perSec(d.every)}</b> 下`]);
     const r0 = weaponAreaR(id, 1); if (r0) rows.push([`<span class="nowrap">${kw('area', '範圍')}</span>`, `<b>${areaWord(r0)}</b>`]); // 工單65 #13：不折行
-    if (WEAPON_PASSIVE[id] && d.born) rows.push([kw('passive', '被動', 'pv-tag'), WEAPON_PASSIVE[id].say]); // 工單54 C4
+    if (WEAPON_PASSIVE[id] && d.born) rows.push([kw('passive', '被動', 'pv-tag'), WEAPON_PASSIVE[id].say + pvNeedCrit(id)]); // 工單66 B1 // 工單54 C4
   } else {
     let m = ''; try { m = relicMain(id, 1); } catch (e) { m = ''; }
     rows.push(['放哪', `${kw('adj', '貼著')}武器才有用`]); // 工單65 B5：遺物第一行寫放哪
@@ -5915,7 +5945,7 @@ function animField(dt) {
 /* ---------------- 工單26：王出場特寫、走路震步、打擊停頓 ---------------- */
 function bossStepFx(m) {
   const I = FXLIB.boss.P.intro;
-  if (!m.introDone && I.on && G.phase === 'fight' && m.x < FIELD_W - monsterBox(m).dw * 0.45) { m.introDone = true; G.intro = { m, e: 0 }; }
+  if (!m.introDone && I.on && G.phase === 'fight' && m.x < FIELD_W - monsterBox(m).dw * 0.45) { m.introDone = true; G.intro = { m, e: 0 }; typeof sfx === 'function' && sfx('bossIn'); } // 工單66
   // 工單53 F3：上方大血條不再只靠「王出場特寫」打開（特寫沒播到就整場沒血條）：王走進畫面、或出場滿 3 秒，就一定顯示
   if (m.bornT == null) m.bornT = G.time;
   if (!m.barOn && (m.introDone || m.x < FIELD_W - monsterBox(m).dw * 0.3 || G.time - m.bornT > 3)) m.barOn = true;
