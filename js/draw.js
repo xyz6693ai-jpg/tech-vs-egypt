@@ -472,11 +472,11 @@ function drawItemLayered(ctx, item, def, cells, x, y, u, w, h, fcv, opts) {
   };
   const edgeL = g => { // 編譯邊＋★章
     if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(g, item, 0, 0, u, lit);
-    if (!opts.noTier) drawTierBadge(g, item, cells, 0, 0, u, pad);
+    if (!opts.noTier) drawTierBadge(g, item, cells, 0, 0, u, pad, opts.tierK || 1);
   };
   const still = (!opts.artK || opts.artK === 1) && !opts.flash;
   if (still) { // 沒在蓄力、沒在閃：框＋圖＋編譯邊＋★章 一張貼完
-    blit(itemLayerSprite(`a|${base}|${eg}|${lit}|${opts.noTier ? 1 : 0}`, W, H, M1, k, g => { frameL(g); drawItemArt(g, item, 0, 0, u, true); edgeL(g); }), M1);
+    blit(itemLayerSprite(`a|${base}|${eg}|${lit}|${opts.noTier ? 1 : 0}|${opts.tierK || 1}`, W, H, M1, k, g => { frameL(g); drawItemArt(g, item, 0, 0, u, true); edgeL(g); }), M1);
   } else {
     blit(itemLayerSprite(`f|${base}`, W, H, M0, k, frameL), M0);
     if (opts.artK && opts.artK !== 1) { // 蓄力時圖縮一點、開火彈大一下（圖本身已經存好）
@@ -484,7 +484,7 @@ function drawItemLayered(ctx, item, def, cells, x, y, u, w, h, fcv, opts) {
       drawItemArt(ctx, item, x, y, u, true); ctx.restore();
     } else drawItemArt(ctx, item, x, y, u, true);
     if (opts.flash) FXLIB.tierup.overlay(ctx, x, y, W, H, opts.flash, g => shapePath(g, cells, x, y, u, pad, 10));
-    blit(itemLayerSprite(`e|${base}|${eg}|${lit}|${opts.noTier ? 1 : 0}`, W, H, M1, k, edgeL), M1);
+    blit(itemLayerSprite(`e|${base}|${eg}|${lit}|${opts.noTier ? 1 : 0}|${opts.tierK || 1}`, W, H, M1, k, edgeL), M1);
   }
   if (opts.selected) { shapePath(ctx, cells, x, y, u, 1, 11); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke(); }
 }
@@ -505,11 +505,11 @@ function itemGray(ctx, item, x, y, u, lit, q) {
   });
   return { cv, x: x - M, y: y - M, w: W + M * 2, h: H + M * 2 };
 }
-function drawTierBadge(ctx, item, cells, x, y, u, pad) {
+function drawTierBadge(ctx, item, cells, x, y, u, pad, k = 1) { // k：工單72 §九 暫存區的★小一點（0.78），貼左上角
   let tl = cells[0];
   for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
-  const fs = Math.max(10, Math.min(15, u * 0.3));
-  const bx = x + tl[0] * u + pad, by = y + tl[1] * u + pad;
+  const fs = Math.max(k < 1 ? 8.5 : 10, Math.min(15, u * 0.3) * k);
+  const bx = x + tl[0] * u + pad * k, by = y + tl[1] * u + pad * k;
   const txt = '★' + item.tier;
   ctx.save();
   ctx.font = `900 ${fs}px -apple-system, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -603,7 +603,7 @@ function drawItem(ctx, item, x, y, u, opts = {}) {
   // 工單24：改成金色字 #ffd257＋細黑邊＋淡黑影，拿掉深色小底
   // 工單22：編譯邊（外框上一段顏色）：沒貼對色＝暗暗的裝飾；同色遺物貼上去＝亮起來
   if (item.edge && typeof drawEdgeSeg === 'function') drawEdgeSeg(ctx, item, x, y, u, !!opts.edgeLit);
-  if (!opts.noTier) drawTierBadge(ctx, item, cells, x, y, u, pad); // （畫在編譯邊上面，不被粗邊蓋住） // 工單56 A2：★數字放大，底色照階級（1 白灰／2 綠／3 藍／4 紫／5 金）
+  if (!opts.noTier) drawTierBadge(ctx, item, cells, x, y, u, pad, opts.tierK || 1); // （畫在編譯邊上面，不被粗邊蓋住） // 工單56 A2：★數字放大，底色照階級（1 白灰／2 綠／3 藍／4 紫／5 金）
   // 工單24：拿掉右上角屬性小圓點；拖遺物時的提示改在格子裡面亮（上面 drawCellHot），不動外框（外框留給編譯邊）
   if (opts.hot && !fcv) {
     const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;

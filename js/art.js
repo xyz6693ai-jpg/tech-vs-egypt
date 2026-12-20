@@ -347,7 +347,8 @@ function drawMonsterArt(ctx, m, x, y, t) {
   ctx.translate(b.x + pose.dx, b.bottom + pose.dy);
   ctx.rotate(pose.rot); ctx.scale(pose.sx, pose.sy);
   const L = -b.dw / 2, T = -b.dh;
-  if (!(nz && NZ.body(ctx, nz, im, b.dw, b.dh))) ctx.drawImage(scaledImg(im, b.dw, b.dh, ctx) , L, T, b.dw, b.dh); // 工單27：特效在播時身體由特效畫（雜訊切片） // 工單69：縮好的圖
+  const nzBody = nz && !(typeof G !== 'undefined' && G && G.bossLive && !def.boss && typeof BOSS_PERF !== 'undefined' && BOSS_PERF.plainBody); // 工單72 §三：王在場上時小怪身體不切片（最花時間的一項），粒子、上色照畫
+  if (!(nzBody && NZ.body(ctx, nz, im, b.dw, b.dh))) ctx.drawImage(scaledImg(im, b.dw, b.dh, ctx) , L, T, b.dw, b.dh); // 工單27：特效在播時身體由特效畫（雜訊切片） // 工單69：縮好的圖
   const over = (color, a) => {
     const tc = tinted(name, color);
     if (!tc || a <= 0) return;

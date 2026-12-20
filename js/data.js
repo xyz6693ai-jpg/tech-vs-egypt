@@ -487,6 +487,7 @@ function tierBase(t, w) { const T = SHOP_TIER; return w < T.from[t] ? 0 : Math.m
 // 偏重只靠天賦（專精池、武器訂單、封鎖池：game.js ctlWeight）
 function itemOpen(id) {
   if (ITEM_START.includes(id)) return true;
+  if (RELIC_ALL_OPEN && ITEMS[id] && ITEMS[id].kind === 'buf') return true; // 工單72 §十二：遺物開局就會出
   const u = typeof G !== 'undefined' && G && G.unlocked ? G.unlocked : typeof metaUnlocked === 'function' ? metaUnlocked() : [];
   return u.includes(id);
 }

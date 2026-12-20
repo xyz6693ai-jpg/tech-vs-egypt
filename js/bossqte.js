@@ -73,6 +73,46 @@ function qFlow(c, pts, t, opt = {}) {
   }
   c.restore();
 }
+// 工單72 六-4/5/6：12 招統一的引導（取代紅箭頭）
+//   畫線的招（繃帶、安卡、蛇）：整條蓋一層柔和紅光＝要畫的就是這條；一道流光從起點跑到終點、跑完再來＝方向；畫過的地方變亮白／金
+//   其他招：要操作的地方一圈柔和紅光（不再用紅箭頭）
+//   第一次遇到：多一隻示範小手（放大、白色外發光、後面拖淡淡的軌跡）；畫線的招小手放慢、從頭畫到尾
+const QTE_GUIDE = { glow: 'rgba(255,60,60,.22)', glowW: 26, glowBlur: 14, lit: '#fff3c4', litGlow: '#ffd76a', litW: 11, streak: 'rgba(255,255,255,.85)', streakW: 7, streakLen: 0.18, period: 1.7, handK: 1.55, handGlow: 18, trailN: 16, trail: 'rgba(255,255,255,.35)', lineDemo: 3.4 };
+function qRun(P) { let L = 0; const out = P.map((p, i) => { if (i) L += Math.hypot(p.x - P[i - 1].x, p.y - P[i - 1].y); return { x: p.x, y: p.y, s: L }; }); out.L = L; return out; }
+function qSub(c, R, s0, s1) { // 路線上 s0～s1 那一段
+  const at = s => { let i = 1; while (i < R.length - 1 && R[i].s < s) i++; const a = R[i - 1], b = R[i], k = Math.max(0, Math.min(1, (s - a.s) / ((b.s - a.s) || 1))); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; };
+  s0 = Math.max(0, s0); s1 = Math.min(R.L, s1); if (s1 <= s0) return false;
+  const a = at(s0); c.beginPath(); c.moveTo(a.x, a.y);
+  for (const p of R) if (p.s > s0 && p.s < s1) c.lineTo(p.x, p.y);
+  const b = at(s1); c.lineTo(b.x, b.y); return true;
+}
+function qLineGuide(c, P, done, t, opt = {}) { // done：從起點畫到哪（長度）；opt.done2：從終點倒著畫了多長（繃帶兩頭都能劃）
+  const Gd = Object.assign({}, QTE_GUIDE, opt), R = P.L != null && P[0].s != null ? P : qRun(P); if (!(R.L > 4)) return;
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (!opt.noGlow) { qSub(c, R, 0, R.L); c.strokeStyle = Gd.glow; c.lineWidth = Gd.glowW; c.shadowColor = 'rgba(255,40,40,.9)'; c.shadowBlur = Gd.glowBlur; c.stroke(); c.shadowBlur = 0; }
+  const k = ((t / Gd.period) % 1 + 1) % 1, head = k * R.L * (1 + Gd.streakLen), len = R.L * Gd.streakLen;
+  if (qSub(c, R, head - len, head)) { c.strokeStyle = Gd.streak; c.lineWidth = Gd.streakW; c.shadowColor = '#fff'; c.shadowBlur = 12; c.globalAlpha = Math.min(1, (1 - k) * 6, k * 10); c.stroke(); c.globalAlpha = 1; c.shadowBlur = 0; }
+  c.shadowColor = Gd.litGlow; c.shadowBlur = 12; c.strokeStyle = Gd.lit; c.lineWidth = Gd.litW;
+  if (done > 0 && qSub(c, R, 0, done)) c.stroke();
+  if (opt.done2 > 0 && qSub(c, R, R.L - opt.done2, R.L)) c.stroke();
+  c.restore();
+}
+function qTargetGlow(c, x, y, t) { // 非畫線的招：要操作的地方一圈柔和紅光
+  const k = 0.5 + 0.5 * Math.sin(t * 5), r = 26 + 5 * k;
+  c.save(); const gr = c.createRadialGradient(x, y, 4, x, y, r + 12); gr.addColorStop(0, 'rgba(255,70,70,0)'); gr.addColorStop(0.55, `rgba(255,70,70,${0.18 + 0.12 * k})`); gr.addColorStop(1, 'rgba(255,70,70,0)');
+  c.fillStyle = gr; c.beginPath(); c.arc(x, y, r + 12, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = `rgba(255,110,110,${0.45 + 0.3 * k})`; c.lineWidth = 2.5; c.shadowColor = '#ff4040'; c.shadowBlur = 12; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.stroke(); c.restore();
+}
+function qHandDemo(c, Q, p, press) { // 示範小手：放大、白色外發光、後面拖淡淡的軌跡（美術單10 新手圖到了換 FXLIB.bossqte.hand 的畫法）
+  const T = Q.handTrail || (Q.handTrail = []); const last = T[T.length - 1];
+  if (!last || Math.hypot(last.x - p.x, last.y - p.y) > 2) { T.push({ x: p.x, y: p.y }); if (T.length > QTE_GUIDE.trailN) T.shift(); }
+  if (last && Math.hypot(last.x - p.x, last.y - p.y) > 80) T.length = 0; // 重播從頭開始：軌跡清掉
+  c.save(); c.lineCap = 'round'; c.lineJoin = 'round';
+  if (T.length > 1) { c.beginPath(); c.moveTo(T[0].x, T[0].y); for (const a of T) c.lineTo(a.x, a.y); c.strokeStyle = QTE_GUIDE.trail; c.lineWidth = 6; c.stroke(); }
+  c.translate(p.x, p.y); c.scale(QTE_GUIDE.handK, QTE_GUIDE.handK); c.shadowColor = '#fff'; c.shadowBlur = QTE_GUIDE.handGlow;
+  FXLIB.bossqte.hand(c, 0, 0, press); FXLIB.bossqte.hand(c, 0, 0, press); // 畫兩次：外發光更亮
+  c.restore();
+}
 function qAffectMarks(c, g) {
   c.save();
   for (const w of G.items) {
@@ -87,7 +127,7 @@ function qPlateHint(c, x, y, t) { // 工單56 C3：空盤：閃的圈＋紅箭�
   const k = 0.5 + 0.5 * Math.sin(t * 6);
   c.save(); c.strokeStyle = `rgba(100,255,224,${0.55 + 0.45 * k})`; c.lineWidth = 3; c.shadowColor = QMINT; c.shadowBlur = 10 + 8 * k;
   c.beginPath(); c.arc(x, y, 34 + 4 * k, 0, Math.PI * 2); c.stroke(); c.restore();
-  if (G.qte && G.qte.phase === 'active') qHintArrow(c, x, y - 18, t, '放這裡');
+  // 工單72 六-5：紅箭頭拿掉（空盤本身的亮圈就是目標）
 }
 function qHintArrow(c, x, y, t, say) { // 紅箭頭從上往下指著（上下輕輕跳），旁邊可以寫一兩個字
   const A = QTE_HINT.arrow, b = Math.sin(t * 7) * QTE_HINT.bob, top = y - A * 0.55 - A * 1.5 + b, up = top < 6; // 上面沒位置就從下面往上指
@@ -204,22 +244,22 @@ function qteResetAll() {
 /* 工單40：12 招的教學句（每招兩行：第一行做什麼、第二行失敗會怎樣）。數字從 BOSS_QTE 表帶進來，不寫死。
    上色寫法：{動:要做的動作} 青色、{敗:失敗會怎樣} 紅色，數字＋秒／次／% 自動黃色、屬性字屬性色（data.js 的 richSegs） */
 const qPct = v => `${Math.round(v * 100)}%`;
-const QTE_TEACH = {
-  1: S => ['沿箭頭{動:劃斷兩條繃帶}', `不劃也會自己鬆開，但這段時間{敗:全部停火}`],
+const QTE_TEACH = { // 工單72 六-1：第二行一律「失敗：哪一把／什麼東西　怎樣　幾秒」
+  1: S => ['沿著發紅光的繃帶{動:劃斷兩條}', `失敗：全部武器　{敗:停火到時間到}（繃帶自己鬆開）`],
   2: S => ['{動:按住}跟空盤影子一樣的那個，{動:拖到空盤}放手', // 工單71：舊「把天秤要的東西{動:拖上空盤}，拖錯倒數變快」
-      `失敗：一把武器{敗:掉一階 ${qPen(S.pen)} 秒}`],
-  3: S => [`{動:點掉 ${S.n} 隻亂跑的蟲}`, '失敗：武器被{敗:滾到別格}'],
-  4: S => ['在沙上{動:來回擦}', `失敗：沙硬化，{敗:再停火 ${qPen(S.pen)} 秒}`],
-  5: S => ['{動:連點}把鎖鏈扯回來', `失敗：最強的 ${S.n} 把{敗:被沒收 ${qPen(S.pen)} 秒}`],
+      `失敗：傷害最高的武器　{敗:掉一階 ${qPen(S.pen)} 秒}`],
+  3: S => [`{動:點掉 ${S.n} 隻亂跑的蟲}`, '失敗：蟲盯上的武器　{敗:被滾到別格}'],
+  4: S => ['在沙上{動:來回擦}', `失敗：沒擦完的那幾把　{敗:再停火 ${qPen(S.pen)} 秒}`],
+  5: S => ['{動:連點}把鎖鏈扯回來', `失敗：傷害最高的 ${S.n} 把　{敗:被沒收 ${qPen(S.pen)} 秒}`],
   6: S => [`{動:按住沿安卡虛線描}，描到 ${qPct(S.need)}`, // 工單71：舊「把安卡{動:塗滿 90%}」
-      `失敗：最強的那把{敗:死 ${qPen(S.pen)} 秒}`],
-  7: S => ['把月亮{動:拖去遮形狀一樣的太陽}', `失敗：過熱蔓延，{敗:停火 ${qPen(S.pen)} 秒}`],
-  8: S => ['{動:點頂端完整、沒有缺口的}真羽毛，點錯扣時間', `失敗：{敗:亂瞄準 ${qPen(S.pen)} 秒}`],
-  9: S => [`{動:長按拉桿 ${S.hold} 秒}，放手會掉回去`, `拖越久水淹越高，被淹的{敗:攻速減半 ${qPen(S.pen)} 秒}`],
+      `失敗：傷害最高的武器　{敗:停火 ${qPen(S.pen)} 秒}`],
+  7: S => ['把月亮{動:拖去遮形狀一樣的太陽}', `失敗：沒遮住的太陽旁邊那幾把　{敗:停火 ${qPen(S.pen)} 秒}`],
+  8: S => ['{動:點頂端完整、沒有缺口的}真羽毛，點錯扣時間', `失敗：真羽插住的那幾把　{敗:亂瞄準 ${qPen(S.pen)} 秒}`],
+  9: S => [`{動:長按拉桿 ${S.hold} 秒}，放手會掉回去`, `失敗：被水淹的那幾排　{敗:攻速減半 ${qPen(S.pen)} 秒}`],
   10: S => ['{動:點跟真名牌一樣的} 2 格，牌子變粉紅就{動:點不一樣的}', // 工單71：舊「先{動:點相同的}，規則改了就{動:點不同的}」
-      `失敗：全部武器變成{敗:王抗的屬性 ${qPen(S.pen)} 秒}`],
-  11: S => ['從蛇尾{動:一筆劃到蛇頭}', `失敗：最強的那把{敗:被吞 ${qPen(S.pen)} 秒}`],
-  12: S => [`指針進金色區時{動:點}，要{動:連中 ${S.hits} 次}`, `失敗：王的血{敗:倒回 ${qPen(S.back)} 秒前}`],
+      `失敗：全部武器　{敗:變成王抗的屬性 ${qPen(S.pen)} 秒}`],
+  11: S => ['從蛇尾{動:一筆劃到蛇頭}', `失敗：傷害最高的武器　{敗:停火 ${qPen(S.pen)} 秒}`],
+  12: S => [`指針進金色區時{動:點}，要{動:連中 ${S.hits} 次}`, `失敗：王的血　{敗:倒回 ${qPen(S.back)} 秒前}`],
 };
 const QTE_TEACH_CUT = '看到掃描框{動:縮到底那一下按 Ctrl+C}就能打斷這招'; // 第一次遇到王招時多教這一句
 function qteTeach(ch) { const f = QTE_TEACH[ch], S = BOSS_QTE[ch]; return f && S ? f(S) : [S ? S.say : '']; }
@@ -234,6 +274,7 @@ const QTE_KIT = {
     end(q) { for (const w of q.ws) qOn(w, '封印'); },
     fail() { return '繃帶自己鬆開了，全部復火'; },
     arrowSay() { return '從這裡劃'; },
+    lineGuide: true, // 工單72 六-5
     pts(q, f, g) { const o = g.o, P = ([x, y]) => ({ x: o.x - 6 + x * (o.w + 12), y: o.y - 6 + y * (o.h + 12) }); return { a: P(f.a), b: P(f.b) }; },
     press(q, p, g) { // 工單61 F14：兩頭都能開始；也能從上次斷掉的地方接著劃（劃過的不歸零）
       const S = BOSS_QTE[1];
@@ -270,8 +311,8 @@ const QTE_KIT = {
         c.fillStyle = 'rgba(100,255,224,.55)'; // 工單61 F14：劃過的（兩頭）都留著
         if (f.pa > 0) c.fillRect(0, -6, L * f.pa, 12);
         if (f.pb > 0) c.fillRect(L * (1 - f.pb), -6, L * f.pb, 12);
-        c.fillStyle = '#63321b'; for (let k = 0.22; k < 0.95; k += 0.18) { const x = L * k; c.beginPath(); c.moveTo(x + 10, 0); c.lineTo(x - 5, -7); c.lineTo(x - 5, 7); c.closePath(); c.fill(); } // 箭頭
-        qFlow(c, [{ x: 0, y: 0 }, { x: L, y: 0 }], t + (f === q.bands[1] ? QTE_FLOW.period / 6 : 0)); // 工單60 A3：沿繃帶流的紅箭頭（取代工單56 C2 半透明箭頭）
+        { const teachBand = G.qte && G.qte.phase === 'teach' && f === (q.bands.find(x => !x.done) || q.bands[0]); // 工單72 六-5：箭頭拿掉，改紅光＋流光；畫過的（兩頭）變亮
+          qLineGuide(c, [{ x: 0, y: 0 }, { x: L, y: 0 }], L * Math.max(f.pa || 0, teachBand ? q.demoU || 0 : 0), t + (f === q.bands[1] ? QTE_GUIDE.period / 2 : 0), { done2: L * (f.pb || 0) }); }
         { const pr = 18 + Math.sin(t * 6) * 3; // 工單56 C2：起點圓圈大一點、一直脈動
           c.fillStyle = 'rgba(100,255,224,.22)'; c.beginPath(); c.arc(0, 0, pr + 8, 0, Math.PI * 2); c.fill();
           c.fillStyle = '#122c38'; c.beginPath(); c.arc(0, 0, 17, 0, Math.PI * 2); c.fill(); c.strokeStyle = QMINT; c.lineWidth = 3.5; c.beginPath(); c.arc(0, 0, pr * 0.72, 0, Math.PI * 2); c.stroke(); } // 箭尾圓點
@@ -306,8 +347,8 @@ const QTE_KIT = {
     fail(q) {
       const w = q.w; if (!w || !G.items.includes(w)) return '審判落空';
       const S = BOSS_QTE[2];
-      if (w.tier > 1) { w.qteTier = { back: w.tier, t: qPen(S.pen) }; w.tier--; qStatsDirty(); return `${ITEMS[w.id].name}掉到 ${w.tier} 階（${qPen(S.pen)} 秒）`; }
-      weaponOff(w, qPen(S.lowStop), '審判'); return `${ITEMS[w.id].name}已經 1 階，停火 ${qPen(S.lowStop)} 秒`;
+      if (w.tier > 1) { w.qteTier = { back: w.tier, t: qPen(S.pen) }; w.tier--; qStatsDirty(); return `失敗：${ITEMS[w.id].name}　掉到 ${w.tier} 階 ${qPen(S.pen)} 秒`; }
+      weaponOff(w, qPen(S.lowStop), '審判'); return `失敗：${ITEMS[w.id].name}（已經 1 階）　停火 ${qPen(S.lowStop)} 秒`;
     },
     noArrow: true, // 工單56 C3：紅箭頭指空盤（不指答案），在 qPlateHint 畫
     demo(q, u, g) { const G2 = this.geo(q, g), i = q.opts.findIndex(o => o.k === q.want), a = G2.opts[i], b = G2.empty; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; },
@@ -377,7 +418,7 @@ const QTE_KIT = {
     fail(q) {
       const left = q.bugs.filter(b => !b.done && b.w && G.items.includes(b.w));
       const res = left.map(b => qRoll(b.w));
-      return left.length ? `${left.length} 把武器被滾走（${[...new Set(res)].join('、')}）` : '甲蟲跑掉了';
+      return left.length ? `失敗：${[...new Set(res)].join('、')}　被滾到別格` : '甲蟲跑掉了';
     },
     demo(q) { const b = q.bugs.find(b => !b.done) || q.bugs[0]; return { x: b.x, y: b.y }; },
     draw(c, q, g, t) {
@@ -419,7 +460,7 @@ const QTE_KIT = {
     fail(q) {
       const left = q.sand.filter(f => f.v < 1 && G.items.includes(f.w)), S = BOSS_QTE[4];
       for (const f of left) { qOn(f.w, '沙埋'); weaponOff(f.w, qPen(S.pen), '沙硬化'); }
-      return left.length ? `${left.length} 堆沙硬化，再停火 ${qPen(S.pen)} 秒` : '沙暴過去了';
+      return left.length ? `失敗：${left.length} 把被沙埋住　再停火 ${qPen(S.pen)} 秒` : '沙暴過去了';
     },
     demo(q, u, g) { const f = q.sand.find(f => f.v < 1) || q.sand[0], p = qCellPt(f.x, f.y, g); return { x: p.x + Math.sin(u * Math.PI * 6) * g.cs * 0.45, y: p.y + 4 }; },
     draw(c, q, g, t) {
@@ -461,7 +502,7 @@ const QTE_KIT = {
     fail(q) {
       const S = BOSS_QTE[5], ws = q.ws.filter(w => G.items.includes(w));
       for (const w of ws) weaponOff(w, qPen(S.pen), '沒收');
-      return ws.length ? `${ws.map(w => ITEMS[w.id].name).join('、')}被沒收 ${qPen(S.pen)} 秒` : '王權徵收落空';
+      return ws.length ? `失敗：${ws.map(w => ITEMS[w.id].name).join('、')}　被沒收 ${qPen(S.pen)} 秒` : '王權徵收落空';
     },
     bar(g) { const o = g.o, w = Math.min(o.w * 0.86, 240); return { x: o.x + o.w / 2 - w / 2, y: o.y + o.h / 2 - 9, w, h: 18 }; },
     demo(q, u, g) { const b = this.bar(g), k = (u * 4) % 1; return { x: b.x + b.w * 0.5, y: b.y + b.h / 2 + (k < 0.5 ? 0 : 6) }; },
@@ -510,9 +551,15 @@ const QTE_KIT = {
     fail(q) {
       const S = BOSS_QTE[6], w = q.w; if (!w || !G.items.includes(w)) return '復活失敗';
       qOn(w, '死亡'); weaponOff(w, qPen(S.pen), '死亡');
-      return `復活失敗，${ITEMS[w.id].name}死 ${qPen(S.pen)} 秒`;
+      return `失敗：${ITEMS[w.id].name}　停火 ${qPen(S.pen)} 秒`;
     },
     demo(q, u, g) { const P = this.pts(g), i = Math.min(P.length - 1, Math.floor(u * P.length)); return P[i]; },
+    lineGuide: true, // 工單72 六-5
+    guide(c, q, P, t) { // 安卡三筆（圈、直、橫）各自紅光＋流光；示範時小手畫到哪亮到哪
+      const runs = [[]]; P.forEach((a, i) => { if (i && qdist(a, P[i - 1]) > 10) runs.push([]); runs[runs.length - 1].push(a); });
+      let n = 0; const upto = G.qte && G.qte.phase === 'teach' ? Math.floor((q.demoU || 0) * P.length) : 0;
+      runs.forEach((r, j) => { const R = qRun(r), lit = Math.max(0, Math.min(r.length - 1, upto - n)); qLineGuide(c, R, upto > n ? R[lit].s : 0, t + j * 0.4, { glowW: 20 }); n += r.length; });
+    },
     draw(c, q, g, t) {
       const P = this.pts(g), o = g.o;
       c.save(); c.fillStyle = 'rgba(4,22,18,.62)'; c.fillRect(o.x, o.y, o.w, o.h);
@@ -526,7 +573,7 @@ const QTE_KIT = {
         let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const a of P) { x0 = Math.min(x0, a.x); y0 = Math.min(y0, a.y); x1 = Math.max(x1, a.x); y1 = Math.max(y1, a.y); }
         const bx = x0 - 16, by = y0 - 16, bw = x1 - x0 + 32, bh = y1 - y0 + 30;
         c.drawImage(st, bx, by, bw, bh);
-        path(); c.strokeStyle = `rgba(83,255,182,${0.5 + 0.3 * Math.sin(t * 6)})`; c.lineWidth = 2; c.setLineDash([4, 6]); c.stroke(); c.setLineDash([]);
+        this.guide(c, q, P, t); // 工單72 六-5
         if (q.paint.size) { c.save(); c.beginPath(); for (const i of q.paint) { const a = P[i]; c.moveTo(a.x + 15, a.y); c.arc(a.x, a.y, 15, 0, Math.PI * 2); } c.clip(); c.shadowColor = '#ffd76a'; c.shadowBlur = 10; c.drawImage(au, bx, by, bw, bh); c.restore(); }
         const k = q.paint.size / P.length;
         FXLIB.bossqte.txt(c, `${Math.floor(k * 100)}%／${Math.round(BOSS_QTE[6].need * 100)}%`, o.x + o.w - 34, o.y + 16, 13, k >= BOSS_QTE[6].need ? QMINT : QIVORY, 'center', 3);
@@ -534,7 +581,7 @@ const QTE_KIT = {
       }
       path(); c.strokeStyle = 'rgba(20,40,30,.9)'; c.lineWidth = 30; c.stroke();
       path(); c.strokeStyle = 'rgba(83,255,182,.35)'; c.lineWidth = 24; c.stroke();
-      path(); c.strokeStyle = `rgba(83,255,182,${0.5 + 0.3 * Math.sin(t * 6)})`; c.lineWidth = 2; c.setLineDash([4, 6]); c.stroke(); c.setLineDash([]);
+      this.guide(c, q, P, t); // 工單72 六-5
       // 塗上去的金
       c.fillStyle = QGOLD; c.shadowColor = '#ffd76a'; c.shadowBlur = 8;
       for (const i of q.paint) { const a = P[i]; c.beginPath(); c.arc(a.x, a.y, 11, 0, Math.PI * 2); c.fill(); }
@@ -577,7 +624,7 @@ const QTE_KIT = {
       for (const f of q.suns) if (!f.done) for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) { const w = qOwner(f.x + dx, f.y + dy); if (w && ITEMS[w.id].kind === 'atk') hit.add(w); }
       for (const f of q.suns) qOn(f.w, '過熱');
       for (const w of hit) weaponOff(w, qPen(S.pen), '過熱');
-      return hit.size ? `過熱蔓延，${hit.size} 把武器停火 ${qPen(S.pen)} 秒` : '太陽下山了';
+      return hit.size ? `失敗：${hit.size} 把武器　停火 ${qPen(S.pen)} 秒` : '太陽下山了';
     },
     demo(q, u, g) { const H = this.homes(q, g), f = q.suns.find(f => !f.done) || q.suns[0], i = q.moons.findIndex(m => !m.used && m.k === f.k), a = H[Math.max(0, i)], b = qCellPt(f.x, f.y, g); return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; },
     draw(c, q, g, t) {
@@ -638,7 +685,7 @@ const QTE_KIT = {
     fail(q) {
       const S = BOSS_QTE[8], ws = q.fs.filter(f => f.real && !f.done && f.w && G.items.includes(f.w)).map(f => f.w);
       for (const w of ws) w.qteMissT = qPen(S.pen);
-      return ws.length ? `奪目：${ws.length} 把武器亂瞄準 ${qPen(S.pen)} 秒（一半打空）` : '鷹羽散了';
+      return ws.length ? `失敗：${ws.length} 把武器　亂瞄準 ${qPen(S.pen)} 秒（一半打空）` : '鷹羽散了';
     },
     demo(q) { const f = q.fs.find(f => f.real && !f.done) || q.fs[0]; return { x: f.x, y: f.y }; },
     teachExtra: { h: 104, draw(c, x, y, w) { // 工單70 #22：教學框裡並排一根真、一根假
@@ -682,7 +729,7 @@ const QTE_KIT = {
     release(q) { if (q.on && q.hold < BOSS_QTE[9].hold) qTip('放手了，拉桿退回去'); q.on = false; },
     fail(q) {
       const S = BOSS_QTE[9], k = this.flood(S.rows, qGeo());
-      return `水淹 ${S.rows} 排，${k} 把武器攻速減半 ${qPen(S.pen)} 秒`;
+      return `失敗：${k} 把武器　攻速減半 ${qPen(S.pen)} 秒`;
     },
     demo(q, u, g) { const L = this.lever(g); return { x: L.x + 22, y: L.y + 20 }; }, // 手指按在拉桿右下，不蓋住拉桿
     draw(c, q, g, t) {
@@ -759,7 +806,7 @@ const QTE_KIT = {
       const el = res.length ? res[0][0] : Object.keys(CHAPTERS[10].resist)[0], ws = qAtk();
       for (const w of ws) { w.qteElem = el; w.qteElemT = qPen(S.pen); }
       qStatsDirty();
-      return `真名被改寫：${ws.length} 把武器變成${ELEMS[el].name}屬性 ${qPen(S.pen)} 秒（托特抗${ELEMS[el].name}）`;
+      return `失敗：${ws.length} 把武器　變成${ELEMS[el].name}屬性 ${qPen(S.pen)} 秒（托特抗${ELEMS[el].name}）`;
     },
     barCol(q) { return q.stage === 2 ? '#ff7ad9' : null; },
     say(q) { return q.stage === 2 ? '規則改了：{動:點跟真名不一樣的}！' : '{動:點跟真名一樣的}'; }, // 工單40：重點上色
@@ -803,7 +850,7 @@ const QTE_KIT = {
     cast(q) { q.dir = Math.random() < 0.5 ? 1 : -1; q.ph = qrand(0, 6.28); q.prog = 0; q.drag = false; q.w = topWeapon() || qAtk()[0]; },
     end(q) { q.drag = false; },
     pts(q, g) {
-      const o = g.o, n = 60, A = Math.min(o.h * 0.3, g.cs * 1.3), pad = 20, out = [];
+      const o = g.o, n = 120, A = Math.min(o.h * 0.3, g.cs * 1.3), pad = 20, out = []; // 工單72：60→120 點（同一條正弦，只是更平滑）
       for (let i = 0; i <= n; i++) { const u = i / n; out.push({ x: o.x + pad + (o.w - pad * 2) * (q.dir > 0 ? u : 1 - u), y: o.y + o.h / 2 + A * Math.sin(u * Math.PI * 3 + q.ph) }); }
       let L = 0; out[0].s = 0; for (let i = 1; i < out.length; i++) { L += qdist(out[i], out[i - 1]); out[i].s = L; }
       out.L = L; return out;
@@ -829,36 +876,40 @@ const QTE_KIT = {
     fail(q) {
       const S = BOSS_QTE[11], w = q.w; if (!w || !G.items.includes(w)) return '混沌退去了';
       weaponOff(w, qPen(S.pen), '吞噬');
-      return `${ITEMS[w.id].name}被巨蛇吞了 ${qPen(S.pen)} 秒`;
+      return `失敗：${ITEMS[w.id].name}　停火 ${qPen(S.pen)} 秒`;
     },
     demo(q, u, g) { const P = this.pts(q, g); return P[Math.min(P.length - 1, Math.round(u * (P.length - 1)))]; },
+    lineGuide: true, // 工單72 六-5
     draw(c, q, g, t) {
       const o = g.o, P = this.pts(q, g), F = FXLIB.bossqte;
       c.save(); c.fillStyle = 'rgba(20,4,30,.5)'; c.fillRect(o.x, o.y, o.w, o.h);
       if (q.w && G.items.includes(q.w)) { const r = qItemRect(q.w, g); c.strokeStyle = '#c06bff'; c.lineWidth = 2; c.setLineDash([4, 3]); r.strokeS(c); c.setLineDash([]); F.txt(c, '吞', r.x + 9, r.y + 9, 11, '#e2b8ff', 'center', 3); }
       c.lineCap = 'round'; c.lineJoin = 'round';
       const path = (s1 = Infinity) => { c.beginPath(); c.moveTo(P[0].x, P[0].y); for (let i = 1; i < P.length; i++) { if (P[i].s > s1) { const a = P[i - 1], k = (s1 - a.s) / (P[i].s - a.s); c.lineTo(a.x + (P[i].x - a.x) * k, a.y + (P[i].y - a.y) * k); break; } c.lineTo(P[i].x, P[i].y); } };
-      // 蛇身（尾巴細、往頭越粗）；工單49：換 A165 蛇身一段一段接長、蛇尾、蛇頭
-      const sb = qI('A165_snBody'), stl = qI('A165_snTail'), shd = qI('A165_snHead');
+      // 工單72 六-3：蛇改用平滑曲線畫（120 點正弦）：由尾到頭漸粗、深色描邊、背上鱗片、腹側流動紋、頭上有眼睛（判定寬度、限時不動）
       const at = s0 => { let i = 1; while (i < P.length - 1 && P[i].s < s0) i++; const a = P[i - 1], b = P[i], k = Math.max(0, Math.min(1, (s0 - a.s) / ((b.s - a.s) || 1))); return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, an: Math.atan2(b.y - a.y, b.x - a.x) }; };
-      if (sb && stl && shd) {
-        for (let s0 = 0; s0 < P.L - 6; ) { const u = s0 / P.L, th = 16 + 14 * u, seg = th * 1.5, m = at(s0 + seg / 2); c.save(); c.translate(m.x, m.y); c.rotate(m.an); c.drawImage(sb, -seg * 0.62, -th / 2, seg * 1.24, th); c.restore(); s0 += seg * 0.7; }
-        const a0 = at(4); c.save(); c.translate(P[0].x, P[0].y); c.rotate(a0.an); c.drawImage(stl, -40, -11, 48, 22); c.restore();
-      } else {
-      for (let i = 1; i < P.length; i++) { const u = i / (P.length - 1), w = 10 + 16 * u; c.strokeStyle = '#2a0c3a'; c.lineWidth = w + 6; c.beginPath(); c.moveTo(P[i - 1].x, P[i - 1].y); c.lineTo(P[i].x, P[i].y); c.stroke(); }
-      for (let i = 1; i < P.length; i++) { const u = i / (P.length - 1), w = 10 + 16 * u; c.strokeStyle = i % 4 < 2 ? '#7a2fa0' : '#5c2180'; c.lineWidth = w; c.beginPath(); c.moveTo(P[i - 1].x, P[i - 1].y); c.lineTo(P[i].x, P[i].y); c.stroke(); }
+      const wAt = u => 6 + 20 * Math.pow(u, 0.8);
+      { const R0 = qRun(P); c.save(); c.lineCap = 'round'; qSub(c, R0, 0, R0.L); c.strokeStyle = 'rgba(255,60,60,.5)'; c.lineWidth = 40; c.shadowColor = '#ff2a2a'; c.shadowBlur = 22; c.stroke(); c.restore(); } // 工單72 六-5：整條蛇底下一圈柔和紅光
+      for (const pass of [0, 1]) for (let i = 1; i < P.length; i++) {
+        const u = i / (P.length - 1), w = wAt(u);
+        c.strokeStyle = pass ? (Math.floor(P[i].s / 9) % 2 ? '#6d2a94' : '#7c34a6') : '#1e0830'; c.lineWidth = pass ? w : w + 5;
+        c.beginPath(); c.moveTo(P[i - 1].x, P[i - 1].y); c.lineTo(P[i].x, P[i].y); c.stroke();
       }
-      path(); c.strokeStyle = `rgba(255,190,90,${0.35 + 0.2 * Math.sin(t * 6)})`; c.lineWidth = 2; c.setLineDash([3, 7]); c.stroke(); c.setLineDash([]); // 背上的紋路＝要劃的路線
-      if (q.prog > 0) { path(q.prog); c.strokeStyle = QGOLD; c.shadowColor = '#ffd76a'; c.shadowBlur = 10; c.lineWidth = 9; c.stroke(); c.shadowBlur = 0; }
-      qFlow(c, P, t, { period: 2 }); // 工單60 A3：紅箭頭沿蛇身從尾流到頭
-      // 蛇頭
+      // 鱗片：沿著身體每 9 像素一片小弧（尾巴小、頭大）
+      c.strokeStyle = 'rgba(214,160,255,.55)'; c.lineWidth = 1.4;
+      for (let s0 = 6; s0 < P.L - 10; s0 += 9) { const m = at(s0), u = s0 / P.L, w = wAt(u); c.save(); c.translate(m.x, m.y); c.rotate(m.an); c.beginPath(); c.arc(-w * 0.12, 0, w * 0.34, -1.1, 1.1); c.stroke(); c.restore(); }
+      // 腹側流動紋（往頭的方向慢慢流）
+      path(); c.save(); c.strokeStyle = 'rgba(255,214,120,.45)'; c.lineWidth = 2; c.setLineDash([6, 10]); c.lineDashOffset = -t * 26; c.stroke(); c.restore(); c.setLineDash([]);
+      // 工單72 六-5：紅箭頭拿掉 → 整條蛇柔和紅光＋流光從尾到頭；劃過的（示範時小手劃過的）變亮金
+      qLineGuide(c, P, Math.max(q.prog || 0, G.qte && G.qte.phase === 'teach' ? (q.demoU || 0) * P.L : 0), t, { noGlow: true });
+      // 蛇頭（橢圓頭＋兩隻黃眼直瞳＋吐信）
       const H = P[P.length - 1], H2 = P[P.length - 4], an = Math.atan2(H.y - H2.y, H.x - H2.x);
       c.save(); c.translate(H.x, H.y); c.rotate(an);
-      if (shd) { c.drawImage(shd, -14, -20, 54, 40); c.restore(); } else {
-      c.fillStyle = '#5c2180'; c.strokeStyle = '#2a0c3a'; c.lineWidth = 3; c.beginPath(); c.ellipse(4, 0, 19, 14, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-      c.fillStyle = '#ff3355'; for (const s of [-1, 1]) { c.beginPath(); c.ellipse(8, s * 6, 3.5, 2.2, 0, 0, Math.PI * 2); c.fill(); }
-      c.strokeStyle = '#ff6a8a'; c.lineWidth = 2; const fl = 6 + 4 * Math.sin(t * 14); c.beginPath(); c.moveTo(22, 0); c.lineTo(22 + fl, 0); c.lineTo(26 + fl, -4); c.moveTo(22 + fl, 0); c.lineTo(26 + fl, 4); c.stroke();
-      c.restore(); }
+      c.fillStyle = '#7c34a6'; c.strokeStyle = '#1e0830'; c.lineWidth = 3; c.beginPath(); c.ellipse(6, 0, 21, 15, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = 'rgba(214,160,255,.35)'; c.beginPath(); c.ellipse(9, 0, 10, 6, 0, 0, Math.PI * 2); c.fill();
+      for (const sd of [-1, 1]) { c.fillStyle = '#ffe14d'; c.strokeStyle = '#1e0830'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(11, sd * 7, 4.6, 3.4, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.fillStyle = '#120414'; c.beginPath(); c.ellipse(12, sd * 7, 1.1, 2.8, 0, 0, Math.PI * 2); c.fill(); }
+      c.strokeStyle = '#ff5a7a'; c.lineWidth = 2; const fl = 6 + 4 * Math.sin(t * 14); c.beginPath(); c.moveTo(26, 0); c.lineTo(26 + fl, 0); c.lineTo(30 + fl, -4); c.moveTo(26 + fl, 0); c.lineTo(30 + fl, 4); c.stroke();
+      c.restore();
       F.txt(c, '頭', H.x, H.y - 24, 11, '#ffb0c4', 'center', 3);
       // 蛇尾：起點圓圈
       c.fillStyle = '#122c38'; c.beginPath(); c.arc(P[0].x, P[0].y, 13, 0, Math.PI * 2); c.fill(); c.strokeStyle = QMINT; c.lineWidth = 3; c.beginPath(); c.arc(P[0].x, P[0].y, 9 + Math.sin(t * 8) * 1.5, 0, Math.PI * 2); c.stroke();
@@ -895,7 +946,7 @@ const QTE_KIT = {
       if (hp0 == null || hp0 <= m.hp) return '時間倒轉：王的血沒變';
       const add = hp0 - m.hp; m.hp = Math.min(m.maxHp, hp0); m.hpBig = Math.max(m.hpBig || 0, m.hp / m.maxHp);
       bossText(m, `時間倒轉 +${Math.round(add / m.maxHp * 100)}%`, '#ffcf62', 17);
-      return `時間倒轉：王的血回到 ${qPen(S.back)} 秒前（+${Math.round(add / m.maxHp * 100)}%）`;
+      return `失敗：王的血　倒回 ${qPen(S.back)} 秒前（+${Math.round(add / m.maxHp * 100)}%）`;
     },
     demo(q, u, g) { const C = this.clock(g); return { x: C.x + C.r * 0.62, y: C.y + C.r * 0.62 }; }, // 點哪裡都算；手指放右下，不蓋住指針
     draw(c, q, g, t) {
@@ -1122,7 +1173,7 @@ function bossQteTick(dt) {
     if (m.qteHp == null) { if (m.qteT == null) m.qteT = qrand(R.gap[0], R.gap[1]); m.qteHp = 0; m.qteQ = 0; }
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
     if (m.qteQ > 0 && m.qteT > 1.5) { m.qteQ--; m.qteT = 0; }
-    m.qteT -= dt * speedMul;
+    m.qteT -= dt * runSpeed(); // 工單72 §七：王招倒數跟著實際倍速（王在場上＝1 倍），不再用玩家按的倍速
     if (m.qteT <= 0 && !(G.banner && G.banner.boss) && !G.intro && !m.charge && bossGapLeft() <= 0) { qteStart(m); bossActMark(); } // 工單70 #20：王在蓄力、或離上一招不到 8 秒：排隊 // 工單37：等「王來了！」大字走完才出招，教學框和大字不疊
   } else if (m && G.qte) {
     while (m.qteHp < R.hpAt.length && m.hp <= m.maxHp * R.hpAt[m.qteHp]) { m.qteHp++; m.qteQ++; }
@@ -1211,10 +1262,10 @@ function bossQteDraw() {
       c.save(); c.fillStyle = QTE_HINT.dim; c.fillRect(0, 0, STAGE_W, STAGE_H); c.restore(); // 工單56 C1：王招一出來整個畫面（戰場、背包、按鈕）變暗，只有要操作的東西亮（取代工單53 F4 的背包變灰）
       qAffectMarks(c, g); // 工單56 C6：受影響的武器：停火＝灰、減半＝紅框
       K.draw(c, Q.q, g, Q.e + t);
-      if (Q.phase === 'active' && K.demo && !K.noArrow) { const a = K.demo(Q.q, 0, g); if (a) qHintArrow(c, a.x, a.y, t, K.arrowSay ? K.arrowSay(Q.q) : ''); } // 工單56 C4：要操作的地方一個紅箭頭（從哪裡開始）
+      if (Q.phase === 'active' && K.demo && !K.noArrow && !K.lineGuide) { const a = K.demo(Q.q, 0, g); if (a) qTargetGlow(c, a.x, a.y, t); } // 工單72 六-5：紅箭頭改成一圈柔和紅光（畫線的招自己畫紅光＋流光） // 工單56 C4：要操作的地方一個紅箭頭（從哪裡開始）
       if (Q.phase === 'alert') { F.alert(c, STAGE_W, STAGE_H, Q.e); if (G.monsters.includes(Q.m)) { const b = qBossPt(Q.m); F.bang(c, b.x, b.top - 30, Q.e); } }
       const teach = Q.phase === 'teach', by = Math.max(4, g.top - 70);
-      const line = Q.tipT > 0 ? Q.tip : teach ? '看示範' : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
+      const line = Q.tipT > 0 ? Q.tip : teach ? `看小手示範，等一下換你${Q.S.op === '劃' ? '畫' : Q.S.op}` : K.say ? K.say(Q.q) : qteTeach(Q.ch)[0], // 工單40：上方提示條寫教學第一行（要做的動作，上色）
             bcol = (K.barCol && K.barCol(Q.q)) || QGOLD; // 工單38：托特改規則時框換顏色、換那句話
       F.bar(c, 8, by, STAGE_W - 16, Q.S.op, (teach ? '第一次：' : '') + Q.S.name, line, teach ? qFirstLim(Q) : Q.phase === 'alert' ? (Q.lim || Q.S.limit) : Q.left, teach ? qFirstLim(Q) : Q.lim || Q.S.limit, bcol, t, Q.tipT > 0 ? '#ffb099' : bcol !== QGOLD ? '#ffd0f2' : '#d5edf5');
       if (Q.rate > 1) F.txt(c, `倒數 ×${Q.rate.toFixed(1)}`, STAGE_W - 70, by + 76, 12, '#ff9a8a', 'center', 3);
@@ -1224,8 +1275,9 @@ function bossQteDraw() {
         F.teach(c, 16, ty, STAGE_W - 32, th, `${Q.S.name}（${CHAPTERS[Q.ch] ? bossFull(Q.ch) : ''}）`, lines, t);
         if (EX) K.teachExtra.draw(c, 16, ty + th - BTN - EX, STAGE_W - 32); // 工單70 #22
         qteGotBtn({ x: STAGE_W / 2, y: ty + th - BTN + 4 });
-        const L = R.demo + 0.6, e = Q.e % L, u = Math.max(0, Math.min(1, (e - 0.2) / (R.demo - 0.4))); // 工單70 #21：手指示範一直重播，直到按「我懂了」
-        if (e < R.demo) { const p = K.demo(Q.q, u, g); F.hand(c, p.x, p.y, e > 0.2); }
+        const DM = K.lineGuide ? QTE_GUIDE.lineDemo : R.demo, L = DM + 0.6, e = Q.e % L, u = Math.max(0, Math.min(1, (e - 0.2) / (DM - 0.4))); // 工單70 #21：手指示範一直重播，直到按「我懂了」；工單72：畫線的招小手放慢
+        Q.q.demoU = e < DM ? u : 0; // 畫線的招：小手畫到哪，那段就亮
+        if (e < DM) { const p = K.demo(Q.q, u, g); qHandDemo(c, Q, p, e > 0.2); } else Q.handTrail = [];
       }
       for (const s of Q.sparks) { c.save(); c.globalAlpha = 1 - s.e / 0.5; c.strokeStyle = QMINT; c.lineWidth = 3; c.beginPath(); c.arc(s.x, s.y, 10 + s.e * 60, 0, Math.PI * 2); c.stroke(); c.restore(); }
     }

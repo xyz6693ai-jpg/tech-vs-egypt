@@ -67,10 +67,12 @@ let speedMul = 1; // 玩家的加速按鈕：1、2、3 倍
 function bossSkillLive() { return !!G && G.phase === 'fight' && (!!G.qte || G.monsters.some(m => m.hp > 0 && m.charge && m.charge.ctrlC)); }
 // 工單61 F9：王一出場（王在場上、還活著）就變 1 倍速，王死或王關打完回到原本倍速（一樣不動 speedMul，所以會自己回來）
 function bossOnField() { return !!G && G.phase === 'fight' && G.monsters.some(m => m.hp > 0 && MONSTERS[m.type].boss); }
-function runSpeed() { return G && G.phase === 'fight' ? (bossSkillLive() || bossOnField() ? 1 : speedMul) : 1; }
+// 工單72 §七：王關一開打（王還在排隊、還沒走出來）就 1 倍速，到王死為止；王死了回到玩家自己按的倍速（speedMul 本身不動）
+function bossWaveLive() { return bossOnField() || (!!G && G.phase === 'fight' && (G.queue || []).some(t => MONSTERS[t] && MONSTERS[t].boss)); }
+function runSpeed() { return G && G.phase === 'fight' ? (bossSkillLive() || bossWaveLive() ? 1 : speedMul) : 1; }
 let speedBtnKey = '';
 function renderSpeedBtn() {
-  const skill = speedMul > 1 && bossSkillLive(), live = speedMul > 1 && (skill || bossOnField()), key = [speedSteps().length, speedMul, live, skill, adFree()].join('|');
+  const skill = speedMul > 1 && bossSkillLive(), live = speedMul > 1 && (skill || bossWaveLive()), key = [speedSteps().length, speedMul, live, skill, adFree()].join('|');
   const sb = $('btnSpeed');
   if (key === speedBtnKey) { if (!sb.dataset.fit && sb.offsetParent) { fitBtnText(sb, 11); sb.dataset.fit = '1'; } return; }
   speedBtnKey = key; delete sb.dataset.fit;
@@ -186,7 +188,7 @@ function resPut(it, near) {
   return true;
 }
 function resFullMsg(it) { return reserveN() ? '暫存區放不下這件' : '背包放不下'; }
-// 回溯（看廣告）：主線每局 1 次、無盡每局 3 次
+// 回溯（看廣告）：主線每局 1 次、無盡每局 1 次（工單72）
 function rewindMax() { return G.wave > CHAPTER_N * CHAPTER_WAVES ? ADS.rewindEndless : ADS.rewindMain; }
 function cellKey(x, y) { return y * PACK_COLS + x; }
 
@@ -1129,31 +1131,62 @@ function ensureFx() {
   if (!G.wfx) G.wfx = new Map();
   if (G.screenShake == null) { G.screenShake = 0; G.baseShake = 0; }
 }
-// 傷害數字：同一隻怪 0.3 秒內同顏色的數字合在一起（畫面不會被數字蓋滿）
+// 傷害數字（工單72 二）：數字一律過 fmtNum；同一隻怪 0.2 秒內同色合成一個；同一隻怪的數字往上、左右錯開；
+//  畫面上數字最多 DMG_TXT.max 個，滿了先丟最小的；顏色＝屬性色（沒屬性白字），暴擊變大加框、顏色也跟屬性
+const DMG_TXT = { merge: 0.2, max: 30, stepY: 14, dx: [0, -22, 22, -11, 11, 0], tries: 12 }; // 工單72 二-2：同色 0.2 秒內合併、畫面最多 30 個、往上一格 14、左右錯開、最多找 12 個位置
+function dmgTxtRoom(v) { // 滿了：丟掉畫面上最小的那個（比這個還小才丟），回傳有沒有位子
+  const nums = G.texts.filter(t => t.val != null && !t.shardSum);
+  if (nums.length < DMG_TXT.max) return true;
+  let lo = null; for (const t of nums) if (!lo || t.val < lo.val) lo = t;
+  if (!lo || lo.val >= v) return false;
+  G.texts.splice(G.texts.indexOf(lo), 1); return true;
+}
+// 工單72 二-2：這個位置（中心 x,y、寬 w、高 h）有沒有被畫面上的字佔掉
+function txtBox(t) { const n = `${t.txt}`.length, sz = t.size || 14; if (t.crit) return { x: t.x, y: t.y, w: n * sz * 0.62 + 22, h: sz + 16 }; const top = t.y - sz * 0.9 - (t.hk === 'weak' ? 13 : 0), bot = t.y + 3; return { x: t.x, y: (top + bot) / 2, w: Math.max(n * sz * 0.62 + 6, t.hk === 'weak' ? 30 : 0), h: bot - top }; } // 一般數字：字底在 y（上面多一行「弱點」小字）；暴擊：中心在 y
+function txtFree(x, y, w, h) { return !G.texts.some(t => { if (t.shardSum) return false; const o = txtBox(t); return Math.abs(o.x - x) < (o.w + w) / 2 && Math.abs(o.y - y) < (o.h + h) / 2; }); }
 function fxDamageText(m, dmg, crit, color, hk = null) {
   if (SETTINGS.dmgNum === false) return; // 工單70 #18：設定「傷害數字」關掉就不跳（預設開）
+  if (!(dmg > 0)) return;
   const b = monsterBox(m);
   if (crit) {
     // 暴擊數字同時最多 3 個；找一個不會跟別的暴擊數字（連同爆炸星）重疊的位置，找不到就不顯示
     const crits = G.texts.filter(t => t.crit);
     if (crits.length >= 3) return;
-    const txt = `${dmg}`, size = MONSTERS[m.type].boss ? 28 : 24;
+    const txt = fmtNum(dmg), size = MONSTERS[m.type].boss ? 28 : 24;
     const halfW = s => (s.txt.length * s.size * 0.62 + 22) / 2, halfH = s => (s.size + 16) / 2;
     const me = { txt, size };
     const y0 = b.top - 24;
     for (const [dx, dy] of [[0, 0], [0, -34], [-48, -16], [48, -16], [0, -68]]) {
       const x = Math.min(FIELD_W - halfW(me), Math.max(halfW(me), m.x + dx)), y = y0 + dy;
-      if (crits.some(t => Math.abs(t.x - x) < halfW(t) + halfW(me) && Math.abs(t.y - y) < halfH(t) + halfH(me))) continue;
-      G.texts.push({ x, y, txt, color: '#ffd34d', size, t: 0.9, max: 0.9, crit: true });
+      if (G.texts.some(t => { if (t.shardSum) return false; const o = txtBox(t); return Math.abs(o.x - x) < o.w / 2 + halfW(me) && Math.abs(o.y - y) < o.h / 2 + halfH(me); })) continue; // 工單72 二-2：也避開一般數字、護盾字
+      if (!dmgTxtRoom(dmg)) return;
+      G.texts.push({ x, y, txt, val: dmg, color: '#ffd34d', ecol: color && color !== '#fff' && color !== '#ffffff' && color !== DMG_RES_COLOR ? color : null, size, t: 0.9, max: 0.9, crit: true });
       return;
     }
     return;
   }
-  const old = G.texts.find(t => t.mon === m && t.color === color && t.hk === hk && t.max - t.t < 0.3);
-  if (old) { old.val += dmg; old.txt = `${old.val}`; old.pop = 0.12; if (hk === 'weak') old.shake = 0.3; return; }
-  if (G.texts.length >= 40) return;
-  const size = hk === 'weak' ? 20 : hk === 'res' ? 11 : 14;
-  G.texts.push({ x: Math.min(FIELD_W - 18, m.x + rand(-7, 7)), y: b.top - (hk === 'weak' ? 16 : 13), txt: `${dmg}`, val: dmg, mon: m, color, size, hk, shake: hk === 'weak' ? 0.3 : 0, t: hk === 'weak' ? 0.85 : 0.7, max: hk === 'weak' ? 0.85 : 0.7 });
+  const old = G.texts.find(t => t.mon === m && t.color === color && t.hk === hk && t.max - t.t < DMG_TXT.merge);
+  if (old) { old.val += dmg; old.txt = fmtNum(old.val); old.pop = 0.12; if (hk === 'weak') old.shake = 0.3; return; }
+  if (!dmgTxtRoom(dmg)) return;
+  const size = hk === 'weak' ? 20 : hk === 'res' ? 11 : 14, txt = fmtNum(dmg);
+  // 工單72 二-2：找空位：同一隻怪往上疊、左右錯開；撞到畫面上別的字（別隻怪的數字、護盾字）就換下一個位置；都撞到就不跳（數字太多時小的先不顯示）
+  const y0 = b.top - (hk === 'weak' ? 16 : 13), k0 = G.texts.filter(t => t.mon === m).length;
+  const near = G.texts.filter(t => !t.shardSum && Math.abs(t.x - m.x) < 120 && Math.abs(t.y - y0) < 160).map(txtBox);
+  let spot = null;
+  for (let n = 0; n < DMG_TXT.tries && !spot; n++) {
+    const k = (k0 + n) % DMG_TXT.dx.length, row = Math.floor((k0 + n) / DMG_TXT.dx.length) % 2;
+    const x = Math.max(14, Math.min(FIELD_W - 18, m.x + DMG_TXT.dx[k] * (1 + row) + rand(-2, 2))), y = y0 - k * DMG_TXT.stepY;
+    const me = txtBox({ x, y, txt, size, hk });
+    if (!near.some(o => Math.abs(o.x - me.x) < (o.w + me.w) / 2 && Math.abs(o.y - me.y) < (o.h + me.h) / 2)) spot = { x, y };
+  }
+  if (!spot) return; // 都被佔了：這個數字不跳（數字太多時，小的、晚來的先不顯示）
+  G.texts.push({ x: spot.x, y: spot.y, txt, val: dmg, mon: m, color, size, hk, shake: hk === 'weak' ? 0.3 : 0, t: hk === 'weak' ? 0.85 : 0.7, max: hk === 'weak' ? 0.85 : 0.7 });
+}
+// 工單72 二-1：飄字裡的長小數、很長的整數一律換成 fmtNum（安全網：每個字只換一次）
+function fxTxtNum(t) {
+  if (t._raw === t.txt) return t._out;
+  t._raw = t.txt; t._out = typeof t.txt === 'string' ? t.txt.replace(/\d+\.\d+|\d{5,}/g, n => fmtNum(+n)) : `${t.txt}`;
+  return t._out;
 }
 // 武器在戰場上的位置（背包換了才重排）
 let wspotKey = '', wspotMap = new Map();
@@ -1264,7 +1297,7 @@ function stepLeech(dt) {
     const v = Math.round((G.leechShow || 0) * 10) / 10;
     if (v >= 0.1) {
       G.leechShow = 0;
-      if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + 16, y: PLAYER_Y - 52, txt: `+${v}`, color: FXLIB.heal.P.col, size: 16, t: 0.9 });
+      if (G.texts.length < 40) G.texts.push({ x: PLAYER_X + 16, y: PLAYER_Y - 52, txt: `+${fmtNum(v)}`, color: FXLIB.heal.P.col, size: 16, t: 0.9 });
       if (!G.healFx) G.healFx = [];
       if (!fxLite() || G.healFx.length < 3) FXLIB.heal.burst(G.healFx, PLAYER_X + 4, PLAYER_Y - 30);
     }
@@ -1312,7 +1345,10 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   m.hp -= dmg;
   if (def.skill === 'shield' && !m.shieldUsed && m.hp > 0 && m.hp < m.maxHp * MON_SKILL.shield.at) { // 第一次掉到半血：開一次護盾
     m.shieldUsed = true; m.shieldHp = m.maxHp * MON_SKILL.shield.hp; m.shieldPop = 0.4;
-    if (G.texts.length < 40) G.texts.push({ x: m.x, y: monsterBox(m).top - 26, txt: '護盾', color: '#9fd8ff', size: 14, t: 0.8, max: 0.8 });
+    if (G.texts.length < 40 && !G.texts.some(t => t.shieldOf === m)) { // 工單72 二-2：「護盾」一隻怪同時只一個，放在怪左邊找空位，不疊到數字
+      const top = monsterBox(m).top;
+      for (const [dx, dy] of [[-34, -8], [-34, 8], [-56, -8], [-34, -24], [-56, 10]]) { const x = Math.max(30, m.x + dx), y = top + dy; if (txtFree(x, y, 32, 16)) { G.texts.push({ x, y, txt: '護盾', color: '#9fd8ff', size: 14, t: 0.8, max: 0.8, shieldOf: m }); break; } }
+    }
   }
   // CUR10：被詛咒的小怪血低於 12% 直接斬殺
   if (m.hp > 0 && m.curseT > 0 && !def.boss && tal('curseExec') && m.hp < m.maxHp * tal('curseExec')) m.hp = 0;
@@ -1695,7 +1731,7 @@ function monSkill(m, def, dt) {
         m.skT = 0; m.skN++;
         const h = Math.round(m.maxHp * S.heal.pct * (m.burnT > 0 || (m.poison && m.poison.length) ? S.heal.dotHalf : 1));
         m.hp = Math.min(m.maxHp, m.hp + h); m.fxT = 0.6; m.fxKind = 'heal';
-        if (G.texts.length < 40) G.texts.push({ x: m.x, y: monsterBox(m).top - 14, txt: `+${h}`, color: '#6dff8e', size: 14, t: 0.8, max: 0.8 });
+        if (G.texts.length < 40) G.texts.push({ x: m.x, y: monsterBox(m).top - 14, txt: `+${fmtNum(h)}`, color: '#6dff8e', size: 14, t: 0.8, max: 0.8 });
       }
       break;
     case 'fog': // 青金石眼鏡蛇：每 8 秒噴毒霧，全部武器傷害 -12%，2.5 秒
@@ -1797,7 +1833,7 @@ function kill(m, src) {
       if (h > 0) {
         G.healAcc -= h;
         G.life = Math.min(G.maxLife, G.life + h);
-        G.texts.push({ x: PLAYER_X, y: PLAYER_Y - 70, txt: `+${h}`, icon: 'ic_life', emoji: '♥', color: '#7dffb0', size: 16, t: 0.9 });
+        G.texts.push({ x: PLAYER_X, y: PLAYER_Y - 70, txt: `+${fmtNum(h)}`, icon: 'ic_life', emoji: '♥', color: '#7dffb0', size: 16, t: 0.9 });
       }
     }
     // 聖甲蟲：多拿金幣
@@ -3191,7 +3227,7 @@ function drawField() {
   for (const [uid] of spots) if (!G.wfx.has(uid)) G.wfx.set(uid, { born: G.wfxReady ? G.time : -9, kick: 0 });
   G.wfxReady = true;
   const ents = [];
-  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length * (fxLite() ? 2 : 1)); // 工單34 省電畫質：纏著的特效減半 // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
+  if (FXLIB.noise) FXLIB.noise.tick(G.monsters.length * (fxLite() || G.bossLive ? BOSS_PERF.noiseK : 1)); // 工單72 §三：王在場上時屬性特效也減半（王關卡頓第 1 名） // 工單34 省電畫質：纏著的特效減半 // 工單27：這一幀最多幾隻怪播「纏著」；怪多、畫不動時自動減量
   // 工單34：召喚物先算好位置（開戰時從背包格子飛出去），訊號線畫在最底下
   const SUM = FXLIB.summon, lite = fxLite(), sumPos = new Map();
   G.linkPts = [];
@@ -3405,13 +3441,15 @@ function drawField() {
   if (G.rewindFx > 0 || G.pushFx > 0) { c.save(); c.fillStyle = G.rewindFx > 0 ? `rgba(120,220,255,${G.rewindFx * 0.35})` : `rgba(200,250,255,${G.pushFx * 0.3})`; c.fillRect(0, 0, FIELD_W, FIELD_H); c.restore(); }
   // 數字
   c.textAlign = 'center';
+  const qTeachOn = G.qte && (G.qte.phase === 'teach' || G.qte.phase === 'alert');
   for (const t of G.texts) {
+    if (t.bossLine && qTeachOn) continue; // 工單72 六-2：「蛇身斷了一段」等王的台詞不被教學框蓋住：框開著時先不畫
     c.globalAlpha = Math.min(1, t.t * 2);
     c.font = `900 ${t.size}px ${FONT_NUM}`;
-    if (t.crit) { fxCritText(c, FX.CRIT_STYLE, t.txt, t.x, t.y, t.max - t.t, t.size); continue; } // 暴擊：金色大字（樣式在 js/fx.js 的 CRIT_STYLE）
+    if (t.crit) { fxCritText(c, FX.CRIT_STYLE, fxTxtNum(t), t.x, t.y, t.max - t.t, t.size, t.ecol); continue; } // 暴擊：金色大字（樣式在 js/fx.js 的 CRIT_STYLE）
     if (t.pop > 0) c.font = `900 ${t.size * (1 + t.pop * FXLIB.dmg.P.popK)}px ${FONT_NUM}`; // 合併／基地扣血：跳一下
     const ic = t.icon ? artImg(t.icon) : null;
-    const txt = t.icon && !ic && t.emoji ? t.txt + t.emoji : t.txt;
+    const txt = t.icon && !ic && t.emoji ? fxTxtNum(t) + t.emoji : fxTxtNum(t); // 工單72：一律過 fmtNum
     const tx = (ic ? t.x - t.size * 0.45 : t.x) + (t.shake > 0 ? Math.sin(t.shake * 80) * 3 * (t.shake / 0.3) : 0); // 弱點：剛出來左右抖一下
     if (t.hk === 'weak') { // 「弱點」小字在數字上面
       c.save(); c.font = '900 11px -apple-system, sans-serif'; c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.85)';
@@ -3573,18 +3611,20 @@ let drag = null; // { it, offX, offY, px, py, moved, sx, sy }
 
 // 工單15：後備背包（放著不上戰場）
 // 工單41：改成 2 排 × 7 格、照形狀擺，放在主背包正上方（格子跟主背包一樣大）；沒開的直排照樣畫出來、上鎖
-// 樣子跟主背包分得出來：虛線格、底色暗一點、左上角小標籤「暫存」＋小箱子；放在這裡的道具變灰變暗
+// 樣子跟主背包分得出來：虛線格、底色暗一點、左上角小標籤「暫存」＋小箱子；工單72 §九：道具不再變灰變暗、★小一點
 const RES_GAP = 4; // 工單63 C4：暫存條（A172 外殼）跟主背包電路板中間的縫
 // 工單63 C4：暫存區外殼換 A172 墨綠電路板（1518×409，透明底）；格子 2 排 × 7 放在圖上的格子區（x 258～1268、y 64～340）；
 // 外殼寬＝主背包電路板寬（等比例，不變形），所以暫存格比主背包格小一點（RCELL）
-const RES_ART = { w: 1518, h: 409, slot: [258, 64, 1268, 340], tag: [68, 22, 243, 72] };
+const RES_ART = { w: 1518, h: 409, slot: [258, 64, 1268, 340], tag: [68, 22, 243, 72] }; // 工單72 §九 起外殼改程式畫，這組數字留著不用
 let RCELL = 30; // 暫存區一格多大（畫布座標，跟著主背包格子算）
+// 工單72 §九：暫存格改成跟主背包格一樣大（RCELL＝CELL）。A172 外殼要等比例放大才裝得下，會比背包寬，所以外殼改程式畫的墨綠電路板，
+// 上面一條小字「暫存（不上戰場）」；寬＝主背包電路板寬（7×CELL＋邊），7 直排剛好放得下，不用捲動
+const RES_FRAME = { pad: 3, tagH: 15, font: 11 };
 function resGeo() {
-  const bw = packSize().cols * CELL + PCB_PAD * 2, k = bw / RES_ART.w, [s0, t0, s1, t1] = RES_ART.slot;
-  const rc = Math.min((s1 - s0) * k / RES_COLS, (t1 - t0) * k / RES_ROWS);
-  const sx = PCB_PAD + 1 - PCB_PAD, sy = 1; // 外殼左上（跟主背包電路板左邊對齊）
+  const bw = packSize().cols * CELL + PCB_PAD * 2, F = RES_FRAME, rc = CELL;
+  const sx = 1, sy = 1, h = F.tagH + RES_ROWS * rc + F.pad * 2; // 外殼左上（跟主背包電路板左邊對齊）
   RCELL = rc;
-  return { sx, sy, w: bw, h: RES_ART.h * k, k, rc, rx: sx + s0 * k + ((s1 - s0) * k - rc * RES_COLS) / 2, ry: sy + t0 * k + ((t1 - t0) * k - rc * RES_ROWS) / 2 };
+  return { sx, sy, w: bw, h, rc, rx: sx + (bw - rc * RES_COLS) / 2, ry: sy + F.tagH + F.pad };
 }
 function resH() { const g = resGeo(); return g.sy + g.h + RES_GAP; } // 暫存區（含外殼）佔多高
 // 工單53 B2：暫存區還沒解鎖（一格都沒開）＝整塊收起來，只留一條小字；空出來的高度給背包（排版那邊會等比例放大）
@@ -3679,18 +3719,15 @@ function drawReserve(c, bgOnly) {
   if (!bgOnly) { // 底圖在快取裡：這裡只畫道具（變灰變暗＝放這裡不能用）
     for (const it of G.reserve || []) {
       if (drag && drag.moved && drag.it === it) continue;
-      drawItem(c, it, rx + it.x * S, ry + it.y * S, S, { selected: G.selected === it.uid, flash: FXLIB.tierup.alpha(it.flash), dim: true });
+      drawItem(c, it, rx + it.x * S, ry + it.y * S, S, { selected: G.selected === it.uid, flash: FXLIB.tierup.alpha(it.flash), tierK: 0.78 }); // 工單72 §九：不變灰變暗、★小一點
     }
     return;
   }
-  // 工單63 C4：A172 墨綠外殼（沒載到圖時退回舊的程式畫電路板）
-  const im = artImg('A172');
-  if (im) c.drawImage(im, g.sx, g.sy, g.w, g.h);
-  else drawPcb(c, g.sx, g.sy, g.w, g.h, 'old', 11);
-  // 左上角標籤牌上的字「暫存」（程式畫）
-  { const [a0, b0, a1, b1] = RES_ART.tag, k = g.k, tx = g.sx + (a0 + a1) / 2 * k, ty = g.sy + (b0 + b1) / 2 * k;
-    c.save(); c.font = `900 ${Math.max(9, Math.round((b1 - b0) * k * 0.62))}px ${FONT_TITLE}`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillStyle = '#e6eef7'; c.fillText('暫存', tx, ty + 0.5); c.restore(); }
+  // 工單72 §九：外殼＝程式畫墨綠電路板（舊的 A172 圖等比例放大會比背包寬），上面一條小字
+  drawPcb(c, g.sx, g.sy, g.w, g.h, 'old', 11);
+  { const F = RES_FRAME; c.save(); c.font = `900 ${F.font}px ${FONT_TITLE}`; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillStyle = '#e6eef7'; c.fillText('暫存', g.sx + 8, g.sy + F.tagH / 2 + 2);
+    const tw = c.measureText('暫存').width; c.font = `700 ${F.font - 1.5}px ${FONT_TITLE}`; c.fillStyle = 'rgba(214,232,200,.7)'; c.fillText('（放這裡不上戰場）', g.sx + 8 + tw + 2, g.sy + F.tagH / 2 + 2.5); c.restore(); }
   for (let y = 0; y < RES_ROWS; y++) for (let x = 0; x < RES_COLS; x++) {
     const px = rx + x * S, py = ry + y * S, open = x < n;
     roundRect(c, px + 1.5, py + 1.5, S - 3, S - 3, 4);
@@ -4292,7 +4329,7 @@ function undoTidy() {
   return true;
 }
 // 工單56 G1：測試模式才有的「自動排最強」：試很多種排法（隨機重排＋兩兩換順序＋轉向），挑總每秒傷害最高的（含編譯邊、遺物相鄰、同頻）；1 秒內跑完，可以復原一次
-const AUTO_BEST = { ms: 700 }; // 最多想幾毫秒（加上畫面更新，1 秒內）
+const AUTO_BEST = { ms: 500, polishMs: 400 }; // 工單72 §五：亂排 500 毫秒＋收尾（單件搬位置、兩件互換）400 毫秒 // 最多想幾毫秒（加上畫面更新，1 秒內）
 function layoutDps() {
   const lk = links(); let t = 0;
   for (const w of G.items) if (ITEMS[w.id].kind === 'atk') t += weaponDps(w, weaponStats(w, lk)) * areaFullMul(w.id);
@@ -4323,7 +4360,7 @@ function autoBestPack() {
   const apply = pl => { for (const p of pl) { const it = G.items.find(i => i.uid === p.uid); setRot(it, p.rot); it.x = p.x; it.y = p.y; } };
   const toPl = L => L.map(s => ({ uid: s.key, x: s.x, y: s.y, rot: s.rot }));
   const r = PACKLIB.best({
-    cols: PACK_COLS, rows: SETTINGS.rows, free: (x, y) => isOpen(x, y), ms: AUTO_BEST.ms,
+    cols: PACK_COLS, rows: SETTINGS.rows, free: (x, y) => isOpen(x, y), ms: AUTO_BEST.ms, polishMs: AUTO_BEST.polishMs,
     items: G.items.map(i => ({ key: i.uid, cells: ITEMS[i.id].cells, rot: i.rot, x: i.x, y: i.y })),
     score: L => { apply(toPl(L)); const sc = layoutDps(); restore(); return sc; },
   });
@@ -4798,10 +4835,10 @@ function showItemTip(it) {
   tipEl.innerHTML = itemTipHTML(it.id, it.tier, it, true);
   paintShape(tipEl.querySelector('.tt-shape'), it, 0, SHAPE_CARD.tipMax);
   const r = packCanvas.getBoundingClientRect();
-  const { gx, gy } = gridOrigin();
+  const inRes = (G.reserve || []).includes(it), o = inRes ? resOrigin() : null, { gx, gy } = inRes ? { gx: o.rx, gy: o.ry } : gridOrigin(), S = inRes ? RCELL : CELL; // 工單72 §九：點暫存裡的道具，詳細卡對準暫存那一格
   const sx = r.width / PACK_W;
-  const cx = r.left + (gx + (it.x + it.w / 2) * CELL) * sx;
-  const top = r.top + (gy + it.y * CELL) * sx;
+  const cx = r.left + (gx + (it.x + it.w / 2) * S) * sx;
+  const top = r.top + (gy + it.y * S) * sx;
   const p = toStage(cx, top);
   placeTip(p.x, p.y, false);
   fitTipDps(); placeTip(p.x, p.y, false); // 工單65 A3：卡先擺出來才量得到寬度（原本藏著時量＝0，大數字沒縮到）
@@ -5305,7 +5342,7 @@ function beginEndless() {
 // 工單43：第一次解鎖新武器／遺物跳小卡（程式畫：用 drawItem 畫 1 階的樣子）；一次解鎖好幾件就一張一張跳
 let unlockQ = [];
 function unlockOddsPct(id) {
-  const open = k => ITEM_START.includes(k) || metaUnlocked().includes(k) || k === id;
+  const open = k => ITEM_START.includes(k) || (RELIC_ALL_OPEN && ITEMS[k].kind === 'buf') || metaUnlocked().includes(k) || k === id; // 工單72 §十二
   return Math.round(itemOdds(id, 1, k => (open(k) ? 1 : 0)) * 1000) / 10;
 }
 function showUnlockCard(ids) {
@@ -6160,22 +6197,22 @@ function monCardBossHTML(o, d, v) {
 }
 // 工單60 A5：王招詳細卡只有一段「技能說明」：王做什麼 → 怎麼解（含限時）→ 沒解完會怎樣；數字照 BOSS_QTE 表（限時含天賦加的秒數）
 const QTE_DESC = {
-  1: (S, L) => `X 形繃帶封住背包，全部武器停火。沿箭頭把兩條繃帶各一筆劃斷，限時 ${L} 秒。沒解完：時間到繃帶自己鬆開，這段時間全部停火。`,
-  2: (S, L) => `天秤一邊的空盤亮出一個影子（羽毛、心臟或聖甲蟲）。按住下面三樣裡跟影子一樣的那個，拖到空盤上放手，限時 ${L} 秒；拖錯倒數變快。沒解完：一把武器掉一階 ${qPen(S.pen)} 秒。`,
-  3: (S, L) => `${S.n} 隻聖甲蟲在背包上亂跑，盯上的武器傷害減半。點掉 ${S.n} 隻甲蟲，限時 ${L} 秒。沒解完：還沒點掉的甲蟲把武器滾到別格。`,
-  4: (S, L) => `沙堆埋住幾把武器，被埋的停火。在每堆沙上來回擦乾淨，限時 ${L} 秒。沒解完：沙硬化，那幾把再停火 ${qPen(S.pen)} 秒。`,
-  5: (S, L) => `金鎖鏈纏住你最強的 ${S.n} 把武器往法老那邊拖，拖越遠越弱。連點背包把鎖鏈扯回來，限時 ${L} 秒。沒解完：拖到底的武器被沒收 ${qPen(S.pen)} 秒。`,
-  6: (S, L) => `你最強的那把武器死掉、停火。按住手指沿安卡上發亮的虛線描（上面的圈、中間直線、橫線），描到 ${Math.round(S.need * 100)}%，限時 ${L} 秒。沒解完：那把武器死 ${qPen(S.pen)} 秒。`,
-  7: (S, L) => `${S.n} 顆太陽烤著 ${S.n} 把武器，被烤的停火。把月亮拖去遮形狀一樣的太陽，限時 ${L} 秒。沒解完：過熱蔓延到旁邊，那幾把停火 ${qPen(S.pen)} 秒。`,
-  8: (S, L) => `${S.n} 根鷹羽插在背包上，有真有假。只點真的（看羽毛的頭），限時 ${L} 秒；點錯扣時間。沒解完：沒點掉的真羽插住武器，亂瞄準 ${qPen(S.pen)} 秒。`,
-  9: (S, L) => `水從背包最下面一排往上淹。長按拉桿 ${S.hold} 秒關水閘，放手會退回去，限時 ${L} 秒。沒解完：被淹的那幾排武器攻速減半 ${qPen(S.pen)} 秒。`,
-  10: (S, L) => `背包上出現 ${S.tiles} 格象形文字石板。點跟旁邊「真名」牌符號一模一樣的 ${S.same} 格；點完牌子變粉紅、換新符號，改點跟新符號不一樣的 ${S.diff} 格，限時 ${L} 秒；點錯扣 ${S.wrongCost} 秒。沒解完：全部武器變成托特抗的屬性 ${qPen(S.pen)} 秒。`,
-  11: (S, L) => `混沌巨蛇盤在背包上。從蛇尾一筆劃到蛇頭，中間不能放手，限時 ${L} 秒。沒解完：最強的那把武器被吞 ${qPen(S.pen)} 秒。`,
-  12: (S, L) => `時鐘指針倒著轉。指針轉進金色區那一下點，要連中 ${S.hits} 次，限時 ${L} 秒；點錯從第 1 次重來。沒解完：王的血倒回 ${qPen(S.back)} 秒前。`,
+  1: (S, L) => `X 形繃帶封住背包，全部武器停火。沿著發紅光的繃帶，把兩條各一筆劃斷，限時 ${L} 秒。失敗：全部武器　停火到時間到（繃帶自己鬆開）。`,
+  2: (S, L) => `天秤一邊的空盤亮出一個影子（羽毛、心臟或聖甲蟲）。按住下面三樣裡跟影子一樣的那個，拖到空盤上放手，限時 ${L} 秒；拖錯倒數變快。失敗：傷害最高的武器　掉一階 ${qPen(S.pen)} 秒。`,
+  3: (S, L) => `${S.n} 隻聖甲蟲在背包上亂跑，盯上的武器傷害減半。點掉 ${S.n} 隻甲蟲，限時 ${L} 秒。失敗：蟲盯上的武器　被滾到別格。`,
+  4: (S, L) => `沙堆埋住幾把武器，被埋的停火。在每堆沙上來回擦乾淨，限時 ${L} 秒。失敗：沒擦完的那幾把　再停火 ${qPen(S.pen)} 秒。`,
+  5: (S, L) => `金鎖鏈纏住你最強的 ${S.n} 把武器往法老那邊拖，拖越遠越弱。連點背包把鎖鏈扯回來，限時 ${L} 秒。失敗：拖到底的武器　被沒收 ${qPen(S.pen)} 秒。`,
+  6: (S, L) => `你最強的那把武器死掉、停火。按住手指沿安卡上發亮的虛線描（上面的圈、中間直線、橫線），描到 ${Math.round(S.need * 100)}%，限時 ${L} 秒。失敗：傷害最高的武器　停火 ${qPen(S.pen)} 秒。`,
+  7: (S, L) => `${S.n} 顆太陽烤著 ${S.n} 把武器，被烤的停火。把月亮拖去遮形狀一樣的太陽，限時 ${L} 秒。失敗：沒遮住的太陽旁邊那幾把　停火 ${qPen(S.pen)} 秒。`,
+  8: (S, L) => `${S.n} 根鷹羽插在背包上，有真有假。只點真的（看羽毛的頭），限時 ${L} 秒；點錯扣時間。失敗：真羽插住的那幾把　亂瞄準 ${qPen(S.pen)} 秒。`,
+  9: (S, L) => `水從背包最下面一排往上淹。長按拉桿 ${S.hold} 秒關水閘，放手會退回去，限時 ${L} 秒。失敗：被水淹的那幾排　攻速減半 ${qPen(S.pen)} 秒。`,
+  10: (S, L) => `背包上出現 ${S.tiles} 格象形文字石板。點跟旁邊「真名」牌符號一模一樣的 ${S.same} 格；點完牌子變粉紅、換新符號，改點跟新符號不一樣的 ${S.diff} 格，限時 ${L} 秒；點錯扣 ${S.wrongCost} 秒。失敗：全部武器　變成托特抗的屬性 ${qPen(S.pen)} 秒。`,
+  11: (S, L) => `混沌巨蛇盤在背包上。從蛇尾一筆劃到蛇頭，中間不能放手，限時 ${L} 秒。失敗：傷害最高的武器　停火 ${qPen(S.pen)} 秒。`,
+  12: (S, L) => `時鐘指針倒著轉。指針轉進金色區那一下點，要連中 ${S.hits} 次，限時 ${L} 秒；點錯從第 1 次重來。失敗：王的血　倒回 ${qPen(S.back)} 秒前。`,
 };
 function bossSkillDesc(ch) {
   const QS = BOSS_QTE[ch], L = Math.round((QS.limit + tal('qteTime')) * 10) / 10, f = QTE_DESC[ch];
-  return f ? f(QS, L) : `${QS.rule}。${QS.say}，限時 ${L} 秒。沒解完：${QS.fail}。`;
+  return f ? f(QS, L) : `${QS.rule}。${QS.say}，限時 ${L} 秒。失敗：${QS.fail}。`;
 }
 function bossSkillHTML(ch, back = true) { // 工單56 C6 → 工單60 A5：王招詳細卡（拿掉王名紅標籤、打斷那行、背包圖例）
   const QS = BOSS_QTE[ch];
@@ -6317,6 +6354,8 @@ function fitStage() {
 }
 // 工單70 #19：自動畫質最低 1.5 倍（以前會降到 1 倍，字和圖變糊）；先砍特效（粒子減量、火把不動、纏著減半＝跟省電畫質一樣），最後才降解析度
 //  第 0 級：2 倍、特效全開；第 1 級：2 倍、特效減量；第 2 級：1.5 倍、特效減量、背包隔一格重畫；第 3 級：1.5 倍、特效減量、背包隔兩格重畫
+// 工單72 §三 王關卡頓：王在場上時 ①小怪身上的屬性特效不切片畫身體、播的隻數減半 ②背包隔一格才重畫 ③小怪變沙用粗沙粒
+const BOSS_PERF = { plainBody: true, noiseK: 2, packEvery: 2, corpseCoarse: true };
 const PERF = { dprMax: 2, bgLayer: true, packLayer: true, auto: true, lv: 0, steps: [{ dpr: 2, packEvery: 1, lite: false }, { dpr: 2, packEvery: 1, lite: true }, { dpr: 1.5, packEvery: 2, lite: true }, { dpr: 1.5, packEvery: 3, lite: true }], minDpr: 1.5, slowMs: 31, fastMs: 18 };
 function fxLite() { return !!SETTINGS.saver || !!(PERF.steps[PERF.lv] && PERF.steps[PERF.lv].lite); } // 省電畫質，或自動畫質降到「特效減量」
 // 工單69 自動畫質：戰鬥中 2 秒內每格中位數超過 36 毫秒（掉到 28 格以下）就降一級：大畫布解析度 2→1.5→1.25→1、背包隔 1～2 格才重畫；
@@ -6409,7 +6448,8 @@ function loop(now) {
   const covered = !homeScrEl.classList.contains('hidden') || !talScrEl.classList.contains('hidden'); // 工單69 效能：主畫面、天賦頁整頁蓋住戰場時，戰場和背包不用畫（主畫面卡的主因）
   if (!covered) {
   drawField();
-  if (++perfPackN >= PERF.steps[PERF.lv].packEvery || G.phase !== 'fight' || drag) { perfPackN = 0; drawPack(); } // 工單69：畫質降級時背包隔一格才重畫（拖東西時照常每格畫）
+  G.bossLive = bossOnField(); // 工單72 §三：這一幀王在不在（給特效減量用，一幀只算一次）
+  if (++perfPackN >= Math.max(PERF.steps[PERF.lv].packEvery, G.bossLive ? BOSS_PERF.packEvery : 1) || G.phase !== 'fight' || drag) { perfPackN = 0; drawPack(); } // 工單69：畫質降級時背包隔一格才重畫（拖東西時照常每格畫）
   drawFxTop();
   }
   bossQteDraw(); // 工單36：王招

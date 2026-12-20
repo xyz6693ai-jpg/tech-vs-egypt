@@ -41,7 +41,7 @@ const CORPSE_T = FXLIB.death.P.dur;
 function fxDrawCorpse(ctx, c) {
   const name = MONSTER_ART[c.type], D = FXLIB.death.P;
   const busy = typeof G !== 'undefined' && G && G.corpses && G.corpses.length > D.busyN; // 工單26：同時很多隻變沙，小怪粗一點（手機才不卡）
-  return FXLIB.death.draw(ctx, artImg(name), c, { cols: MONSTERS[c.type].boss ? D.bossCols : busy ? D.busyCols : D.cols, key: name });
+  return FXLIB.death.draw(ctx, artImg(name), c, { cols: MONSTERS[c.type].boss ? D.bossCols : busy || (G && G.bossLive && BOSS_PERF.corpseCoarse) ? D.busyCols : D.cols, key: name });
 }
 
 /* ---------------- 血條 ---------------- */
@@ -225,12 +225,12 @@ function fxDrawWeapon(ctx, p, t, born, kick) {
   if (p.auraCol && FXLIB.summon) { // 工單36：召喚物的屬性光
     const A = FXLIB.summon.P.glow;
     halo(p.auraCol, A.a * (1 - A.pulse + A.pulse * (0.5 + 0.5 * Math.sin(t * A.hz + p.it.uid))), A.blur);
-  } else if (tier >= 2) halo(tierGlow[tier], (0.35 + 0.12 * tier) * (0.8 + 0.2 * Math.sin(t * 4 + p.it.uid)), 6 + 2 * tier); // 高階：越高階越亮
+  } // 工單72 四：拿掉戰場武器的階級光暈（2 階綠會撞毒綠），跟背包一致，階級只看★｜舊：tier≥2 時 halo(tierGlow[tier], …)
   body(scaledImg(im, turn ? h : w, turn ? w : h, ctx), 1); // 工單69：縮好的圖
   if (sink) ctx.restore();
   if (po || p.flip || p.bite) return; // 機械狗跑、咬：只畫身體（跟以前一樣）
   if (p.it.id === 'tesla' && !kick) fxTeslaIdle(ctx, x, top + h * 0.06, h, t, p.it.uid); // 工單19 待機 A：線圈頂端亂閃小電弧
-  if (p.art && tier >= 2) { // A98-1 沒有升階圖：照階級顏色疊一層、加亮
+  if (false && p.art && tier >= 2) { // 工單72 四：拿掉｜A98-1 沒有升階圖：照階級顏色疊一層、加亮
     const tt = tinted(art, tierGlow[tier]);
     if (tt) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.1 + 0.06 * tier; ctx.drawImage(tt, x - w / 2, top, w, h); ctx.restore(); }
   }
@@ -399,7 +399,7 @@ function fxDrawSweep(ctx, mx, my, x2, top, bot, a, t) {
 
 /* ---------------- 傷害數字 ---------------- */
 // 暴擊三款：1 金色大字＋星光、2 金字＋紅色「暴擊！」小牌、3 金字＋一圈光環碎片
-function fxCritText(ctx, style, txt, x, y, age, size = 24) {
+function fxCritText(ctx, style, txt, x, y, age, size = 24, ecol = null) { // 工單72 二-3：ecol＝武器屬性色（沒有就照舊金色）
   const k = age < 0.12 ? 0.6 + (age / 0.12) * 1.1 : age < 0.26 ? 1.7 - ((age - 0.12) / 0.14) * 0.7 : 1; // 先放大再縮回
   ctx.save();
   ctx.translate(x, y);
@@ -426,7 +426,7 @@ function fxCritText(ctx, style, txt, x, y, age, size = 24) {
   ctx.lineJoin = 'round';
   ctx.lineWidth = 6; ctx.strokeStyle = '#1a0d00'; ctx.strokeText(txt, 0, 0);
   const g = ctx.createLinearGradient(0, -size * 0.85, 0, 0);
-  g.addColorStop(0, '#fff6b0'); g.addColorStop(0.5, '#ffd34d'); g.addColorStop(1, '#ff9a1f');
+  if (ecol) { g.addColorStop(0, '#ffffff'); g.addColorStop(0.45, ecol); g.addColorStop(1, ecol); } else { g.addColorStop(0, '#fff6b0'); g.addColorStop(0.5, '#ffd34d'); g.addColorStop(1, '#ff9a1f'); }
   ctx.fillStyle = g; ctx.fillText(txt, 0, 0);
   ctx.restore();
 }
@@ -1154,15 +1154,39 @@ function fxLockIcon(g, x, y, s, open) { // 無盡冥界：主線打完就開鎖
   g.fillStyle = '#cdb6ff'; g.fillRect(-s * 0.42, -s * 0.15, s * 0.84, s * 0.6);
   g.restore();
 }
+// 工單72 §十：無盡自己的條：「第 N 波　最高第 M 波」＋每 5 波一個王頭（下一隻亮），不畫鎖頭
+const ENDLESS_BAR = { heads: 6, gap: 23, r: 6.5, x0: 150 };
+function endlessBestShown(wave) { return Math.max((typeof META !== 'undefined' && META && META.endlessBest) || 0, wave); }
+function fxProgressEndless(g, wave) {
+  const E = ENDLESS_BAR, B = CHAPTER_WAVES, y = 16, best = endlessBestShown(wave);
+  const FT = typeof FONT_NUM !== 'undefined' ? FONT_NUM : '-apple-system, sans-serif';
+  g.save();
+  g.fillStyle = 'rgba(20,14,6,.72)'; fxRR(g, 4, y - 12, 292, 26, 9); g.fill();
+  g.textBaseline = 'middle'; g.textAlign = 'left';
+  g.font = `900 15px ${FT}`; g.fillStyle = "#ffe08a"; const t1 = `第 ${wave} 波`; g.fillText(t1, 12, y + 1);
+  const w1 = g.measureText(t1).width;
+  g.font = `700 11.5px ${FT}`; g.fillStyle = "rgba(255,240,210,.85)"; g.fillText(`最高第 ${best} 波`, 12 + w1 + 8, y + 1.5);
+  // 王頭：從這一段的王開始排；打過的暗＋勾，下一隻亮金色帶光，後面的半透明
+  const next = Math.ceil(wave / B) * B;
+  let b0 = next - B; if (b0 <= CHAPTER_N * CHAPTER_WAVES) b0 = next;
+  for (let i = 0; i < E.heads; i++) {
+    const bw = b0 + i * B, x = E.x0 + 8 + i * E.gap, done = bw < wave, isNext = bw === next;
+    g.globalAlpha = done || isNext ? 1 : 0.45;
+    if (isNext) { const gl = g.createRadialGradient(x, y, 0, x, y, E.r * 2.2); gl.addColorStop(0, 'rgba(255,220,110,.75)'); gl.addColorStop(1, 'rgba(255,220,110,0)'); g.fillStyle = gl; g.beginPath(); g.arc(x, y, E.r * 2.2, 0, Math.PI * 2); g.fill(); }
+    fxBossHead(g, x, y - 1, isNext ? E.r + 1 : E.r, done, isNext ? '#ffd76a' : '#c9a24a');
+  }
+  g.restore();
+}
 // 進度條只在波數變了才重畫（畫在一張小圖上，每一格直接貼，手機比較不卡）
 let fxProgCache = null;
 function fxProgressC(g, wave) {
-  const open = !!(typeof META !== 'undefined' && META && META.mainClear), key = `${wave}|${open}`;
+  const open = !!(typeof META !== 'undefined' && META && META.mainClear), endless = wave > CHAPTER_N * CHAPTER_WAVES;
+  const key = `${wave}|${open}|${endless ? endlessBestShown(wave) : ''}|${typeof document !== 'undefined' && document.fonts ? document.fonts.status : ''}`;
   if (!fxProgCache || fxProgCache.key !== key) {
     const cv = fxProgCache ? fxProgCache.cv : document.createElement('canvas');
     cv.width = 300 * 2; cv.height = 44 * 2;
     const c2 = cv.getContext('2d'); c2.setTransform(2, 0, 0, 2, 0, 0); c2.clearRect(0, 0, 300, 44);
-    fxProgressDraw(c2, wave);
+    if (endless) fxProgressEndless(c2, wave); else fxProgressDraw(c2, wave);
     fxProgCache = { cv, key };
   }
   g.drawImage(fxProgCache.cv, 0, 0, 300, 44);

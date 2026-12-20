@@ -184,11 +184,11 @@ function weaponElems(w, lk) {
     const el = bd.elemOf;
     if (w.edge && w.edge.el === el && onEdge(w, b)) {
       out.prim = el; out.edgeLit = true;
-      out.elem[el] = (out.elem[el] || 0) + bd.val[b.tier - 1] * COMPILE.mainMul;
+      out.elem[el] = (out.elem[el] || 0) + bd.val[b.tier - 1] * COMPILE.mainMul * (1 + tal(`relicUp_${el}`)); // 工單72 §十二：ICE02 等「該屬性遺物效果 +15%」
       (out.relicElem[el] = out.relicElem[el] || []).push(b);
     } else {
       if (born && el !== born && w.edge && onEdge(w, b)) out.blocked = el;
-      out.flat += COMPILE.flatDmg[b.tier - 1]; out.flatN++;
+      out.flat += COMPILE.flatDmg[b.tier - 1] * (1 + tal(`relicUp_${el}`)); out.flatN++;
     }
   }
   return out;

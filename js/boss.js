@@ -29,7 +29,7 @@ function bossMove(m) {
 function bossMove1(S) { return { kind: S.kind, every: S.every, charge: S.charge, name: S.skill }; }
 function bossSay(m, txt, t = 3) { m.sayTxt = txt; m.sayT = t; }
 function bossText(m, txt, color = '#ffe08a', size = 15) {
-  if (G.texts.length < 44) G.texts.push({ x: Math.max(40, Math.min(FIELD_W - 40, m.x)), y: monsterBox(m).top - 62, txt, color, size, t: 1.1, max: 1.1, pop: 0.12 });
+  if (G.texts.length < 44) G.texts.push({ x: Math.max(40, Math.min(FIELD_W - 40, m.x)), y: monsterBox(m).top - 62, txt, color, size, t: 1.1, max: 1.1, pop: 0.12, bossLine: true }); // 工單72 六-2：王招教學框開著時先不畫（教學時戰場暫停，關掉框後才出現）
 }
 
 // spawn 時呼叫

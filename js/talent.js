@@ -35,6 +35,73 @@ const TAL_SECTOR = { ICE: { el: 'ice', a: 240 }, POI: { el: 'poison', a: 300 }, 
 // 工單28：新加的格子照路線決定顏色、圖示那一類
 const TALENT_COLOR_ROUTE_SECTOR = { fire: 'fire', ice: 'ice', poison: 'poison', bolt: 'bolt', curse: 'curse', weak: 'weak', key: 'weak', ctl: 'ctl' };
 const TAL_SPREAD = { minGap: 1.75, iters: 80, step: 0.6 }; // 工單61 F4：沒連線的兩格中心最少隔多遠（盤面單位；有線相連最近的是 1.2、一般 1.8）
+// 工單72 §八：天賦盤線路整理
+//   ctlGap：機率操控三排的間距（盤面單位，原本約 1.0～1.2，框會碰在一起）；ctlLabel：小標題放在每排第一格前面多遠
+//   linkMin：有線相連的兩格中心最少隔多遠（格子含外圈半徑約 0.51，兩格 1.02 就碰到）
+//   nodePad：線離別的格子中心最少多遠才不算「穿過」（格子外圈半徑的倍數）
+const TAL_FIX = { ctlGap: 1.9, ctlLabel: 1.55, linkMin: 1.4, nodePad: 0.9, passes: 4,
+  nextA: 0.75, nextW: 2.2, offA: 0.2, bgViaA: 0.3 }; // 線三種亮度：兩頭都亮＝亮（照舊）；一頭亮、另一頭點得到＝次亮 nextA／nextW；其他＝暗 offA。bgViaA：底紋焊點淡一點（不要看起來像路線轉角）
+// 每條線有兩種走法（先直走再 45 度斜進去／先 45 度斜出去再直走）：挑「穿過別的格子」最少、再來交叉最少的那種
+function talRouteFix(cells, lines) {
+  const rOf = c => 0.4 /* TAL_NODE（下面才定義） */ * (c.id === "T000" ? 1.3 : c.big ? 1.375 : 1) * 1.02 * 1.25;
+  const dSeg = (px, py, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy || 1e-9; let t = ((px - a[0]) * vx + (py - a[1]) * vy) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); };
+  const ori = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  const segX = (p1, p2, p3, p4) => { const d1 = ori(p3, p4, p1), d2 = ori(p3, p4, p2), d3 = ori(p1, p2, p3), d4 = ori(p1, p2, p4); return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9)); };
+  const byId = new Map(cells.map(c => [c.id, c]));
+  const variants = ln => {
+    const A = byId.get(ln.a), B = byId.get(ln.b), x1 = A.px, y1 = A.py, x2 = B.px, y2 = B.py, dx = x2 - x1, dy = y2 - y1, sx = Math.sign(dx), sy = Math.sign(dy);
+    if (ln.arc) return [ln.pcb];
+    const v1 = Math.abs(dx) > Math.abs(dy) ? [[x1, y1], [x2 - sx * Math.abs(dy), y1], [x2, y2]] : [[x1, y1], [x1, y2 - sy * Math.abs(dx)], [x2, y2]];
+    const v2 = Math.abs(dx) > Math.abs(dy) ? [[x1, y1], [x1 + sx * Math.abs(dy), y2], [x2, y2]] : [[x1, y1], [x2, y1 + sy * Math.abs(dx)], [x2, y2]];
+    return [v1, v2, [[x1, y1], [x1, y2], [x2, y2]], [[x1, y1], [x2, y1], [x2, y2]]]; // 後兩種：直角 L 形（橫直走線，前兩種都會穿過格子時才用得到）
+  };
+  const thru = (ln, pts) => { let n = 0; for (const c of cells) { if (c.id === ln.a || c.id === ln.b) continue; const r = rOf(c) * TAL_FIX.nodePad; for (let i = 0; i + 1 < pts.length; i++) if (dSeg(c.px, c.py, pts[i], pts[i + 1]) < r) { n++; break; } } return n; };
+  const xs = (ln, pts) => { let n = 0; for (const o of lines) { if (o === ln || o.a === ln.a || o.a === ln.b || o.b === ln.a || o.b === ln.b) continue; let hit = false; for (let i = 0; i + 1 < pts.length && !hit; i++) for (let j = 0; j + 1 < o.pcb.length && !hit; j++) if (segX(pts[i], pts[i + 1], o.pcb[j], o.pcb[j + 1])) hit = true; if (hit) n++; } return n; };
+  for (const ln of lines) { ln.arc = ln.pcb === ln.pts; ln.pcb = variants(ln)[0]; } // 格子挪過：照新位置重算
+  const pick = () => { for (let it = 0; it < TAL_FIX.passes; it++) {
+    let changed = false;
+    for (const ln of lines) {
+      const vs = variants(ln); if (vs.length < 2) continue;
+      const sc = vs.map((v, i) => thru(ln, v) * 100 + xs(ln, v) + (i >= 2 ? 0.5 : 0)), best = sc.indexOf(Math.min(...sc));
+      if (vs[best] !== ln.pcb && sc[best] < (thru(ln, ln.pcb) * 100 + xs(ln, ln.pcb))) { ln.pcb = vs[best]; changed = true; }
+    }
+    if (!changed) break;
+  } };
+  pick();
+  // 兩種走法都會穿過的：把被穿過的那格往旁邊推開一點（離線剛好讓出外圈），再挑一次走法
+  let nudged = false;
+  for (const ln of lines) for (const c of cells) {
+    if (c.id === ln.a || c.id === ln.b || c.id === 'T000') continue;
+    const r = rOf(c) * TAL_FIX.nodePad + 0.06, pts = ln.pcb;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], b = pts[i + 1], vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy || 1e-9; let t = ((c.px - a[0]) * vx + (c.py - a[1]) * vy) / L; t = Math.max(0, Math.min(1, t));
+      const qx = a[0] + t * vx, qy = a[1] + t * vy; let dx = c.px - qx, dy = c.py - qy; const d = Math.hypot(dx, dy); if (d >= r) continue;
+      if (d < 1e-6) { dx = -vy; dy = vx; } const k = Math.hypot(dx, dy); c.px = qx + dx / k * r; c.py = qy + dy / k * r; nudged = true;
+    }
+  }
+  if (nudged) { for (const ln of lines) if (!ln.arc) { ln.pcb = variants(ln)[0]; const A = byId.get(ln.a), B = byId.get(ln.b); if (ln.pts.length === 2) ln.pts = [[A.px, A.py], [B.px, B.py]]; } pick(); }
+}
+// 機率操控小標題放哪：每排頭、尾、兩側找幾個位置，挑離格子和線最遠的（字框當成 寬＝字數×0.42、高 0.45 盤面單位）
+function talCtlLabelPlace(rows, cells, lines, byId) {
+  const segD = (px, py, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1], L = vx * vx + vy * vy || 1e-9; let t = ((px - a[0]) * vx + (py - a[1]) * vy) / L; t = Math.max(0, Math.min(1, t)); return Math.hypot(px - a[0] - t * vx, py - a[1] - t * vy); };
+  for (const R of rows) {
+    const cs = R.ids.map(id => byId.get(id)), f = cs[0], mid = byId.get(rows[1].ids[2]), w = R.label.length * 0.42, h = 0.45, cand = [];
+    let nx = -R.uy, ny = R.ux; const me = cs[2]; if ((me.px - mid.px) * nx + (me.py - mid.py) * ny < 0) { nx = -nx; ny = -ny; } // n：從中間那排往這排外面
+    for (const d of [1.2, 1.45, 1.7]) for (const e of [0, 0.35, -0.35]) cand.push([f.px - R.ux * d + nx * e, f.py - R.uy * d + ny * e]); // 排頭（可以往兩側挪一點）
+    if (R.kind !== 'item') for (let i = 0; i + 1 < cs.length; i++) for (const e of [0.85, 1.0]) cand.push([(cs[i].px + cs[i + 1].px) / 2 + nx * e, (cs[i].py + cs[i + 1].py) / 2 + ny * e]); // 外側（不是夾在兩排中間）
+    let best = null, bs = -1e9;
+    for (const [x, y] of cand) {
+      const pts = []; for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) pts.push([x + R.ux * u * w - R.uy * v * h, y + R.uy * u * w + R.ux * v * h]); // 字框（跟著那排斜）上的取樣點
+      let dc = 1e9, dl = 1e9;
+      for (const c of cells) for (const [px, py] of pts) dc = Math.min(dc, Math.hypot(c.px - px, c.py - py) - 0.51 * (c.big ? 1.375 : 1));
+      for (const o of rows) if (o !== R && o.x != null) for (const [px, py] of pts) dc = Math.min(dc, Math.hypot(o.x - px, o.y - py) - o.label.length * 0.24); // 已經放好的標題
+      for (const ln of lines) for (let i = 0; i + 1 < ln.pcb.length; i++) for (const [px, py] of pts) dl = Math.min(dl, segD(px, py, ln.pcb[i], ln.pcb[i + 1]));
+      const sc = Math.min(dc, 0.6) * 3 + Math.min(dl, 0.3) * 2 - Math.hypot(x - f.px, y - f.py) * 0.05; // 先不碰格子、再不壓線、再靠近那排開頭
+      if (sc > bs) { bs = sc; best = [x, y]; }
+    }
+    R.x = best[0]; R.y = best[1]; R.ang = Math.atan2(R.uy, R.ux);
+  }
+}
 const TALENT_BOARD = (() => {
   const cells = [], byId = new Map();
   for (const line of TALENT_ROWS.trim().split('\n')) {
@@ -106,6 +173,19 @@ const TALENT_BOARD = (() => {
   if (!straight && typeof TALENTLIB !== 'undefined' && (!bends || cells.some(c => c.manual))) bends = TALENTLIB.routeEdges(libCells, pos).bends;
   let maxR = 0;
   for (const c of cells) { const p = pos[c.id] || [0, 0]; c.px = p[0]; c.py = p[1]; }
+  // 工單72 §八：機率操控區三排拉開（中間「指定武器」不動，「不要出」往裡、「多出」往外各推到 TAL_FIX.ctlGap），每排一個小標題
+  const ctlRows = [];
+  { const B = id => byId.get(id), ok = [1, 2, 3, 4, 5].every(i => B(`CTL0${i}`) && B(`CTL${i + 10}`) && B(`CTL${String(i + 5).padStart(2, '0')}`));
+    if (ok) {
+      for (let i = 1; i <= 5; i++) {
+        const ban = B(`CTL0${i}`), it = B(`CTL${i + 10}`), el = B(`CTL${String(i + 5).padStart(2, '0')}`);
+        let nx = el.px - ban.px, ny = el.py - ban.py; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L;
+        ban.px = it.px - nx * TAL_FIX.ctlGap; ban.py = it.py - ny * TAL_FIX.ctlGap; el.px = it.px + nx * TAL_FIX.ctlGap; el.py = it.py + ny * TAL_FIX.ctlGap;
+      }
+      const a = B('CTL11'), z = B('CTL15'); let ux = z.px - a.px, uy = z.py - a.py; const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+      for (const [ids, label, kind] of [[['CTL01', 'CTL02', 'CTL03', 'CTL04', 'CTL05'], '不要出', 'ban'], [['CTL11', 'CTL12', 'CTL13', 'CTL14', 'CTL15'], '指定武器', 'item'], [['CTL06', 'CTL07', 'CTL08', 'CTL09', 'CTL10'], '多出', 'elem']]) ctlRows.push({ label, kind, ids, ux, uy });
+    }
+  }
   { // 工單61 F4：沒有線相連的兩格離太近（看起來像連著）→ 互相推開到 TAL_SPREAD.minGap 以上；有線相連的不管。起點、繞弧線的兩端不動
     const fixed = new Set(['T000']); if (straight && D.layout.arcs) for (const k of Object.keys(D.layout.arcs)) for (const id of k.split('|')) fixed.add(id);
     const linked = (a, b) => a.nb.includes(b.id), G2 = TAL_SPREAD.minGap;
@@ -124,6 +204,16 @@ const TALENT_BOARD = (() => {
       if (!moved) break;
     }
   }
+  { // 工單72 §八：有線相連、但離太近（框疊在一起）的兩格，外面那格沿著線往外推到 TAL_FIX.linkMin
+    for (let it = 0; it < 6; it++) for (const c of cells) for (const n of c.nb) {
+      const o = byId.get(n); if (!o || n < c.id) continue;
+      let dx = o.px - c.px, dy = o.py - c.py; const d = Math.hypot(dx, dy); if (d >= TAL_FIX.linkMin || d < 1e-6) continue;
+      const out = Math.hypot(o.px, o.py) >= Math.hypot(c.px, c.py) ? o : c, inn = out === o ? c : o;
+      let ux = out.px - inn.px, uy = out.py - inn.py; const L = Math.hypot(ux, uy) || 1; ux /= L; uy /= L;
+      const mv = TAL_FIX.linkMin - d; out.px += ux * mv; out.py += uy * mv;
+      for (const m of out.nb) { const q = byId.get(m); if (q !== inn && q.nb.length === 1) { q.px += ux * mv; q.py += uy * mv; } } // 後面只連它一格的（線的末端）跟著挪，不會被擠到
+    }
+  }
   for (const c of cells) maxR = Math.max(maxR, Math.hypot(c.px, c.py));
   // 每條線的走法（PCB 走線：一段直的＋一段 45 度斜的；點列是盤面座標）
   const lines = [];
@@ -137,7 +227,9 @@ const TALENT_BOARD = (() => {
     const pcb = arc ? pts : Math.abs(dx) > Math.abs(dy) ? [[x1, y1], [x2 - Math.sign(dx) * Math.abs(dy), y1], [x2, y2]] : [[x1, y1], [x1, y2 - Math.sign(dy) * Math.abs(dx)], [x2, y2]];
     lines.push({ a: c.id, b: n, pts, pcb, rev: Math.hypot(x1, y1) > Math.hypot(x2, y2) }); // rev：a 在外圈（畫光點要從裡往外流，倒過來畫）
   }
-  return { cells, byId, lines, maxR, routes: (D && D.routes) || [] };
+  talRouteFix(cells, lines);
+  talCtlLabelPlace(ctlRows, cells, lines, byId);
+  return { cells, byId, lines, maxR, routes: (D && D.routes) || [], ctlRows };
 })();
 const TALENT_COLOR = { weap: '#9aa8bc', fire: '#ff6a1a', ice: '#4fd8ff', poison: '#6aff3a', bolt: '#ffe81a', curse: '#b057ff', inner: '#ffffff', core: '#ffd34d', weak: '#ff2a4a', ctl: '#00f0b0', combo: '#ffffff' }; // 工單54 T2：跟 talentlib/talents.js 的 12 色同一套
 const TALENT_SECTOR_NAME = { weap: '武器改造', fire: '火', ice: '冰', poison: '毒', bolt: '雷', curse: '詛咒', inner: '內圈', core: '起點', weak: '削弱', ctl: '機率操控', combo: '組合' };
@@ -505,6 +597,7 @@ const TAL_ROUTE = new Map(TALENT_BOARD.routes.map(r => [r.id, r]));
 /* 工單52 D1：天賦「加總」面板（董事長 12/17 定，算介面修）：已點亮的效果同一系放一起、用路線顏色、數字加總
    EFF_LABEL：能加總的效果怎麼寫（pct＝百分比、n＝數量、s＝秒、cut＝少幾秒）；其他特殊效果只列天賦名字 */
 const EFF_LABEL = {
+  relicUp_ice: ['冰遺物效果', 'pct'], relicUp_poison: ['毒遺物效果', 'pct'], relicUp_curse: ['詛咒遺物效果', 'pct'], relicUp_fire: ['火遺物效果', 'pct'], relicUp_bolt: ['雷遺物效果', 'pct'], // 工單72 §十二
   atk: ['全部武器攻擊力', 'pct'], rate: ['全部武器攻速', 'pct'], crit: ['暴擊率', 'pct'], critDmg: ['暴擊傷害', 'pct'], lifePct: ['基地血量', 'pct'],
   shardPct: ['晶片掉落', 'pct'], startGold: ['開局算力', 'n'], dmgReduce: ['基地受到傷害減少', 'pct'], bossDmg: ['對王傷害', 'pct'],
   wmDmg: ['無屬性武器傷害', 'pct'], wmRate: ['無屬性武器攻速', 'pct'], wmDmg_drone: ['無人機傷害', 'pct'], wmDmg_dog: ['機械狗傷害', 'pct'], wmDmg_laser: ['機械蜘蛛傷害', 'pct'], wmDmg_drill: ['鑽頭傷害', 'pct'], wmDmg_sat: ['衛星傷害', 'pct'], wmRate_laser: ['機械蜘蛛攻速', 'pct'],
@@ -590,19 +683,20 @@ function talPcbBgUrl() {
   for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { // 畫九次（往四邊錯開一張），接縫才對得上
     for (const pts of paths) {
       g.strokeStyle = P.tr; g.lineWidth = 2.2; g.beginPath(); pts.forEach(([x, y], j) => j ? g.lineTo(x + ox, y + oy) : g.moveTo(x + ox, y + oy)); g.stroke();
-      const [ex, ey] = pts[3]; g.globalAlpha = 0.7; g.strokeStyle = P.via; g.lineWidth = 1.3; g.beginPath(); g.arc(ex + ox, ey + oy, 2.8, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
+      const [ex, ey] = pts[3]; g.globalAlpha = TAL_FIX.bgViaA; g.strokeStyle = P.via; g.lineWidth = 1.3; g.beginPath(); g.arc(ex + ox, ey + oy, 2.8, 0, Math.PI * 2); g.stroke(); g.globalAlpha = 1;
     }
   }
   talPcbTile = { key, url: cv.toDataURL('image/png') };
   return talPcbTile.url;
 }
 // B 款走線：沒點亮＝暗、細；點亮＝路線色、淡淡的光暈（比參考頁暗：主角是格子不是線）＋光點沿線往外流；轉角金色焊點
-function talTracePcb(ctx, pts, on, col, now) {
-  const P = talLook().pcb, k = TV.k;
+function talTracePcb(ctx, pts, on, col, now) { // on：true 亮／'next' 次亮（工單72 §八）／false 暗
+  const P = talLook().pcb, k = TV.k, nx = on === 'next'; if (nx) on = false;
+  const w = on ? P.onW : nx ? TAL_FIX.nextW : P.offW;
   ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
-  ctx.globalAlpha = 0.55; ctx.strokeStyle = '#000'; ctx.lineWidth = (on ? P.onW : P.offW) * k + 3 * k; ctx.stroke();
+  ctx.globalAlpha = 0.55; ctx.strokeStyle = '#000'; ctx.lineWidth = w * k + 3 * k; ctx.stroke();
   if (on) { ctx.globalAlpha = P.glowA; ctx.strokeStyle = col; ctx.lineWidth = P.glowW * k; ctx.stroke(); }
-  ctx.globalAlpha = on ? 0.95 : P.off; ctx.strokeStyle = col; ctx.lineWidth = (on ? P.onW : P.offW) * k; ctx.stroke();
+  ctx.globalAlpha = on ? 0.95 : nx ? TAL_FIX.nextA : Math.min(P.off, TAL_FIX.offA); ctx.strokeStyle = col; ctx.lineWidth = w * k; ctx.stroke();
   if (on) { // 光點往外流（線的點列是從裡往外排的）
     ctx.save(); ctx.globalAlpha = P.flowA; ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(1, 1.6 * k);
     ctx.setLineDash([2.5 * k, P.flowGap * k]); ctx.lineDashOffset = -now * P.flowSpd * k; ctx.stroke(); ctx.restore();
@@ -613,6 +707,45 @@ function talTracePcb(ctx, pts, on, col, now) {
     ctx.fillStyle = on ? col : P.via; ctx.globalAlpha = on ? 1 : 0.8; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     if (on) { ctx.strokeStyle = '#fff'; ctx.lineWidth = Math.max(0.6, 0.8 * k); ctx.stroke(); }
     ctx.globalAlpha = 1;
+  }
+}
+// 工單72 §八：機率操控格圖示：不要出＝屬性顏色圓＋禁止記號；多出＝屬性顏色圓＋加號；指定武器＝武器小圖＋加號（CTLX 照舊用原圖示）
+function talCtlKind(c) {
+  const k = Object.keys(c.def.eff)[0] || '', m = k.match(/^(banElem|boostElem|boostItem)_(.+)$/);
+  return m ? { kind: m[1], v: m[2] } : null;
+}
+function talCtlIcon(ctx, c, x, y, r, a) {
+  const K = talCtlKind(c); if (!K) return false;
+  const rr = r * 0.5, lw = Math.max(1.4, r * 0.13);
+  ctx.save(); ctx.globalAlpha = a;
+  const plus = (px, py, s) => { ctx.lineCap = 'round'; ctx.strokeStyle = '#06140e'; ctx.lineWidth = lw * 2.2; ctx.beginPath(); ctx.moveTo(px - s, py); ctx.lineTo(px + s, py); ctx.moveTo(px, py - s); ctx.lineTo(px, py + s); ctx.stroke(); ctx.strokeStyle = '#fff'; ctx.lineWidth = lw * 1.2; ctx.stroke(); };
+  if (K.kind === 'boostItem') {
+    const im = typeof artImg === 'function' && typeof ITEM_ART !== 'undefined' ? artImg(ITEM_ART[K.v]) : null;
+    if (im) { const s = r * 1.15, iw = s * Math.min(1, im.naturalWidth / im.naturalHeight), ih = s * Math.min(1, im.naturalHeight / im.naturalWidth); ctx.drawImage(im, x - iw / 2, y - ih / 2 - r * 0.04, iw, ih); }
+    else { ctx.fillStyle = '#c9d3df'; ctx.font = `900 ${Math.round(r * 0.8)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((ITEMS[K.v] || {}).name ? ITEMS[K.v].name[0] : '?', x, y); }
+    plus(x + r * 0.5, y + r * 0.45, r * 0.2);
+  } else {
+    const col = (ELEMS[K.v] || {}).color || '#fff';
+    ctx.fillStyle = col; ctx.strokeStyle = '#06140e'; ctx.lineWidth = lw * 0.8; ctx.beginPath(); ctx.arc(x, y, rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (K.kind === 'banElem') { // 禁止記號：紅圈＋斜線
+      ctx.strokeStyle = '#ff2a3a'; ctx.lineWidth = lw * 1.3; ctx.beginPath(); ctx.arc(x, y, rr * 1.12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - rr * 0.8, y - rr * 0.8); ctx.lineTo(x + rr * 0.8, y + rr * 0.8); ctx.stroke();
+    } else plus(x, y, rr * 0.62);
+  }
+  ctx.restore(); return true;
+}
+// 機率操控區三排的小標題（「不要出」「多出」「指定武器」），那排第一格揭開了才寫
+const TAL_CTL_LABEL = { ban: '#ff8f8f', elem: '#7dffd0', item: '#ffd36a', font: 11, minK: 0.45 };
+function talCtlLabels(ctx) {
+  if (TV.k < TAL_CTL_LABEL.minK) return;
+  const first = { ban: 'CTL01', item: 'CTL11', elem: 'CTL06' };
+  for (const L of TALENT_BOARD.ctlRows || []) {
+    if (!isSeen(first[L.kind])) continue;
+    const p = talPos({ px: L.x, py: L.y }), fs = Math.max(9, Math.round(TAL_CTL_LABEL.font * Math.min(1.6, TV.k)));
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(L.ang || 0); // 字跟著那排的方向斜放
+    ctx.font = `900 ${fs}px ${typeof FONT_TITLE !== 'undefined' ? FONT_TITLE : 'sans-serif'}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(L.label, 0, 0);
+    ctx.fillStyle = TAL_CTL_LABEL[L.kind]; ctx.fillText(L.label, 0, 0); ctx.restore();
   }
 }
 function talRouteName(c) { return (TAL_ROUTE.get(c.route) || {}).name || TALENT_SECTOR_NAME[c.sector] || ''; }
@@ -825,7 +958,8 @@ function drawTalents() {
   for (const ln of TALENT_BOARD.lines) {
     if (!isSeen(ln.a) || !isSeen(ln.b)) continue;
     const both = isLit(ln.a) && isLit(ln.b) && ln.a !== hotId && ln.b !== hotId;
-    if (pcbOn) { const q = ln.pcb.map(talPt); talTracePcb(ctx, ln.rev ? q.reverse() : q, both, talLineCol(ln), now); }
+    const nxt = !both && !talFull() && ((isLit(ln.a) && !isLit(ln.b) && canReach(ln.b)) || (isLit(ln.b) && !isLit(ln.a) && canReach(ln.a))); // 工單72 §八：通往下一格的線次亮
+    if (pcbOn) { const q = ln.pcb.map(talPt); talTracePcb(ctx, ln.rev ? q.reverse() : q, both || (nxt ? 'next' : false), talLineCol(ln), now); }
     else talTrace(ctx, ln.pts.map(talPt), both, 1);
   }
   for (const c of TALENT_BOARD.cells) {
@@ -866,7 +1000,7 @@ function drawTalents() {
       ctx.restore();
     }
     if (c.sector === 'combo' && c.combo) talHalfHex(ctx, p.x, p.y, r + 5 * TV.k, TALENT_COLOR[c.combo[0]], TALENT_COLOR[c.combo[1]], 2 * TV.k, on ? 1 : 0.6); // 工單28：組合格雙色框
-    const im = talIcon(c.icon);
+    const im = c.sector === 'ctl' && talCtlIcon(ctx, c, p.x, p.y, r, on ? 1 : reach ? (pcbOn && LK.icon ? LK.icon.reachA : 0.6) : (pcbOn && LK.icon ? LK.icon.offA : 0.25)) ? null : talIcon(c.icon); // 工單72 §八：機率操控格用程式畫的圖示
     if (im) {
       const IC = pcbOn && LK.icon ? LK.icon : { fill: TAL_ICON_FILL, k: 1.28, offA: 0.25, reachA: 0.6, litBoost: 0 }; // 工單54 T4：B 款圖示放大、亮一點
       ctx.globalAlpha = on ? 1 : reach ? IC.reachA : IC.offA;
@@ -907,6 +1041,7 @@ function drawTalents() {
     }
     if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; talHexPath(ctx, p.x, p.y, r + 5); ctx.stroke(); }
   }
+  talCtlLabels(ctx);
   talPowerFx(ctx);
   drawTalFog(ctx, now, dpr);
 }

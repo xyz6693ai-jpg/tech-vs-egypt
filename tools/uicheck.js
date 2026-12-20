@@ -14,6 +14,7 @@
 //   6. 按鈕被擠扁／按鈕疊按鈕（工單70）：寬或高不到原本一半；兩顆按鈕疊在一起（戰鬥鍵留在商店鈕上）
 //   7. 徽章蓋圖（工單70）：鎖頭、價錢蓋到道具圖；★ 蓋到圖中間
 //   8. 王被切（工單70）：王有一部分在戰場外
+//   9. 暫存圖太小（工單72 §九）：暫存區裡每件道具，畫出來的圖（扣掉 ★ 牌蓋住的部分）不到「同一件放主背包時佔的格子」一半
 // 有問題時 process.exitCode = 1。
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const { chromium } = require('playwright');
@@ -44,6 +45,8 @@ const BASE = () => {
   META.hintSeen = { sync: 1, dps: 1, skill: 1, mlink: 1, more: 1, sell: 1, aimerge: 1 };
   META.qteSeen = {}; for (let i = 1; i <= 12; i++) META.qteSeen[i] = 1;
   saveMeta(); $('loginScreen').classList.add('hidden');
+  if (typeof G !== 'undefined' && G) G.talLit = null; // 工單72：上一個畫面留下的那一局（暫存開著）不要帶過來
+  if (typeof fitStage === 'function') fitStage(); // 工單72：清完存檔，畫面大小重算一次
 };
 // 一局：3 格商店、背包放幾樣東西
 const RUN = () => {
@@ -64,6 +67,7 @@ const SCREENS = [
   { name: '王', root: '#stage', go: () => { showScreen(null); document.querySelectorAll('#bossPreview,#bossTalk,#pickScreen,#tip').forEach(e => e.classList.add('hidden')); G.wave = 5; G.teased = 5; startWave(); G.paused = false; }, run: true, wait: 3500, after: () => { G.paused = true; G.intro = null; } }, // 工單70 #2：王被切
   { name: '王卡', root: '#bossPreview', go: () => { showScreen(null); G.wave = 5; G.teased = 0; bossPreviewCheck(); }, run: true },
   { name: '道具卡', root: '#tip', go: () => { showScreen(null); showShopTip(1, $('card1')); }, run: true },
+  { name: '暫存區', root: '#pPack', pre: () => { const s = talState(); if (!s.lit.includes('I09')) s.lit.push('I09'); saveMeta(); }, go: () => { showScreen(null); G.reserve = [makeItem('laser', 2, 0, 0), makeItem('cobra', 3, 2, 0)]; renderUI(); }, run: true }, // 工單72 §九
   { name: '天賦盤', root: '#talentScreen', go: () => { showScreen('talentScreen'); } },
   { name: '設定', root: '#setScreen', go: () => { showScreen('setScreen'); } },
 ];
@@ -196,6 +200,22 @@ function inspect([rootSel, MIN_PX]) {
     for (const m of G.monsters) { if (!MONSTERS[m.type].boss || m.hp <= 0 || !m.introDone) continue;
       const b = monsterBox(m), x0 = m.x - b.dw / 2, x1 = m.x + b.dw / 2;
       if (x0 < -2 || x1 > FIELD_W + 2 || b.top < -2 || b.bottom > FIELD_H + 2) out.push({ kind: '王被切', what: `${MONSTERS[m.type].name} 左${Math.round(x0)} 右${Math.round(x1)} 上${Math.round(b.top)} 下${Math.round(b.bottom)}（戰場 ${FIELD_W}×${Math.round(FIELD_H)}）` }); }
+  }
+  // 9. 暫存圖太小（工單72 §九）：圖（不透明範圍，扣掉 ★ 牌）面積 < 主背包同一件佔格面積的一半
+  if (typeof G !== 'undefined' && G && (G.reserve || []).length && typeof resShown === 'function' && resShown() && root.contains(document.getElementById('packCanvas'))) {
+    for (const it of G.reserve) {
+      const def = ITEMS[it.id], cells = it.cells || rotCells(def.cells, it.rot || 0), w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1, S = RCELL, K = 2;
+      const cv = document.createElement('canvas'); cv.width = Math.ceil(w * S * K); cv.height = Math.ceil(h * S * K);
+      const g = cv.getContext('2d'); g.scale(K, K); drawItemArt(g, it, 0, 0, S, true);
+      const d = g.getImageData(0, 0, cv.width, cv.height).data; let x0 = cv.width, x1 = -1, y0 = cv.height, y1 = -1;
+      for (let y = 0; y < cv.height; y++) for (let x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) { out.push({ kind: '暫存圖太小', what: `${def.name} 沒畫出圖` }); continue; }
+      const art = { left: x0 / K, right: (x1 + 1) / K, top: y0 / K, bottom: (y1 + 1) / K };
+      let tl = cells[0]; for (const p of cells) if (p[1] < tl[1] || (p[1] === tl[1] && p[0] < tl[0])) tl = p;
+      const fs = Math.max(8.5, Math.min(15, S * 0.3) * 0.78), bx = tl[0] * S + 3 * 0.78, by = tl[1] * S + 3 * 0.78, star = { left: bx, top: by, right: bx + fs * 2.3, bottom: by + fs * 1.2 };
+      const vis = (art.right - art.left) * (art.bottom - art.top) - hit(art, star), need = 0.5 * cells.length * CELL * CELL;
+      if (vis < need) out.push({ kind: '暫存圖太小', what: `${def.name} 圖 ${Math.round(vis)}，主背包佔格 ${Math.round(need * 2)}（不到一半）` });
+    }
   }
   return out;
 }
