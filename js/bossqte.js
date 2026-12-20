@@ -206,15 +206,18 @@ function qteResetAll() {
 const qPct = v => `${Math.round(v * 100)}%`;
 const QTE_TEACH = {
   1: S => ['沿箭頭{動:劃斷兩條繃帶}', `不劃也會自己鬆開，但這段時間{敗:全部停火}`],
-  2: S => ['把天秤要的東西{動:拖上空盤}，拖錯倒數變快', `失敗：一把武器{敗:掉一階 ${qPen(S.pen)} 秒}`],
+  2: S => ['{動:按住}跟空盤影子一樣的那個，{動:拖到空盤}放手', // 工單71：舊「把天秤要的東西{動:拖上空盤}，拖錯倒數變快」
+      `失敗：一把武器{敗:掉一階 ${qPen(S.pen)} 秒}`],
   3: S => [`{動:點掉 ${S.n} 隻亂跑的蟲}`, '失敗：武器被{敗:滾到別格}'],
   4: S => ['在沙上{動:來回擦}', `失敗：沙硬化，{敗:再停火 ${qPen(S.pen)} 秒}`],
   5: S => ['{動:連點}把鎖鏈扯回來', `失敗：最強的 ${S.n} 把{敗:被沒收 ${qPen(S.pen)} 秒}`],
-  6: S => [`把安卡{動:塗滿 ${qPct(S.need)}}`, `失敗：最強的那把{敗:死 ${qPen(S.pen)} 秒}`],
+  6: S => [`{動:按住沿安卡虛線描}，描到 ${qPct(S.need)}`, // 工單71：舊「把安卡{動:塗滿 90%}」
+      `失敗：最強的那把{敗:死 ${qPen(S.pen)} 秒}`],
   7: S => ['把月亮{動:拖去遮形狀一樣的太陽}', `失敗：過熱蔓延，{敗:停火 ${qPen(S.pen)} 秒}`],
   8: S => ['{動:點頂端完整、沒有缺口的}真羽毛，點錯扣時間', `失敗：{敗:亂瞄準 ${qPen(S.pen)} 秒}`],
   9: S => [`{動:長按拉桿 ${S.hold} 秒}，放手會掉回去`, `拖越久水淹越高，被淹的{敗:攻速減半 ${qPen(S.pen)} 秒}`],
-  10: S => ['先{動:點相同的}，規則改了就{動:點不同的}', `失敗：全部武器變成{敗:王抗的屬性 ${qPen(S.pen)} 秒}`],
+  10: S => ['{動:點跟真名牌一樣的} 2 格，牌子變粉紅就{動:點不一樣的}', // 工單71：舊「先{動:點相同的}，規則改了就{動:點不同的}」
+      `失敗：全部武器變成{敗:王抗的屬性 ${qPen(S.pen)} 秒}`],
   11: S => ['從蛇尾{動:一筆劃到蛇頭}', `失敗：最強的那把{敗:被吞 ${qPen(S.pen)} 秒}`],
   12: S => [`指針進金色區時{動:點}，要{動:連中 ${S.hits} 次}`, `失敗：王的血{敗:倒回 ${qPen(S.back)} 秒前}`],
 };
@@ -487,7 +490,7 @@ const QTE_KIT = {
       c.restore();
     },
   },
-  // 6. 歐西里斯｜死亡與重生：你最強的那把武器死掉；順著安卡塗金，塗滿九成就復活
+  // 6. 歐西里斯｜死亡與重生：你最強的那把武器死掉；手指沿安卡虛線描到九成就復活
   6: {
     cast(q) { q.w = topWeapon() || qAtk()[0]; q.paint = new Set(); if (q.w) qOff(q.w, '死亡'); },
     end(q) { if (q.w) qOn(q.w, '死亡'); },
@@ -782,15 +785,15 @@ const QTE_KIT = {
         F.txt(c, '真名', K.x, K.y - K.h / 2 + 12, 11, col, 'center', 0);
         if (qI('A164_gName') && qI(QGLYPH_ART[q.T])) { qDrawImg(c, qI('A164_gName'), K.x, K.y + 2, K.w - 8, 56); qDrawImg(c, qI(QGLYPH_ART[q.T]), K.x, K.y + 2, 34, 34); } // 工單49：真名牌換 A164，中間放真名那個符號
         else { c.fillStyle = '#e6d3a3'; c.beginPath(); c.ellipse(K.x, K.y + 2, 26, 22, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = '#c9a24e'; c.lineWidth = 3; c.stroke(); qGlyph(c, q.T, K.x, K.y + 2, 30, '#3a2410'); }
-        F.txt(c, q.stage === 2 ? '點不同的' : '點相同的', K.x, K.y + K.h / 2 - 12, 13, col, 'center', 3);
-      } else { if (!qDrawImg(c, qI(QGLYPH_ART[q.T]), K.x - 30, K.y, 30, 30)) qGlyph(c, q.T, K.x - 30, K.y, 24, '#e6d3a3'); F.txt(c, q.stage === 2 ? '點不同的' : '點相同的', K.x + 16, K.y, 13, col, 'center', 3); }
+        F.txt(c, q.stage === 2 ? '點不一樣的' : '點一樣的', K.x, K.y + K.h / 2 - 12, 13, col, 'center', 3); // 工單71：舊「點相同的／點不同的」
+      } else { if (!qDrawImg(c, qI(QGLYPH_ART[q.T]), K.x - 30, K.y, 30, 30)) qGlyph(c, q.T, K.x - 30, K.y, 24, '#e6d3a3'); F.txt(c, q.stage === 2 ? '點不一樣的' : '點一樣的', K.x + 16, K.y, 13, col, 'center', 3); }
       // 改規則：全畫面閃一下＋大字
       if (q.flash > 0) { c.fillStyle = `rgba(255,255,255,${q.flash * 1.6})`; c.fillRect(0, 0, STAGE_W, STAGE_H); }
       if (q.stage === 2 && q.flipT > -0.5) {
         const a = Math.min(1, (q.flipT + 0.5) * 2);
         const bw = Math.min(300, STAGE_W - 20), bx = STAGE_W / 2;
         c.globalAlpha = a; F.rr(c, bx - bw / 2, o.y + o.h / 2 - 26, bw, 52, 10); c.fillStyle = 'rgba(40,4,30,.92)'; c.fill(); c.strokeStyle = '#ff7ad9'; c.lineWidth = 3; c.stroke();
-        F.txt(c, '規則改了：點不同的', bx, o.y + o.h / 2, 22, '#ffd0f2', 'center', 4); c.globalAlpha = 1;
+        F.txt(c, '規則改了：點不一樣的', bx, o.y + o.h / 2, 22, '#ffd0f2', 'center', 4); c.globalAlpha = 1;
       }
       c.restore();
     },
