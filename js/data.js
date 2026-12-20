@@ -45,7 +45,7 @@ const ITEMS = {
   // ---- 工單05 新武器 ----
   swarm: {
     kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(5.5), every: 1.0, count: 3, born: 'poison', splash: 'swarm', // 工單68（平衡單15）：tierVals(7) → tierVals(5.5)
+    dmg: tierVals(4.6), every: 1.0, count: 3, born: 'poison', splash: 'swarm', // 平衡單16 Muse 對照版：tierVals(5.5)→tierVals(4.6)（單把佔比太高再壓約 16%）｜工單68（平衡單15）
     style: '分頭毒爆', note: '一次放出 3 架小蜂，各打不同的怪，打到就爆一小圈毒',
   },
   frost: {
@@ -55,7 +55,7 @@ const ITEMS = {
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
-    dmg: tierVals(13), every: 2.6, reach: 70, born: 'curse', // 工單44：推多遠改在 balance.js 的 WEAPON_PASSIVE.sonic // 工單51（平衡單14）：dmg 14 → 13
+    dmg: tierVals(11), every: 2.6, reach: 70, born: 'curse', // 平衡單16 Muse 對照版：tierVals(13)→tierVals(11)（後期佔比 55% 再壓約 15%）｜工單51（平衡單14）
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
@@ -115,15 +115,15 @@ const ITEMS = {
   },
   cobra: {
     kind: 'buf', name: '眼鏡蛇冠', short: '眼鏡蛇', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#3f8a1f', elemOf: 'poison', from: 6,
-    val: [0.06, 0.14, 0.3, 0.66, 1.45], note: '貼在武器的毒編譯邊上：武器帶毒，一層一層疊上去（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
+    val: [0.09, 0.21, 0.45, 0.99, 2.18], note: '貼在武器的毒編譯邊上：武器帶毒，一層一層疊上去（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   set: {
     kind: 'buf', name: '賽特雷杖', short: '賽特', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#a88a00', elemOf: 'bolt', from: 6,
-    val: [0.2, 0.45, 1.0, 2.2, 4.8], note: '貼在武器的雷編譯邊上：武器帶雷，電跳到旁邊幾隻（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
+    val: [0.3, 0.68, 1.5, 3.3, 7.2], note: '貼在武器的雷編譯邊上：武器帶雷，電跳到旁邊幾隻（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   curse: {
     kind: 'buf', name: '法老詛咒', short: '詛咒', buff: 'elem', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
-    val: [0.14, 0.34, 0.72, 1.45, 2.90], note: '貼在武器的詛咒編譯邊上：武器帶詛咒，怪受到的傷害變多（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害', // 平衡單05
+    val: [0.21, 0.51, 1.08, 2.18, 4.35], note: '貼在武器的詛咒編譯邊上：武器帶詛咒，怪受到的傷害變多（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害', // 平衡單05
   },
 };
 // 形狀 → 格子；順便算出寬高（沒轉的時候）

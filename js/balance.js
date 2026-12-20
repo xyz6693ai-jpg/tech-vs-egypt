@@ -46,7 +46,7 @@ const WEAPON_MOD = {
   boss: { dmg: 0.08, qteTime: 0.4, buffTime: 1, failCut: 0.4 }, // 破解王：對王傷害（每格）、王招限時 +秒、破解成功加成多幾秒、王招失敗懲罰時間 -%
 };
 const CTLX_RULE = { up: 0.15 };       // 工單50：機率操控大天賦 CTLX：刷新商店時每格直接出高一階的機率（董事長之後可能換成「編譯邊一定出」）
-const FIRST_CLEAR_CHIPS = [10, 20, 35, 60, 100, 160, 240, 360, 520, 750, 1100, 1500]; // 工單51（平衡單14）：第 1～12 章王第一次打倒給的晶片（原本給「夠點下一圈一格」）
+const FIRST_CLEAR_CHIPS = [10, 20, 35, 60, 80, 110, 160, 220, 300, 400, 550, 700]; // 平衡單16 Muse 對照版：合計 4855→2645（第 1～4 章不動，第 5 章後下修，照標準玩家 3～5 小時破主線重算）｜工單51（平衡單14）
 const SHOP_SLOTS = { start: 1, max: 3 }; // 工單50：商店開局 1 格；「商店擴充 I／II」各 +1，最多 3 格
 
 // 工單70 #24：天賦「緊急護盾」（內圈 I05，換掉「開局算力 +18」）：基地血掉到 at 以下時無敵 t 秒，每波一次
@@ -205,7 +205,7 @@ LOCK4|6|內圈/鎖定|鎖定次數 III|商店鎖定每局多 1 次（3 → 4 次
 LUCK1|3|內圈/高階機率|高階機率 I|商店 4、5 階出現機率提高（tierLuck +0.25）|1400|I12/LUCK2|tierLuck:0.25
 LUCK2|4|內圈/高階機率|高階機率 II|商店 4、5 階出現機率提高（tierLuck +0.25）|7500|LUCK1/LUCK3|tierLuck:0.25
 LUCK3|5|內圈/高階機率|高階機率 III|商店 4、5 階出現機率提高（tierLuck +0.25）|14000|LUCK2/LUCK4|tierLuck:0.25
-LUCK4|6|內圈/高階機率|高階機率 IV|商店 4、5 階出現機率提高到最高（4 階最高 4%、5 階最高 1%）|25000|LUCK3|tierLuck:0.25
+LUCK4|6|內圈/高階機率|高階機率 IV|商店 4、5 階出現機率提高到最高（4 階最高 2.5%、5 階最高 1%）|25000|LUCK3|tierLuck:0.25
 SELL1|2|內圈/備用背包|備用背包 II|暫存區再開 1 直排（2×2 → 2×3）（工單43：原「賣價退款」換掉）|120|WCAP1/SELL2|reservePack:2
 SELL2|3|內圈/備用背包|備用背包 III|暫存區再開 1 直排（2×3 → 2×4）（工單43：原「賣價退款」換掉）|900|SELL1/SELL3|reservePack:2
 SELL3|4|內圈/備用背包|備用背包 IV|暫存區再開 1 直排（2×4 → 2×5）（工單43：原「賣價退款」換掉）|4500|SELL2/SELL4|reservePack:2
@@ -245,8 +245,8 @@ const FORMULA = {
     boss:   { hp: 230, atk: 3, hit: 1.5, spd: 16, gold: 12 },
   },
   hpStart: 1.95, // 工單51（平衡單14）：2.65 → 1.95｜第 1 波起始倍率（工單30：2.40→2.65；hpGrowth 第 1～3 章 1.100/1.170/1.150→1.240/1.110/1.080）
-  hpGrowth: { 1: 1.18, 2: 1.26, 3: 1.16, 4: 1.11, 5: 1.11, 6: 1.11, 7: 1.09, 8: 1.10, 9: 1.10, 10: 1.09, 11: 1.09, 12: 1.08, endless: 1.195 }, // 工單68（平衡單15）：第 4～12 章 1.16/1.15/1.14/1.14/1.13/1.13/1.13/1.12/1.12 → 1.11/1.11/1.11/1.09/1.10/1.10/1.09/1.09/1.08｜工單51（平衡單14）
-  bossFirst: { 1: 1.7, 2: 3.2, 3: 2.2, 4: 1.3, 5: 1.8, 6: 2.4, 7: 1.0, 8: 2.0, 9: 1.5, 10: 2.4, 11: 1.1, 12: 1.0 }, // 工單68（平衡單15）：第 4～12 章 3.6/3.8/3.5/3.0/2.8/2.4/2.2/2.0/1.8 → 1.3/1.8/2.4/1.0/2.0/1.5/2.4/1.1/1.0｜工單51（平衡單14）｜平衡單10（工單21）；平衡單11（工單23）：第 5／8／9／10／11／12 章調低（第 1 章這次不動）；工單30（平衡 C3）：第 1 章 1.55→2.20、第 4 章 9.5→4.0、第 6 章 14.0→4.5、第 8 章 6.0→3.0
+  hpGrowth: { 1: 1.18, 2: 1.26, 3: 1.16, 4: 1.11, 5: 1.11, 6: 1.11, 7: 1.10, 8: 1.10, 9: 1.11, 10: 1.10, 11: 1.10, 12: 1.09, endless: 1.195 }, // 平衡單16 Muse 對照版：第 7、9、10、11、12 章各 +0.01（第 1～6、8 章、無盡不動；累積到第 60 波小怪血約 ×1.25，第一版全 +0.01 漏怪過頭已調回）｜工單68（平衡單15）
+  bossFirst: { 1: 1.7, 2: 3.2, 3: 2.2, 4: 1.3, 5: 2.6, 6: 3.2, 7: 1.8, 8: 2.4, 9: 2.1, 10: 3.2, 11: 1.6, 12: 1.35 }, // 平衡單16 Muse 對照版：第 5～12 章 1.8/2.4/1.0/2.0/1.5/2.4/1.1/1.0 → 2.6/3.2/1.8/2.4/2.1/3.2/1.6/1.35（第 1～4 章不動；連同 hpGrowth，王血約 ×1.5～2.3）｜工單68（平衡單15）
   bossRepeat: 1.35,
   atkPerWave: 0.03, atkPerCh: 0.12, earlyAtkWaves: 5, earlyAtkMul: 1.0, // 工單51（平衡單14）：1.3 → 1.0｜前 5 波怪物攻擊倍率。平衡單10：2.6 → 1.3（新手第 2～4 波暴斃）
   c05Mul: 1.20, // 平衡單06：C05 超導雷弧 ×1.45 → ×1.20
@@ -256,8 +256,8 @@ const FORMULA = {
   countBase: 6, countPerWave: 3.5, bossCountShare: 0.6, spanBase: 14, spanPerWave: 0.25, spanMax: 20, // 平衡單13（工單48）：20/0.5/30→14/0.25/20
   // 算力（局內錢）
   startGold: 11,        // 平衡單05：6 → 11（第一波就買得起第二把武器）
-  waveBonus: w => Math.round(4 + 2.2 * Math.sqrt(w)),
-  killGoldDecay: w => Math.min(1, 11 / (w + 6)), // 工單51（平衡單14）：14 → 11
+  waveBonus: w => Math.round(4 + 2.2 * Math.sqrt(Math.min(w, 20)) + (w > 20 ? 1.1 * (Math.sqrt(w) - Math.sqrt(20)) : 0)), // 平衡單16 Muse 對照版：第 20 波前不動，之後過關獎金成長減半（第 60 波 21→17）
+  killGoldDecay: w => Math.min(1, 11 / (w + 6)) * (w <= 20 ? 1 : Math.max(0.75, 1 - (w - 20) * 0.006)), // 平衡單16 Muse 對照版：第 20 波前不動，之後殺怪算力再打折（第 60 波約 ×0.76）｜工單51（平衡單14）
   // 資料晶片（局外錢）
   bossShard: w => (10 + w) * 0.6,
   shardWave: w => Math.pow(1.026, Math.max(0, w - 3)), // 工單51（平衡單14）：1.045 → 1.026
@@ -350,13 +350,13 @@ const CHAPTERS = [
   { name: '甦醒的法老', title: '千年君王', scene: '法老石棺', weak: 'curse', resist: { fire: 0.80, ice: 0.80 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
   // 平衡單05：第 6 章起照劇情文件的王順序（歐西里斯、太陽神拉、荷魯斯、索貝克、托特、阿波菲斯、遠古機械神）
   { name: '歐西里斯', title: '冥界之王', scene: '復活聖殿', weak: 'fire', resist: { poison: 0.85 }, bossAtk: 3, newMon: { name: '再生木乃伊', hp: 45, spd: 25, atk: 2 }, cut: 2, art: 'b_osiris', newArt: 'A138' },
-  { name: '拉', title: '太陽神', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
+  { name: '拉', title: '太陽神', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.85, bolt: 0.85 }, bossAtk: 2.4, newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
   // 工單15：Boss01～05 新王圖（Boss01 荷魯斯、Boss02 索貝克、Boss03 托特、Boss04 阿波菲斯、Boss05 遠古機械神）
-  { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '金翼哨兵', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
-  { name: '索貝克', title: '尼羅河鱷神', scene: '地下暗河', weak: 'ice', resist: { fire: 0.85, poison: 0.85 }, bossAtk: 3, newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
-  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.85, bolt: 0.85 }, bossAtk: 3, newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
-  { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
-  { name: '遠古機械神', title: '主系統', scene: '主系統核心', weak: 'bolt', resist: { fire: 0.85, curse: 0.85 }, bossAtk: 3, newMon: { name: '主系統自律兵', hp: 48, spd: 40, atk: 3 }, cut: 3, art: 'b_machinegod', newArt: 'A143', enter: '主系統上線。接管程序開始。' },
+  { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.85, curse: 0.85 }, bossAtk: 2.3, newMon: { name: '金翼哨兵', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
+  { name: '索貝克', title: '尼羅河鱷神', scene: '地下暗河', weak: 'ice', resist: { fire: 0.85, poison: 0.85 }, bossAtk: 2.2, newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
+  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.85, bolt: 0.85 }, bossAtk: 2.1, newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
+  { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.85, curse: 0.85 }, bossAtk: 2.0, newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
+  { name: '遠古機械神', title: '主系統', scene: '主系統核心', weak: 'bolt', resist: { fire: 0.85, curse: 0.85 }, bossAtk: 1.9, newMon: { name: '主系統自律兵', hp: 48, spd: 40, atk: 3 }, cut: 3, art: 'b_machinegod', newArt: 'A143', enter: '主系統上線。接管程序開始。' },
 ];
 // 工單54 N1：王的名字統一「稱號＋名字」；地方窄的只寫名字（CHAPTERS[c].name）
 function bossFull(c) { const C = CHAPTERS[c]; return C ? (C.title ? `${C.title} ${C.name}` : C.name) : ''; }
@@ -663,12 +663,12 @@ const RESONANCE = { need: 3, main: 0.30, hell: 0.80 }; // 工單22：舊規則�
 //   5 階：第 36 波起，第 36 波 0.2%、每波 +0.0333%，最多 1%，再 × luck（沒點 LUCK 就是 0）
 const SHOP_TIER07 = {
   t2: { from: 8, at: 0.08, step: 0.006, cap: 0.36 },
-  t3: { from: 18, at: 0.03, step: 0.004, cap: 0.19 },
-  t4: { from: 20, ref: 18, /* 工單70 #6：16→20 */ at: 0.008, step: 0.0008, cap: 0.04, noLuck: 0.25 },
-  t5: { from: 36, at: 0.002, step: 0.000333, cap: 0.01 },
+  t3: { from: 18, at: 0.03, step: 0.004, cap: 0.12 }, // 平衡單16 Muse 對照版：cap 0.19→0.12
+  t4: { from: 20, ref: 18, /* 工單70 #6：16→20（平衡單16 要的已在主線） */ at: 0.008, step: 0.0008, cap: 0.025, noLuck: 0.25 }, // 平衡單16 Muse 對照版：cap 0.04→0.025（滿 LUCK 才到 cap，上限已含天賦加成）
+  t5: { from: 45, at: 0.002, step: 0.000333, cap: 0.01 }, // 平衡單16 Muse 對照版：from 36→45
 };
 const TIER_PRICE = [1, 2.2, 4.8, 9.5, 16]; // 工單51（平衡單14）：[1,2,4,7.5,12] → 現值｜平衡單07：商店 1～5 階價錢倍率（原本 ×2^(階−1)，5 階＝16 倍 → 12 倍）
-const REROLL07 = r => 2 + r * (r + 1); // 工單51（平衡單14）：3＋2r(r＋1)（3／7／15／27…）→ 2＋r(r＋1)（2／4／8／14／22…）｜第 r 次刷新從 0 算（點 I11 再 -1）
+const REROLL07 = r => 3 + r * (r + 2); // 平衡單16 Muse 對照版：2＋r(r＋1)（2／4／8／14／22／32，點 I11 後 1／3／7／13／21／31）→ 3＋r(r＋2)（3／6／11／18／27／38，點 I11 後 2／5／10／17／26／37）｜第 r 次刷新從 0 算
 const SELL_REFUND = { base: 0.30, max: 0.50 }; // 平衡單07：賣價退三成，天賦 SELL1～4 各 +5%，最高五成
 const BEETLE_GOLD = [0.2, 0.45, 0.9, 1.8, 3.6]; // 平衡單07：聖甲蟲遺物（殺一隻多拿算力）原 1/2.2/4.6/9.5/20
 // 無盡冥界、奇點編譯（平衡單08）
