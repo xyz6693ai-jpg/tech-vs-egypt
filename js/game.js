@@ -249,7 +249,7 @@ function newGame(startWave = 1) {
     goldAcc: 0, // 聖甲蟲、殺怪金幣的小數
     statCache: new Map(),
     next: null, // 下一波要出的怪（先排好，買東西時可以預告）
-    dmgWave: { el: {} }, dmgLast: { el: {} }, dmgRun: { el: {} }, dmgMeta: {}, // 工單20：輸出統計
+    dmgWave: { el: {} }, dmgLast: { el: {} }, dmgRun: { el: {} }, dmgMeta: {}, burnRun: 0, // 工單73 三：這局燒傷（火每秒那一跳）打了多少 // 工單20：輸出統計
     hk: { c: 0, z: 0, b: 0 }, hist: [], recentDead: [],                     // 工單20：三個按鍵、歐西里斯
   };
   if (startWave > CHAPTER_N * CHAPTER_WAVES) { // 工單42（平衡單12 #7）：冥界開局送本局加成，補前 60 波的三選一
@@ -579,6 +579,7 @@ function weaponDpsParts(w, s, one = false) {
   if (w.id === 'mortar' && d.born === 'fire') { const MP = WEAPON_PASSIVE.mortar, u = Math.min(1, (MP.fireT + bt) * rate); src.push({ u, t: tick1(base * MP.burn * cmul) }); keep = u >= 1; } // 地上火一直接得上：怪站在火裡，身上最大的那團火一直續著
   src.sort((a, b) => b.t - a.t);
   if (src[0]) o.fire = keep ? src[0].t : src[0].u * src[0].t + (src[1] ? (1 - src[0].u) * src[1].u * src[1].t : 0);
+  weaponDpsParts.fireU = !src[0] ? 0 : keep ? 1 : 1 - (1 - src[0].u) * (1 - (src[1] ? src[1].u : 0)); // 工單73 二.4：這把讓一隻怪身上「有火」的時間比例（給 layoutDpsCore 算火不疊用）
   // 毒：身上平均疊幾層 × 每層；蜂群每發都爆毒圈（一定上一層）
   const swarmP = d.splash === 'swarm' ? WEAPON_AREA.swarm.poison : 0;
   if (E.poison || swarmP) {
@@ -1339,6 +1340,7 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
     if (dmg <= 0) { if (!dot) m.flash = 0.08; return; }
   }
   dmgRecord(src, Math.min(dmg, m.hp), el);
+  if (dot && el === 'fire') G.burnRun = (G.burnRun || 0) + Math.min(dmg, m.hp); // 工單73 三：燒傷另外記（火武器直接打的不算）
   if (G.why) { const k = Math.floor(G.waveT || 0); G.why.dmg[k] = (G.why.dmg[k] || 0) + Math.min(dmg, m.hp); } // 工單20：輸出統計
   ankhLeech(src, Math.min(dmg, m.hp)); // 工單47：安卡吸血
   m.hitShow = FXLIB.hero.P.hpShow; // 工單27：被打才顯示頭上血條
@@ -2800,9 +2802,18 @@ function pickInfo(o) {
     after = Math.round(totalPower(G.items, b));
   }
   const say = R.say;
-  return { name: R.name, say, now, pw: after !== pw ? up(pw, after) : fmtNum(pw), kind: 'bonus' };
+  const note = o.k === 'rate' && burnShare() >= BURN_NOTE.share ? BURN_NOTE.txt : ''; // 工單73 三：燒傷不吃攻速，火流選攻速秒傷幾乎不動，寫一行讓玩家看懂
+  return { name: R.name, say, now, pw: after !== pw ? up(pw, after) : fmtNum(pw), kind: 'bonus', note };
 }
 function sgnPct(v) { return `+${Math.round(v * 100)}%`; }
+// 工單73 三：這局燒傷佔總傷害幾成（打過才有；還沒打過就用背包現在的秒傷估：layoutDpsParts 的火）
+const BURN_NOTE = { share: 0.8, txt: '你的傷害大多是燒傷，攻速加成效果有限' };
+function burnShare() {
+  let tot = 0; for (const [k, v] of Object.entries(G.dmgRun || {})) if (k !== 'el') tot += v;
+  if (tot > 0) return Math.min(1, (G.burnRun || 0) / tot);
+  const o = layoutDpsParts(), t = Object.values(o).reduce((a, b) => a + b, 0);
+  return t > 0 ? o.fire / t : 0;
+}
 
 function showPick() {
   const box = $('pickCards');
@@ -2830,7 +2841,7 @@ function showPick() {
     else drawPickIcon(cx, o.k, sz);
     art.appendChild(cv);
     b.appendChild(art);
-    b.insertAdjacentHTML('beforeend', `<div class="pick-name">${info.name}</div><div class="pick-say">${info.say}</div><div class="pick-now">${info.now}</div><div class="pick-pw">每秒傷害 ${info.pw}</div>`);
+    b.insertAdjacentHTML('beforeend', `<div class="pick-name">${info.name}</div><div class="pick-say">${info.say}</div><div class="pick-now">${info.now}</div>${info.note ? `<div class="pick-note">${info.note}</div>` : ''}<div class="pick-pw">每秒傷害 ${info.pw}</div>`);
     b.addEventListener('click', () => choosePick(i));
     box.appendChild(b);
   });
@@ -2878,7 +2889,7 @@ function runStatBoss(m, won) {
   G.bossSec.push({ w: G.wave, ch: bossChapter(G.wave), s: Math.round(Math.max(0, G.time - (m.bornT != null ? m.bornT : G.time)) * 10) / 10, won });
 }
 function runStatSave() {
-  return { rrN: G.rrN || 0, rrGold: G.rrGold || 0, bossSec: G.bossSec || [], playSec: Math.round(G.playSec || 0), qte: G.qteStat || null, dmgRun: G.dmgRun || null, dmgMeta: G.dmgMeta || null };
+  return { rrN: G.rrN || 0, rrGold: G.rrGold || 0, bossSec: G.bossSec || [], playSec: Math.round(G.playSec || 0), qte: G.qteStat || null, dmgRun: G.dmgRun || null, dmgMeta: G.dmgMeta || null, burnRun: Math.round(G.burnRun || 0) };
 }
 function runStatLoad(r) {
   if (!r || typeof r !== 'object') return;
@@ -2886,6 +2897,7 @@ function runStatLoad(r) {
   if (r.qte && typeof r.qte === 'object') G.qteStat = r.qte;
   if (r.dmgRun && typeof r.dmgRun === 'object') G.dmgRun = Object.assign({ el: {} }, r.dmgRun);
   if (r.dmgMeta && typeof r.dmgMeta === 'object') G.dmgMeta = Object.assign({}, r.dmgMeta, G.dmgMeta || {});
+  G.burnRun = num(r.burnRun, 0);
 }
 function runTop5() { // 整局每把武器打了多少（同一把合成升階算同一把），前 5 名＋佔比
   const by = {}; let tot = 0;
@@ -3630,15 +3642,21 @@ function resH() { const g = resGeo(); return g.sy + g.h + RES_GAP; } // 暫存�
 // 工單53 B2：暫存區還沒解鎖（一格都沒開）＝整塊收起來，只留一條小字；空出來的高度給背包（排版那邊會等比例放大）
 const RES_LOCK_H = 15; // 收起來時那條小字的高度（畫布座標）；工單63：20 → 15（格子放大後戰場高度不變）
 function resLocked() { return resCols() === 0; }
+// 工單73 二.1：375 寬小手機（畫面短邊 < 390）暫存區預設收起來，只留一條「暫存 N 件 ▼」，點了才展開（G.resOpen）；390 以上照舊
+const RES_SMALL = 390;
+function resSmall() { return Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < RES_SMALL; }
+function resFolded() { return !resLocked() && resSmall() && !(G && G.resOpen); }
+function resBar() { return resLocked() || resFolded(); } // 只留一條小字（還沒開，或小手機收起來）
+function resToggle(open) { G.resOpen = open; G.statCache = new Map(); if (typeof fitStage === 'function') fitStage(); renderUI(); }
 function gridOrigin() {
-  const top = resLocked() ? RES_LOCK_H : resH();
+  const top = resBar() ? RES_LOCK_H : resH();
   // 工單53 B1：靠左排（右邊／下面留給電路板延伸，填滿控制台金框）；工單63 C5：左邊、上面的空白縮小（格子放大）
   return { gx: PCB_PAD + 1, gy: top + PCB_PAD + 1 };
 }
 // rx, ry：暫存區第 (0,0) 格左上角
 function resOrigin() { const g = resGeo(); return { rx: g.rx, ry: g.ry }; }
 // 手指在暫存區哪一格（不在暫存區就 null）
-function resShown() { return G.phase !== 'fight' && !resLocked(); } // 工單52 B1：打仗時暫存區收起來（不畫、點不到）；工單53 B2：還沒解鎖也收起來
+function resShown() { return G.phase !== 'fight' && !resBar(); } // 工單52 B1：打仗時暫存區收起來（不畫、點不到）；工單53 B2：還沒解鎖也收起來
 function resCellAt(p) {
   if (!resShown()) return null;
   const { rx, ry } = resOrigin();
@@ -3727,7 +3745,9 @@ function drawReserve(c, bgOnly) {
   drawPcb(c, g.sx, g.sy, g.w, g.h, 'old', 11);
   { const F = RES_FRAME; c.save(); c.font = `900 ${F.font}px ${FONT_TITLE}`; c.textAlign = 'left'; c.textBaseline = 'middle';
     c.fillStyle = '#e6eef7'; c.fillText('暫存', g.sx + 8, g.sy + F.tagH / 2 + 2);
-    const tw = c.measureText('暫存').width; c.font = `700 ${F.font - 1.5}px ${FONT_TITLE}`; c.fillStyle = 'rgba(214,232,200,.7)'; c.fillText('（放這裡不上戰場）', g.sx + 8 + tw + 2, g.sy + F.tagH / 2 + 2.5); c.restore(); }
+    const tw = c.measureText('暫存').width; c.font = `700 ${F.font - 1.5}px ${FONT_TITLE}`; c.fillStyle = 'rgba(214,232,200,.7)'; c.fillText('（放這裡不上戰場）', g.sx + 8 + tw + 2, g.sy + F.tagH / 2 + 2.5);
+    if (resSmall()) { c.font = `900 ${F.font}px ${FONT_TITLE}`; c.textAlign = 'right'; c.fillStyle = '#d6e8c8'; c.fillText('收起 ▲', g.sx + g.w - 8, g.sy + F.tagH / 2 + 2); } // 工單73 二.1：小手機展開後可以再收起
+    c.restore(); }
   for (let y = 0; y < RES_ROWS; y++) for (let x = 0; x < RES_COLS; x++) {
     const px = rx + x * S, py = ry + y * S, open = x < n;
     roundRect(c, px + 1.5, py + 1.5, S - 3, S - 3, 4);
@@ -3855,7 +3875,7 @@ function drawPack() {
   const { gx, gy } = gridOrigin();
   // 工單15 卡頓：格子底圖（外框、空格、鎖格）不常變，畫一次存起來，之後每幀直接貼
   const k = Math.abs(c.getTransform().a) || 1;
-  const bgKey = [cols, rows, CELL, k, G.open.join(','), G.phase === 'shop', G.lockSel ? G.lockSel.x + ':' + G.lockSel.y : '', !!artImg('A172'), resCols(), resShown(), PCB_EXTRA_R, PCB_EXTRA_B, [...packOccupied()].sort().join(';')].join('|'); // 工單63：有道具的格子通電（底圖跟著重畫）
+  const bgKey = [cols, rows, CELL, k, G.open.join(','), G.phase === 'shop', G.lockSel ? G.lockSel.x + ':' + G.lockSel.y : '', resCols(), resShown(), resFolded(), resFolded() ? (G.reserve || []).length : '', PCB_EXTRA_R, PCB_EXTRA_B, [...packOccupied()].sort().join(';')].join('|'); // 工單63：有道具的格子通電（底圖跟著重畫）
   if (packBg.key !== bgKey) {
     const cv = packBg.cv || document.createElement('canvas');
     cv.width = Math.round(PACK_W * k); cv.height = Math.round(PACK_H * k);
@@ -3954,6 +3974,9 @@ function drawPackGrid(c, cols, rows, gx, gy) {
   if (resLocked() && G.phase !== 'fight') { // 工單53 B2：暫存區還沒開：只留一條小字
     c.save(); c.font = '800 12.5px sans-serif'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(232,214,160,.85)';
     c.fillText('▸ 暫存區：點天賦「備用背包」開啟', gx, gy - PCB_PAD - RES_LOCK_H / 2); c.restore();
+  } else if (resFolded() && G.phase !== 'fight') { // 工單73 二.1：小手機收起來：「暫存 N 件 ▼」點了展開
+    c.save(); c.font = '800 12.5px sans-serif'; c.textBaseline = 'middle'; c.fillStyle = '#d6e8c8';
+    c.fillText(`暫存 ${(G.reserve || []).length} 件 ▼`, gx, gy - PCB_PAD - RES_LOCK_H / 2); c.restore();
   } // 工單52 A3：主背包黑底電路板、青色線路微微發光
   const occ = packOccupied(), O = (x, y) => occ.has(x + ',' + y), inG = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
   // 格子之間的電路線（相鄰兩顆晶片對著的腳連起來）；有一邊有道具＝通電，亮青色
@@ -4330,24 +4353,41 @@ function undoTidy() {
 }
 // 工單56 G1：測試模式才有的「自動排最強」：試很多種排法（隨機重排＋兩兩換順序＋轉向），挑總每秒傷害最高的（含編譯邊、遺物相鄰、同頻）；1 秒內跑完，可以復原一次
 const AUTO_BEST = { ms: 500, polishMs: 400 }; // 工單72 §五：亂排 500 毫秒＋收尾（單件搬位置、兩件互換）400 毫秒 // 最多想幾毫秒（加上畫面更新，1 秒內）
-function layoutDps() {
-  const lk = links(); let t = 0;
-  for (const w of G.items) if (ITEMS[w.id].kind === 'atk') t += weaponDps(w, weaponStats(w, lk)) * areaFullMul(w.id);
-  return t;
-}
-// 工單65 A7：頂欄（主角頭上）和基地數值用同一套：A＝每把只打 1 隻加起來，B＝範圍打滿（layoutDps）
-function layoutDpsLo() {
-  const lk = links(); let t = 0;
-  for (const w of G.items) if (ITEMS[w.id].kind === 'atk') t += weaponDps(w, weaponStats(w, lk), true);
-  return t;
-}
-function dpsRangeTxt(lo, hi) { const a = fmtNum(lo), b = fmtNum(hi); return a === b ? b : `${a}～${b}`; }
-// 工單61 A1：排背包時各屬性每秒傷害（跟 layoutDps、統計、自動排最強同一套：每把 weaponDps×範圍打滿）
-function layoutDpsParts() {
-  const lk = links(), o = { none: 0, fire: 0, ice: 0, poison: 0, bolt: 0, curse: 0 };
-  for (const w of G.items) if (ITEMS[w.id].kind === 'atk') { const pt = weaponDpsParts(w, weaponStats(w, lk)), am = areaFullMul(w.id); for (const k in pt) o[k] += pt[k] * am; }
+// 工單73 二.4：秒傷框（A～B、各屬性）、自動排最強、王關紀錄全部走這一個：每把 weaponDps×範圍打滿，
+// 但燒傷「不疊」：怪身上同時只燒最大那團火（setBurn 取大的），所以火傷照每把火大小排，小的那把只算「大火沒在燒」的時間
+// （以前每把火直接加起來＝當成每團火都一直在燒，火流會被高估）
+function layoutDpsCore(one = false) {
+  const lk = links(), o = { none: 0, fire: 0, ice: 0, poison: 0, bolt: 0, curse: 0 }, fires = [];
+  for (const w of G.items) if (ITEMS[w.id].kind === 'atk') {
+    const pt = weaponDpsParts(w, weaponStats(w, lk), one), am = one ? 1 : areaFullMul(w.id), u = weaponDpsParts.fireU;
+    for (const k in pt) if (k !== 'fire') o[k] += pt[k] * am;
+    if (pt.fire > 0) fires.push({ v: pt.fire * am, u, t: u > 0 ? pt.fire / u : 0 });
+  }
+  fires.sort((a, b) => b.t - a.t);
+  let free = 1; // 怪身上還沒有更大的火在燒的時間比例
+  for (const f of fires) { o.fire += f.v * free; free *= 1 - Math.min(1, f.u); }
+  if (o.fire > 0) { let non = 0; for (const k in o) if (k !== 'fire') non += o[k]; o.fire *= burnLifeK(one ? non : non / AREA_FULL); }
   return o;
 }
+// 工單73 二.4：燒傷「不是一直燒」：火點著後過 1 秒才跳第一下，怪先被別的傷害打死就沒燒到。
+// 下一波每隻怪：活多久 L＝血量 ÷ 打在牠身上的非火每秒傷害（範圍打滿時 3 隻分），燒到的比例＝1 − 1/L（L ≤ 1 秒＝燒不到）；照血量加權平均
+// 王血多活得久 → 燒傷幾乎全算；小怪一下就死 → 燒傷幾乎不算（實測 v0.71 火蜘蛛第 30 波：舊算法火佔 31～48%，實際燒傷只佔 8～12%）
+let burnHpMemo = { key: '', hp: [] };
+function burnLifeK(dNon) {
+  if (!(dNon > 0) || !G || !G.next || !G.next.queue || !G.next.queue.length) return 1;
+  const key = G.next.wave + '|' + G.next.queue.length + '|' + (META.bossNew || []).length;
+  if (burnHpMemo.key !== key) burnHpMemo = { key, hp: G.next.queue.map(k => monHp(k, G.next.wave)) };
+  let sh = 0, sf = 0;
+  for (const hp of burnHpMemo.hp) { const L = hp / dNon; sh += hp; sf += hp * (L <= 1 ? 0 : 1 - 1 / L); }
+  return sh > 0 ? sf / sh : 1;
+}
+const sumParts = o => { let t = 0; for (const k in o) t += o[k]; return t; };
+function layoutDps() { return sumParts(layoutDpsCore(false)); }
+// 工單65 A7：頂欄（主角頭上）和基地數值用同一套：A＝每把只打 1 隻加起來，B＝範圍打滿（layoutDps）
+function layoutDpsLo() { return sumParts(layoutDpsCore(true)); }
+function dpsRangeTxt(lo, hi) { const a = fmtNum(lo), b = fmtNum(hi); return a === b ? b : `${a}～${b}`; }
+// 工單61 A1：排背包時各屬性每秒傷害（跟 layoutDps、統計、自動排最強同一套）
+function layoutDpsParts() { return layoutDpsCore(false); }
 function autoBestPack() {
   if (G.phase !== 'shop' || !G.items.length) return false;
   if (G.autoUndo && G.autoUndo.key === packLayoutKey()) { // 復原一次
@@ -4416,6 +4456,10 @@ packCanvas.addEventListener('pointerdown', ev => {
   if (packPtrs.size > 2) return;
   const p = packLocal(ev);
   const { gx, gy } = gridOrigin();
+  if (G.phase !== 'fight' && !resLocked() && resSmall()) { // 工單73 二.1：小手機：點「暫存 N 件 ▼」展開、點「收起 ▲」那條收起來
+    if (resFolded() && p.y < gy - PCB_PAD && p.y >= gy - PCB_PAD - RES_LOCK_H - 6) { resToggle(true); return; }
+    if (!resFolded()) { const g = resGeo(); if (p.y >= g.sy && p.y < g.sy + RES_FRAME.tagH && p.x > g.sx + g.w * 0.6) { resToggle(false); return; } }
+  }
   const rc = resCellAt(p);
   if (rc) { // 暫存區（工單41：照形狀擺）
     const rit = resItemAt(rc.x, rc.y);
@@ -4892,7 +4936,10 @@ function toast(msg, ms) {
 let lastSlots = -1;
 function renderUI() {
   { const nm = waveName(G.wave), m = nm.match(/^(\S+?)(?:[ ・](.+))?$/); // 工單56 B4：頂欄兩行：地點／幾之幾＋灰色全部第 N 波
-    $('sWave').innerHTML = `<b class="wv-sc">${m[1]}</b><span class="wv-n">${m[2] || ''}<small class="wv-all">全部第${G.wave}波</small></span>`; }
+    const endless = chapterOf(G.wave) > CHAPTER_N; // 工單73 二.5：無盡「第 N 波＋全部第 N 波」一行太長超出框：改上行「無盡 第 N 波」、下行灰字「全部第 N 波」
+    $('sWave').innerHTML = endless
+      ? `<b class="wv-sc">無盡 第${G.wave - CHAPTER_N * CHAPTER_WAVES}波</b><span class="wv-n"><small class="wv-all wv-all-only">全部第${G.wave}波</small></span>`
+      : `<b class="wv-sc">${m[1]}</b><span class="wv-n">${m[2] || ''}<small class="wv-all">全部第${G.wave}波</small></span>`; }
   $('sLife').textContent = lifeTxt(G.life); lifeFit();
   $('sGold').textContent = fmtNum(goldShown()); statFit($('sGold'));
   renderAutoBest(); // 工單56 G1
@@ -6502,7 +6549,7 @@ function simWave(maxSec = 400) {
   return G.phase;
 }
 // 工單25：背包畫出來的範圍（戰鬥時縮小靠左用）
-function packResShift() { return resLocked() ? 0 : gridOrigin().gy - PCB_PAD - 1; } // 工單52 B1：暫存區收起來時，主背包往上補多少（畫布座標）
-function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(); return { l: gx - PCB_PAD, r: gx + cols * CELL + PCB_PAD, t: resLocked() ? gy - PCB_PAD - RES_LOCK_H : resGeo().sy, b: gy + rows * CELL + PCB_PAD }; } // 工單53 B1：不含延伸的電路板（排版用它算縮放，再叫 setPackExtra 填滿） // 工單52 A3：外面多留一圈電路板邊 // 工單41：暫存區 2×7 在上面（含標籤）
+function packResShift() { return resBar() ? 0 : gridOrigin().gy - PCB_PAD - 1; } // 工單52 B1：暫存區收起來時，主背包往上補多少（畫布座標）
+function packBox() { const { cols, rows } = packSize(), { gx, gy } = gridOrigin(); return { l: gx - PCB_PAD, r: gx + cols * CELL + PCB_PAD, t: resBar() ? gy - PCB_PAD - RES_LOCK_H : resGeo().sy, b: gy + rows * CELL + PCB_PAD }; } // 工單53 B1：不含延伸的電路板（排版用它算縮放，再叫 setPackExtra 填滿） // 工單52 A3：外面多留一圈電路板邊 // 工單41：暫存區 2×7 在上面（含標籤）
 window.PHK = { get G() { return G; }, runSpeed, bossSkillLive, packBox, packResShift, setPackExtra, resLocked, showItemPage, unlockOddsPct, calcElemLv, elemFxScore, rollPicks, rollElemPick, showMonCard, hideMonCard, mergeFx, showPick, tryMerge, showStats, hideStats, totalPower, weaponDps, itemTipHTML, setGeom, get fieldK() { return fieldK; }, planWave, fmtNum, showItemTip, renderUI, get META() { return META; }, set META(m) { META = m; }, SETTINGS, buy, reroll, rerollPrice, unlock, canUnlock, unlockCost, isOpen, fitRows, beginRun, tal, lightTalent, canReach, resetTalents, renderTalents, tidyPack, undoTidy, fitRotated, autoFit, toggleLock, shopPrice, lockLeft, lockMax, allLocked, get TV() { return TV; }, startChoices, showScreen, resume, saveMeta, sell, rotate, startWave, tryMerge, autoMerge, choosePick, findSpot, links, weaponStats, newGame, simWave, saveGame, loadGame, clearSave, showOdds, get speedMul() { return speedMul; }, rewind, showAd, playCutscene, checkLogin, packElems, comboOk, ctlWeight, firstClearChips, chaptersCleared, reserveN, packStep, talPageTap, talPageSwitch, adReroll, tutStart, tutDone, updateAllies, curseOnDeath, showClear, playAdmin, beginEndless, renderHome, winWave, spawn, useHotkey, openDmgPanel, resonance, damage, lose };
 elemAutoColor(document.body); // 工單39：畫面上所有寫到屬性的字自動上屬性色（方法在 data.js）

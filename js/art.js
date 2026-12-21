@@ -112,7 +112,7 @@ const TAL_NEW_ICON_LIST = ['atk', 'rate', 'life', 'gold', 'shard', 'pick', 'shop
   for (const n of new Set([...Object.values(ITEM_ART), ...Object.values(FIELD_ART), 'A98-1', 'A05a-01h'])) artLoad(n, `${n}.png`);
   for (const id of Object.keys(TIER_ART)) for (let t = 2; t <= 5; t++) artLoad(itemArtName(id, t), `${itemArtName(id, t)}.png`); // 工單16 升階圖
   for (const n of TAL_NEW_ICON_LIST) artLoad('ti_' + n, `ti_${n}.png`); // 工單27 天賦新圖示
-  artLoad('A172', 'A172.webp'); // 工單63 C4：暫存區外殼（墨綠電路板）
+  // 工單73 二.6：A172 暫存區外殼從工單72 起改程式畫，圖不再用，不載入（檔案留著）
   for (let t = 1; t <= 5; t++) for (const n of [beeArt(t)]) artLoad(n, `${n}.png`); // 工單35 小蜂（每一階）；工單49：A09 底座／鑽頭、A97m 母機不再用，不載
   for (const k of Object.keys(SKINS)) artLoad(SKINS[k].img, `${SKINS[k].img}.png`); // 工單16 駭客基地外觀
   for (const n of new Set(Object.values(MONSTER_ART))) artLoad(n, `${n}.png`);
@@ -378,9 +378,10 @@ function drawMonsterArt(ctx, m, x, y, t) {
 // 工單70 #11：毒層數：血條右邊小綠字「☠×3」，疊滿變亮綠加框；毒的怪太多（超過 6 隻）只標王和精英（最大那級的怪，size ≥ 18）
 const POISON_TAG = { many: 6, eliteSize: 18 };
 let poisonTagT = -1, poisonTagN = 0;
+const poisonTagBox = new Map(); // 工單73 二.3：這一格畫面已經畫了的毒字框，後畫的疊到就往上挪
 function drawPoisonTag(ctx, m, def, bar) {
   if (!m.poison || !m.poison.length || typeof G === 'undefined' || !G) return;
-  if (poisonTagT !== G.time) { poisonTagT = G.time; poisonTagN = G.monsters.reduce((a, o) => a + (o.hp > 0 && o.poison && o.poison.length ? 1 : 0), 0); }
+  if (poisonTagT !== G.time || poisonTagBox.has(m)) { poisonTagT = G.time; poisonTagBox.clear(); poisonTagN = G.monsters.reduce((a, o) => a + (o.hp > 0 && o.poison && o.poison.length ? 1 : 0), 0); } // 同一隻又畫一次＝新的一格畫面（暫停時 G.time 不動）
   if (poisonTagN > POISON_TAG.many && !def.boss && def.size < POISON_TAG.eliteSize) return;
   const max = TALENT_RULE.poisonStacks + (typeof tal === 'function' ? tal('poisonStack') : 0), n = m.poison.length, full = n >= max;
   const txt = `☠×${n}`, fs = def.boss ? 13 : 10;
@@ -388,6 +389,13 @@ function drawPoisonTag(ctx, m, def, bar) {
   const w = ctx.measureText(txt).width, FW = typeof FIELD_W === 'number' ? FIELD_W : 9999;
   let x = bar.x + bar.w + 3, y = bar.y + bar.h / 2;
   if (x + w + 3 > FW) { x = Math.min(bar.x + bar.w - w, FW - w - 3); y = bar.y - fs * 0.75; } // 工單70 #11：右邊放不下就放到血條右上方（不出畫面）
+  { // 工單73 二.3：跟已經畫的毒字疊到就往上挪一行，挪 3 次還疊就不畫（擠在一起的怪只看得到最上面幾個也夠）
+    const H = fs * 1.3, hit = (a, b) => a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y < b.y + b.h && b.y < a.y + a.h;
+    let k = 0, r = { x: x - 2, y: y - H / 2, w: w + 4, h: H };
+    while (k < 4 && [...poisonTagBox.values()].some(o => hit(r, o))) { k++; y -= H; r = { x: x - 2, y: y - H / 2, w: w + 4, h: H }; }
+    if (k >= 4) { ctx.restore(); poisonTagBox.set(m, { x: 0, y: -1e9, w: 0, h: 0 }); return; }
+    poisonTagBox.set(m, r);
+  }
   if (full) { ctx.fillStyle = 'rgba(10,40,10,.85)'; ctx.strokeStyle = '#b8ff7a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x - 2, y - fs * 0.62, w + 4, fs * 1.24, 3) : ctx.rect(x - 2, y - fs * 0.62, w + 4, fs * 1.24); ctx.fill(); ctx.stroke(); }
   ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.strokeText(txt, x, y);
   ctx.fillStyle = full ? '#c8ff8a' : '#6fdc4a'; ctx.fillText(txt, x, y);

@@ -88,12 +88,13 @@ function talCtlLabelPlace(rows, cells, lines, byId) {
     const cs = R.ids.map(id => byId.get(id)), f = cs[0], mid = byId.get(rows[1].ids[2]), w = R.label.length * 0.42, h = 0.45, cand = [];
     let nx = -R.uy, ny = R.ux; const me = cs[2]; if ((me.px - mid.px) * nx + (me.py - mid.py) * ny < 0) { nx = -nx; ny = -ny; } // n：從中間那排往這排外面
     for (const d of [1.2, 1.45, 1.7]) for (const e of [0, 0.35, -0.35]) cand.push([f.px - R.ux * d + nx * e, f.py - R.uy * d + ny * e]); // 排頭（可以往兩側挪一點）
+    for (let d = 0.9; d <= 2.3; d += 0.1) for (let e = -0.7; e <= 0.71; e += 0.1) cand.push([f.px - R.ux * d + nx * e, f.py - R.uy * d + ny * e]); // 工單73 二.7：排頭附近細找（「指定武器」原本的位置碰到 PACK3 紅點）
     if (R.kind !== 'item') for (let i = 0; i + 1 < cs.length; i++) for (const e of [0.85, 1.0]) cand.push([(cs[i].px + cs[i + 1].px) / 2 + nx * e, (cs[i].py + cs[i + 1].py) / 2 + ny * e]); // 外側（不是夾在兩排中間）
     let best = null, bs = -1e9;
     for (const [x, y] of cand) {
       const pts = []; for (const u of [-0.5, -0.25, 0, 0.25, 0.5]) for (const v of [-0.5, 0, 0.5]) pts.push([x + R.ux * u * w - R.uy * v * h, y + R.uy * u * w + R.ux * v * h]); // 字框（跟著那排斜）上的取樣點
       let dc = 1e9, dl = 1e9;
-      for (const c of cells) for (const [px, py] of pts) dc = Math.min(dc, Math.hypot(c.px - px, c.py - py) - 0.51 * (c.big ? 1.375 : 1));
+      for (const c of cells) for (const [px, py] of pts) { const nk = c.big ? 1.375 : 1, o = 0.4 * nk - 0.03; dc = Math.min(dc, Math.hypot(c.px - px, c.py - py) - 0.51 * nk, Math.hypot(c.px + o - px, c.py - o - py) - 0.22); } // 工單73 二.7：格子右上角的紅點也算（不碰 PACK3 紅點）
       for (const o of rows) if (o !== R && o.x != null) for (const [px, py] of pts) dc = Math.min(dc, Math.hypot(o.x - px, o.y - py) - o.label.length * 0.24); // 已經放好的標題
       for (const ln of lines) for (let i = 0; i + 1 < ln.pcb.length; i++) for (const [px, py] of pts) dl = Math.min(dl, segD(px, py, ln.pcb[i], ln.pcb[i + 1]));
       const sc = Math.min(dc, 0.6) * 3 + Math.min(dl, 0.3) * 2 - Math.hypot(x - f.px, y - f.py) * 0.05; // 先不碰格子、再不壓線、再靠近那排開頭

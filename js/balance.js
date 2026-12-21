@@ -76,78 +76,78 @@ I16|2|內圈/解鎖|五階傳說|解鎖武器與遺物合成上限 4 階 → 5 �
 ICE01|3|冰/主幹|解鎖：冷凍砲|點亮時商店會賣冰屬性武器「冷凍砲」|60|CMP1/ICE02/I06/I15/ICE05|unlockItem_frost:1
 ICE02|3|冰/主幹|冰遺物強化|冰屬性遺物（孔蘇冰鏡）效果 +${Math.round(RELIC_TAL_UP * 100)}%|120|ICE01/POI01/PACK1/ICE03|relicUp_ice:${RELIC_TAL_UP}
 ICE03|3|冰/主幹|${COMPILE.names.boost.ice}|出現冰${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|ICE05/ICE06/ICE02/ICE04|edgeBias_ice:${COMPILE.boostMul}
-ICE04|4|冰/主幹|寒霜強化|強化冰武器自帶寒霜：觸發機率 +10%（基礎15%→25%，每件冰裝另+5%）、減速 25%→35%、時間 1.5→2.0秒、冰屬性傷害 +5%（原第 1 格併過來）|7500|ICE05/ICE03/ICE06/ICE07/ICE11|iceLv1:1;iceProc:0.1;slowUp:0.1;slowTime:0.5;iceDmg:0.05
-ICE05|4|冰/主幹|凜風滲透|寒霜觸發機率 +4%|7500|I15/ICE03/ICE01/ICE04|iceProc:0.04
-ICE06|4|冰/主幹|凝霜延時|寒霜減速持續時間 +0.8 秒、減速額外 +5%|7500|ICE03/POI05/POI01/ICE04|slowTime:0.8;slowUp:0.05
-ICE07|5|冰/控場支|極寒冰凍|解鎖冰特效2級：寒霜中的怪被打有 8% 機率整隻冰凍 0.8 秒（王減半）|14000|ICE04/ICE08|iceLv2:1;freezeProc:0.08
-ICE08|5|冰/控場支|凍土擴散|冰凍觸發機率 +3%|14000|ICE07/ICE09|freezeProc:0.03
-ICE09|6|冰/控場支|永凍枷鎖|冰凍持續時間 +0.35 秒|25000|ICE08/ICE10|freezeTime:0.35
-ICE10|6|冰/控場支|絕對零度|被冰凍的怪受到的所有傷害 +22%，且解凍後減速重置|25000|ICE09/C05|frozenDmg:0.22
-ICE11|5|冰/碎冰支|碎冰濺射|解鎖冰特效3級：受冰影響的怪死掉時碎開濺射半徑 55（最多 3 隻），造成最大血量 18% 冰傷|14000|ICE04/ICE12|iceLv3:1;iceShatter:0.18;shatterRadius:55;shatterBaseTargets:3
-ICE12|5|冰/碎冰支|冰片飛散|碎冰濺射範圍 +30%、最多多打 2 隻怪（3→5隻）|14000|ICE11/ICE13|shatterArea:0.3;shatterTargets:2
-ICE13|6|冰/碎冰支|鋒利冰稜|碎冰濺射傷害額外 +40%|25000|ICE12/ICE14|shatterDmg:0.4
-ICE14|6|冰/碎冰支|冰爆連鎖|被碎冰打到的怪也會立刻染上寒霜，且冰傷 +10%|25000|ICE13/C01|shatterSlow:1;iceDmg:0.1
+ICE04|4|冰/主幹|寒霜強化|強化冰武器自帶寒霜：觸發機率 +10%（基礎15%→25%，每件冰裝另+5%）、減速 25%→35%、時間 1.5→2.0秒、冰屬性傷害 +5%（原第 1 格併過來）|1800|ICE05/ICE03/ICE06/ICE07/ICE11|iceLv1:1;iceProc:0.1;slowUp:0.1;slowTime:0.5;iceDmg:0.05
+ICE05|4|冰/主幹|凜風滲透|寒霜觸發機率 +4%|1800|I15/ICE03/ICE01/ICE04|iceProc:0.04
+ICE06|4|冰/主幹|凝霜延時|寒霜減速持續時間 +0.8 秒、減速額外 +5%|1800|ICE03/POI05/POI01/ICE04|slowTime:0.8;slowUp:0.05
+ICE07|5|冰/控場支|極寒冰凍|解鎖冰特效2級：寒霜中的怪被打有 8% 機率整隻冰凍 0.8 秒（王減半）|3200|ICE04/ICE08|iceLv2:1;freezeProc:0.08
+ICE08|5|冰/控場支|凍土擴散|冰凍觸發機率 +3%|3200|ICE07/ICE09|freezeProc:0.03
+ICE09|6|冰/控場支|永凍枷鎖|冰凍持續時間 +0.35 秒|5500|ICE08/ICE10|freezeTime:0.35
+ICE10|6|冰/控場支|絕對零度|被冰凍的怪受到的所有傷害 +22%，且解凍後減速重置|5500|ICE09/C05|frozenDmg:0.22
+ICE11|5|冰/碎冰支|碎冰濺射|解鎖冰特效3級：受冰影響的怪死掉時碎開濺射半徑 55（最多 3 隻），造成最大血量 18% 冰傷|3200|ICE04/ICE12|iceLv3:1;iceShatter:0.18;shatterRadius:55;shatterBaseTargets:3
+ICE12|5|冰/碎冰支|冰片飛散|碎冰濺射範圍 +30%、最多多打 2 隻怪（3→5隻）|3200|ICE11/ICE13|shatterArea:0.3;shatterTargets:2
+ICE13|6|冰/碎冰支|鋒利冰稜|碎冰濺射傷害額外 +40%|5500|ICE12/ICE14|shatterDmg:0.4
+ICE14|6|冰/碎冰支|冰爆連鎖|被碎冰打到的怪也會立刻染上寒霜，且冰傷 +10%|5500|ICE13/C01|shatterSlow:1;iceDmg:0.1
 POI01|3|毒/主幹|解鎖：蜂群無人機|點亮時商店會賣毒屬性武器「蜂群無人機」|60|ICE02/POI02/PACK1/ICE06/POI05|unlockItem_swarm:1
 POI02|3|毒/主幹|毒遺物強化|毒屬性遺物（眼鏡蛇冠）效果 +${Math.round(RELIC_TAL_UP * 100)}%|120|POI01/CUR01/PACK1/POI03/POI06|relicUp_poison:${RELIC_TAL_UP}
 POI03|3|毒/主幹|${COMPILE.names.boost.poison}|出現毒${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|POI05/POI06/POI02/POI04|edgeBias_poison:${COMPILE.boostMul}
-POI04|4|毒/主幹|劇毒疊層強化|強化毒裝備自帶中毒：觸發機率 +10%（基礎15%→25%，每件毒裝另+5%）、疊層上限 2→4 層、毒屬性傷害 +5%（原第 1 格併過來）|7500|POI05/POI03/POI06/POI07/POI11|poisonLv1:1;poisonProc:0.1;poisonStack:2;poisonDmg:0.05
-POI05|4|毒/主幹|滲透毒針|中毒觸發機率 +4%|7500|ICE06/POI03/POI01/POI04|poisonProc:0.04
-POI06|4|毒/主幹|滯留毒液|中毒持續時間 +1.0 秒|7500|POI03/CUR05/POI02/POI04|poisonTime:1
-POI07|5|毒/疊毒支|深層猛毒|中毒最大疊層上限 +2 層|14000|POI04/POI08|poisonStack:2
-POI08|5|毒/疊毒支|雙倍注射|上毒時有 25% 機率一次疊 2 層|14000|POI07/POI09|doublePoison:0.25
-POI09|6|毒/疊毒支|蝕骨腐化|每層中毒使該怪受到的所有傷害 +2.5%|25000|POI08/POI10|poisonVulnPerStack:0.025
-POI10|6|毒/疊毒支|蛇王劇毒|中毒疊滿層時，毒傷額外 +35%（對王有效）|25000|POI09/C01|poisonMaxBonus:0.35
-POI11|5|毒/毒霧支|毒霧爆散|解鎖毒特效2級：中毒的怪死掉炸開半徑 70 毒霧，把半數毒層傳給旁邊 2 隻怪|14000|POI04/POI12|poisonLv2:1;poisonSpread:2;poisonSpreadRadius:70
-POI12|5|毒/毒霧支|瘴氣蔓延|毒霧擴散範圍 +30%（70→91）、多傳 1 隻|14000|POI11/POI13|poisonSpreadArea:0.3;poisonSpread:1
-POI13|6|毒/毒霧支|毒沼殘留|解鎖毒特效3級：毒死的怪在地上留 3 秒毒池（半徑 28），走過的怪持續疊毒|25000|POI12/POI14|poisonLv3:1;poisonPuddle:3;puddleRadius:28
-POI14|6|毒/毒霧支|腐蝕深潭|毒池傷害 +35%、持續時間 +1.5 秒、且毒傷 +10%|25000|POI13/C02|puddleDmg:0.35;puddleTime:1.5;poisonDmg:0.1
+POI04|4|毒/主幹|劇毒疊層強化|強化毒裝備自帶中毒：觸發機率 +10%（基礎15%→25%，每件毒裝另+5%）、疊層上限 2→4 層、毒屬性傷害 +5%（原第 1 格併過來）|1800|POI05/POI03/POI06/POI07/POI11|poisonLv1:1;poisonProc:0.1;poisonStack:2;poisonDmg:0.05
+POI05|4|毒/主幹|滲透毒針|中毒觸發機率 +4%|1800|ICE06/POI03/POI01/POI04|poisonProc:0.04
+POI06|4|毒/主幹|滯留毒液|中毒持續時間 +1.0 秒|1800|POI03/CUR05/POI02/POI04|poisonTime:1
+POI07|5|毒/疊毒支|深層猛毒|中毒最大疊層上限 +2 層|3200|POI04/POI08|poisonStack:2
+POI08|5|毒/疊毒支|雙倍注射|上毒時有 25% 機率一次疊 2 層|3200|POI07/POI09|doublePoison:0.25
+POI09|6|毒/疊毒支|蝕骨腐化|每層中毒使該怪受到的所有傷害 +2.5%|5500|POI08/POI10|poisonVulnPerStack:0.025
+POI10|6|毒/疊毒支|蛇王劇毒|中毒疊滿層時，毒傷額外 +35%（對王有效）|5500|POI09/C01|poisonMaxBonus:0.35
+POI11|5|毒/毒霧支|毒霧爆散|解鎖毒特效2級：中毒的怪死掉炸開半徑 70 毒霧，把半數毒層傳給旁邊 2 隻怪|3200|POI04/POI12|poisonLv2:1;poisonSpread:2;poisonSpreadRadius:70
+POI12|5|毒/毒霧支|瘴氣蔓延|毒霧擴散範圍 +30%（70→91）、多傳 1 隻|3200|POI11/POI13|poisonSpreadArea:0.3;poisonSpread:1
+POI13|6|毒/毒霧支|毒沼殘留|解鎖毒特效3級：毒死的怪在地上留 3 秒毒池（半徑 28），走過的怪持續疊毒|5500|POI12/POI14|poisonLv3:1;poisonPuddle:3;puddleRadius:28
+POI14|6|毒/毒霧支|腐蝕深潭|毒池傷害 +35%、持續時間 +1.5 秒、且毒傷 +10%|5500|POI13/C02|puddleDmg:0.35;puddleTime:1.5;poisonDmg:0.1
 CUR01|3|詛咒/主幹|解鎖：聲波塔|點亮時商店會賣詛咒屬性武器「聲波塔」|60|POI02/CUR02/I01/CUR05|unlockItem_sonic:1
 CUR02|3|詛咒/主幹|詛咒遺物強化|詛咒屬性遺物（法老詛咒）效果 +${Math.round(RELIC_TAL_UP * 100)}%|120|CUR01/FIR01/I01/CUR03/CUR06|relicUp_curse:${RELIC_TAL_UP}
 CUR03|3|詛咒/主幹|${COMPILE.names.boost.curse}|出現詛咒${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|CUR05/CUR06/CUR02/CUR04|edgeBias_curse:${COMPILE.boostMul}
-CUR04|4|詛咒/主幹|法老咒印強化|強化詛咒裝備自帶咒印：觸發機率 +10%（基礎15%→25%，每件咒裝另+5%）、易傷 +15%→+24%、時間 3→4秒、詛咒傷害 +5%、全武器攻擊 +10%（原第 1 格併過來）|7500|CUR05/CUR03/CUR06/CUR07/CUR11|curseLv1:1;curseProc:0.1;curseVuln:0.09;curseTime:1;curseDmg:0.05;atk:0.1
-CUR05|4|詛咒/主幹|厄運纏身|詛咒觸發機率 +4%|7500|POI06/CUR03/CUR01/CUR04|curseProc:0.04
-CUR06|4|詛咒/主幹|久咒不散|詛咒持續時間 +1.0 秒|7500|CUR03/FIR05/CUR02/CUR04|curseTime:1
-CUR07|5|詛咒/削弱支|深淵破防|被詛咒的怪受到的傷害額外 +16%|14000|CUR04/CUR08|curseVuln:0.16
-CUR08|5|詛咒/削弱支|詛咒爆發|解鎖詛咒特效2級：被詛咒的怪死掉爆開（半徑 70），對周圍最多3隻造成該怪最大血量 2% 詛咒傷（對王×0.25）並傳咒 1 隻|14000|CUR07/CUR09|curseLv2:1;curseBoomHp:0.02;curseSpread:1;curseBoomRadius:70
-CUR09|6|詛咒/削弱支|沉重枷鎖|被詛咒的怪移動速度 -15%、攻擊基地傷害 -10%|25000|CUR08/CUR10|curseSlow:0.15;curseWeakenAtk:0.1
-CUR10|6|詛咒/削弱支|弒王審判|對被詛咒的王傷害額外 +30%，小怪血低於 12% 直接斬殺|25000|CUR09/C02|curseBoss:0.3;curseExec:0.12
-CUR11|5|詛咒/木乃伊支|亡靈喚醒|解鎖詛咒特效3級：被詛咒的怪死掉有 20% 機率變成我方小木乃伊擋路（上限 3 隻、每隻血量 = 4 + 波數×0.3、存活 10 秒）|14000|CUR04/CUR12|curseLv3:1;mummyProc:0.2;mummyCap:3;mummyBaseHp:4;mummyWaveHp:0.3;mummyLifeSec:10
-CUR12|5|詛咒/木乃伊支|死靈契約|小木乃伊喚醒機率 +8%（20%→28%）|14000|CUR11/CUR13|mummyProc:0.08
-CUR13|6|詛咒/木乃伊支|堅韌繃帶|小木乃伊血量 +50%，每 1.5 秒撲咬靠近敵人造成 0.8× 我方平均武器單發傷（詛咒屬）|25000|CUR12/CUR14|mummyHp:0.5;mummyBite:1;mummyBiteCd:1.5;mummyBiteMul:0.8
-CUR14|6|詛咒/木乃伊支|亡靈軍團|小木乃伊同時存在上限 +2 隻（3→5 隻），死掉時爆炸（半徑 50）造成自身最大血量 1.5× 詛咒傷並上咒 3 秒，且詛咒傷 +10%|25000|CUR13/C03|mummyCap:2;mummyBoom:1;mummyBoomRadius:50;mummyBoomHpMul:1.5;curseDmg:0.1
+CUR04|4|詛咒/主幹|法老咒印強化|強化詛咒裝備自帶咒印：觸發機率 +10%（基礎15%→25%，每件咒裝另+5%）、易傷 +15%→+24%、時間 3→4秒、詛咒傷害 +5%、全武器攻擊 +10%（原第 1 格併過來）|1800|CUR05/CUR03/CUR06/CUR07/CUR11|curseLv1:1;curseProc:0.1;curseVuln:0.09;curseTime:1;curseDmg:0.05;atk:0.1
+CUR05|4|詛咒/主幹|厄運纏身|詛咒觸發機率 +4%|1800|POI06/CUR03/CUR01/CUR04|curseProc:0.04
+CUR06|4|詛咒/主幹|久咒不散|詛咒持續時間 +1.0 秒|1800|CUR03/FIR05/CUR02/CUR04|curseTime:1
+CUR07|5|詛咒/削弱支|深淵破防|被詛咒的怪受到的傷害額外 +16%|3200|CUR04/CUR08|curseVuln:0.16
+CUR08|5|詛咒/削弱支|詛咒爆發|解鎖詛咒特效2級：被詛咒的怪死掉爆開（半徑 70），對周圍最多3隻造成該怪最大血量 2% 詛咒傷（對王×0.25）並傳咒 1 隻|3200|CUR07/CUR09|curseLv2:1;curseBoomHp:0.02;curseSpread:1;curseBoomRadius:70
+CUR09|6|詛咒/削弱支|沉重枷鎖|被詛咒的怪移動速度 -15%、攻擊基地傷害 -10%|5500|CUR08/CUR10|curseSlow:0.15;curseWeakenAtk:0.1
+CUR10|6|詛咒/削弱支|弒王審判|對被詛咒的王傷害額外 +30%，小怪血低於 12% 直接斬殺|5500|CUR09/C02|curseBoss:0.3;curseExec:0.12
+CUR11|5|詛咒/木乃伊支|亡靈喚醒|解鎖詛咒特效3級：被詛咒的怪死掉有 20% 機率變成我方小木乃伊擋路（上限 3 隻、每隻血量 = 4 + 波數×0.3、存活 10 秒）|3200|CUR04/CUR12|curseLv3:1;mummyProc:0.2;mummyCap:3;mummyBaseHp:4;mummyWaveHp:0.3;mummyLifeSec:10
+CUR12|5|詛咒/木乃伊支|死靈契約|小木乃伊喚醒機率 +8%（20%→28%）|3200|CUR11/CUR13|mummyProc:0.08
+CUR13|6|詛咒/木乃伊支|堅韌繃帶|小木乃伊血量 +50%，每 1.5 秒撲咬靠近敵人造成 0.8× 我方平均武器單發傷（詛咒屬）|5500|CUR12/CUR14|mummyHp:0.5;mummyBite:1;mummyBiteCd:1.5;mummyBiteMul:0.8
+CUR14|6|詛咒/木乃伊支|亡靈軍團|小木乃伊同時存在上限 +2 隻（3→5 隻），死掉時爆炸（半徑 50）造成自身最大血量 1.5× 詛咒傷並上咒 3 秒，且詛咒傷 +10%|5500|CUR13/C03|mummyCap:2;mummyBoom:1;mummyBoomRadius:50;mummyBoomHpMul:1.5;curseDmg:0.1
 FIR01|3|火/主幹|解鎖：迫擊砲|點亮時商店會賣火屬性武器「迫擊砲」|60|CUR02/FIR02/I02/FIR05|unlockItem_mortar:1
 FIR02|3|火/主幹|火遺物強化|火屬性遺物（拉神之焰）效果 +${Math.round(RELIC_TAL_UP * 100)}%|120|FIR01/BLT01/I02/FIR03/FIR06|relicUp_fire:${RELIC_TAL_UP}
 FIR03|3|火/主幹|${COMPILE.names.boost.fire}|出現火${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|FIR05/FIR06/FIR02/FIR04|edgeBias_fire:${COMPILE.boostMul}
-FIR04|4|火/主幹|點燃強化|強化火武器自帶點燃：觸發機率 +10%（基礎15%→25%，每件火裝另+5%）、燃燒時間 2→3 秒、火屬性傷害 +5%（原第 1 格併過來）|7500|FIR05/FIR03/FIR06/FIR07/FIR11|fireLv1:1;fireProc:0.1;burnTime:1;fireDmg:0.05
-FIR05|4|火/主幹|助燃火種|點燃觸發機率 +4%|7500|CUR06/FIR03/FIR01/FIR04|fireProc:0.04
-FIR06|4|火/主幹|延燒不息|燃燒持續時間 +1.0 秒|7500|FIR03/BLT05/FIR02/FIR04|burnTime:1
-FIR07|5|火/燃燒支|野火蔓延|燃燒會傳給旁邊半徑 55 內 1 隻還沒燒的怪|14000|FIR04/FIR08|burnSpread:1;burnSpreadRadius:55
-FIR08|5|火/燃燒支|高溫灼燒|燃燒每秒傷害 +22%|14000|FIR07/FIR09|burnDmg:0.22
-FIR09|6|火/燃燒支|烈焰擴散|野火多傳 1 隻、傳染範圍 +30%|25000|FIR08/FIR10|burnSpread:1;burnSpreadArea:0.3
-FIR10|6|火/燃燒支|太陽火浪|解鎖火特效3級：每 4 秒向前推出一道全寬火浪（往前推過大半個戰場），對整排怪造成 1.4× 全隊火DPS 傷害並重新點燃 3 秒|25000|FIR09/C03|fireLv3:1;fireWave:1;fireWaveCd:4;fireWaveMul:1.4;fireWaveRange:320
-FIR11|5|火/爆炎支|焚屍爆炎|解鎖火特效2級：燃燒中的怪死掉時爆炸（半徑 45），對周圍造成 2× 燃燒秒傷|14000|FIR04/FIR12|fireLv2:1;burnBoom:2;burnBoomRadius:45
-FIR12|5|火/爆炎支|爆炎擴大|焚爆範圍 +30%|14000|FIR11/FIR13|burnBoomArea:0.3
-FIR13|6|火/爆炎支|白藍高溫|焚爆傷害額外 +30%、火屬性傷害 +10%|25000|FIR12/FIR14|burnBoomDmg:0.3;fireDmg:0.1
-FIR14|6|火/爆炎支|隕石天降|每累積燃燒 15 怪秒砸下一顆隕石（半徑 65），造成 2.5× 全隊火DPS 範圍火傷並附帶點燃 3 秒|25000|FIR13/C04|meteor:1;meteorBurnSecs:15;meteorRadius:65;meteorMul:2.5
+FIR04|4|火/主幹|點燃強化|強化火武器自帶點燃：觸發機率 +10%（基礎15%→25%，每件火裝另+5%）、燃燒時間 2→3 秒、火屬性傷害 +5%（原第 1 格併過來）|1800|FIR05/FIR03/FIR06/FIR07/FIR11|fireLv1:1;fireProc:0.1;burnTime:1;fireDmg:0.05
+FIR05|4|火/主幹|助燃火種|點燃觸發機率 +4%|1800|CUR06/FIR03/FIR01/FIR04|fireProc:0.04
+FIR06|4|火/主幹|延燒不息|燃燒持續時間 +1.0 秒|1800|FIR03/BLT05/FIR02/FIR04|burnTime:1
+FIR07|5|火/燃燒支|野火蔓延|燃燒會傳給旁邊半徑 55 內 1 隻還沒燒的怪|3200|FIR04/FIR08|burnSpread:1;burnSpreadRadius:55
+FIR08|5|火/燃燒支|高溫灼燒|燃燒每秒傷害 +22%|3200|FIR07/FIR09|burnDmg:0.22
+FIR09|6|火/燃燒支|烈焰擴散|野火多傳 1 隻、傳染範圍 +30%|5500|FIR08/FIR10|burnSpread:1;burnSpreadArea:0.3
+FIR10|6|火/燃燒支|太陽火浪|解鎖火特效3級：每 4 秒向前推出一道全寬火浪（往前推過大半個戰場），對整排怪造成 1.4× 全隊火DPS 傷害並重新點燃 3 秒|5500|FIR09/C03|fireLv3:1;fireWave:1;fireWaveCd:4;fireWaveMul:1.4;fireWaveRange:320
+FIR11|5|火/爆炎支|焚屍爆炎|解鎖火特效2級：燃燒中的怪死掉時爆炸（半徑 45），對周圍造成 2× 燃燒秒傷|3200|FIR04/FIR12|fireLv2:1;burnBoom:2;burnBoomRadius:45
+FIR12|5|火/爆炎支|爆炎擴大|焚爆範圍 +30%|3200|FIR11/FIR13|burnBoomArea:0.3
+FIR13|6|火/爆炎支|白藍高溫|焚爆傷害額外 +30%、火屬性傷害 +10%|5500|FIR12/FIR14|burnBoomDmg:0.3;fireDmg:0.1
+FIR14|6|火/爆炎支|隕石天降|每累積燃燒 15 怪秒砸下一顆隕石（半徑 65），造成 2.5× 全隊火DPS 範圍火傷並附帶點燃 3 秒|5500|FIR13/C04|meteor:1;meteorBurnSecs:15;meteorRadius:65;meteorMul:2.5
 BLT01|3|雷/主幹|解鎖：特斯拉線圈|點亮時商店會賣雷屬性武器「特斯拉線圈」|60|FIR02/BLT02/I03/BLT03/BLT05|unlockItem_tesla:1
 BLT02|3|雷/主幹|雷遺物強化|雷屬性遺物（賽特雷杖）效果 +${Math.round(RELIC_TAL_UP * 100)}%|120|I08/BLT01/I03/BLT06|relicUp_bolt:${RELIC_TAL_UP}
 BLT03|3|雷/主幹|${COMPILE.names.boost.bolt}|出現雷${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1400|BLT06/BLT05/BLT01/BLT04|edgeBias_bolt:${COMPILE.boostMul}
-BLT04|4|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +10%（基礎15%→25%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻、雷屬性傷害 +5%（原第 1 格併過來）|7500|BLT05/BLT03/BLT06/BLT07/BLT11|boltLv1:1;boltProc:0.1;boltJump:1;boltDmg:0.05
-BLT05|4|雷/主幹|高壓放電|電弧觸發機率 +4%|7500|FIR06/BLT03/BLT01/BLT04|boltProc:0.04
-BLT06|4|雷/主幹|長距電弧|電弧跳躍距離 +35%|7500|BLT03/PACK3/BLT02/BLT04/CTL06|boltRange:0.35
-BLT07|5|雷/連鎖支|連環閃電|電弧跳躍隻數 +1|14000|BLT04/BLT08|boltJump:1
-BLT08|5|雷/連鎖支|高壓傳導|電弧跳躍傷害 +33%（原18%＋平衡單03調升15%）|14000|BLT07/BLT09|boltArcDmg:0.33
-BLT09|6|雷/連鎖支|極速雷網|電弧跳躍隻數再 +1|25000|BLT08/BLT10|boltJump:1
-BLT10|6|雷/連鎖支|連鎖過載|電弧跳滿上限時最後一隻暈眩 0.4 秒，且雷傷 +10%|25000|BLT09/C04|boltStun:0.4;boltDmg:0.1
-BLT11|5|雷/雷暴支|天降落雷|解鎖雷特效2級：雷擊時 12% 機率在目標頭頂劈落雷（半徑 45、1.5× 雷傷）|14000|BLT04/BLT12|boltLv2:1;strikeProc:0.12;strikeRadius:45
-BLT12|5|雷/雷暴支|雷雲聚集|落雷觸發機率 +4%|14000|BLT11/BLT13|strikeProc:0.04
-BLT13|6|雷/雷暴支|轟鳴雷柱|落雷範圍 +30%、傷害 +25%|25000|BLT12/BLT14|strikeArea:0.3;strikeDmg:0.25
-BLT14|6|雷/雷暴支|沙暴雷霆|解鎖雷特效3級：每 6 秒降下整片雷暴，劈打場上血最多 3 隻怪（各吃 1.6× 總DPS）|25000|BLT13/C05|boltLv3:1;thunderStorm:1
-C01|6|組合/冰毒|霜毒結晶|【需冰+毒裝】中毒且減速/冰凍的怪受冰/毒傷 +40%、毒持續傷 +45%，死亡引爆（半徑 75）60% 剩餘毒傷|25000|ICE14/POI10|combo_ice_poison:1;comboRadius:75
-C02|6|組合/毒詛咒|瘟疫咒怨|【需毒+詛咒裝】毒與詛咒互相傳染，每層毒額外增加詛咒易傷 +1.5%（上限12層）|25000|POI14/CUR10|combo_poison_curse:1
-C03|6|組合/詛咒火|冥火焚魂|【需詛咒+火裝】被詛咒且燃燒的怪燃燒傷害 +20%，死亡必爆（半徑 55）1.8× 燃燒範圍傷|25000|CUR14/FIR10|combo_curse_fire:1;comboRadius:55
-C04|6|組合/火雷|超載電漿|【需火+雷裝】雷擊打中燃燒中的怪觸發超載電漿爆炸（半徑 80、2.6× 無屬性範圍傷）|25000|FIR14/BLT10|combo_fire_bolt:1;comboRadius:80
-C05|6|組合/雷冰|極地超導|【需雷+冰裝】電弧打中寒霜/冰凍怪傷害 ×1.20 且額外多跳 1 隻|25000|BLT14/ICE10|combo_bolt_ice:1
+BLT04|4|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +10%（基礎15%→25%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻、雷屬性傷害 +5%（原第 1 格併過來）|1800|BLT05/BLT03/BLT06/BLT07/BLT11|boltLv1:1;boltProc:0.1;boltJump:1;boltDmg:0.05
+BLT05|4|雷/主幹|高壓放電|電弧觸發機率 +4%|1800|FIR06/BLT03/BLT01/BLT04|boltProc:0.04
+BLT06|4|雷/主幹|長距電弧|電弧跳躍距離 +35%|1800|BLT03/PACK3/BLT02/BLT04/CTL06|boltRange:0.35
+BLT07|5|雷/連鎖支|連環閃電|電弧跳躍隻數 +1|3200|BLT04/BLT08|boltJump:1
+BLT08|5|雷/連鎖支|高壓傳導|電弧跳躍傷害 +33%（原18%＋平衡單03調升15%）|3200|BLT07/BLT09|boltArcDmg:0.33
+BLT09|6|雷/連鎖支|極速雷網|電弧跳躍隻數再 +1|5500|BLT08/BLT10|boltJump:1
+BLT10|6|雷/連鎖支|連鎖過載|電弧跳滿上限時最後一隻暈眩 0.4 秒，且雷傷 +10%|5500|BLT09/C04|boltStun:0.4;boltDmg:0.1
+BLT11|5|雷/雷暴支|天降落雷|解鎖雷特效2級：雷擊時 12% 機率在目標頭頂劈落雷（半徑 45、1.5× 雷傷）|3200|BLT04/BLT12|boltLv2:1;strikeProc:0.12;strikeRadius:45
+BLT12|5|雷/雷暴支|雷雲聚集|落雷觸發機率 +4%|3200|BLT11/BLT13|strikeProc:0.04
+BLT13|6|雷/雷暴支|轟鳴雷柱|落雷範圍 +30%、傷害 +25%|5500|BLT12/BLT14|strikeArea:0.3;strikeDmg:0.25
+BLT14|6|雷/雷暴支|沙暴雷霆|解鎖雷特效3級：每 6 秒降下整片雷暴，劈打場上血最多 3 隻怪（各吃 1.6× 總DPS）|5500|BLT13/C05|boltLv3:1;thunderStorm:1
+C01|6|組合/冰毒|霜毒結晶|【需冰+毒裝】中毒且減速/冰凍的怪受冰/毒傷 +40%、毒持續傷 +45%，死亡引爆（半徑 75）60% 剩餘毒傷|5500|ICE14/POI10|combo_ice_poison:1;comboRadius:75
+C02|6|組合/毒詛咒|瘟疫咒怨|【需毒+詛咒裝】毒與詛咒互相傳染，每層毒額外增加詛咒易傷 +1.5%（上限12層）|5500|POI14/CUR10|combo_poison_curse:1
+C03|6|組合/詛咒火|冥火焚魂|【需詛咒+火裝】被詛咒且燃燒的怪燃燒傷害 +20%，死亡必爆（半徑 55）1.8× 燃燒範圍傷|5500|CUR14/FIR10|combo_curse_fire:1;comboRadius:55
+C04|6|組合/火雷|超載電漿|【需火+雷裝】雷擊打中燃燒中的怪觸發超載電漿爆炸（半徑 80、2.6× 無屬性範圍傷）|5500|FIR14/BLT10|combo_fire_bolt:1;comboRadius:80
+C05|6|組合/雷冰|極地超導|【需雷+冰裝】電弧打中寒霜/冰凍怪傷害 ×1.20 且額外多跳 1 隻|5500|BLT14/ICE10|combo_bolt_ice:1
 W01a|2|破解王/打王|打王傷害 I|對王傷害 +${Math.round(WEAPON_MOD.boss.dmg * 100)}%|120|W03b/I10/I05/W04b/I11|bossDmg:${WEAPON_MOD.boss.dmg}
 W01b|2|破解王/王招|破解時間 I|王招限時 +${WEAPON_MOD.boss.qteTime} 秒|120|W05a/W04b/W03b/W02a|qteTime:${WEAPON_MOD.boss.qteTime}
 W02a|2|破解王/打王|打王傷害 II|對王傷害再 +${Math.round(WEAPON_MOD.boss.dmg * 100)}%|120|W01b/W02b|bossDmg:${WEAPON_MOD.boss.dmg}
@@ -157,61 +157,61 @@ W03b|3|武器改造/主幹|機械改造 I|無屬性武器（無人機、機械�
 W04a|3|武器改造/主幹|機械改造 II|無屬性武器攻速 +${Math.round(WEAPON_MOD.all.rate * 100)}%|1400|WCAP1/W05a/I09/W06a/W08a|wmRate:${WEAPON_MOD.all.rate}
 W04b|3|按鍵/Ctrl+C|中斷加速 I|Ctrl+C 冷卻 -3 秒（15 → 12 秒）|1400|W01b/I11/W01a/W05b|ctrlcCd:3
 W05a|3|武器改造/主幹|機械改造 III|無屬性武器傷害再 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|1400|W04a/W01b/I09/W09a/W10b/W11b|wmDmg:${WEAPON_MOD.all.dmg}
-W05b|4|按鍵/Ctrl+C|中斷當機|Ctrl+C 打斷成功，王當機 2 秒（不走也不打）|7500|W04b/W06b|ctrlcStun:2
-W06a|4|武器改造/無人機|無人機：強化彈藥|無人機傷害 +${Math.round(WEAPON_MOD.drone.dmg * 100)}%|7500|W04a/W07a|wmDmg_drone:${WEAPON_MOD.drone.dmg}
-W06b|4|按鍵/Ctrl+Z|倒帶加速 I|Ctrl+Z 冷卻 -5 秒（40 → 35 秒）|7500|W05b/W09c|ctrlzCd:5
-W07a|5|武器改造/無人機|無人機：擴散彈|無人機濺射範圍 +${Math.round(WEAPON_MOD.drone.splash * 100)}%|14000|W06a/W07b|wmSplash_drone:${WEAPON_MOD.drone.splash}
-W07b|6|武器改造/無人機|無人機：僚機|每台無人機多帶一台小僚機一起打（僚機每發是本體的 ${Math.round(WEAPON_MOD.drone.wing * 100)}%）|25000|W07a|wmWing_drone:${WEAPON_MOD.drone.wing}
-W07c|5|按鍵/Ctrl+C|中斷加速 II|Ctrl+C 冷卻再 -4 秒（12 → 8 秒）|14000|W12c|ctrlcCd:4
-W08a|4|武器改造/機械狗|機械狗：鈦合金牙|機械狗傷害 +${Math.round(WEAPON_MOD.dog.dmg * 100)}%|7500|W04a/W08b|wmDmg_dog:${WEAPON_MOD.dog.dmg}
-W08b|5|武器改造/機械狗|機械狗：大口咬|機械狗順劈範圍 +${Math.round(WEAPON_MOD.dog.cleave * 100)}%|14000|W08a/W08c|wmCleave_dog:${WEAPON_MOD.dog.cleave}
-W08c|6|武器改造/機械狗|機械狗：連咬|每次撲咬咬 ${WEAPON_MOD.dog.bites} 下|25000|W08b|wmBite_dog:1
-W09a|4|武器改造/機械蜘蛛|機械蜘蛛：聚焦鏡|機械蜘蛛傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|7500|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
-W09b|5|武器改造/機械蜘蛛|機械蜘蛛：快速充能|機械蜘蛛攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|14000|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
-W09c|5|按鍵/Ctrl+Z|倒帶快充|Ctrl+Z 冷卻再 -4 秒|14000|W06b/W11c|ctrlzCd:4
-W10a|6|武器改造/機械蜘蛛|機械蜘蛛：折射|光束打到最後一隻後再折射一次，打向旁邊最近的一隻（同樣傷害，一路上的怪都打到）|25000|W09b|wmRefract_laser:1
-W10b|4|武器改造/鑽頭|鑽頭：硬化鑽頭|鑽頭傷害 +${Math.round(WEAPON_MOD.drill.dmg * 100)}%|7500|W05a/W10c|wmDmg_drill:${WEAPON_MOD.drill.dmg}
-W10c|5|武器改造/鑽頭|鑽頭：鑽得更寬|從地底冒出的範圍 +${Math.round(WEAPON_MOD.drill.pop * 100)}%|14000|W10b/W11a|wmPop_drill:${WEAPON_MOD.drill.pop}
-W11a|6|武器改造/鑽頭|鑽頭：頂飛|冒出時把怪頂飛，暈 ${WEAPON_MOD.drill.stun} 秒（王一半）|25000|W10c|wmStun_drill:${WEAPON_MOD.drill.stun}
-W11b|4|武器改造/衛星|衛星：校準|衛星傷害 +${Math.round(WEAPON_MOD.sat.dmg * 100)}%|7500|W05a/W12a|wmDmg_sat:${WEAPON_MOD.sat.dmg}
-W11c|6|按鍵/Ctrl+Z|倒帶加速 II|Ctrl+Z 冷卻再 -5 秒（35 → 30 秒）|25000|W09c/W12c|ctrlzCd:5
-W12a|5|武器改造/衛星|衛星：快速冷卻|衛星冷卻 -${Math.round(WEAPON_MOD.sat.cd * 100)}%|14000|W11b/W12b|wmCd_sat:${WEAPON_MOD.sat.cd}
-W12b|6|武器改造/衛星|衛星：雙光柱|每 ${WEAPON_MOD.sat.every} 次轟炸，多打一道光柱給血最多的那隻（同樣傷害）|25000|W12a|wmBeam_sat:1
-W12c|6|按鍵/Ctrl+C|中斷當機 II|Ctrl+C 打斷成功，王再多當機 1 秒|25000|W11c/W07c|ctrlcStun:1
+W05b|4|按鍵/Ctrl+C|中斷當機|Ctrl+C 打斷成功，王當機 2 秒（不走也不打）|1800|W04b/W06b|ctrlcStun:2
+W06a|4|武器改造/無人機|無人機：強化彈藥|無人機傷害 +${Math.round(WEAPON_MOD.drone.dmg * 100)}%|1800|W04a/W07a|wmDmg_drone:${WEAPON_MOD.drone.dmg}
+W06b|4|按鍵/Ctrl+Z|倒帶加速 I|Ctrl+Z 冷卻 -5 秒（40 → 35 秒）|1800|W05b/W09c|ctrlzCd:5
+W07a|5|武器改造/無人機|無人機：擴散彈|無人機濺射範圍 +${Math.round(WEAPON_MOD.drone.splash * 100)}%|3200|W06a/W07b|wmSplash_drone:${WEAPON_MOD.drone.splash}
+W07b|6|武器改造/無人機|無人機：僚機|每台無人機多帶一台小僚機一起打（僚機每發是本體的 ${Math.round(WEAPON_MOD.drone.wing * 100)}%）|5500|W07a|wmWing_drone:${WEAPON_MOD.drone.wing}
+W07c|5|按鍵/Ctrl+C|中斷加速 II|Ctrl+C 冷卻再 -4 秒（12 → 8 秒）|3200|W12c|ctrlcCd:4
+W08a|4|武器改造/機械狗|機械狗：鈦合金牙|機械狗傷害 +${Math.round(WEAPON_MOD.dog.dmg * 100)}%|1800|W04a/W08b|wmDmg_dog:${WEAPON_MOD.dog.dmg}
+W08b|5|武器改造/機械狗|機械狗：大口咬|機械狗順劈範圍 +${Math.round(WEAPON_MOD.dog.cleave * 100)}%|3200|W08a/W08c|wmCleave_dog:${WEAPON_MOD.dog.cleave}
+W08c|6|武器改造/機械狗|機械狗：連咬|每次撲咬咬 ${WEAPON_MOD.dog.bites} 下|5500|W08b|wmBite_dog:1
+W09a|4|武器改造/機械蜘蛛|機械蜘蛛：聚焦鏡|機械蜘蛛傷害 +${Math.round(WEAPON_MOD.laser.dmg * 100)}%|1800|W05a/W09b|wmDmg_laser:${WEAPON_MOD.laser.dmg}
+W09b|5|武器改造/機械蜘蛛|機械蜘蛛：快速充能|機械蜘蛛攻速 +${Math.round(WEAPON_MOD.laser.rate * 100)}%|3200|W09a/W10a|wmRate_laser:${WEAPON_MOD.laser.rate}
+W09c|5|按鍵/Ctrl+Z|倒帶快充|Ctrl+Z 冷卻再 -4 秒|3200|W06b/W11c|ctrlzCd:4
+W10a|6|武器改造/機械蜘蛛|機械蜘蛛：折射|光束打到最後一隻後再折射一次，打向旁邊最近的一隻（同樣傷害，一路上的怪都打到）|5500|W09b|wmRefract_laser:1
+W10b|4|武器改造/鑽頭|鑽頭：硬化鑽頭|鑽頭傷害 +${Math.round(WEAPON_MOD.drill.dmg * 100)}%|1800|W05a/W10c|wmDmg_drill:${WEAPON_MOD.drill.dmg}
+W10c|5|武器改造/鑽頭|鑽頭：鑽得更寬|從地底冒出的範圍 +${Math.round(WEAPON_MOD.drill.pop * 100)}%|3200|W10b/W11a|wmPop_drill:${WEAPON_MOD.drill.pop}
+W11a|6|武器改造/鑽頭|鑽頭：頂飛|冒出時把怪頂飛，暈 ${WEAPON_MOD.drill.stun} 秒（王一半）|5500|W10c|wmStun_drill:${WEAPON_MOD.drill.stun}
+W11b|4|武器改造/衛星|衛星：校準|衛星傷害 +${Math.round(WEAPON_MOD.sat.dmg * 100)}%|1800|W05a/W12a|wmDmg_sat:${WEAPON_MOD.sat.dmg}
+W11c|6|按鍵/Ctrl+Z|倒帶加速 II|Ctrl+Z 冷卻再 -5 秒（35 → 30 秒）|5500|W09c/W12c|ctrlzCd:5
+W12a|5|武器改造/衛星|衛星：快速冷卻|衛星冷卻 -${Math.round(WEAPON_MOD.sat.cd * 100)}%|3200|W11b/W12b|wmCd_sat:${WEAPON_MOD.sat.cd}
+W12b|6|武器改造/衛星|衛星：雙光柱|每 ${WEAPON_MOD.sat.every} 次轟炸，多打一道光柱給血最多的那隻（同樣傷害）|5500|W12a|wmBeam_sat:1
+W12c|6|按鍵/Ctrl+C|中斷當機 II|Ctrl+C 打斷成功，王再多當機 1 秒|5500|W11c/W07c|ctrlcStun:1
 CTL01|3|機率操控/封鎖|不出冰|商店不賣冰屬性遺物、編譯邊不會是藍色、補丁不出冰選項，其他顏色更容易出|1400|CTL02/CTL11/PACK3|banElem_ice:1
 CTL02|3|機率操控/封鎖|不出毒|商店不賣毒屬性遺物、編譯邊不會是綠色、補丁不出毒選項，其他顏色更容易出|1400|CTL01/CTL03/CTL12|banElem_poison:1
 CTL03|3|機率操控/封鎖|不出詛咒|商店不賣詛咒屬性遺物、編譯邊不會是紫色、補丁不出詛咒選項，其他顏色更容易出|1400|CTL02/CTL04/CTL13|banElem_curse:1
 CTL04|3|機率操控/封鎖|不出火|商店不賣火屬性遺物、編譯邊不會是紅色、補丁不出火選項，其他顏色更容易出|1400|CTL03/CTL05/CTL14|banElem_fire:1
 CTL05|3|機率操控/封鎖|不出雷|商店不賣雷屬性遺物、編譯邊不會是黃色、補丁不出雷選項，其他顏色更容易出|1400|CTL04/CTL15/CTLX|banElem_bolt:1
-CTL06|4|機率操控/加權|冰多出|冰屬性遺物與冷凍砲（天生冰）出現率 ×2.2|7500|CTL07/CTL11/BLT06|boostElem_ice:2.2
-CTL07|4|機率操控/加權|毒多出|毒屬性遺物與蜂群無人機（天生毒）出現率 ×2.2|7500|CTL06/CTL08/CTL12|boostElem_poison:2.2
-CTL08|4|機率操控/加權|詛咒多出|詛咒遺物與聲波塔（天生詛咒）出現率 ×2.2|7500|CTL07/CTL09/CTL13|boostElem_curse:2.2
-CTL09|4|機率操控/加權|火多出|火屬性遺物與迫擊砲（天生火）出現率 ×2.2|7500|CTL08/CTL10/CTL14|boostElem_fire:2.2
-CTL10|4|機率操控/加權|雷多出|雷屬性遺物與特斯拉線圈（天生雷）出現率 ×2.2|7500|CTL09/CTL15/CTLX|boostElem_bolt:2.2
+CTL06|4|機率操控/加權|冰多出|冰屬性遺物與冷凍砲（天生冰）出現率 ×2.2|1800|CTL07/CTL11/BLT06|boostElem_ice:2.2
+CTL07|4|機率操控/加權|毒多出|毒屬性遺物與蜂群無人機（天生毒）出現率 ×2.2|1800|CTL06/CTL08/CTL12|boostElem_poison:2.2
+CTL08|4|機率操控/加權|詛咒多出|詛咒遺物與聲波塔（天生詛咒）出現率 ×2.2|1800|CTL07/CTL09/CTL13|boostElem_curse:2.2
+CTL09|4|機率操控/加權|火多出|火屬性遺物與迫擊砲（天生火）出現率 ×2.2|1800|CTL08/CTL10/CTL14|boostElem_fire:2.2
+CTL10|4|機率操控/加權|雷多出|雷屬性遺物與特斯拉線圈（天生雷）出現率 ×2.2|1800|CTL09/CTL15/CTLX|boostElem_bolt:2.2
 CTL11|3|機率操控/武器|多出機械蜘蛛|「機械蜘蛛」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL06/CTL01/PACK3|boostItem_laser:2.5
 CTL12|3|機率操控/武器|多出迫擊砲|「迫擊砲」在商店出現機率提高為 2.5 倍|1400|CTL11/CTL13/CTL07/CTL02|boostItem_mortar:2.5
 CTL13|3|機率操控/武器|多出蜂群|「蜂群無人機」在商店出現機率提高為 2.5 倍|1400|CTL12/CTL14/CTL08/CTL03|boostItem_swarm:2.5
 CTL14|3|機率操控/武器|多出衛星|「衛星光炮」在商店出現機率提高為 2.5 倍|1400|CTL13/CTL15/CTL09/CTL04|boostItem_sat:2.5
 CTL15|3|機率操控/武器|多出鑽頭|「電漿鑽頭」在商店出現機率提高為 2.5 倍|1400|CTL14/CTL10/CTL05/CTLX|boostItem_drill:2.5
-CTLX|5|機率操控/大天賦|越級刷新|刷新商店時，每格有 ${Math.round(CTLX_RULE.up * 100)}% 機率直接出高一階（最高 5 階）|14000|CTL10/CTL15/CTL05|shopTierUp:${CTLX_RULE.up}
+CTLX|5|機率操控/大天賦|越級刷新|刷新商店時，每格有 ${Math.round(CTLX_RULE.up * 100)}% 機率直接出高一階（最高 5 階）|3200|CTL10/CTL15/CTL05|shopTierUp:${CTLX_RULE.up}
 WCAP1|2|內圈/武器上限|武器上限 I|背包裡武器總數上限 +1（4→5 把）|120|PACK3/W04a/I08/WCAP2/SELL1|weaponCap:1
 WCAP2|3|內圈/武器上限|武器上限 II|背包裡武器總數上限 +1（5→6 把）；點亮時商店會賣武器「電漿鑽頭」|1400|WCAP1/WCAP3|weaponCap:1;unlockItem_drill:1
-WCAP3|4|內圈/武器上限|武器上限 III|背包裡武器總數上限 +1（6→7 把）；點亮時商店會賣武器「衛星光炮」|7500|WCAP2/WCAP4|weaponCap:1;unlockItem_sat:1
-WCAP4|5|內圈/武器上限|武器上限 IV|背包裡武器總數上限 +1（7→8 把）|14000|WCAP3|weaponCap:1
+WCAP3|4|內圈/武器上限|武器上限 III|背包裡武器總數上限 +1（6→7 把）；點亮時商店會賣武器「衛星光炮」|1800|WCAP2/WCAP4|weaponCap:1;unlockItem_sat:1
+WCAP4|5|內圈/武器上限|武器上限 IV|背包裡武器總數上限 +1（7→8 把）|3200|WCAP3|weaponCap:1
 PACK3|3|內圈/背包|背包擴充 III|背包多開一整排格子（6×5 → 7×5）|1400|BLT06/WCAP1/I08/PACK4/CTL11/CTL01|packRow:1
-PACK4|4|內圈/背包|背包擴充 IV|背包多開一整排格子（7×5 → 7×6）|7500|PACK3|packRow:1
+PACK4|4|內圈/背包|背包擴充 IV|背包多開一整排格子（7×5 → 7×6）|1800|PACK3|packRow:1
 LOCK1|3|內圈/商店|商店擴充 II|局內商店從 ${SHOP_SLOTS.start + 1} 格變 ${SHOP_SLOTS.start + 2} 格（最多 ${SHOP_SLOTS.max} 格）|1400|I11/LOCK2|shopSlot:1
-LOCK2|4|內圈/鎖定|鎖定次數 I|商店鎖定每局多 1 次（1 → 2 次）|7500|LOCK1/LOCK3|lockN:1
-LOCK3|5|內圈/鎖定|鎖定次數 II|商店鎖定每局多 1 次（2 → 3 次）|14000|LOCK2/LOCK4|lockN:1
-LOCK4|6|內圈/鎖定|鎖定次數 III|商店鎖定每局多 1 次（3 → 4 次）|25000|LOCK3|lockN:1
+LOCK2|4|內圈/鎖定|鎖定次數 I|商店鎖定每局多 1 次（1 → 2 次）|1800|LOCK1/LOCK3|lockN:1
+LOCK3|5|內圈/鎖定|鎖定次數 II|商店鎖定每局多 1 次（2 → 3 次）|3200|LOCK2/LOCK4|lockN:1
+LOCK4|6|內圈/鎖定|鎖定次數 III|商店鎖定每局多 1 次（3 → 4 次）|5500|LOCK3|lockN:1
 LUCK1|3|內圈/高階機率|高階機率 I|商店 4、5 階出現機率提高（tierLuck +0.25）|1400|I12/LUCK2|tierLuck:0.25
-LUCK2|4|內圈/高階機率|高階機率 II|商店 4、5 階出現機率提高（tierLuck +0.25）|7500|LUCK1/LUCK3|tierLuck:0.25
-LUCK3|5|內圈/高階機率|高階機率 III|商店 4、5 階出現機率提高（tierLuck +0.25）|14000|LUCK2/LUCK4|tierLuck:0.25
-LUCK4|6|內圈/高階機率|高階機率 IV|商店 4、5 階出現機率提高到最高（4 階最高 2.5%、5 階最高 1%）|25000|LUCK3|tierLuck:0.25
+LUCK2|4|內圈/高階機率|高階機率 II|商店 4、5 階出現機率提高（tierLuck +0.25）|1800|LUCK1/LUCK3|tierLuck:0.25
+LUCK3|5|內圈/高階機率|高階機率 III|商店 4、5 階出現機率提高（tierLuck +0.25）|3200|LUCK2/LUCK4|tierLuck:0.25
+LUCK4|6|內圈/高階機率|高階機率 IV|商店 4、5 階出現機率提高到最高（4 階最高 2.5%、5 階最高 1%）|5500|LUCK3|tierLuck:0.25
 SELL1|2|內圈/備用背包|備用背包 II|暫存區再開 1 直排（2×2 → 2×3）（工單43：原「賣價退款」換掉）|120|WCAP1/SELL2|reservePack:2
 SELL2|3|內圈/備用背包|備用背包 III|暫存區再開 1 直排（2×3 → 2×4）（工單43：原「賣價退款」換掉）|900|SELL1/SELL3|reservePack:2
-SELL3|4|內圈/備用背包|備用背包 IV|暫存區再開 1 直排（2×4 → 2×5）（工單43：原「賣價退款」換掉）|4500|SELL2/SELL4|reservePack:2
-SELL4|5|內圈/備用背包|備用背包 V|暫存區再開 2 直排（2×5 → 2×7）（工單43：原「賣價退款」換掉）|12000|SELL3|reservePack:4
+SELL3|4|內圈/備用背包|備用背包 IV|暫存區再開 1 直排（2×4 → 2×5）（工單43：原「賣價退款」換掉）|1500|SELL2/SELL4|reservePack:2
+SELL4|5|內圈/備用背包|備用背包 V|暫存區再開 2 直排（2×5 → 2×7）（工單43：原「賣價退款」換掉）|2800|SELL3|reservePack:4
 `;
 // 工單14 留下來的「還沒做」清單：工單15 全部做完了，清空
 const TALENT_LATER_KEYS = [];
@@ -222,7 +222,7 @@ const TALENT_RULES = {
   litStart: 10,        // 開局點亮上限 10 格（不含中心）
   litPerBoss: 6,       // 每首次擊破 1 隻新首領上限 +6
   litMax: 80,          // 最多 80 格
-  ringCost: [0, 10, 120, 1400, 7500, 14000, 25000], // 工單51（平衡單14）：[0,10,40,160,640,5120,20480] ｜第 0～6 圈價錢（第 1～4 圈每往外一圈 ×4；工單42 平衡單12：第 5、6 圈再 ×2）；天賦表每格的價錢欄就是這個
+  ringCost: [0, 10, 120, 1400, 1800, 3200, 5500], // 工單73（平衡單17）：第 4～6 圈 7500/14000/25000→1800/3200/5500；工單51（平衡單14）：[0,10,40,160,640,5120,20480] ｜第 0～6 圈價錢（第 1～4 圈每往外一圈 ×4；工單42 平衡單12：第 5、6 圈再 ×2）；天賦表每格的價錢欄就是這個
 };
 
 /* =====================================================================
