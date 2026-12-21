@@ -320,6 +320,10 @@ function lightTalent(id) {
   const t = talState();
   const had = metaUnlocked().slice();
   t.lit.push(id);
+  if (typeof sfx === 'function') {
+    sfx('talentOn');
+    if (c.def.eff && (c.def.eff.packRow || c.def.eff.shopSlot)) sfx('slotOpen');
+  }
   const got = itemUnlockIds(c).filter(it => !had.includes(it)); // 工單43：第一次解鎖的道具跳小卡
   metaUnlocked();
   if (got.length && typeof showUnlockCard === 'function') showUnlockCard(got);

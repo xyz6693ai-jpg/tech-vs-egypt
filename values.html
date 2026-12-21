@@ -290,7 +290,7 @@ for (const f of ['balance', 'cheat', 'data', 'changelog', 'talent_sheet', 'sfx']
       + `<div class="scroll"><table class="wide"><tr><th>試聽</th><th>編號</th><th>分類</th><th>名字</th><th>什麼時候響</th><th>來源</th><th>授權</th></tr>`
       + ks.map(k => `<tr><td><button type="button" class="sfx-play" data-sfx="${esc(k)}" aria-label="播放 ${esc(D[k].name)}">▶</button></td><td>${esc(k)}</td><td>${esc(D[k].g)}</td><td>${esc(D[k].name)}</td><td class="wrap">${esc(D[k].when)}</td><td>${esc(D[k].src)}</td><td>${esc(D[k].lic)}</td></tr>`).join('')
       + `</table></div></section>`;
-    page('音效表', [sec('限流和音量規則', 'js/sfx.js → SFX_RULE', ['項目', '值'], [['同一個聲音幾秒內只播一次', SFX_RULE.gap], ['同時最多幾個聲音', SFX_RULE.maxVoices], ['開火變小聲：算最近幾秒', SFX_RULE.fireWin], ['開火變小聲：係數', SFX_RULE.fireDuck], ['基地血量低於幾成響警告', pct(SFX_RULE.lowLife)], ['總音量', SFX_RULE.master], ['音檔總大小', '0（全部程式合成，沒有 audio/ 檔案）']])], x);
+    page('音效表', [sec('限流和音量規則', 'js/sfx.js → SFX_RULE', ['項目', '值'], [['同一個聲音幾秒內只播一次', SFX_RULE.gap], ['同時最多幾個聲音', SFX_RULE.maxVoices], ['開火變小聲：算最近幾秒', SFX_RULE.fireWin], ['開火變小聲：係數', SFX_RULE.fireDuck], ['基地血量低於幾成響警告', pct(SFX_RULE.lowLife)], ['總音量', SFX_RULE.master], ['MP3 音效數', ks.filter(k => D[k].file).length], ['小怪受擊、死亡各自間隔（秒）', D.monHit.gap]])], x);
     document.addEventListener('click', ev => { const b = ev.target.closest && ev.target.closest('.sfx-play'); if (b) PHK_SFX.preview(b.dataset.sfx); });
   }
 

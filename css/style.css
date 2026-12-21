@@ -1034,6 +1034,7 @@ html, body { background: #07060b; }
 .stat.life.long b { font-size: 17px; }
 /* 工單59 B3：武器數量搬到背包金框左上：圖示＋大字；滿了變紅；滿了還拿武器就閃 */
 .stat.wcap { justify-content: flex-start; gap: 4px; padding: 0 8px 0 5px; border-radius: 8px 8px 0 0; background: rgba(10,20,36,.92); border: 1.5px solid rgba(248,190,51,.7); border-bottom: 0; color: #cfe9ff; font-size: 15px; font-weight: 900; }
+.stat.wcap #sWcap { display: flex; align-items: center; gap: 2px; }
 .stat.wcap img.ic { height: 18px; margin: 0; vertical-align: 0; }
 .stat.wcap b { color: #fff; font-size: 16px; }
 .stat.wcap.full { border-color: #ff5a5a; color: #ffb0a8; }

@@ -908,7 +908,7 @@ function mergeFx(it) {
   if (!G.mergeFx) G.mergeFx = [];
   const t = fxMergeTime(it.tier, FX.MERGE_STYLE);
   G.mergeFx.push({ uid: it.uid, tier: it.tier, t, max: t, style: FX.MERGE_STYLE, seed: Math.random() * 6 });
-  typeof sfx === 'function' && sfx('merge', { big: it.tier >= TIER_MAX }); // 工單66：合成（合到最高階多一聲鈴）
+  typeof sfx === 'function' && sfx(it.tier === 5 ? 'merge5' : 'merge'); // 工單66：合成（合到最高階多一聲鈴）
   if (it.tier >= TIER_MAX) {
     FXLIB.tierup.screenCss($('mergeFlash')); // 工單24：升到最高階整個畫面亮一下（fxlib/general/tierup.js）
   }
@@ -1345,6 +1345,10 @@ function damage(m, dmg, crit, src, dot = false, color = null) {
   ankhLeech(src, Math.min(dmg, m.hp)); // 工單47：安卡吸血
   m.hitShow = FXLIB.hero.P.hpShow; // 工單27：被打才顯示頭上血條
   m.hp -= dmg;
+  if (typeof sfx === 'function' && dmg > 0) {
+    if (crit) sfx('crit');
+    if (!def.boss && m.hp > 0) sfx('monHit');
+  }
   if (def.skill === 'shield' && !m.shieldUsed && m.hp > 0 && m.hp < m.maxHp * MON_SKILL.shield.at) { // 第一次掉到半血：開一次護盾
     m.shieldUsed = true; m.shieldHp = m.maxHp * MON_SKILL.shield.hp; m.shieldPop = 0.4;
     if (G.texts.length < 40 && !G.texts.some(t => t.shieldOf === m)) { // 工單72 二-2：「護盾」一隻怪同時只一個，放在怪左邊找空位，不疊到數字
@@ -1781,7 +1785,7 @@ function drawFxTop() {
 
 function kill(m, src) {
   const def = MONSTERS[m.type];
-  if (def.boss && typeof sfx === 'function') sfx('bossDie'); // 工單66：王死
+  if (typeof sfx === 'function') sfx(def.boss ? 'bossDie' : 'monDie'); // 工單66：王死
   if (def.boss && !m.noDrop) runStatBoss(m, true); // 工單70 #26：這隻王打了幾秒
   talentOnDeath(m);
   swarmBee(m); // 工單44 蜂群被動：中毒的怪死掉放出小蜂
@@ -2742,6 +2746,7 @@ function applyReward(o) {
 function choosePick(i) {
   if (G.phase !== 'pick' || !G.picks || !G.picks[i]) return;
   const o = G.picks[i];
+  if (typeof sfx === 'function') sfx('pickPatch');
   if (o.k === 'relic') {
     const d = ITEMS[o.id];
     const spot = findSpot(o.id);
@@ -2974,6 +2979,7 @@ function shardBreakHTML() {
     + row('總共', p.total, 'sum');
 }
 function renderShardBreak(pre) {
+  if (shardParts().total > 0 && typeof sfx === 'function') sfx('chipGet');
   $(pre + 'Shards').textContent = `+${shardParts().total}`;
   $(pre + 'TalShard').innerHTML = shardBreakHTML();
   $(pre + 'Note').innerHTML = `${pre === 'lose' && G.floored ? '第一局保底 10 資料晶片｜' : ''}身上共 ${META.shards} 資料晶片${pre === 'lose' ? '<br>回主畫面點「天賦」變強' : ''}`;  // 工單65 #38：斷在句子中間改成換行
@@ -4972,7 +4978,7 @@ function renderUI() {
   $('lockLeft').innerHTML = `<span>鎖定</span><span>剩 <b>${lockLeft()}</b>/${lockMax()}</span>`; // 工單63 B1：鎖頭圖示在 A169-07 按鈕上，字不再放鎖頭
   $('btnReroll').classList.toggle('locked-feat', !rOn);
   $('rerollLeft').textContent = rOn ? `${Math.max(0, rerollMax() - G.rerolls)}次` : '天賦解鎖';
-  { const n = weaponCount(), cap = weaponCap(); $('sWcap').innerHTML = `<img class="ic" data-v="img/ic_weapon.png" src="img/ic_weapon.png" alt="">武器 <b>${n}／${cap}</b>`; document.querySelector('[data-part="wcap"]').classList.toggle('full', n >= cap); } // 工單59 B3：搬到背包金框左上、加圖示、滿了變紅
+  { const n = weaponCount(), cap = weaponCap(); $('sWcap').innerHTML = `<img class="ic" data-v="img/ic_weapon.png" src="img/ic_weapon.png" alt="">武器 <b>${n}/${cap}</b>`; document.querySelector('[data-part="wcap"]').classList.toggle('full', n >= cap); } // 工單59 B3：搬到背包金框左上、加圖示、滿了變紅
   // 商店格數變了（永久升級），通知排版重排卡片
   if (lastSlots !== G.slots || (window.PHK_LAYOUT && PHK_LAYOUT.cardN != null && PHK_LAYOUT.cardN !== G.slots)) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); } // 工單68 #1：排版當下格數跟現在不一樣（七日登入彈窗時排的）也重排，不然 375 寬第 2、3 張卡會被推出右邊
   // 商店卡片：每張是一個獨立零件
@@ -5321,6 +5327,7 @@ function showClear() {
   clearSave();
   const first = !META.mainClear;
   META.mainClear = true;
+  if (first && typeof sfx === 'function') sfx('endless');
   META.best = Math.max(META.best, G.wave);
   META.runs++;
   saveMeta();
@@ -5599,7 +5606,7 @@ function claimLogin() {
   if (sk) { META.skins = (META.skins || []).concat(sk); META.skinNew = true; }
   if (n === LOGIN_DAYS) { META.tickets = (META.tickets || 0) + LOGIN_DAY7.ticket; toast(`拿到 ${sk ? `${SKINS[sk].name}造型＋` : ''}${LOGIN_DAY7.name} ×${LOGIN_DAY7.ticket}（${LOGIN_DAY7.note}）`); }
   else if (sk) toast(`拿到新造型：${SKINS[sk].name}（主畫面「造型」按鈕換）`);
-  else { META.shards += LOGIN_CHIPS[n - 1]; toast(`拿到 ${LOGIN_CHIPS[n - 1]} 資料晶片`); }
+  else { META.shards += LOGIN_CHIPS[n - 1]; if (typeof sfx === 'function') sfx('chipGet'); toast(`拿到 ${LOGIN_CHIPS[n - 1]} 資料晶片`); }
   META.login.got = true;
   saveMeta();
 }
