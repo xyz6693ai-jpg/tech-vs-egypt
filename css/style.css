@@ -1164,7 +1164,7 @@ html, body { background: #07060b; }
 #stage.skin-on #btnReroll { font-size: 19px; white-space: nowrap; }
 #btnReroll small, #stage.skin-on #btnReroll small { font-size: 16px; }
 #btnReroll .price { font-size: 19px; }
-.stat.wcap { font-size: 16px; line-height: 1; }
+.stat.wcap { font-size: 16px; line-height: 1; overflow: visible; }
 .stat.wcap b { font-size: 18px; }
 .speed-btn { font-size: 15px; font-weight: 900; }
 #stage #btnMerge, #stage.skin-on #btnMerge { font-size: 19px; letter-spacing: -.5px; white-space: nowrap; }

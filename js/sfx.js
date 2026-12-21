@@ -192,7 +192,7 @@ async function loadSfx() {
       d.buffer = await new Promise((ok, fail) => AC.decodeAudioData(data, ok, fail));
     } catch (e) { /* 個別檔案失敗不影響其他音效 */ }
   }
- }
+}
 // 武器 id → 開火聲
 const SFX_WEAPON = { drone: 'w_drone', dog: 'w_dog', laser: 'w_spider', tesla: 'w_tesla', mortar: 'w_mortar', swarm: 'w_swarm', frost: 'w_frost', sonic: 'w_sonic', drill: 'w_drill', sat: 'w_sat' };
 

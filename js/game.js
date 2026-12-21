@@ -4978,7 +4978,7 @@ function renderUI() {
   $('lockLeft').innerHTML = `<span>鎖定</span><span>剩 <b>${lockLeft()}</b>/${lockMax()}</span>`; // 工單63 B1：鎖頭圖示在 A169-07 按鈕上，字不再放鎖頭
   $('btnReroll').classList.toggle('locked-feat', !rOn);
   $('rerollLeft').textContent = rOn ? `${Math.max(0, rerollMax() - G.rerolls)}次` : '天賦解鎖';
-  { const n = weaponCount(), cap = weaponCap(); $('sWcap').innerHTML = `<img class="ic" data-v="img/ic_weapon.png" src="img/ic_weapon.png" alt="">武器 <b>${n}/${cap}</b>`; document.querySelector('[data-part="wcap"]').classList.toggle('full', n >= cap); } // 工單59 B3：搬到背包金框左上、加圖示、滿了變紅
+  { const n = weaponCount(), cap = weaponCap(); $('sWcap').innerHTML = `<img class="ic" data-v="img/ic_weapon.png" src="img/ic_weapon.png" alt="">武器 <b>${n}／${cap}</b>`; document.querySelector('[data-part="wcap"]').classList.toggle('full', n >= cap); } // 工單59 B3：搬到背包金框左上、加圖示、滿了變紅
   // 商店格數變了（永久升級），通知排版重排卡片
   if (lastSlots !== G.slots || (window.PHK_LAYOUT && PHK_LAYOUT.cardN != null && PHK_LAYOUT.cardN !== G.slots)) { lastSlots = G.slots; if (window.PHK_LAYOUT) PHK_LAYOUT.apply(); } // 工單68 #1：排版當下格數跟現在不一樣（七日登入彈窗時排的）也重排，不然 375 寬第 2、3 張卡會被推出右邊
   // 商店卡片：每張是一個獨立零件
