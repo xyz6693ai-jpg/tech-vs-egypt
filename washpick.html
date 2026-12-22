@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>挑款：奇點編譯洗盤動畫（工單77）</title>
+<link rel="stylesheet" href="pick77/pick.css">
+</head>
+<body class="wash">
+<!-- 工單77 挑款頁：奇點編譯洗盤動畫三款。格子、連線、圖示、上限都從遊戲的 TALENT_ROWS 讀（js/talent.js 算好的盤面），不寫死 -->
+<canvas id="cv"></canvas>
+<div id="top"><h2>奇點編譯</h2><div class="cnt">點亮 <b id="nLit">0</b><br><span id="nBig"></span></div></div>
+<div id="res"></div>
+<div id="act"><button id="go" type="button">洗盤</button><button id="lk" type="button">鎖定 3 格：關</button></div>
+<div id="bar"></div>
+<div id="load">載入中</div>
+<script src="js/balance.js"></script>
+<script src="js/data.js"></script>
+<script src="talentlib/lab.js"></script>
+<script src="talentlib/styles.js"></script>
+<script src="talentlib/talents.js"></script>
+<script src="js/talent.js"></script>
+<script src="pick77/core.js"></script>
+<script src="pick77/wash.js"></script>
+</body>
+</html>
