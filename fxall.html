@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<script>document.write('<script src="js/version.js?t=' + Date.now() + '"><\/script>');</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%9B%A0%3C/text%3E%3C/svg%3E">
+<title>特效總覽（工單70）</title>
+<style>
+  html, body { margin: 0; background: #100d18; color: #f3ead7; font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-text-size-adjust: 100%; }
+  body { padding: calc(env(safe-area-inset-top) + 8px) 8px calc(env(safe-area-inset-bottom) + 84px); }
+  .lead { font-size: 18px; font-weight: 900; text-align: center; padding: 8px; border-radius: 12px; background: #1f2a3a; color: #9fe8ff; }
+  .sum { font-size: 13px; line-height: 1.5; color: #c9c0dc; margin: 6px 4px; }
+  h2 { font-size: 17px; color: #ffd27a; margin: 18px 4px 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+  .cell { background: #1b1726; border: 2px solid #2e2840; border-radius: 12px; overflow: hidden; }
+  .cell.fake { border-color: #ff4d6a; }
+  .view { position: relative; overflow: hidden; background: #0b0910; }
+  .view iframe { position: absolute; left: 0; top: 0; width: 390px; height: 844px; border: 0; transform-origin: 0 0; pointer-events: none; }
+  .view .wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #8a82a0; }
+  .tag { position: absolute; top: 6px; left: 6px; z-index: 2; font-size: 12px; font-weight: 900; padding: 2px 8px; border-radius: 8px; background: #35e0e8; color: #062226; }
+  .nm { font-size: 14px; font-weight: 800; padding: 6px 8px 2px; }
+  .nm small { display: block; font-size: 12px; color: #a59cc0; font-weight: 400; }
+  .row { display: flex; gap: 6px; padding: 4px 6px 8px; }
+  .row button { flex: 1; font-size: 13px; padding: 7px 0; border-radius: 8px; border: 1px solid #3b3350; background: #26203a; color: #ddd; font-weight: 700; }
+  .row button.on { background: #ff4d6a; color: #fff; border-color: #ff4d6a; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 8px); background: rgba(16,13,24,.96); border-top: 1px solid #333; display: flex; gap: 8px; align-items: center; z-index: 5; }
+  .bar span { flex: 1; font-size: 13px; color: #ccc; }
+  .bar button { font-size: 15px; font-weight: 800; padding: 9px 14px; border-radius: 10px; border: 0; background: #35e0e8; color: #062226; }
+  #exp { position: fixed; left: 8px; right: 8px; bottom: 70px; background: #1b1628; border: 1px solid #35e0e8; border-radius: 10px; padding: 8px; z-index: 6; }
+  #exp textarea { width: 100%; height: 110px; font-size: 13px; background: #100d18; color: #fff; border: 1px solid #444; border-radius: 6px; box-sizing: border-box; }
+  #exp small { color: #8fe0a6; font-size: 12px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="lead">特效總覽：每一格都是遊戲本身在跑</div>
+<div class="sum">每一格就是遊戲（同一份程式、同一套特效），只放那一把武器一直打。覺得假的按「假」，最後按右下「匯出」貼回總工。點「放大」用整個畫面開那一格（王招可以自己玩）。<br>
+示範時的設定：基地不會輸、小怪一直補；屬性那 5 格每一下都上屬性（遊戲裡看機率）；暴擊那格約一半是暴擊（只看特效，傷害沒照暴擊算）；王招一個接一個、沒人玩所以都是時間到失敗。<br>
+同時最多播 4 格（手機不卡），滑到才開始播。</div>
+<div id="out"></div>
+<div id="exp" class="hidden"><textarea readonly></textarea><small id="expMsg"></small></div>
+<div class="bar"><span id="cnt"></span><button type="button" id="btnClear" style="background:#3b3350;color:#ddd">清掉</button><button type="button" id="btnExp">匯出</button></div>
+<script>VLOAD(['js/balance.js', 'js/data.js']);</script>
+<script>
+// 工單70 #25：特效總覽。每格一個 iframe 開 index.html?fxdemo=種類（js/fxdemo.js），遊戲自己畫，所以看到的就是遊戲裡的樣子；這頁不改特效
+'use strict';
+const DONE = { mortar: '已改', laser: '已改', tesla: '已改（電弧）' }; // 董事長說過已重做的
+const W_IDS = ['drone', 'dog', 'laser', 'tesla', 'mortar', 'swarm', 'frost', 'sonic', 'drill', 'sat'];
+const W_NOTE = { laser: '蜘蛛雷射', tesla: '電弧連鎖', mortar: '砲彈＋爆炸' };
+const E_GUN = { fire: '迫擊砲', ice: '冷凍砲', poison: '蜂群無人機', bolt: '特斯拉線圈', curse: '聲波塔' };
+const SECTIONS = [
+  { h: '武器開火＋打中（10 把）', crop: true, cells: W_IDS.map(id => ({ k: `w:${id}`, nm: ITEMS[id].name, sub: W_NOTE[id] || '開火、子彈、打中', tag: DONE[id] })) },
+  { h: '怪身上的屬性狀態（5 種）', crop: true, cells: ['fire', 'ice', 'poison', 'bolt', 'curse'].map(el => ({ k: `e:${el}`, nm: `${ELEMS[el].name}屬性`, sub: `用${E_GUN[el]}打` })) },
+  { h: '暴擊', crop: true, cells: [{ k: 'crit', nm: '暴擊', sub: '大字＋停頓（無人機、特斯拉）' }] },
+  { h: '王招（12 隻王）', crop: false, cells: Array.from({ length: 12 }, (_, i) => ({ k: `q:${i + 1}`, nm: `${i + 1}. ${BOSS_QTE[i + 1].name}`, sub: bossFull(i + 1) })) },
+];
+const MARK_KEY = 'phk-fxall-marks';
+let MARKS = {};
+try { MARKS = JSON.parse(localStorage.getItem(MARK_KEY)) || {}; } catch (e) { MARKS = {}; }
+const saveMarks = () => { try { localStorage.setItem(MARK_KEY, JSON.stringify(MARKS)); } catch (e) { /* 無 */ } };
+const ALL = [];
+const PHONE = { w: 390, h: 844 }, FIELD = { y: 44, h: 468 }; // 390×844 戰場的位置（iframe 開好後會量真的）
+const out = document.getElementById('out');
+for (const S of SECTIONS) {
+  const h = document.createElement('h2'); h.textContent = S.h; out.appendChild(h);
+  const g = document.createElement('div'); g.className = 'grid'; out.appendChild(g);
+  for (const c of S.cells) {
+    c.crop = S.crop;
+    const el = document.createElement('div'); el.className = 'cell'; el.dataset.k = c.k;
+    el.innerHTML = `<div class="view">${c.tag ? `<span class="tag">${c.tag}</span>` : ''}<div class="wait">滑到這裡開始播…</div></div>
+      <div class="nm">${c.nm}<small>${c.sub}</small></div>
+      <div class="row"><button type="button" data-a="fake">假</button><button type="button" data-a="big">放大</button></div>`;
+    g.appendChild(el);
+    c.el = el; c.view = el.querySelector('.view');
+    ALL.push(c);
+  }
+}
+function fit(c) {
+  const w = c.view.clientWidth, s = w / PHONE.w;
+  const top = c.crop ? FIELD.y : 0, hh = c.crop ? FIELD.h : PHONE.h;
+  c.view.style.height = `${Math.round(hh * s)}px`;
+  if (c.ifr) c.ifr.style.transform = `translateY(${-top * s}px) scale(${s})`;
+}
+// 同時最多 4 格在播：看得到的先播，滑走就關掉
+const MAX_ON = 4, visible = new Set();
+function start(c) {
+  if (c.ifr) return;
+  const f = document.createElement('iframe');
+  f.src = `index.html?fxdemo=${encodeURIComponent(c.k)}`;
+  f.setAttribute('scrolling', 'no'); f.tabIndex = -1;
+  f.onload = () => { // 量真的戰場位置（不同版本排版可能不同）
+    try { const r = f.contentDocument.getElementById('fieldCanvas').getBoundingClientRect(); if (r.height > 50) { FIELD.y = r.top; FIELD.h = r.height; ALL.forEach(fit); } } catch (e) { /* 無 */ }
+  };
+  c.ifr = f; c.view.appendChild(f); c.view.querySelector('.wait').classList.add('hidden'); fit(c);
+}
+function stop(c) { if (!c.ifr) return; c.ifr.remove(); c.ifr = null; c.view.querySelector('.wait').classList.remove('hidden'); }
+function plan() {
+  const want = ALL.filter(c => visible.has(c)).slice(0, MAX_ON);
+  for (const c of ALL) if (!want.includes(c)) stop(c);
+  for (const c of want) start(c);
+}
+const io = new IntersectionObserver(es => {
+  for (const e of es) { const c = ALL.find(x => x.el === e.target); if (e.isIntersecting) visible.add(c); else visible.delete(c); }
+  clearTimeout(io.t); io.t = setTimeout(plan, 250);
+}, { threshold: 0.35 });
+ALL.forEach(c => { fit(c); io.observe(c.el); });
+addEventListener('resize', () => ALL.forEach(fit));
+function paint() {
+  for (const c of ALL) { const on = !!MARKS[c.k]; c.el.classList.toggle('fake', on); c.el.querySelector('[data-a=fake]').classList.toggle('on', on); }
+  document.getElementById('cnt').textContent = `共 ${ALL.length} 格，勾了「假」${Object.keys(MARKS).length} 格`;
+}
+out.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const c = ALL.find(x => x.el === b.closest('.cell'));
+  if (b.dataset.a === 'fake') { if (MARKS[c.k]) delete MARKS[c.k]; else MARKS[c.k] = 1; saveMarks(); paint(); }
+  if (b.dataset.a === 'big') window.open(`index.html?fxdemo=${encodeURIComponent(c.k)}`, '_blank');
+});
+document.getElementById('btnClear').onclick = () => { MARKS = {}; saveMarks(); paint(); };
+document.getElementById('btnExp').onclick = () => {
+  const box = document.getElementById('exp');
+  if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
+  const fake = ALL.filter(c => MARKS[c.k]);
+  const txt = `特效總覽 v${window.GAME_V}：覺得假的 ${fake.length} 格\n` + (fake.length ? fake.map(c => `- ${c.nm}（${c.sub}）`).join('\n') : '（沒有）');
+  box.querySelector('textarea').value = txt; box.classList.remove('hidden');
+  const msg = document.getElementById('expMsg');
+  (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(() => { msg.textContent = '已複製，貼給總工就好'; }, () => { msg.textContent = '長按上面的字全選複製'; });
+};
+paint();
+</script>
+</body>
+</html>
