@@ -14,7 +14,7 @@ const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 /* ---------- 圖 ---------- */
 const IMG = {};
-function loadImgs(map) { return Promise.all(Object.entries(map).map(([k, src]) => new Promise(res => { const im = new Image(); im.onload = () => { IMG[k] = im; res(); }; im.onerror = () => { console.error('圖沒載到', src); res(); }; im.src = src; }))); }
+function loadImgs(map) { return Promise.all(Object.entries(map).map(([k, src]) => new Promise(res => { const im = new Image(); if (location.protocol !== 'file:') im.crossOrigin = 'anonymous'; /* 預覽站會把圖當外站圖，不加這行畫布會被鎖 */ im.onload = () => { IMG[k] = im; res(); }; im.onerror = () => { console.error('圖沒載到', src); res(); }; im.src = src; }))); }
 
 /* ---------- 光：全部先畫成漸層小圖，之後只貼圖（不用 shadowBlur、不用 filter） ---------- */
 const _spr = new Map();
