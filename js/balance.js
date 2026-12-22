@@ -356,7 +356,7 @@ const CHAPTERS = [
   // 工單15：Boss01～05 新王圖（Boss01 荷魯斯、Boss02 索貝克、Boss03 托特、Boss04 阿波菲斯、Boss05 遠古機械神）
   { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.60, curse: 0.60 }, bossAtk: 1.7, /* 工單71（平衡單16）：3→1.7 */ newMon: { name: '金翼哨兵', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
   { name: '索貝克', title: '尼羅河鱷神', scene: '地下暗河', weak: 'ice', resist: { fire: 0.70, poison: 0.70 }, bossAtk: 1.6, /* 工單71（平衡單16）：3→1.6 */ newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
-  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.50, bolt: 0.50 }, bossAtk: 1.5, /* 工單71（平衡單16）：3→1.5 */ newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
+  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.50, bolt: 0.35 }, bossAtk: 1.5, /* 工單71（平衡單16）：3→1.5 */ newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
   { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.50, curse: 0.50 }, bossAtk: 1.4, /* 工單71（平衡單16）：3→1.4 */ newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
   { name: '遠古機械神', title: '主系統', scene: '主系統核心', weak: 'bolt', resist: { fire: 0.60, curse: 0.60 }, bossAtk: 1.3, /* 工單71（平衡單16）：3→1.3 */ newMon: { name: '主系統自律兵', hp: 48, spd: 40, atk: 3 }, cut: 3, art: 'b_machinegod', newArt: 'A143', enter: '主系統上線。接管程序開始。' },
 ];
