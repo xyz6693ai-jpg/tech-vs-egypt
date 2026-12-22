@@ -280,7 +280,7 @@ function saveData() {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
     open: G.open, cellsBought: G.cellsBought, slots: G.slots, runShards: G.runShards, startBest: G.startBest, cheered: G.cheered,
     talLit: G.talLit, unlocked: G.unlocked, talShard: G.talShard || 0, rerolls: G.rerolls, kills: G.kills, healAcc: G.healAcc, goldAcc: G.goldAcc,
-    bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, revived: G.revived,
+    bonus: G.bonus, gains: G.gains, shardAcc: G.shardAcc, elemPicks: G.elemPicks, picks: G.picks, pickKind: G.pickKind, shop: G.shop, next: G.next, locks: G.locks, lockPaid: G.lockPaid, lockUsed: G.lockUsed, autoUsed: G.autoUsed || 0, revived: G.revived,
     items: G.items.map(i => ({ id: i.id, tier: i.tier, x: i.x, y: i.y, rot: i.rot, edge: i.edge || undefined })),
     reserve: G.reserve.map(i => ({ id: i.id, tier: i.tier, rot: i.rot, x: i.x, y: i.y, edge: i.edge || undefined })), table: (G.table || []).map(i => ({ id: i.id, tier: i.tier, rot: i.rot, edge: i.edge || undefined })), rewinds: G.rewinds, adSpeed: G.adSpeed, freeReroll: G.freeReroll, doubled: G.doubled, dblAdd: G.dblAdd || 0, firstChips: G.firstChips || 0, bossDps: G.bossDps || [],
     rs: runStatSave(), // 工單70 #26：每局紀錄要的（王關秒數、刷新、輸出、王招、玩了多久）
@@ -323,7 +323,7 @@ function applySave(d) {
     G.locks = Array.isArray(d.locks) ? G.shop.map((o, i) => !!(o && d.locks[i])) : [];
     G.lockPaid = Array.isArray(d.lockPaid) ? G.locks.map((l, i) => l && !!d.lockPaid[i]) : G.locks.slice(); // 舊存檔：鎖住的當作已經扣過
     G.lockUsed = num(d.lockUsed, G.lockPaid.filter(Boolean).length);
-    G.revived = !!d.revived;
+    G.revived = !!d.revived; G.autoUsed = num(d.autoUsed, 0); // 平衡單18補
     G.elemPicks = {};
     if (d.elemPicks && typeof d.elemPicks === 'object') for (const el of Object.keys(ELEM_PICKS)) { const n = num(d.elemPicks[el], 0) | 0; if (n > 0) G.elemPicks[el] = n; }
     // 工單04 以前的存檔記的是寬高：寬高跟原本相反＝轉過
@@ -4410,7 +4410,7 @@ function autoBestPack() {
   apply(toPl(r.layout)); for (const it of G.items) it.flash = 0.5;
   G.statCache = new Map(); G.autoUndo = { before, key: packLayoutKey() };
   toast(`試了 ${tries} 種：每秒傷害 ${fmtNum(base)} → ${fmtNum(best.sc)}（再按一次復原）`);
-  G.autoLast = { tries, base, best: best.sc };
+  G.autoLast = { tries, base, best: best.sc, free: autoBestFreeUse() }; // 平衡單18補：真的排出更強的才算用掉一次免費
   renderUI();
   return true;
 }

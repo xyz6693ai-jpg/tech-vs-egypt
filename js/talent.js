@@ -19,6 +19,7 @@ const TAL_NEW_ICON = {
 };
 function talNewIcon(c) {
   const ks = Object.keys(c.def.eff).join('+'), T = TAL_NEW_ICON;
+  if (c.def.eff.autoBest) return 'ti_pack'; // 平衡單18補：自動排最強
   if (c.id === 'T000') return 'ti_atk';
   if (c.sector === 'combo') return 'ti_combo';
   if (c.sector === 'weap') return /wmRate/.test(ks) ? 'ti_rate' : 'ti_atk'; // 工單50：武器改造
@@ -237,7 +238,7 @@ const TALENT_SECTOR_NAME = { weap: '武器改造', fire: '火', ice: '冰', pois
 
 /* ---------------- 點亮狀態（存在累積進度 META.talent） ---------------- */
 // lit：點亮的格；seen：迷霧已揭開的格（洗點也保留）
-function freshTalent() { return { v: 14, lit: ['T000'], seen: ['T000', ...TALENT_BOARD.byId.get('T000').nb] }; }
+function freshTalent() { return { v: 14, tree: TAL_TREE, lit: ['T000'], seen: ['T000', ...TALENT_BOARD.byId.get('T000').nb] }; }
 const TAL_TREE = 18; // 天賦盤排法的版本（換連線就改）
 function talState() {
   if (!META.talent || META.talent.v !== 14 || !Array.isArray(META.talent.lit)) META.talent = freshTalent();
@@ -399,12 +400,32 @@ function oldTalentCost(id) {
   if (m) return Number(m[1]) <= 6 ? OLD_TAL_COST[2] : OLD_TAL_COST[4];
   return 0;
 }
+// 平衡單18補 三：新天賦盤有些格子變便宜，重灌只退新價錢。舊存檔（還沒記 tree）第一次讀到新盤時，把點亮格子的「舊價 − 新價」加總，大於 0 就一次補成晶片。
+// 每一頁天賦各算各的（每頁都是自己花晶片點的）；補過的那頁記 repriced，晶片和記號在同一份存檔一起存，不會重複領
+const TAL_OLD_COST = (() => { const o = new Map(); for (const [p, ids] of Object.entries(TAL_COST_V72)) for (const id of ids.split(' ')) o.set(id, Number(p)); return o; })();
+function talRepriceDiff(lit) { let d = 0; for (const id of new Set(lit)) { const c = TALENT_BOARD.byId.get(id); if (c && TAL_OLD_COST.has(id)) d += TAL_OLD_COST.get(id) - c.cost; } return d; }
+function talReprice(m) {
+  let back = 0;
+  const P = m.talPages || {}, pages = (P.pages || []).filter((_, i) => i !== (P.cur || 0)); // 現在這頁在 pages 裡有一份舊副本，只算 m.talent 那份
+  for (const t of [m.talent, ...pages]) {
+    if (!t || t.v !== 14 || t.tree != null || t.repriced || !Array.isArray(t.lit)) continue;
+    t.repriced = TAL_TREE; back += Math.max(0, talRepriceDiff(t.lit));
+  }
+  if (back > 0) { m.shards = (m.shards || 0) + back; m.repriceBack = (m.repriceBack || 0) + back; m.repriceNote = back; }
+  if (m.repriceNote) setTimeout(() => { const n = META.repriceNote; if (!n) return; delete META.repriceNote; saveMeta(); toast(`天賦降價：補你差額 ${iconHTML('ic_shard', '💎')} ${n}`, 3500); }, 600);
+  return back;
+}
+// 平衡單18補 五：「自動排最強」每局免費幾次＝點亮的格數（照開局快照）；這一局用掉幾次記在 G.autoUsed。免費用完、或一格都沒點＝看廣告（廣告單再接）
+function autoBestFreeMax() { return tal('autoBest'); }
+function autoBestFreeLeft() { return Math.max(0, autoBestFreeMax() - ((G && G.autoUsed) || 0)); }
+function autoBestFreeUse() { if (autoBestFreeLeft() <= 0) return false; G.autoUsed = (G.autoUsed || 0) + 1; return true; } // 有免費就扣一次、回 true；沒有回 false（廣告單：false 就先看廣告）
 function migrateMeta(m) {
   let refund = 0;
   if (m.upg && typeof m.upg === 'object') { refund = legacyRefund(m.upg); delete m.upg; }
   if (m.talent && m.talent.v !== 14 && Array.isArray(m.talent.lit)) { for (const id of m.talent.lit) refund += oldTalentCost(id); m.talent = null; }
   if (refund > 0) { m.shards = (m.shards || 0) + refund; m.refunded = (m.refunded || 0) + refund; m.refundNote = refund; }
   if (!m.talent) m.talent = freshTalent();
+  talReprice(m);
   return refund;
 }
 
@@ -600,6 +621,7 @@ const TAL_ROUTE = new Map(TALENT_BOARD.routes.map(r => [r.id, r]));
 /* 工單52 D1：天賦「加總」面板（董事長 12/17 定，算介面修）：已點亮的效果同一系放一起、用路線顏色、數字加總
    EFF_LABEL：能加總的效果怎麼寫（pct＝百分比、n＝數量、s＝秒、cut＝少幾秒）；其他特殊效果只列天賦名字 */
 const EFF_LABEL = {
+  autoBest: ['自動排最強每局免費', 'n', '次'], // 平衡單18補
   relicUp_ice: ['冰遺物效果', 'pct'], relicUp_poison: ['毒遺物效果', 'pct'], relicUp_curse: ['詛咒遺物效果', 'pct'], relicUp_fire: ['火遺物效果', 'pct'], relicUp_bolt: ['雷遺物效果', 'pct'], // 工單72 §十二
   atk: ['全部武器攻擊力', 'pct'], rate: ['全部武器攻速', 'pct'], crit: ['暴擊率', 'pct'], critDmg: ['暴擊傷害', 'pct'], lifePct: ['基地血量', 'pct'],
   shardPct: ['晶片掉落', 'pct'], startGold: ['開局算力', 'n'], dmgReduce: ['基地受到傷害減少', 'pct'], bossDmg: ['對王傷害', 'pct'],
@@ -752,7 +774,7 @@ function talCtlLabels(ctx) {
   }
 }
 // 平衡單18：每條路的盡頭寫這條路是什麼（迷霧裡也看得到，開局就知道往哪邊走會變什麼）
-const TAL_ROUTE_END = { ICE10: '冰・冰凍', ICE14: '冰・碎冰', POI10: '毒・疊毒', POI14: '毒・毒霧', CUR10: '詛咒・破防', CUR14: '詛咒・木乃伊', FIR10: '火・燃燒', FIR14: '火・爆炎', BLT10: '雷・連鎖', BLT14: '雷・落雷', WCAP4: '武器上限', SELL4: '暫存區', W07b: '無人機', W08c: '機械狗', W10a: '蜘蛛', W11a: '鑽頭', W12b: '衛星', W03a: '打王', W12c: 'Ctrl+C', W11c: 'Ctrl+Z', LOCK4: '商店・鎖定', LUCK4: '商店・高階' };
+const TAL_ROUTE_END = { ICE10: '冰・冰凍', ICE14: '冰・碎冰', POI10: '毒・疊毒', POI14: '毒・毒霧', CUR10: '詛咒・破防', CUR14: '詛咒・木乃伊', FIR10: '火・燃燒', FIR14: '火・爆炎', BLT10: '雷・連鎖', BLT14: '雷・落雷', WCAP4: '武器上限', SELL4: '暫存區', W07b: '無人機', W08c: '機械狗', W10a: '蜘蛛', W11a: '鑽頭', W12b: '衛星', W03a: '打王', W12c: 'Ctrl+C', W11c: 'Ctrl+Z・自動排', LOCK4: '商店・鎖定', LUCK4: '商店・高階' };
 const TAL_ROUTE_END_P = { off: 1.15, font: 13, minK: 0.3, fullK: 0.6, pad: 4 };
 function talRouteEnds(ctx) {
   if (TV.k < TAL_ROUTE_END_P.minK) return;

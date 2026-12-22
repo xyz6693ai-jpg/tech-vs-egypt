@@ -61,7 +61,7 @@ const BOT = {
     META.bossNew = (o.bossNew || []).slice(); META.runs = 1; META.mainClear = !!o.clear;
     META.qteSeen = {}; for (let i = 1; i <= 12; i++) META.qteSeen[i] = 1;
     META.tutCtrlC = true; META.edgeTip = 1; META.best = 1; if (o.clear) META.bossBest = 60;
-    BOT.el = o.el; BOT.pure = !!o.pure; BOT.fav = o.fav || null; metaUnlocked();
+    BOT.el = o.el; BOT.pure = !!o.pure; BOT.fav = o.fav || null; BOT.hand = !!o.hand; metaUnlocked(); // hand＝買來就放好位置、之後不重排
     CHEAT.on = false;
   },
   pref(o) {
@@ -167,11 +167,13 @@ const BOT = {
       if (G.gold - rp < avg) break;
       G.gold -= rp; G.rerolls++; G.rrN = (G.rrN || 0) + 1; G.rrGold = (G.rrGold || 0) + rp; rollShop(true);
     }
-    if (BOT.dirty) { BOT.dirty = false; BOT.pack(isBossWave(G.wave) || G.wave % 5 === 4 ? 1 : 0.4); }
+    if (BOT.dirty) { BOT.dirty = false; if (!BOT.hand) BOT.pack(isBossWave(G.wave) || G.wave % 5 === 4 ? 1 : 0.4); }
+    // 平衡單18補：天賦「自動排最強」的免費次數。每局最多 3 次，留到第 9、24、39 波之後才各用一次（想得比平常久）；舊版沒有這個天賦就跳過
+    if (typeof autoBestFreeLeft === 'function' && autoBestFreeLeft() > 0 && G.wave >= [9, 24, 39][G.autoUsed || 0] && G.items.length > 3) { G.autoUndo = null; AUTO_BEST.ms = 800; AUTO_BEST.polishMs = 300; const n = G.autoUsed || 0; autoBestPack(); G.autoUndo = null; G.autoUsed = n + 1; BOT.st.auto = (BOT.st.auto || 0) + 1; }
   },
   pack(k) {
     G.autoUndo = null; AUTO_BEST.ms = Math.round(110 * k); AUTO_BEST.polishMs = Math.round(26 * k); // 用「次數」當時間（見 balsim 的假時鐘），每次都一樣
-    autoBestPack(); G.autoUndo = null;
+    const n = G.autoUsed; autoBestPack(); G.autoUndo = null; G.autoUsed = n; // 這是模擬玩家自己慢慢排，不算用掉免費次數
   },
   pickPhase() {
     const base = BOT.score(); let bi = 0, bv = -1;
@@ -195,7 +197,7 @@ const BOT = {
     else if (Q.phase === 'teach') qteActivate();
     else if (Q.phase === 'active' && BOT.q.win && Q.e > Math.min(3.2, Q.lim * 0.6)) qteWin();
   },
-  // 一整個帳號：從新存檔一直玩到主線通關（晶片照拿、天賦照買），看要幾場、幾小時。看廣告：結算晶片加倍、2 倍速（董事長定的基準）
+  // 一整個帳號：從新存檔一直玩到主線通關（晶片照拿、天賦照買），看要幾場、幾小時。看廣告：結算晶片加倍、2 倍速（董事長定的基準）；noAd＝都不看。買東西每波算 25 秒、每場之間 40 秒；看廣告本身的時間沒算進去
   career(o) {
     let lit = ['T000'], chips = 0, beaten = [], log = [], sec = 0, noAd = o.noAd;
     const buy = () => { for (let more = true; more;) { more = false; const cap = Math.min(TALENT_RULES.litMax, TALENT_RULES.litStart + TALENT_RULES.litPerBoss * beaten.length); const want = BOT.route(o.list, 200).filter(id => !lit.includes(id)); if (!want.length || lit.length - 1 >= cap) return; const id = want[0], c = TALENT_BOARD.byId.get(id).cost; if (chips >= c) { chips -= c; lit.push(id); more = true; } } };
@@ -204,7 +206,7 @@ const BOT = {
       const first = beaten.length, r = BOT.run({ el: o.el, lit, bossNew: beaten, pure: o.pure });
       if (r.bug) return { bug: r.bug, log };
       const got = Math.max(n === 1 && r.wave >= FORMULA.firstRunFloor.wave ? FORMULA.firstRunFloor.chips : 0, r.chips) * (noAd ? 1 : 2) + r.first;
-      chips += got; beaten = META.bossNew.slice(); sec += r.sec / (noAd ? 1 : 1.8) + r.hist.length * 25 + 40;
+      chips += got; beaten = META.bossNew.slice(); sec += r.sec / (o.speed || (noAd ? 1 : 2)) + r.hist.length * 25 + 40;
       log.push([n, r.wave, lit.length - 1, Math.round(got), beaten.length, Math.round(sec / 60)]);
       if (r.clear) return { clear: true, n, hours: sec / 3600, lit: lit.length - 1, log };
     }
@@ -234,7 +236,7 @@ const BOT = {
     for (const r of dmgRows(G.dmgRun)) { const k = r.id || 'tal'; share[k] = (share[k] || 0) + r.v; tot += r.v; }
     for (const k in share) share[k] = Math.round(share[k] / tot * 1000) / 10;
     for (const [k, v] of Object.entries((G.dmgRun && G.dmgRun.el) || {})) el[k] = Math.round(v / tot * 1000) / 10;
-    return { wave: G.wave, clear: G.phase === 'clear', bossSec: (G.bossSec || []).map(b => [b.ch, b.s, b.won ? 1 : 0, b.w]), share, el, chips: G.runShards || 0, first: G.firstChips || 0, rrN: G.rrN || 0, rrGold: G.rrGold || 0, spent: BOT.st.spent, bought: BOT.st.bought, tiers: BOT.st.tiers, qte: G.qteStat || null, bug: BOT.st.bug || null, hist: BOT.st.hist, items: G.items.map(i => i.id + i.tier + (i.edge ? '/' + i.edge.el : '')), killer: G.killer || null, sec: Math.round(steps / 30), lit: o.lit.length - 1 };
+    return { wave: G.wave, clear: G.phase === 'clear', bossSec: (G.bossSec || []).map(b => [b.ch, b.s, b.won ? 1 : 0, b.w]), share, el, chips: G.runShards || 0, first: G.firstChips || 0, rrN: G.rrN || 0, rrGold: G.rrGold || 0, spent: BOT.st.spent, bought: BOT.st.bought, tiers: BOT.st.tiers, qte: G.qteStat || null, bug: BOT.st.bug || null, hist: BOT.st.hist, items: G.items.map(i => i.id + i.tier + (i.edge ? '/' + i.edge.el : '')), killer: G.killer || null, auto: BOT.st.auto || 0, sec: Math.round(steps / 30), lit: o.lit.length - 1 };
   },
 };
 function shopPriceAvg() { const od = shopOdds(); let t = 1; if (od[1] > 0.3) t = 2; return itemPrice('dog', 1) * (t > 1 ? 1.3 : 1); }

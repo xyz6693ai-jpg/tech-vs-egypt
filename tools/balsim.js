@@ -9,7 +9,7 @@ if (process.argv[2] === '--worker') {
     g.seed(j.seed); let r;
     try {
       if (j.career) r = g.run(`BOT.career(${JSON.stringify(j)})`);
-      else { const lit = j.lit || g.run(`BOT.route(${JSON.stringify(j.list || [])},${j.n || 0})`); r = g.run(`BOT.run(${JSON.stringify({ el: j.el, lit, bossNew: j.bossNew, clear: j.clear, start: j.start, cap: j.cap, pure: j.pure, fav: j.fav })})`); r.route = lit; r.cost = g.run(`BOT.cost(${JSON.stringify(lit)})`); }
+      else { const lit = (j.lit || g.run(`BOT.route(${JSON.stringify(j.list || [])},${j.n || 0})`)).concat(j.extra || []); r = g.run(`BOT.run(${JSON.stringify({ el: j.el, lit, bossNew: j.bossNew, clear: j.clear, start: j.start, cap: j.cap, pure: j.pure, fav: j.fav, hand: j.hand })})`); r.route = lit; r.cost = g.run(`BOT.cost(${JSON.stringify(lit)})`); }
     } catch (e) { r = { error: String(e && e.stack || e).slice(0, 600) }; }
     r.tag = j.tag; r.seed = j.seed; process.send(JSON.parse(JSON.stringify(r)));
   });

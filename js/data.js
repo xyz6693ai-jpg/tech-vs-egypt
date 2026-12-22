@@ -34,7 +34,7 @@ const ITEMS = {
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(10), every: 1.4, chain: [3, 4, 4, 5, 5], born: 'bolt', // 平衡單18：chain 3/4/5/6/7 → 3/4/4/5/5｜born：天生屬性（工單33） // 工單51（平衡單14）：dmg 11 → 10
+    dmg: Object.assign(tierVals(10), [15, 31, 75]), every: 1.4, chain: [3, 4, 4, 5, 5], born: 'bolt', // 平衡單18補：1～3 階傷害 10／25／63 → 15／31／75（4、5 階不動；每一階都比上一階兩台加起來強，合成不會變弱）｜平衡單18：chain 3/4/5/6/7 → 3/4/4/5/5｜born：天生屬性（工單33） // 工單51（平衡單14）：dmg 11 → 10
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {

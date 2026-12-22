@@ -37,7 +37,7 @@ const FROST_SLOW = { pct: 0.25, time: 2 }; // 工單22：冷凍砲自己的減�
 // 工單50：天賦盤第二版「武器改造」18 格＋破解王留下的 5 格（數字先照工單50，平衡單14 再調）
 const WEAPON_MOD = {
   mech: ['drone', 'dog', 'laser', 'drill', 'sat'],       // 無屬性武器（沒有天生屬性的 5 把）
-  all: { dmg: 0.06, rate: 0.06 },                          // 主幹 3 格：傷害 +6%、攻速 +6%、傷害 +6%
+  all: { dmg: 0.06, rate: 0.06 },                          // 主幹 2 格：攻速 +6%、傷害 +6%（平衡單18補：第一格傷害 +6% 換成「自動排最強」）
   drone: { dmg: 0.15, splash: 0.30, wing: 0.5 },           // 無人機：傷害、濺射範圍、★僚機每發是本體的幾成
   dog: { dmg: 0.15, cleave: 0.30, bites: 2, gap: 0.15 },   // 機械狗：傷害、順劈範圍、★每次撲咬咬幾下、兩下隔幾秒
   laser: { dmg: 0.15, rate: 0.15 },                        // 雷射：傷害、攻速、★折射一次（同樣傷害）
@@ -132,7 +132,7 @@ FIR14|6|火/爆炎支|隕石天降|每累積燃燒 15 怪秒砸下一顆隕石�
 BLT01|2|雷/主幹|解鎖：特斯拉線圈|點亮時商店會賣雷屬性武器「特斯拉線圈」|60|I03/BLT02|unlockItem_tesla:1
 BLT02|2|雷/主幹|雷遺物強化|雷屬性遺物（賽特雷杖）效果 +${Math.round(RELIC_TAL_UP * 100)}%|120|BLT01/BLT04|relicUp_bolt:${RELIC_TAL_UP}
 BLT03|4|雷/主幹|${COMPILE.names.boost.bolt}|出現雷${COMPILE.names.edge}的機率 ×${COMPILE.boostMul}（要先點「${COMPILE.names.talent}」才有${COMPILE.names.edge}）|1000|BLT04|edgeBias_bolt:${COMPILE.boostMul}
-BLT04|3|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +10%（基礎15%→25%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻、雷屬性傷害 +5%（原第 1 格併過來）|300|BLT02/BLT03/BLT05/BLT06|boltLv1:1;boltProc:0.1;boltJump:1;boltDmg:0.05
+BLT04|3|雷/主幹|電弧跳躍強化|強化雷武器自帶電弧：觸發機率 +20%（基礎15%→35%，每件雷裝另+5%）、電弧基礎跳數 1→2 隻、雷屬性傷害 +5%、全武器攻擊 +15%（原第 1 格併過來）|300|BLT02/BLT03/BLT05/BLT06|boltLv1:1;boltProc:0.2;boltJump:1;boltDmg:0.05;atk:0.15
 BLT05|4|雷/主幹|高壓放電|電弧觸發機率 +8%|1000|BLT04/BLT07|boltProc:0.08
 BLT06|4|雷/主幹|長距電弧|電弧跳躍距離 +35%|1000|BLT04/BLT11|boltRange:0.35
 BLT07|5|雷/連鎖支|連環閃電|電弧跳躍隻數 +1|2400|BLT05/BLT08|boltJump:1
@@ -153,13 +153,13 @@ W01b|2|破解王/王招|破解時間 I|王招限時 +${WEAPON_MOD.boss.qteTime} 
 W02a|2|破解王/打王|打王傷害 II|對王傷害再 +${Math.round(WEAPON_MOD.boss.dmg * 100)}%|120|W01a/W01b|bossDmg:${WEAPON_MOD.boss.dmg}
 W02b|3|破解王/王招|破解餘威|破解成功的傷害加成時間 +${WEAPON_MOD.boss.buffTime} 秒|400|W01b/W03a|qteBuffTime:${WEAPON_MOD.boss.buffTime}
 W03a|4|破解王/王招|沉著應對|王招失敗的懲罰時間 -${Math.round(WEAPON_MOD.boss.failCut * 100)}%|1000|W02b|qteFailCut:${WEAPON_MOD.boss.failCut}
-W03b|2|武器改造/主幹|機械改造 I|無屬性武器（無人機、機械狗、機械蜘蛛、鑽頭、衛星）傷害 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|120|I04/W04a|wmDmg:${WEAPON_MOD.all.dmg}
-W04a|3|武器改造/主幹|機械改造 II|無屬性武器攻速 +${Math.round(WEAPON_MOD.all.rate * 100)}%|400|W03b/W05a|wmRate:${WEAPON_MOD.all.rate}
+W03b|2|內圈/自動排|自動排最強 I|「自動排最強」每局免費 +1 次（自動把背包排成傷害最高的樣子）。三格可以疊，最多每局免費 3 次|120|I04/W04a|autoBest:1
+W04a|3|武器改造/主幹|機械改造 I|無屬性武器（無人機、機械狗、機械蜘蛛、鑽頭、衛星）攻速 +${Math.round(WEAPON_MOD.all.rate * 100)}%|400|W03b/W05a|wmRate:${WEAPON_MOD.all.rate}
 W04b|3|按鍵/Ctrl+C|中斷加速 I|Ctrl+C 冷卻 -3 秒（15 → 12 秒）|400|W01a/W05b/W06b|ctrlcCd:3
-W05a|3|武器改造/主幹|機械改造 III|無屬性武器傷害再 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|400|W04a/W06a/W08a/W09a/W10b/W11b|wmDmg:${WEAPON_MOD.all.dmg}
+W05a|3|武器改造/主幹|機械改造 II|無屬性武器傷害 +${Math.round(WEAPON_MOD.all.dmg * 100)}%|400|W04a/W06a/W08a/W09a/W10b/W11b|wmDmg:${WEAPON_MOD.all.dmg}
 W05b|4|按鍵/Ctrl+C|中斷當機|Ctrl+C 打斷成功，王當機 2 秒（不走也不打）|1000|W04b/W07c|ctrlcStun:2
 W06a|4|武器改造/無人機|無人機：強化彈藥|無人機傷害 +${Math.round(WEAPON_MOD.drone.dmg * 100)}%|1000|W05a/W07a|wmDmg_drone:${WEAPON_MOD.drone.dmg}
-W06b|4|按鍵/Ctrl+Z|倒帶加速 I|Ctrl+Z 冷卻 -5 秒（40 → 35 秒）|1000|W04b/W09c|ctrlzCd:5
+W06b|4|按鍵/Ctrl+Z|倒帶加速|Ctrl+Z 冷卻 -5 秒（40 → 35 秒）|1000|W04b/W09c|ctrlzCd:5
 W07a|5|武器改造/無人機|無人機：擴散彈|無人機濺射範圍 +${Math.round(WEAPON_MOD.drone.splash * 100)}%|2400|W06a/W07b|wmSplash_drone:${WEAPON_MOD.drone.splash}
 W07b|6|武器改造/無人機|無人機：僚機|每台無人機多帶一台小僚機一起打（僚機每發是本體的 ${Math.round(WEAPON_MOD.drone.wing * 100)}%）|4800|W07a|wmWing_drone:${WEAPON_MOD.drone.wing}
 W07c|5|按鍵/Ctrl+C|中斷加速 II|Ctrl+C 冷卻再 -4 秒（12 → 8 秒）|2400|W05b/W12c|ctrlcCd:4
@@ -174,7 +174,7 @@ W10b|4|武器改造/鑽頭|鑽頭：硬化鑽頭|鑽頭傷害 +${Math.round(WEAP
 W10c|5|武器改造/鑽頭|鑽頭：鑽得更寬|從地底冒出的範圍 +${Math.round(WEAPON_MOD.drill.pop * 100)}%|2400|W10b/W11a|wmPop_drill:${WEAPON_MOD.drill.pop}
 W11a|6|武器改造/鑽頭|鑽頭：頂飛|冒出時把怪頂飛，暈 ${WEAPON_MOD.drill.stun} 秒（王一半）|4800|W10c|wmStun_drill:${WEAPON_MOD.drill.stun}
 W11b|4|武器改造/衛星|衛星：校準|衛星傷害 +${Math.round(WEAPON_MOD.sat.dmg * 100)}%|1000|W05a/W12a|wmDmg_sat:${WEAPON_MOD.sat.dmg}
-W11c|6|按鍵/Ctrl+Z|倒帶加速 II|Ctrl+Z 冷卻再 -5 秒（35 → 30 秒）|4800|W09c|ctrlzCd:5
+W11c|6|內圈/自動排|自動排最強 III|「自動排最強」每局免費 +1 次（自動把背包排成傷害最高的樣子）。三格可以疊，最多每局免費 3 次|4800|W09c|autoBest:1
 W12a|5|武器改造/衛星|衛星：快速冷卻|衛星冷卻 -${Math.round(WEAPON_MOD.sat.cd * 100)}%|2400|W11b/W12b|wmCd_sat:${WEAPON_MOD.sat.cd}
 W12b|6|武器改造/衛星|衛星：雙光柱|每 ${WEAPON_MOD.sat.every} 次轟炸，多打一道光柱給血最多的那隻（同樣傷害）|4800|W12a|wmBeam_sat:1
 W12c|6|按鍵/Ctrl+C|中斷當機 II|Ctrl+C 打斷成功，王再多當機 1 秒|4800|W07c|ctrlcStun:1
@@ -205,9 +205,9 @@ LOCK2|4|內圈/鎖定|鎖定次數 I|商店鎖定每局多 1 次（1 → 2 次�
 LOCK3|5|內圈/鎖定|鎖定次數 II|商店鎖定每局多 1 次（2 → 3 次）|2400|LOCK2/LOCK4|lockN:1
 LOCK4|6|內圈/鎖定|鎖定次數 III|商店鎖定每局多 1 次（3 → 4 次）|4800|LOCK3|lockN:1
 LUCK1|3|內圈/高階機率|高階機率 I|商店 4、5 階出現機率提高（tierLuck +0.25）|400|I11/LUCK2|tierLuck:0.25
-LUCK2|4|內圈/高階機率|高階機率 II|商店 4、5 階出現機率提高（tierLuck +0.25）|1000|LUCK1/LUCK3|tierLuck:0.25
-LUCK3|5|內圈/高階機率|高階機率 III|商店 4、5 階出現機率提高（tierLuck +0.25）|2400|LUCK2/LUCK4|tierLuck:0.25
-LUCK4|6|內圈/高階機率|高階機率 IV|商店 4、5 階出現機率提高到最高（4 階最高 2.5%、5 階最高 1%）|4800|LUCK3|tierLuck:0.25
+LUCK2|4|內圈/自動排|自動排最強 II|「自動排最強」每局免費 +1 次（自動把背包排成傷害最高的樣子）。三格可以疊，最多每局免費 3 次|1000|LUCK1/LUCK3|autoBest:1
+LUCK3|5|內圈/高階機率|高階機率 II|商店 4、5 階出現機率提高（tierLuck +0.25）|2400|LUCK2/LUCK4|tierLuck:0.25
+LUCK4|6|內圈/高階機率|高階機率 III|商店 4、5 階出現機率提高到最高（4 階最高約 2%、5 階最高 0.75%）|4800|LUCK3|tierLuck:0.25
 SELL1|2|內圈/備用背包|備用背包 II|暫存區再開 1 直排（2×2 → 2×3）（工單43：原「賣價退款」換掉）|120|I09/SELL2|reservePack:2
 SELL2|3|內圈/備用背包|備用背包 III|暫存區再開 1 直排（2×3 → 2×4）（工單43：原「賣價退款」換掉）|300|SELL1/SELL3|reservePack:2
 SELL3|4|內圈/備用背包|備用背包 IV|暫存區再開 1 直排（2×4 → 2×5）（工單43：原「賣價退款」換掉）|800|SELL2/SELL4|reservePack:2
@@ -216,6 +216,18 @@ SELL4|5|內圈/備用背包|備用背包 V|暫存區再開 2 直排（2×5 → 2
 // 工單14 留下來的「還沒做」清單：工單15 全部做完了，清空
 const TALENT_LATER_KEYS = [];
 const TALENT_TODO_KEYS = [];
+
+/* 平衡單18補 三：v0.72 的天賦價錢（只列跟現在不一樣的）。舊存檔第一次讀到新天賦盤時，點亮格子「舊價總和 − 新價總和」大於 0 就補成晶片，只補一次（js/talent.js talReprice） */
+const TAL_COST_V72 = {
+  120: 'W02b',
+  900: 'SELL2',
+  1400: 'ICE03 POI03 CUR03 FIR03 BLT03 W03a W03b W04a W04b W05a CTL01 CTL02 CTL03 CTL04 CTL05 CTL11 CTL12 CTL13 CTL14 CTL15 WCAP2 PACK3 LOCK1 LUCK1',
+  1500: 'SELL3',
+  1800: 'ICE04 ICE05 ICE06 POI04 POI05 POI06 CUR04 CUR05 CUR06 FIR04 FIR05 FIR06 BLT04 BLT05 BLT06 W05b W06a W06b W08a W09a W10b W11b CTL06 CTL07 CTL08 CTL09 CTL10 WCAP3 PACK4 LOCK2 LUCK2',
+  2800: 'SELL4',
+  3200: 'ICE07 ICE08 ICE11 ICE12 POI07 POI08 POI11 POI12 CUR07 CUR08 CUR11 CUR12 FIR07 FIR08 FIR11 FIR12 BLT07 BLT08 BLT11 BLT12 W07a W07c W08b W09b W09c W10c W12a CTLX WCAP4 LOCK3 LUCK3',
+  5500: 'ICE09 ICE10 ICE13 ICE14 POI09 POI10 POI13 POI14 CUR09 CUR10 CUR13 CUR14 FIR09 FIR10 FIR13 FIR14 BLT09 BLT10 BLT13 BLT14 C01 C02 C03 C04 C05 W07b W08c W10a W11a W11c W12b W12c LOCK4 LUCK4',
+};
 
 /* ---------------- 天賦盤規則（公式總表） ---------------- */
 const TALENT_RULES = {
@@ -262,7 +274,8 @@ const FORMULA = {
   killGoldDecay: w => Math.min(1, (w > 20 ? 9.2 : 11) / (w + 6)), // 工單71（平衡單16）：第 21 波起 11 → 9.2｜工單51（平衡單14）：14 → 11
   // 資料晶片（局外錢）
   bossShard: w => (10 + w) * 0.6,
-  shardWave: w => Math.pow(1.012, Math.max(0, w - 3)), // 平衡單18：1.026 → 1.012｜工單51（平衡單14）：1.045 → 1.026
+  shardMid: { from: 11, to: 50, mul: 0.4 }, // 平衡單18補：第 11～50 波（中段）晶片只給四成，通關時間拉回 3～5 小時；前 10 波、第 51 波以後和無盡不動
+  shardWave: w => Math.pow(1.012, Math.max(0, w - 3)) * (w >= FORMULA.shardMid.from && w <= FORMULA.shardMid.to ? FORMULA.shardMid.mul : 1), // 平衡單18：1.026 → 1.012｜工單51（平衡單14）：1.045 → 1.026
   shardBase: 0.16, // 平衡單18：0.09 → 0.16｜工單51（平衡單14）：0.55 → 0.09
   firstRunFloor: { wave: 2, chips: 10 }, // 第一局打到第 2 波以上倒下，保底 10 晶片（工單30：3→2）
   // 商店
@@ -352,12 +365,12 @@ const CHAPTERS = [
   { name: '甦醒的法老', title: '千年君王', scene: '法老石棺', weak: 'curse', resist: { fire: 0.65, ice: 0.65 }, bossAtk: 3, newMon: { name: '法老近衛', hp: 34, spd: 26, atk: 2 }, cut: 2, art: 'b_pharaoh1', deadArt: 'b_pharaoh2', newArt: 'A137' },
   // 平衡單05：第 6 章起照劇情文件的王順序（歐西里斯、太陽神拉、荷魯斯、索貝克、托特、阿波菲斯、遠古機械神）
   { name: '歐西里斯', title: '冥界之王', scene: '復活聖殿', weak: 'fire', resist: { poison: 0.45 }, bossAtk: 3, newMon: { name: '再生木乃伊', hp: 45, spd: 25, atk: 2 }, cut: 2, art: 'b_osiris', newArt: 'A138' },
-  { name: '拉', title: '太陽神', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.55, bolt: 0.55 }, bossAtk: 1.9, /* 工單71（平衡單16）：3→1.9 */ newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
+  { name: '拉', title: '太陽神', scene: '聚能主爐', weak: 'ice', resist: { fire: 0.55, bolt: 0.35 }, bossAtk: 1.9, /* 工單71（平衡單16）：3→1.9 */ newMon: { name: '日冕無人機', hp: 40, spd: 44, atk: 2 }, cut: 3, art: 'b_ra', newArt: 'A139' },
   // 工單15：Boss01～05 新王圖（Boss01 荷魯斯、Boss02 索貝克、Boss03 托特、Boss04 阿波菲斯、Boss05 遠古機械神）
   { name: '荷魯斯', title: '天空之眼', scene: '天空觀測台', weak: 'bolt', resist: { ice: 0.50, curse: 0.50 }, bossAtk: 1.7, /* 工單71（平衡單16）：3→1.7 */ newMon: { name: '金翼哨兵', hp: 20, spd: 60, atk: 2 }, cut: 3, art: 'b_horus', newArt: 'A168' }, // 工單49：美術單08 新圖（原本借 m_jackal）
   { name: '索貝克', title: '尼羅河鱷神', scene: '地下暗河', weak: 'ice', resist: { fire: 0.70, poison: 0.70 }, bossAtk: 1.6, /* 工單71（平衡單16）：3→1.6 */ newMon: { name: '重裝鱷衛', hp: 42, spd: 24, atk: 3 }, cut: 3, art: 'b_sobek', newArt: 'A140' },
-  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.50, bolt: 0.35 }, bossAtk: 1.5, /* 工單71（平衡單16）：3→1.5 */ newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
-  { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.50, curse: 0.50 }, bossAtk: 1.4, /* 工單71（平衡單16）：3→1.4 */ newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
+  { name: '托特', title: '智慧之神', scene: '核心資料庫', weak: 'curse', resist: { ice: 0.50, bolt: 0.25 }, bossAtk: 1.5, /* 工單71（平衡單16）：3→1.5 */ newMon: { name: '防火牆機兵', hp: 38, spd: 36, atk: 3 }, cut: 3, art: 'b_thoth', newArt: 'A141' },
+  { name: '阿波菲斯', title: '混沌巨蛇', scene: '混沌深淵', weak: 'poison', resist: { bolt: 0.30, curse: 0.50 }, bossAtk: 1.4, /* 工單71（平衡單16）：3→1.4 */ newMon: { name: '混沌蛇衛', hp: 36, spd: 56, atk: 3 }, cut: 3, art: 'b_apophis', newArt: 'A142' },
   { name: '遠古機械神', title: '主系統', scene: '主系統核心', weak: 'bolt', resist: { fire: 0.60, curse: 0.60 }, bossAtk: 1.3, /* 工單71（平衡單16）：3→1.3 */ newMon: { name: '主系統自律兵', hp: 48, spd: 40, atk: 3 }, cut: 3, art: 'b_machinegod', newArt: 'A143', enter: '主系統上線。接管程序開始。' },
 ];
 // 工單54 N1：王的名字統一「稱號＋名字」；地方窄的只寫名字（CHAPTERS[c].name）
@@ -663,12 +676,12 @@ const RESONANCE = { need: 3, main: 0.30, hell: 0.80 }; // 工單22：舊規則�
  * 工單20：平衡單07、08 的數字
  * ===================================================================== */
 // 商店 1～5 階機率（平衡單07「五、」）：2、3 階照波數開；4、5 階要點天賦 LUCK（tierLuck）才慢慢打開
-//   2 階：第 6 波 8%，之後每波 +0.6%，最多 36%；3 階：第 18 波 3%，每波 +0.4%，最多 15%（平衡單18：12%→15%）
+//   2 階：第 6 波 8%，之後每波 +0.6%，最多 36%；3 階：第 18 波 3%，每波 +0.4%，最多 12%
 //   4 階：第 20 波起，滿 luck 時第 20 波 0.6%、每波 +0.06%，最多 2.5%；沒 luck 是滿 luck 的 1/4（工單71 平衡單16）
 //   5 階：第 45 波起，0.2%、每波 +0.0333%，最多 1%，再 × luck（沒點 LUCK 就是 0）
 const SHOP_TIER07 = {
   t2: { from: 6, at: 0.08, step: 0.006, cap: 0.36 }, // 平衡單18：from 8 → 6
-  t3: { from: 18, at: 0.03, step: 0.004, cap: 0.15 }, // 平衡單18：cap 0.12 → 0.15｜工單71（平衡單16）：cap 0.19 → 0.12
+  t3: { from: 18, at: 0.03, step: 0.004, cap: 0.12 }, // 平衡單18補：cap 改回 0.12（總控定）｜平衡單18：cap 0.12 → 0.15｜工單71（平衡單16）：cap 0.19 → 0.12
   t4: { from: 20, ref: 20, /* 工單70 #6：16→20 */ at: 0.006, step: 0.0006, cap: 0.025, noLuck: 0.25 }, // 工單71（平衡單16）：ref 18→20、at 0.008→0.006、step 0.0008→0.0006、cap 0.04→0.025
   t5: { from: 45, at: 0.002, step: 0.000333, cap: 0.01 }, // 工單71（平衡單16）：from 36 → 45
 };
