@@ -238,12 +238,14 @@ const TALENT_SECTOR_NAME = { weap: '武器改造', fire: '火', ice: '冰', pois
 /* ---------------- 點亮狀態（存在累積進度 META.talent） ---------------- */
 // lit：點亮的格；seen：迷霧已揭開的格（洗點也保留）
 function freshTalent() { return { v: 14, lit: ['T000'], seen: ['T000', ...TALENT_BOARD.byId.get('T000').nb] }; }
+const TAL_TREE = 18; // 天賦盤排法的版本（換連線就改）
 function talState() {
   if (!META.talent || META.talent.v !== 14 || !Array.isArray(META.talent.lit)) META.talent = freshTalent();
   const t = META.talent;
   t.lit = t.lit.filter(id => TALENT_BOARD.byId.has(id));
   if (!t.lit.includes('T000')) t.lit.unshift('T000');
   if (!Array.isArray(t.seen)) t.seen = freshTalent().seen;
+  if (t.tree !== TAL_TREE) { t.tree = TAL_TREE; for (const id of t.lit) for (const n of TALENT_BOARD.byId.get(id).nb) if (!t.seen.includes(n)) t.seen.push(n); } // 平衡單18：盤面換連線，舊存檔點亮的格子把新的鄰居揭開（不然會點不到）
   return t;
 }
 let talCacheKey = '', talCache = {};
@@ -749,6 +751,23 @@ function talCtlLabels(ctx) {
     ctx.fillStyle = TAL_CTL_LABEL[L.kind]; ctx.fillText(L.label, 0, 0); ctx.restore();
   }
 }
+// 平衡單18：每條路的盡頭寫這條路是什麼（迷霧裡也看得到，開局就知道往哪邊走會變什麼）
+const TAL_ROUTE_END = { ICE10: '冰・冰凍', ICE14: '冰・碎冰', POI10: '毒・疊毒', POI14: '毒・毒霧', CUR10: '詛咒・破防', CUR14: '詛咒・木乃伊', FIR10: '火・燃燒', FIR14: '火・爆炎', BLT10: '雷・連鎖', BLT14: '雷・落雷', WCAP4: '武器上限', SELL4: '暫存區', W07b: '無人機', W08c: '機械狗', W10a: '蜘蛛', W11a: '鑽頭', W12b: '衛星', W03a: '打王', W12c: 'Ctrl+C', W11c: 'Ctrl+Z', LOCK4: '商店・鎖定', LUCK4: '商店・高階' };
+const TAL_ROUTE_END_P = { off: 1.15, font: 13, minK: 0.3, fullK: 0.6, pad: 4 };
+function talRouteEnds(ctx) {
+  if (TV.k < TAL_ROUTE_END_P.minK) return;
+  const far = TV.k < TAL_ROUTE_END_P.fullK; // 縮很小的時候：元素只寫後半（顏色認得出來）、武器和破解王那排太擠不寫
+  for (const [id, full] of Object.entries(TAL_ROUTE_END)) {
+    const c = TALENT_BOARD.byId.get(id); if (!c || (far && (c.sector === 'weap' || c.sector === 'weak'))) continue;
+    const txt = far ? full.split('・').pop() : full;
+    const r = Math.hypot(c.px, c.py) || 1, k = (r + TAL_ROUTE_END_P.off * (Math.abs(c.px) > Math.abs(c.py) * 2 ? 1.75 : 1)) / r;
+    const p = talPos({ px: c.px * k, py: c.py * k }), fs = Math.max(10, Math.round(TAL_ROUTE_END_P.font * Math.min(1.4, TV.k)));
+    ctx.save(); ctx.font = `900 ${fs}px ${typeof FONT_TITLE !== 'undefined' ? FONT_TITLE : 'sans-serif'}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const hw = ctx.measureText(txt).width / 2 + TAL_ROUTE_END_P.pad; if (p.x > -hw && p.x < TV.W + hw) p.x = Math.max(hw, Math.min(TV.W - hw, p.x)); // 貼邊時往裡推，字不切掉
+    ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.strokeText(txt, p.x, p.y);
+    ctx.fillStyle = (TAL_ROUTE.get(c.route) || {}).color || '#fff'; ctx.fillText(txt, p.x, p.y); ctx.restore();
+  }
+}
 function talRouteName(c) { return (TAL_ROUTE.get(c.route) || {}).name || TALENT_SECTOR_NAME[c.sector] || ''; }
 // 工單16（挑款 A）：黑底、晶片節點、直角青色電路線；還沒探索的地方用沙塵迷霧蓋住
 // 終極天賦在迷霧裡透出一圈發光的輪廓（看不到內容）；揭開後標「通關後解鎖」
@@ -1043,6 +1062,7 @@ function drawTalents() {
     if (TV.sel === c.id) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5; talHexPath(ctx, p.x, p.y, r + 5); ctx.stroke(); }
   }
   talCtlLabels(ctx);
+  talRouteEnds(ctx);
   talPowerFx(ctx);
   drawTalFog(ctx, now, dpr);
 }

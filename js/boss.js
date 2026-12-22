@@ -284,7 +284,7 @@ function bossTakeDamage(m, dmg, src, dot, el) {
     m.wallHit = 0.15;
     if (m.wallHp <= 0) { bossText(m, '沙牆破了', '#ffd98a', 18); fxSparks(G.particles, wx + 15, wy - 10, 22, ['#e8c77d', '#d4a95a', '#fff']); fxSparks(G.particles, wx + 15, wy + 14, 18, ['#b8893f', '#8a6430', '#e8c77d']); if (typeof shake === 'function') shake(4); }
   }
-  if (m.kShield > 0 && dmg > 0) { // 知識護盾：詛咒 ×2、其他 ×0.35
+  if (m.kShield > 0 && dmg > 0) { // 知識護盾：詛咒、其他各打幾成看 BOSS_SKILL[10].shield
     const sh = BOSS_SKILL[10].shield, k = el === 'curse' ? sh.curse : sh.other;
     const eff = dmg * k, a = Math.min(m.kShield, eff);
     m.kShield -= a; dmg = Math.round((eff - a) / k); m.wallHit = 0.15;

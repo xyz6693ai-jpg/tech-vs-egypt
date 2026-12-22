@@ -1003,7 +1003,7 @@ function startWave() {
 function monHp(type, w) {
   const d = MONSTERS[type], c = bossChapter(w);
   let hp = d.hp * hpScale(w);
-  if (d.boss) hp *= (META.bossNew || []).includes(c) ? FORMULA.bossRepeat : FORMULA.bossFirst[c];
+  if (d.boss) hp *= (META.bossNew || []).includes(c) ? Math.max(FORMULA.bossRepeat, FORMULA.bossFirst[c] * FORMULA.bossRepeatK) : FORMULA.bossFirst[c];
   if (w > CHAPTER_N * CHAPTER_WAVES) hp *= HELL.hpMul; // 工單42：無盡血量係數
   const cut = tal(`bossHpCut_${c}`);
   if (cut && (d.boss || d.ch === c || c === 1)) hp *= Math.max(0.1, 1 - cut); // 第 1 章的「同章新怪」就是甲蟲、胡狼、木乃伊

@@ -34,7 +34,7 @@ const ITEMS = {
   },
   tesla: {
     kind: 'atk', name: '特斯拉線圈', short: '線圈', fire: 'chain', shape: ['X', 'X'], price: 7, color: '#7d6bff', range: 'ranged', area: 'area',
-    dmg: tierVals(10), every: 1.4, chain: [3, 4, 5, 6, 7], born: 'bolt', // born：天生屬性（工單33） // 工單51（平衡單14）：dmg 11 → 10
+    dmg: tierVals(10), every: 1.4, chain: [3, 4, 4, 5, 5], born: 'bolt', // 平衡單18：chain 3/4/5/6/7 → 3/4/4/5/5｜born：天生屬性（工單33） // 工單51（平衡單14）：dmg 11 → 10
     style: '連鎖', note: '電弧從一隻跳到下一隻',
   },
   mortar: {
@@ -45,22 +45,22 @@ const ITEMS = {
   // ---- 工單05 新武器 ----
   swarm: {
     kind: 'atk', name: '蜂群無人機', short: '蜂群', fire: 'swarm', shape: ['XX', 'X.'], price: 7, color: '#2a86d6', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(4.5), every: 1.0, count: 3, born: 'poison', splash: 'swarm', // 工單71（平衡單16）：tierVals(5.5) → tierVals(4.5)｜工單68（平衡單15）：tierVals(7) → tierVals(5.5)
+    dmg: tierVals(5.2), every: 1.0, count: 3, born: 'poison', splash: 'swarm', // 平衡單18：4.5 → 5.2｜工單71（平衡單16）：tierVals(5.5) → tierVals(4.5)｜工單68（平衡單15）：tierVals(7) → tierVals(5.5)
     style: '分頭毒爆', note: '一次放出 3 架小蜂，各打不同的怪，打到就爆一小圈毒',
   },
   frost: {
     kind: 'atk', name: '冷凍砲', short: '冷凍砲', fire: 'shot', shape: ['X'], price: 4, color: '#3fb6d9', range: 'ranged', area: 'area', from: 6,
-    dmg: tierVals(6), every: 0.85, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', splash: 'frost', // 工單33：天生冰；減速是它自己的效果，另外再加冰屬性；工單44：打到後往後開扇形冰錐
+    dmg: tierVals(5), every: 0.85, born: 'ice', slow: FROST_SLOW, shotSpd: 520, shotKind: 'ice', splash: 'frost', // 平衡單18：6 → 5｜工單33：天生冰；減速是它自己的效果，另外再加冰屬性；工單44：打到後往後開扇形冰錐
     style: '扇形減速', note: `冰彈打到最前面的怪，往後炸開一片扇形冰錐，扇形裡的怪全部吃傷、變慢 ${FROST_SLOW.time} 秒；天生冰屬性`, // 工單65 A2：秒數從規則讀
   },
   sonic: {
     kind: 'atk', name: '聲波塔', short: '聲波塔', fire: 'ring', shape: ['X.', 'XX'], price: 7, color: '#3a9fb0', range: 'melee', area: 'area', from: 6,
-    dmg: tierVals(10.5), every: 2.6, reach: 70, born: 'curse', // 工單71（平衡單16）：tierVals(13) → tierVals(10.5)｜ 工單44：推多遠改在 balance.js 的 WEAPON_PASSIVE.sonic // 工單51（平衡單14）：dmg 14 → 13
+    dmg: tierVals(12), every: 2.6, reach: 70, born: 'curse', // 平衡單18：10.5 → 12｜工單71（平衡單16）：tierVals(13) → tierVals(10.5)｜ 工單44：推多遠改在 balance.js 的 WEAPON_PASSIVE.sonic // 工單51（平衡單14）：dmg 14 → 13
     style: '震退', note: '每隔一段時間震一圈，把前排的怪往後推',
   },
   drill: {
     kind: 'atk', name: '電漿鑽頭', short: '鑽頭', fire: 'drill', shape: ['X', 'X', 'X'], price: 9, color: '#4a7bd9', range: 'melee', area: 'area', from: 6,
-    dmg: tierVals(3), every: 0.3, ramp: 0.2, rampMax: 3, band: 22, boltSpd: 460, rampReset: 1, // band：鑽多寬；boltSpd：鑽飛多快；rampReset：幾秒沒被鑽到就重算
+    dmg: tierVals(2.3), every: 0.3, ramp: 0.2, rampMax: 3, band: 22, boltSpd: 460, rampReset: 1, // 平衡單18：3 → 2.3｜band：鑽多寬；boltSpd：鑽飛多快；rampReset：幾秒沒被鑽到就重算
     style: '穿透', note: '射出一根電漿鑽直直往前衝，一路穿過整排怪、每隻都打到；同一隻一直被鑽，傷害越來越高（最多 3 倍）',
   },
   sat: {
@@ -107,23 +107,23 @@ const ITEMS = {
   // ---- 工單05 屬性遺物：貼在哪台武器旁邊，那台就帶上這個屬性，屬性越疊越強 ----
   ra: {
     kind: 'buf', name: '拉神之焰', short: '拉神', buff: 'elem', shape: ['X'], price: 6, color: '#c2410c', elemOf: 'fire', from: 6,
-    val: [0.2, 0.45, 0.58, 1.25, 2.70], /* 工單73（平衡單17）：0.2/0.45/1.0/2.2/4.8 */ note: `貼在武器的火編譯邊上：武器帶火，打到的怪有機會燒 ${FORMULA.elemBase.burnTime} 秒（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害`, // 工單65 A2：秒數從規則讀
+    val: [0.2, 0.45, 0.80, 1.40, 2.50], /* 平衡單18 改 3～5 階；工單73（平衡單17）：0.2/0.45/1.0/2.2/4.8 */ note: `貼在武器的火編譯邊上：武器帶火，打到的怪有機會燒 ${FORMULA.elemBase.burnTime} 秒（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害`, // 工單65 A2：秒數從規則讀
   },
   khonsu: {
     kind: 'buf', name: '孔蘇冰鏡', short: '孔蘇', buff: 'elem', shape: ['X'], price: 6, color: '#1e7fa8', elemOf: 'ice', from: 6,
-    val: [0.15, 0.35, 0.52, 1.15, 2.50], /* 工單73（平衡單17）：0.15/0.35/0.75/1.6/3.5 */ note: '貼在武器的冰編譯邊上：武器帶冰，怪變慢、有機會冰凍（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
+    val: [0.15, 0.35, 0.65, 1.20, 2.30], /* 平衡單18 改 3～5 階；工單73（平衡單17）：0.15/0.35/0.75/1.6/3.5 */ note: '貼在武器的冰編譯邊上：武器帶冰，怪變慢、有機會冰凍（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   cobra: {
     kind: 'buf', name: '眼鏡蛇冠', short: '眼鏡蛇', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#3f8a1f', elemOf: 'poison', from: 6,
-    val: [0.09, 0.21, 0.38, 0.85, 1.85], /* 工單73（平衡單17）：0.09/0.21/0.45/1.0/2.2；工單71（平衡單16）：0.06/0.14/0.3/0.66/1.45 */ note: '貼在武器的毒編譯邊上：武器帶毒，一層一層疊上去（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
+    val: [0.09, 0.21, 0.45, 0.95, 1.90], /* 平衡單18 改 3～5 階；工單73（平衡單17）：0.09/0.21/0.45/1.0/2.2；工單71（平衡單16）：0.06/0.14/0.3/0.66/1.45 */ note: '貼在武器的毒編譯邊上：武器帶毒，一層一層疊上去（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   set: {
     kind: 'buf', name: '賽特雷杖', short: '賽特', buff: 'elem', shape: ['X', 'X'], price: 6, color: '#a88a00', elemOf: 'bolt', from: 6,
-    val: [0.3, 0.68, 0.72, 1.55, 3.30], /* 工單73（平衡單17）：0.3/0.68/1.5/3.3/7.2；工單71（平衡單16）：0.2/0.45/1.0/2.2/4.8 */ note: '貼在武器的雷編譯邊上：武器帶雷，電跳到旁邊幾隻（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
+    val: [0.3, 0.68, 1.00, 1.70, 2.90], /* 平衡單18 改 3～5 階；工單73（平衡單17）：0.3/0.68/1.5/3.3/7.2；工單71（平衡單16）：0.2/0.45/1.0/2.2/4.8 */ note: '貼在武器的雷編譯邊上：武器帶雷，電跳到旁邊幾隻（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害',
   },
   curse: {
     kind: 'buf', name: '法老詛咒', short: '詛咒', buff: 'elem', shape: ['XX'], price: 6, color: '#6b2fa0', elemOf: 'curse', from: 6,
-    val: [0.21, 0.51, 0.70, 1.45, 2.90], /* 工單73（平衡單17）：0.21/0.51/1.08/2.18/4.35；工單71（平衡單16）：0.14/0.34/0.72/1.45/2.90 */ note: '貼在武器的詛咒編譯邊上：武器帶詛咒，怪受到的傷害變多（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害', // 平衡單05
+    val: [0.21, 0.51, 0.95, 1.65, 2.90], /* 平衡單18 改 3～5 階；工單73（平衡單17）：0.21/0.51/1.08/2.18/4.35；工單71（平衡單16）：0.14/0.34/0.72/1.45/2.90 */ note: '貼在武器的詛咒編譯邊上：武器帶詛咒，怪受到的傷害變多（點了天賦「編譯系統」才有編譯邊）；貼在別的地方只加傷害', // 平衡單05
   },
 };
 // 形狀 → 格子；順便算出寬高（沒轉的時候）
@@ -361,7 +361,7 @@ const ECON = {
   startLife: FORMULA.startLife,     // 工單14：開局 20 血
   waveBonus: FORMULA.waveBonus,     // 打完第 w 波給的錢
   killGold: FORMULA.killGoldDecay,  // 打死怪的算力 × 這個倍數（小數會累積；越後面越少）
-  rerollCost: REROLL07, // 同一波第 n 次刷新（n 從 0 算）＝3＋2n(n＋1)：3、7、15、27、43…，下一波回到 3（balance.js REROLL07，工單71 平衡單16）
+  rerollCost: REROLL07, // 同一波第 n 次刷新（n 從 0 算）＝3＋n(n＋2)：3、6、11、18、27…，下一波回到 3（balance.js REROLL07，平衡單18）
   shopSlots: SHOP_SLOTS.start, // 工單50：開局 1 格（balance.js SHOP_SLOTS）
 };
 
@@ -403,7 +403,7 @@ const TALENT_RULE = {
   sunWrath: { r: 90 },             // 太陽之怒：火圈半徑，點燃圈內所有怪（同樣的燃燒）
   iceShatter: { r: FORMULA.shatterR, n: FORMULA.shatterN }, // ICE11 碎冰：半徑 55、最多 3 隻（平衡單05）
   puddle: { r: 28, t: 3, part: 0.5 },      // 毒沼：半徑 28（公式總表）、留幾秒、走過去疊一層毒（每秒＝原本毒傷 ×0.5）
-  thunderStorm: { every: 6, n: 3, mul: 1.6 }, // 工單14 BLT14 沙暴雷霆：每 6 秒、劈血最多 3 隻、各吃 1.6× 總DPS
+  thunderStorm: { every: 6, n: 3, mul: 1.2 }, // 工單14 BLT14 沙暴雷霆：每 6 秒、劈血最多 3 隻、各吃 1.2× 總DPS（平衡單18）
   strike: { r: FORMULA.strikeR, mul: 1.5 }, // BLT11 天降落雷：半徑 45（平衡單05）、1.5× 雷傷
   poisonSpreadR: FORMULA.poisonSpreadR,    // POI11 毒霧：半徑 70（平衡單05）
   overloadR: FORMULA.comboR.C04,           // C04 超載電漿半徑 80
