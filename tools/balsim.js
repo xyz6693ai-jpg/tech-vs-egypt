@@ -1,5 +1,5 @@
 /* 平衡單18 機器人跑場工具：node tools/balsim.js 工作單.json 輸出.json
-   工作單＝{ root, runs:[{ tag, el, list|lit, n, bossNew, clear, start, cap, count, seed0 }] }；4 核心同時跑，每場都有固定種子（重跑結果一樣） */
+   工作單＝{ root, runs:[{ tag, el, list|lit, n, bossNew, clear, start, cap, count, seed0 }] }；4 核心同時跑，每場都有固定種子（遊戲裡有用到真實時鐘，重跑會有一點不同，要看多場平均） */
 'use strict';
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 if (process.argv[2] === '--worker') {
