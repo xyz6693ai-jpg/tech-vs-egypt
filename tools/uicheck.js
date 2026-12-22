@@ -226,7 +226,7 @@ function inspect([rootSel, MIN_PX]) {
   const opts = process.env.CHROME ? { executablePath: process.env.CHROME } : {};
   const br = await chromium.launch(opts);
   const all = [];
-  for (const [w, h] of SIZES) {
+  await Promise.all(SIZES.map(async ([w, h]) => { // 工單75：三種尺寸同時跑（原本一個接一個，要 2 分多鐘）
     const p = await br.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     for (const sc of SCREENS) {
@@ -241,7 +241,7 @@ function inspect([rootSel, MIN_PX]) {
     }
     for (const e of errs) all.push(`${w}×${h} 頁面錯誤：${e}`);
     await p.close();
-  }
+  }));
   await br.close(); srv.close();
   const uniq = [...new Set(all)];
   uniq.forEach(s => console.log(s));

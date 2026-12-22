@@ -206,6 +206,7 @@ function testBakRestore() {
   try { b = JSON.parse(localStorage.getItem(TEST_BAK.key)); } catch (e) { b = null; }
   if (!b) return false;
   const put = (k, v) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); };
+  saveDrop(META_KEY); saveDrop(SAVE_KEY); // 工單75：測試時留下的備份一起丟掉
   put(META_KEY, b.meta); put(SAVE_KEY, b.save); put(RUNLOG_KEY, b.runlog); put(CHEAT_BAK, b.cheatBak);
   CHEAT.cap = b.cap || null;
   localStorage.removeItem(TEST_BAK.key);

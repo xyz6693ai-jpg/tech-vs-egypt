@@ -116,10 +116,14 @@ function bossInterrupt(m) {
   if (c.kind === 'summon') m.skCd = Math.max(m.skCd, c.len - c.t + 3);
   m.charge = null;
   bossText(m, '打斷！', '#7ff6ff', 20); if (typeof sfx === 'function') sfx('ctrlcOk'); // 工單66
-  const stun = tal('ctrlcStun') + (HOTKEY_UPG.ctrlcStun || 0); // 天賦「中斷當機」：打斷成功王當機幾秒
-  if (stun > 0) { m.stunT = Math.max(m.stunT || 0, stun); bossText(m, `當機 ${stun} 秒`, '#7ff6ff', 14); const tt = G.texts[G.texts.length - 1]; if (tt && tt.txt.startsWith('當機')) tt.y += 22; }
+  bossStun(m);
   fxSparks(G.particles, m.x, m.y - 20, 16, ['#7ff6ff', '#fff', '#45e6ff']);
   return true;
+}
+// 天賦「中斷當機」：打斷成功王當機幾秒（工單75：蓄力招和王招 bossQteCtrlC 都走這裡）
+function bossStun(m) {
+  const stun = tal('ctrlcStun') + (HOTKEY_UPG.ctrlcStun || 0);
+  if (stun > 0) { m.stunT = Math.max(m.stunT || 0, stun); bossText(m, `當機 ${stun} 秒`, '#7ff6ff', 14); const tt = G.texts[G.texts.length - 1]; if (tt && tt.txt.startsWith('當機')) tt.y += 22; }
 }
 // 招式放出來
 function bossDo(m, c) {
@@ -608,6 +612,7 @@ function drawPackBossFx(c, gx, gy, cell) {
 /* ---------------- 王關預告、進場 ---------------- */
 function bossPreviewCheck() {
   if (!G || G.phase !== 'shop' || !isBossWave(G.wave) || G.teased === G.wave) return;
+  if (tutLock) return; // 工單75：教學正在教：教完再跳預告
   if (['pickScreen', 'bossTalk', 'loseScreen', 'clearScreen', 'homeScreen', 'startScreen', 'adminScreen', 'cutScreen', 'talentScreen'].some(id => BK(id) && !BK(id).classList.contains('hidden'))) return;
   G.teased = G.wave;
   const c = bossChapter(G.wave), C = CHAPTERS[c], S = BOSS_SKILL[c];

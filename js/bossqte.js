@@ -1094,6 +1094,7 @@ function qteGotBtn(pos) {
 if (qteGotEl) qteGotEl.addEventListener('click', ev => { ev.stopPropagation(); if (G && G.qte && G.qte.phase === 'teach') qteActivate(); });
 function qteStart(m) {
   const S = BOSS_QTE[m.ch]; if (!S) return;
+  if (typeof closeInfoPops === 'function') closeInfoPops(); // 工單75：統計、機率表、道具頁開著會蓋住戰場，先關掉
   G.qte = { ch: m.ch, m, S, phase: 'scan', e: 0, rate: 1, tip: '', tipT: 0, sparks: [], q: {} };
   if (typeof sfx === 'function') sfx('scan'); // 工單66：掃描鎖定
 }
@@ -1151,6 +1152,7 @@ function bossQteCtrlC() {
     G.qteEnd = { kind: 'cut', e: 0, m };
     G.qteStat = G.qteStat || { cast: 0, won: 0, lost: 0, cut: 0 }; G.qteStat.cut++;
     bossText(m, '打斷！', '#7ff6ff', 20); qSound('cut');
+    bossStun(m); // 工單75：天賦「中斷當機」對王招也有效
     fxSparks(G.particles, m.x, m.y - 20, 16, ['#7ff6ff', '#fff', '#45e6ff']);
     return true;
   }

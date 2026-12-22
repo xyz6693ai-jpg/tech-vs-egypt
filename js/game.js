@@ -91,16 +91,45 @@ const META_KEY = 'phk-meta-v1';
 const SET_KEY = 'phk-settings-v1';
 // bossNew：打倒過的章節王（每打倒一隻「新的」王，天賦點亮上限 +6；也用來判斷首通）；endlessBest：無盡模式最高波數
 function freshMeta() { return { shards: 0, best: 0, bossBest: 0, runs: 0, talent: freshTalent(), bossNew: [], endlessBest: 0 }; }
-let META = freshMeta();
-try {
-  const m = JSON.parse(localStorage.getItem(META_KEY));
-  if (m && typeof m.shards === 'number') {
-    migrateMeta(m); // 工單08b：舊的永久升級拿掉，花掉的碎片全部退回
-    META = Object.assign(freshMeta(), m);
-    if (m.refundNote) saveMeta();
+// 工單75 四：累積進度和這一局都多留一份「上次正常」（鑰匙後面加 -bak）。
+// 存之前先看現在的主存檔讀不讀得出來，讀得出來才拿它蓋掉備份（壞的不會蓋掉好的）；讀到壞檔就用備份
+const BAK = '-bak';
+const SAVE_GOOD = { [META_KEY]: m => typeof m.shards === 'number', [SAVE_KEY]: d => Array.isArray(d.items) && [1, 2, 3, 4, 5, 6].includes(d.v) };
+function saveText(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function saveParse(k, txt) { try { const o = JSON.parse(txt); return o && typeof o === 'object' && SAVE_GOOD[k](o) ? o : null; } catch (e) { return null; } }
+let saveFailTold = false;
+function savePut(k, txt) {
+  const cur = saveText(k);
+  if (cur !== null && saveParse(k, cur)) try { localStorage.setItem(k + BAK, cur); } catch (e) { /* 備份存不下：主存檔照存 */ }
+  try { localStorage.setItem(k, txt); return true; } catch (e) { // 空間滿了：這次打開只提示一次
+    if (!saveFailTold) { saveFailTold = true; setTimeout(() => toast('手機空間滿了，進度<b>存不進去</b>。清一點空間再玩', 5000), 0); }
+    return false;
   }
-} catch (e) { /* 沒存過 */ }
-function saveMeta() { try { localStorage.setItem(META_KEY, JSON.stringify(META)); } catch (e) { /* 無 */ } }
+}
+function saveDrop(k) { for (const n of [k, k + BAK]) try { localStorage.removeItem(n); } catch (e) { /* 無 */ } }
+const SAVE_SAY = { bak: '存檔有問題，已用上一份恢復', run: '這一局的存檔壞掉了，備份也讀不出來，要重新開一局（晶片、天賦都還在）', all: '存檔壞掉了，備份也讀不出來，只能重新開始' };
+let saveNote = ''; // 開遊戲時讀到壞檔要說哪一句（SAVE_SAY）
+function saveNoteShow() { // 等畫面上的視窗（登入獎勵等）關掉才跳，不然會被蓋住
+  if (!saveNote) return;
+  if (tutPop()) { setTimeout(saveNoteShow, 300); return; }
+  toast(SAVE_SAY[saveNote], 5000); saveNote = '';
+}
+let META = freshMeta();
+{
+  const main = saveText(META_KEY);
+  for (const k of main === null ? [] : [META_KEY, META_KEY + BAK]) {
+    const m = saveParse(META_KEY, saveText(k)); if (!m) continue;
+    try {
+      migrateMeta(m); // 工單08b：舊的永久升級拿掉，花掉的碎片全部退回
+      META = Object.assign(freshMeta(), m);
+    } catch (e) { continue; }
+    if (k !== META_KEY) saveNote = 'bak';
+    if (m.refundNote || k !== META_KEY) saveMeta();
+    break;
+  }
+  if (main !== null && !saveNote && !saveParse(META_KEY, main)) saveNote = 'all';
+}
+function saveMeta() { savePut(META_KEY, JSON.stringify(META)); }
 // 工單46：玩家暱稱。預設「駭客＋4 位數字」（第一次玩不跳視窗），設定裡可以改；戰鬥血條旁的「主角」換成暱稱
 function nickName() {
   if (!META.nick) { META.nick = NICK.prefix + String(1000 + Math.floor(Math.random() * 9000)) /* 工單65 #21：不補 0 */; saveMeta(); }
@@ -272,9 +301,10 @@ function newGame(startWave = 1) {
 // 存檔格式（第 3 版）：{ v, wave, startWave, life, maxLife, gold, phase, open, cellsBought, slots, runShards, startBest, cheered,
 //   rerolls, kills, healAcc, goldAcc, bonus, gains, picks, pickKind, shop, next, items:[{id,tier,x,y,rot}] }
 function saveGame() {
-  if (!G || G.phase === 'lost' || G.phase === 'clear' || G.phase === 'fight' || G.noSave) return;
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData())); } catch (e) { /* 存不了就算了 */ }
+  if (!G || G.phase === 'lost' || G.phase === 'clear' || G.phase === 'fight' || G.noSave || saveHold) return;
+  savePut(SAVE_KEY, JSON.stringify(saveData()));
 }
+let saveHold = false; // 工單75：讀檔讀到一半先不存（不然會拿還沒讀完的空局蓋掉存檔和備份）
 function saveData() {
   return {
     v: SAVE_VERSION, wave: G.wave, startWave: G.startWave, life: G.life, maxLife: G.maxLife, gold: G.gold, phase: G.phase,
@@ -286,16 +316,21 @@ function saveData() {
     rs: runStatSave(), // 工單70 #26：每局紀錄要的（王關秒數、刷新、輸出、王招、玩了多久）
   };
 }
-function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* 無 */ } }
+function clearSave() { saveDrop(SAVE_KEY); } // 工單75：備份一起清，輸掉的局不會又跑回來
 const num = (v, def) => (typeof v === 'number' && isFinite(v) ? v : def);
-// 讀存檔：認得第 1～5 版；讀不懂或資料壞掉就安全地當作沒存過（開新的一局），不會卡住
+// 讀存檔：認得第 1～5 版；讀不懂或資料壞掉就用備份（工單75），備份也壞才當作沒存過（開新的一局），不會卡住
 function loadGame() {
-  let d = null;
-  try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { d = null; }
-  return applySave(d);
+  const main = saveText(SAVE_KEY), bak = saveText(SAVE_KEY + BAK);
+  if (main === null) return false;
+  if (applySave(saveParse(SAVE_KEY, main))) return true;
+  if (applySave(saveParse(SAVE_KEY, bak))) { saveNote = saveNote || 'bak'; return true; }
+  if (saveNote !== 'all') saveNote = 'run';
+  clearSave();
+  return false;
 }
 function applySave(d) {
-  if (!d || typeof d !== 'object' || !Array.isArray(d.items) || ![1, 2, 3, 4, 5, 6].includes(d.v)) { if (d) clearSave(); return false; }
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items) || ![1, 2, 3, 4, 5, 6].includes(d.v)) return false;
+  saveHold = true;
   try {
     if (d.v === 1) {
       // 工單03 的舊存檔：舊背包大小換成「左上角那一塊已開」
@@ -353,13 +388,13 @@ function applySave(d) {
     if (d.next && Array.isArray(d.next.queue) && d.next.wave === G.wave && d.next.queue.every(k => MONSTERS[k])) G.next = d.next; else planWave();
     if (d.phase === 'pick' && Array.isArray(d.picks) && d.picks.length && d.picks.every(o => o && (o.k === 'elem' ? ELEM_PICKS[o.el] : o.k === 'relic' ? ITEMS[o.id] : REWARDS[o.k]))) { G.phase = 'pick'; G.picks = d.picks; G.pickKind = d.pickKind || 'pick'; } else G.phase = 'shop';
     fitRows();
+    saveHold = false;
     renderUI();
     return true;
   } catch (e) {
-    clearSave();
     newGame();
     return false;
-  }
+  } finally { saveHold = false; }
 }
 
 function makeItem(id, tier, x, y, rot = 0) {
@@ -957,6 +992,8 @@ function startWave() {
     G.bossDps = (G.bossDps || []).filter(o => o.w !== G.wave); G.bossDps.push({ w: G.wave, ch: bossChapter(G.wave), dps: Math.round(layoutDps()) });
   }
   G.rewindSnap = saveData(); // 工單15 廣告回溯：記住開打前的樣子
+  G.packSnap = new Map(G.items.map(w => [w.uid, { x: w.x, y: w.y, rot: w.rot, tier: w.tier, edge: w.edge ? Object.assign({}, w.edge) : null }])); // 工單75：開打時每件道具的樣子，打完照這個還原
+  G.waveDone = false;
   tutDone();
   G.phase = 'fight';
   G.bossActT = null; // 工單70 #20
@@ -1307,7 +1344,7 @@ function stepLeech(dt) {
 }
 // 直接扣血（詛咒會放大）；dot＝燒、毒這種持續傷害（不會擊退、不會再觸發屬性）
 function damage(m, dmg, crit, src, dot = false, color = null) {
-  if (m.hp <= 0) return;
+  if (m.hp <= 0 || G.phase === 'lost') return; // 工單75：同一格裡基地先倒了，後面的子彈不再打死怪拿獎勵
   if (m.x > hitX()) return; // 工單60 B1：還沒走過紅線的怪打不到（爆炸、連鎖、掃射也一樣）
   const ps = m.poison ? m.poison.length : 0;
   if (m.curseT > 0) {
@@ -1638,6 +1675,7 @@ function hit(m, dmg, crit, w, s, noJump = false) {
 
 // 打基地（受傷 ×(1 − 天賦減傷)；CUR09 被詛咒的怪 -10%）；有天賦「緊急護盾」：血掉到 30% 以下無敵 2.5 秒（每波一次）；回傳 true＝基地死了
 function hurtBase(m, raw) {
+  if (G.phase === 'lost') return true; // 工單75：已經輸了，後面的不再算
   const atk = Math.round(raw * (1 - tal('dmgReduce')) * (m.curseT > 0 ? 1 - tal('curseWeakenAtk') : 1) * 10) / 10;
   // 工單70 #24：拿掉白送的「第 6 波起每波最多扣 50%」；改成天賦「緊急護盾」：血掉到 30% 以下無敵 2.5 秒（每波一次）
   if (G.eShieldT > 0) {
@@ -1791,7 +1829,7 @@ function kill(m, src) {
   if (def.skill === 'deathBurn' && m.x <= MON_SKILL.deathBurn.x && G.phase === 'fight' && G.life > 0) { // 工單17 N04 冥火木乃伊：死在門口炸基地
     G.beams.push({ kind: 'boom', x1: m.x, y1: m.y, x2: m.x, y2: m.y, r: 34, ry: 34 * laneK(), t: 0.35, max: 0.35 });
     fxSparks(G.particles, m.x, m.y - 10, 10, ['#ff7a2e', '#ffd34d', '#7a2cff']);
-    hurtBase(m, m.atk * MON_SKILL.deathBurn.mul);
+    if (hurtBase(m, m.atk * MON_SKILL.deathBurn.mul)) return; // 工單75：炸到基地 0＝輸了，不再給算力、晶片
   }
   // 殺怪算力：越後面的波數給得越少（小數累積起來）；ICE02／POI02／FIR02／BLT02：死前有那個狀態的多 15%
   const gUp = (m.slowT > 0 || m.frozenT > 0 ? tal('iceGold') : 0) + (m.poison && m.poison.length ? tal('poisonGold') : 0) + (m.burnT > 0 ? tal('fireGold') : 0) + (m.zapT > 0 ? tal('boltGold') : 0);
@@ -2498,7 +2536,7 @@ function update(dt) {
       }
     }
     G.monsters = G.monsters.filter(m => m.hp > 0);
-    if (!G.queue.length && !G.monsters.length) winWave();
+    if (G.phase === 'fight' && !G.queue.length && !G.monsters.length) winWave(); // 工單75：這一格裡已經輸了就不再判贏
   }
 
   // 子彈
@@ -2641,11 +2679,36 @@ function coinDrop(bonus) {
     if (alive) requestAnimationFrame(tick); else { G.goldHold = 0; $('sGold').textContent = fmtNum(goldShown()); statFit($('sGold')); }
   })(t0);
 }
-function winWave() {
+/* 工單75 二：一波結束只有這一個入口，順序固定：還原王招效果 → 判輸贏 → 存檔。winWave()、lose() 都走這裡，同一波只結束一次。
+   基地到 0 一定是輸；黃金沙漏復活不算結束，繼續打 */
+function endWave(lost) {
+  if (!G || G.phase !== 'fight' || G.waveDone) return false;
+  lost = lost || G.life <= 0;
+  if (lost && hourglassUse()) return false;
+  G.waveDone = true;
+  packRestore();
+  if (lost) waveLost(); else waveWon();
+  return true;
+}
+function winWave() { return endWave(false); }
+function lose() { return endWave(true); }
+// 王招動過背包的全部還原：停火、傷害、攻速、亂瞄準、改屬性清掉；位置、方向、階級、編譯邊照開打時記的擺回去
+function packRestore() {
+  qteResetAll(); swapBackNow();
+  const S = G.packSnap; G.packSnap = null;
+  for (const w of G.items) {
+    w.offT = 0; w.offMax = 0; w.offLabel = null;
+    const p = S && S.get(w.uid); if (!p) continue;
+    if (w.rot !== p.rot) setRot(w, p.rot);
+    w.x = p.x; w.y = p.y; w.tier = p.tier;
+    if (p.edge) w.edge = Object.assign({}, p.edge); else delete w.edge;
+  }
+  qStatsDirty();
+}
+function waveWon() {
   if (isBossWave(G.wave)) META.bossBest = Math.max(META.bossBest, G.wave);
   if (G.wave > CHAPTER_N * CHAPTER_WAVES) META.endlessBest = Math.max(META.endlessBest || 0, G.wave); // 無盡模式：記最高波數
-  dmgWaveEnd(); swapBackNow(); // 工單20：輸出統計換波、阿波菲斯換回來
-  for (const w of G.items) { w.offT = 0; w.offMax = 0; w.offLabel = null; }
+  dmgWaveEnd(); // 工單20：輸出統計換波（阿波菲斯換回來、停火清掉：工單75 移到 packRestore）
   G.hist = []; G.recentDead = []; G.hk = { c: 0, z: 0, b: 0 };
   const bonus = ECON.waveBonus(G.wave);
   G.gold += bonus;
@@ -2990,18 +3053,20 @@ function loseWhy() {
   let top = null, v = 0; for (const k in W.base) if (W.base[k] > v) { v = W.base[k]; top = k; }
   return top && MONSTERS[top] ? `基地被${MONSTERS[top].name}打穿` : '';
 }
-function lose() {
-  // 天賦「黃金沙漏」：每局第一次死掉，基地回一半血復活
+// 天賦「黃金沙漏」：每局第一次死掉，基地回一半血復活（回傳 true＝復活了，這一波還沒結束）
+function hourglassUse() {
   if (tal('hourglass') && !G.revived) {
     G.revived = true;
     G.life = Math.max(1, Math.ceil(G.maxLife * TALENT_RULE.hourglass));
     G.waveStartLife = G.life; // 護盾重新算
     G.banner = { text: '黃金沙漏！復活', t: 2, gold: true };
     for (let i = 0; i < 30; i++) G.particles.push({ x: PLAYER_X + rand(-30, 30), y: PLAYER_Y - rand(0, 80), vx: rand(-40, 40), vy: rand(-160, -40), life: rand(0.6, 1.2), color: pick(['#ffd34d', '#fff6b0', '#ffb321']), floor: PLAYER_Y + 30 });
-    return;
+    return true;
   }
+  return false;
+}
+function waveLost() {
   clearSave();
-  swapBackNow();
   { const bm = G.monsters.find(m => isBossM(m) && m.hp > 0); if (bm) runStatBoss(bm, false); } // 工單70 #26：死在王關也記王打了幾秒
   G.phase = 'lost';
   G.life = 0;
@@ -3025,7 +3090,7 @@ function lose() {
   $('loseScreen').classList.remove('hidden');
   hideTip();
   renderUI();
-  if (!META.tutDeath) setTimeout(() => { if (G.phase === 'lost' && !$('loseScreen').classList.contains('hidden')) tutDeathStart(); }, 700); // 工單67：第一次輸教點天賦
+  if (!META.tutDeath) setTimeout(tutDeathStart, 700); // 工單67：第一次輸教點天賦
 }
 
 /* ---------------- 畫戰場 ---------------- */
@@ -5670,14 +5735,38 @@ const TUT_TXT = {
   ctrlc: () => `王要放招了！<br>現在按 ${TUT_AC('Ctrl+C')} 打斷`,
 };
 const TUT_HI = ['home', 'tal', 'cell', 'light', 'back', 'start']; // 這幾步在主畫面／天賦盤上：遮罩要蓋在那些畫面上面
-const TUT_POP = '#loginScreen:not(.hidden),#unlockScreen:not(.hidden),.overlay.ask:not(.hidden),#cutScreen:not(.hidden)'; // 中途跳出來的小視窗：先讓玩家關掉
+// 工單75 一：現在開著的跳出視窗（王關預告、廣告、機率表、統計、道具頁…全部算；主畫面、天賦頁、設定、輸的畫面這種整頁的不算）。
+// 規則：有視窗開著，教學先不開始；教學已經鎖住時，視窗照樣關得掉、遮罩先讓開
+const TUT_PAGES = ['homeScreen', 'talentScreen', 'startScreen', 'setScreen', 'loseScreen'];
+function tutPop() { for (const e of document.querySelectorAll('.overlay:not(.hidden)')) if (!TUT_PAGES.includes(e.id) && e.getClientRects().length) return e; return null; }
+let tutPopT = 0;
+function tutWait(fn) { if (!tutPop()) return false; clearTimeout(tutPopT); tutPopT = setTimeout(fn, 200); return true; } // 有視窗：等一下再試
+// 王招一開始：會蓋住戰場的資料視窗自動關掉（bossqte.js qteStart 呼叫）
+function closeInfoPops() { for (const id of ['dmgPanel', 'oddsPanel', 'itemPage']) { const e = $(id); if (e) e.classList.add('hidden'); } if (!$('statsPanel').classList.contains('hidden')) hideStats(); }
+// 保險：教學鎖住、又連續 TUT_LOST 秒找不到可以按的目標 → 自動解開。目標還在、玩家只是慢慢看，不會解開
+const TUT_LOST = 3;
+let tutLostT = 0, tutLastT = 0;
+function tutLost(holes) {
+  const now = performance.now(), dt = Math.min(0.1, (now - tutLastT) / 1000), L = tutLock; tutLastT = now;
+  let ok = !!L.ok || !!(drag && drag.it) || !!tutPop();
+  if (!ok && holes.length) { // 目標中間真的點得到
+    const r = holes[0], st = stageEl.getBoundingClientRect(), k = st.width / stageEl.offsetWidth || 1;
+    const clientX = st.left + (r.x + r.w / 2) * k, clientY = st.top + (r.y + r.h / 2) * k, target = document.elementFromPoint(clientX, clientY);
+    ok = !!target && tutAllowed({ target, type: 'pointerdown', clientX, clientY });
+    if (ok && L.kind === 'relic' && target.closest(`#card${L.i}`)) ok = !!G.shop[L.i]; // 卡片空了＝沒東西可以拖
+  }
+  tutLostT = ok ? 0 : tutLostT + dt;
+  return tutLostT > TUT_LOST;
+}
+function tutFree() { const k = tutLock.kind; if (k === 'first') tutDone(); else tutEnd({ relic: 'tutRelic', death: 'tutDeath', ctrlc: 'tutCtrlC' }[k]); }
 function tutStart() {
-  if (!tutOn() || G.phase !== 'shop') return;
+  if (tutLock || !tutOn() || G.phase !== 'shop') return;
+  if (tutWait(tutStart)) return;
   if (!G.shop[0] || G.shop[0].id !== 'drone' || !G.items.some(i => i.id === 'drone' && i.tier === 1)) { tutDone(); return; } // 狀態對不上（讀檔等）：不教
   tutLock = { kind: 'first', step: 1 };
   tutShow();
 }
-function tutShow() { $('tutHint').classList.remove('hidden'); tutTick(); }
+function tutShow() { tutLostT = 0; tutLastT = performance.now(); $('tutHint').classList.remove('hidden'); tutTick(); }
 function tutStageRect(el) {
   if (!el) return null;
   const r = el.getBoundingClientRect();
@@ -5759,7 +5848,7 @@ function tutStep() {
 function tutTick() {
   if (!tutLock) return;
   if (tutStep() !== true) return;
-  const L = tutLock, hi = L.kind === 'death', pop = document.querySelector(TUT_POP);
+  const L = tutLock, hi = L.kind === 'death', pop = tutPop();
   let cv = $('tutMask');
   if (!cv) { cv = document.createElement('canvas'); cv.id = 'tutMask'; cv.className = 'tut-mask'; stageEl.appendChild(cv); }
   const h = $('tutHint');
@@ -5770,6 +5859,7 @@ function tutTick() {
   const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
   c.fillStyle = 'rgba(0,0,0,.72)'; c.fillRect(0, 0, W, H);
   const holes = tutHoles(), t = performance.now() / 1000;
+  if (tutLost(holes)) return tutFree(); // 工單75：保險
   c.globalCompositeOperation = 'destination-out';
   for (const r of holes) { roundRect(c, r.x - 4, r.y - 4, r.w + 8, r.h + 8, 10); c.fill(); }
   c.globalCompositeOperation = 'source-over';
@@ -5807,7 +5897,7 @@ function tutAllowed(ev) {
   const t = ev.target;
   if (!t || !t.closest) return false;
   if (t.closest('#testBtn') || t.closest('#cheatPanel') || t.closest('.rep-screen')) return true; // 測試用的回報、作弊面板不擋
-  if (document.querySelector(TUT_POP) && t.closest(TUT_POP)) return true; // 中途跳出的小視窗可以關
+  { const o = t.closest('.overlay'); if (o && !TUT_PAGES.includes(o.id)) return true; } // 工單75：開著的視窗一定關得掉
   if (L.kind === 'first') return L.step === 1 ? !!t.closest('#card0') : !!t.closest('#btnGo');
   if (L.kind === 'relic') {
     if (L.ok) return false;
@@ -5843,7 +5933,7 @@ function tutEnd(flag) { // 工單67 那三段教完（或跳過）
 // ---- 遺物貼編譯邊：商店裡、背包有沒亮的編譯邊、邊外那格空著 ----
 function tutRelicCheck() {
   if (tutLock || META.tutRelic || G.phase !== 'shop' || G.paused || (drag && drag.it) || G.edgePick || G.table && G.table.length) return;
-  if (SCREENS.some(k => !$(k).classList.contains('hidden')) || document.querySelector(TUT_POP)) return;
+  if (SCREENS.some(k => !$(k).classList.contains('hidden')) || tutPop()) return;
   const lit = syncInfo().lit;
   for (const w of G.items) {
     if (ITEMS[w.id].kind !== 'atk' || !w.edge || lit[w.uid] || !ELEM_RELIC[w.edge.el]) continue;
@@ -5867,7 +5957,8 @@ function tutRelicCheck() {
 }
 // ---- 第一次輸：結算畫面出來時呼叫 ----
 function tutDeathStart() {
-  if (tutLock || META.tutDeath) return;
+  if (tutLock || META.tutDeath || G.phase !== 'lost' || $('loseScreen').classList.contains('hidden')) return; // 工單75：等廣告關掉時可能已經回到開打前：下次輸再教
+  if (tutWait(tutDeathStart)) return;
   const t = talState();
   if (t.lit.length > 1 && !META.tutReplay) { META.tutDeath = 1; saveMeta(); return; } // 舊存檔已經點過天賦：不教
   const cells = TALENT_BOARD.cells.filter(c => canReach(c.id)).sort((a, b) => a.cost - b.cost);
@@ -5891,7 +5982,7 @@ function tutTalFocus(L) { // 天賦盤打開時，把要點的那格移到畫面
 // ---- 第一次王招掃描：bossqte.js 在框縮到底那一下呼叫 ----
 function tutCtrlCWant() { return !META.tutCtrlC && hotkeyOn('c') && (!tutLock || tutLock.kind === 'ctrlc'); }
 function tutCtrlCStart() {
-  if (tutLock) return;
+  if (tutLock || tutPop()) return; // 工單75：有視窗開著先停著等（bossqte.js 每一格會再叫）
   if (G.hk) G.hk.c = 0;
   tutLock = { kind: 'ctrlc' };
   tutShow();
@@ -6048,7 +6139,7 @@ $('segDmgNum').addEventListener('click', ev => { // 工單70 #18：傷害數字�
 });
 $('btnGiveShards').addEventListener('click', () => { META.shards += 500; saveMeta(); toast(`${iconHTML('ic_shard', '💎')} +500`); });
 $('btnWipe').addEventListener('click', () => {
-  askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄和這一局的進度都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveMeta(); G.noSave = true; clearSave(); location.reload(); }); // 工單29：這一局的存檔也清掉，重新載入回到首頁（像新玩家）
+  askBox({ title: '全部清空？', text: '資料晶片、天賦、最高紀錄和這一局的進度都會清掉。', ok: '清空', danger: true }, () => { META = freshMeta(); saveDrop(META_KEY); saveMeta(); G.noSave = true; clearSave(); location.reload(); }); // 工單29：這一局的存檔也清掉，重新載入回到首頁（像新玩家）
 });
 
 /* ---------------- 機率查看 ---------------- */
@@ -6541,6 +6632,7 @@ if (META.refundNote) { const n = META.refundNote; setTimeout(() => toast(`永久
 ART.onReady.push(() => { if (G) renderUI(); }); // 圖載好了：商店卡片重畫一次
 initBossModule(); // 工單20：王關預告、三個按鍵、輸出統計的按鈕
 requestAnimationFrame(loop);
+setTimeout(saveNoteShow, 500); // 工單75：存檔壞掉用備份救回來（或兩份都壞）說一聲
 
 // 給測試用：sim() 不畫圖，直接把這一波快轉打完
 function simWave(maxSec = 400) {
